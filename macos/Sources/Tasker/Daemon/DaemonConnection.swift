@@ -32,6 +32,7 @@ final class DaemonConnection {
     @ObservationIgnored private var failures = 0
     @ObservationIgnored private var retryRequested = false
     @ObservationIgnored private var updating = false
+    @ObservationIgnored private var manuallyStopped = false
 
     init(
         files: DaemonFiles,
@@ -94,6 +95,15 @@ final class DaemonConnection {
         retryRequested = true
     }
 
+    func userStopped() {
+        manuallyStopped = true
+    }
+
+    func userStarted() {
+        manuallyStopped = false
+        retry()
+    }
+
     func updateDaemon() async {
         guard case .versionMismatch = state, let helperProgram else { return }
         updateError = nil
@@ -130,6 +140,7 @@ final class DaemonConnection {
         }
         if let status = await currentStatus() {
             failures = 0
+            manuallyStopped = false
             apply(status)
             if await updateAutomaticallyIfNeeded() { return timings.pollWhileStarting }
             return timings.pollWhileRunning
@@ -138,6 +149,11 @@ final class DaemonConnection {
         guard let helperProgram else {
             state = .stopped(.helperMissing)
             return timings.retryDelays.last ?? .seconds(10)
+        }
+
+        if manuallyStopped {
+            state = .stopped(.stoppedByUser)
+            return timings.pollWhileRunning
         }
 
         state = .starting

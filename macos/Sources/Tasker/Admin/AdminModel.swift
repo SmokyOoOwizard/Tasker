@@ -6,6 +6,7 @@ enum AdminPage: String, CaseIterable, Identifiable, Sendable {
     case profile
     case agents
     case problems
+    case daemon
 
     var id: String { rawValue }
 
@@ -14,6 +15,7 @@ enum AdminPage: String, CaseIterable, Identifiable, Sendable {
         case .profile: .adminPageProfile
         case .agents: .adminPageAgents
         case .problems: .adminPageProblems
+        case .daemon: .adminPageDaemon
         }
     }
 }
@@ -53,6 +55,7 @@ final class AdminModel {
     private(set) var userName = ""
     private(set) var configuredName: String?
     private(set) var busy = false
+    private(set) var mode: ProjectMode = .local
 
     @ObservationIgnored var localizer = Localizer(choice: .system)
     @ObservationIgnored var onNotice: ((String) -> Void)?
@@ -93,11 +96,13 @@ final class AdminModel {
             async let loadedAgents = source.agents()
             async let loadedMcp = source.mcp()
             async let loadedProblems = source.problems()
-            let (newAgents, newMcp, newProblems) = try await (loadedAgents, loadedMcp, loadedProblems)
+            async let loadedMode = source.mode()
+            let (newAgents, newMcp, newProblems, newMode) = try await (loadedAgents, loadedMcp, loadedProblems, loadedMode)
             guard current == generation else { return }
             agents = newAgents
             mcp = newMcp
             problems = newProblems
+            mode = newMode
             phase = .ready
         } catch is CancellationError {
         } catch {

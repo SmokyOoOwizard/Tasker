@@ -5,6 +5,7 @@ protocol AdminSource: Sendable {
     func agents() async throws -> [AdminAgent]
     func mcp() async throws -> AdminMcp
     func problems() async throws -> AdminProblems
+    func mode() async -> ProjectMode
     func createAgent(name: String) async throws
     func renameAgent(_ agent: AdminAgent, name: String) async throws
     func deleteAgent(_ agent: AdminAgent) async throws
@@ -44,6 +45,11 @@ struct GraphQLAdminSource: AdminSource {
         return AdminMcp(
             daemon: data.daemon, port: data.port, url: data.url, workspace: data.workspace, workspaceState: data.workspaceState,
             error: data.error, agentHeader: data.agentHeader)
+    }
+
+    func mode() async -> ProjectMode {
+        guard let health = try? await client.rest.perform({ try await $0.getHealth().ok.body.json }) else { return .local }
+        return ProjectMode(wire: health.mode)
     }
 
     func problems() async throws -> AdminProblems {
