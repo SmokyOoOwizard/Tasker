@@ -90,9 +90,7 @@ struct MainView: View {
                 TopBarView(section: selection.wrappedValue, sidebarVisible: window.sidebarVisible, toggleSidebar: toggleSidebar)
                 Group {
                     if selection.wrappedValue == .admin {
-                        WorkspaceGate {
-                            SectionContentView(section: selection.wrappedValue)
-                        }
+                        SectionContentView(section: selection.wrappedValue)
                     } else {
                         DaemonGate {
                             WorkspaceGate {
