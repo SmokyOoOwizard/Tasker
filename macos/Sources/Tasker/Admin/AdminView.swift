@@ -7,57 +7,46 @@ struct AdminSection: View {
     @Environment(\.localizer) private var l
 
     var body: some View {
-        if let client = live.client {
-            AdminHost(client: client)
-        } else {
-            LiveMessageView(text: l.string(.settingsLoading))
-        }
+        AdminHost(client: live.client)
     }
 }
 
 private struct AdminHost: View {
-    let client: TaskerAPIClient
+    let client: TaskerAPIClient?
     @Environment(WorkspaceTabSession.self) private var session
     @Environment(\.localizer) private var l
 
     var body: some View {
-        let model = session.attachAdmin(client: client, localizer: l)
+        let model = client.map { session.attachAdmin(client: $0, localizer: l) }
         AdminLayout(model: model, client: client)
-            .id(ObjectIdentifier(model))
+            .id(model.map(ObjectIdentifier.init))
     }
 }
 
 private struct AdminLayout: View {
-    let model: AdminModel
-    let client: TaskerAPIClient
+    let model: AdminModel?
+    let client: TaskerAPIClient?
     @Environment(WorkspaceTabSession.self) private var session
     @Environment(\.localizer) private var l
 
     var body: some View {
-        switch model.phase {
-        case .loading:
-            LiveMessageView(text: l.string(.settingsLoading))
-        case .failed(let message):
-            LiveMessageView(text: l.string(.settingsLoadFailed, message))
-        case .ready:
-            HStack(spacing: 0) {
-                nav
-                DesignDivider(vertical: true)
-                ScrollView {
-                    page
-                        .frame(maxWidth: 760, alignment: .leading)
-                        .padding(.horizontal, DesignSpacing.pagePadX + 8)
-                        .padding(.vertical, 22)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+        HStack(spacing: 0) {
+            nav
+            DesignDivider(vertical: true)
+            ScrollView {
+                page
+                    .frame(maxWidth: 760, alignment: .leading)
+                    .padding(.horizontal, DesignSpacing.pagePadX + 8)
+                    .padding(.vertical, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
 
     private var nav: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(AdminPage.allCases) { page in
-                AdminNavRow(page: page, selected: page == session.adminPage, badge: page == .problems ? model.problemCount : 0) {
+            ForEach(visiblePages) { page in
+                AdminNavRow(page: page, selected: page == session.adminPage, badge: page == .problems ? (model?.problemCount ?? 0) : 0) {
                     session.adminPage = page
                 }
             }
@@ -68,12 +57,32 @@ private struct AdminLayout: View {
         .background(DesignColor.side.color)
     }
 
+    private var visiblePages: [AdminPage] {
+        AdminPage.allCases.filter { $0 != .daemon || model?.mode != .server }
+    }
+
     @ViewBuilder
     private var page: some View {
         switch session.adminPage {
-        case .profile: AdminProfilePage(model: model)
-        case .agents: AdminAgentsPage(model: model)
-        case .problems: AdminProblemsPage(model: model, client: client)
+        case .daemon:
+            AdminDaemonPage()
+        case .profile:
+            if let model { AdminProfilePage(model: model) } else { unavailable }
+        case .agents:
+            if let model { AdminAgentsPage(model: model) } else { unavailable }
+        case .problems:
+            if let model, let client { AdminProblemsPage(model: model, client: client) } else { unavailable }
+        }
+    }
+
+    private var unavailable: some View {
+        switch model?.phase ?? .loading {
+        case .loading:
+            LiveMessageView(text: l.string(.settingsLoading))
+        case .failed(let message):
+            LiveMessageView(text: l.string(.settingsLoadFailed, message))
+        case .ready:
+            LiveMessageView(text: l.string(.settingsLoading))
         }
     }
 }
