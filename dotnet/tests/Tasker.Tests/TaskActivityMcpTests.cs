@@ -47,6 +47,8 @@ public sealed class TaskActivityMcpTests : IDisposable
         }
         var comment = await Call("add_task_comment", new { taskId = id[..8], body = "private comment text" });
         var commentId = Id(comment);
+        var failedComment = await daemon.CallToolResult(key, "update_task_comment", new { taskId = id[..8], commentId = commentId[..8], body = "rejected secret", version = "wrong" }, headers);
+        Assert.True(failedComment.IsError);
         var changedComment = await Call("update_task_comment", new { taskId = id[..8], commentId = commentId[..8], body = "changed comment text", version = comment["version"]!.GetValue<string>() });
         Assert.False((await daemon.CallToolResult(key, "delete_task_comment", new { taskId = id[..8], commentId = commentId[..8], version = changedComment["version"]!.GetValue<string>() }, headers)).IsError);
         var failed = await daemon.CallToolResult(key, "update_task", new { taskId = id[..8], version = "wrong", title = "bad" }, headers);
@@ -54,16 +56,20 @@ public sealed class TaskActivityMcpTests : IDisposable
         await Call("get_task", new { taskId = id });
         Assert.False((await daemon.CallToolResult(key, "delete_task", new { taskId = id[..8], version = updated["version"]!.GetValue<string>() }, headers)).IsError);
         var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agentId + "/activity"))!.AsArray();
-        Assert.Equal(10, activity.Count);
+        Assert.Equal(11, activity.Count);
         var commentEntries = activity.Where(x => x!["entry"]!["entityKind"]!.GetValue<string>() == "comment").Select(x => x!["entry"]!).ToArray();
-        Assert.Equal(3, commentEntries.Length);
+        Assert.Equal(4, commentEntries.Length);
         Assert.All(commentEntries, x => { Assert.Equal(commentId, x["entityId"]!.GetValue<string>()); Assert.Equal(id, x["taskId"]!.GetValue<string>()); });
         Assert.Equal("changed comment text", commentEntries[0]["commentBefore"]!.GetValue<string>());
         Assert.Null(commentEntries[0]["commentAfter"]);
         Assert.Equal("private comment text", commentEntries[1]["commentBefore"]!.GetValue<string>());
         Assert.Equal("changed comment text", commentEntries[1]["commentAfter"]!.GetValue<string>());
+        Assert.Equal("error", commentEntries[2]["outcome"]!.GetValue<string>());
         Assert.Null(commentEntries[2]["commentBefore"]);
-        Assert.Equal("private comment text", commentEntries[2]["commentAfter"]!.GetValue<string>());
+        Assert.Null(commentEntries[2]["commentAfter"]);
+        Assert.Null(commentEntries[3]["commentBefore"]);
+        Assert.Equal("private comment text", commentEntries[3]["commentAfter"]!.GetValue<string>());
+        Assert.DoesNotContain("rejected secret", activity.ToJsonString());
         Assert.All(activity, x => Assert.Equal(project, x!["entry"]!["projectId"]!.GetValue<string>()));
         Assert.All(activity, x => Assert.Equal(agentId, x!["entry"]!["agentId"]!.GetValue<string>()));
         var entries = activity.Select(x => x!["entry"]!).Where(x => x["entityKind"]!.GetValue<string>() == "task").ToArray();
