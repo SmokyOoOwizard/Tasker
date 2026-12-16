@@ -60,7 +60,7 @@ internal static class TaskBatchJournal
         catch
         {
             // Never remove a committed journal: it is the recovery instruction after a crash or a transient I/O failure.
-            if (!await IsCommitted(manifestPath, ct))
+            if (!await IsCommitted(manifestPath, CancellationToken.None))
                 TryDelete(folder);
             throw;
         }
