@@ -344,6 +344,20 @@ public class SeriesFilesStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Legacy_partial_journal_without_hashes_is_preserved_for_manual_recovery()
+    {
+        var first = _h.NewTask("Published");
+        var second = _h.NewTask("Staged");
+        var journal = await StageJournal([first, second], committed: true, includeHashes: false);
+        var name = Path.GetFileName(_h.Project.TaskFile(first.Id, first.Title));
+        Directory.CreateDirectory(_h.Project.Tasks);
+        File.Move(Path.Combine(journal, "stage", name), Path.Combine(_h.Project.Tasks, name));
+        await Assert.ThrowsAsync<IOException>(() => _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0)));
+        Assert.True(Directory.Exists(journal));
+        Assert.True(File.Exists(Path.Combine(journal, "stage", Path.GetFileName(_h.Project.TaskFile(second.Id, second.Title)))));
+    }
+
+    [Fact]
     public async Task Recovery_finishes_a_partially_published_batch_and_is_idempotent()
     {
         var first = _h.NewTask("Published");
@@ -365,7 +379,7 @@ public class SeriesFilesStorageTests : IDisposable
 
     private Task<string> StageJournal(TaskItem task, bool committed) => StageJournal([task], committed);
 
-    private async Task<string> StageJournal(IReadOnlyList<TaskItem> tasks, bool committed)
+    private async Task<string> StageJournal(IReadOnlyList<TaskItem> tasks, bool committed, bool includeHashes = true)
     {
         var folder = Path.Combine(_h.Directory_.BatchTransactions, Guid.NewGuid().ToString("N"));
         var stage = Path.Combine(folder, "stage");
@@ -377,7 +391,8 @@ public class SeriesFilesStorageTests : IDisposable
             await TaskFile.Write(Path.Combine(stage, name), task, default);
             names.Add(name);
         }
-        var manifest = JsonSerializer.Serialize(new { ProjectId = tasks[0].ProjectId, Committed = committed, FileNames = names },
+        var hashes = includeHashes ? names.Select(name => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(stage, name))))).ToArray() : null;
+        var manifest = JsonSerializer.Serialize(new { ProjectId = tasks[0].ProjectId, Committed = committed, FileNames = names, Hashes = hashes },
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
         await File.WriteAllTextAsync(Path.Combine(folder, "manifest.json"), manifest);
         return folder;
