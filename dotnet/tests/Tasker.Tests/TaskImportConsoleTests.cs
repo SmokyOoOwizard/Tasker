@@ -67,6 +67,20 @@ public class TaskImportConsoleTests
     }
 
     [Fact]
+    public async Task Continue_can_link_new_task_to_existing_external_id()
+    {
+        using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);
+        const string first = "[{\"title\":\"A\",\"type\":\"Bug\",\"externalId\":\"source-1\"}]";
+        await Ok(ws.RunWithInput(first, false, "task", "import", "-", "--json"));
+        const string input = "[{\"ref\":\"a\",\"title\":\"A\",\"type\":\"Bug\",\"externalId\":\"source-1\"},{\"ref\":\"b\",\"title\":\"B\",\"type\":\"Bug\",\"links\":[{\"type\":\"Blocks\",\"ref\":\"a\"}]}]";
+        var result = await ws.RunWithInput(input, false, "task", "import", "-", "--continue", "--json");
+        Assert.True(result.Code == 0, result.Err + result.Out);
+        Assert.Equal("existing", result.Json["items"]![0]!["status"]!.GetValue<string>());
+        Assert.Equal("created", result.Json["items"]![1]!["status"]!.GetValue<string>());
+        Assert.Equal(result.Json["items"]![0]!["task"]!["id"]!.ToString(), result.Json["items"]![1]!["task"]!["links"]![0]!["targetId"]!.ToString());
+    }
+
+    [Fact]
     public async Task Concurrent_process_imports_reuse_external_id_in_files()
     {
         using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);

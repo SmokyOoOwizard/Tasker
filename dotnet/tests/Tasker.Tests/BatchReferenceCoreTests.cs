@@ -1,4 +1,6 @@
 using Tasker.Core.Links;
+using Tasker.Core.Locks;
+using Tasker.Core;
 using Tasker.Core.Tasks;
 using Tasker.Tests.SeriesCore;
 using Xunit;
@@ -44,6 +46,26 @@ public class BatchReferenceCoreTests
         ], mode);
         Assert.Equal(BatchItemStatus.Error, result.Items[1].Status);
         Assert.Single(env.Tasks.All());
+    }
+
+    [Fact]
+    public async Task Locked_existing_target_is_not_modified_and_inward_link_is_rejected()
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var original = (await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")])).Items[0].Task!;
+        env.Editor.Holder = FakeEditor.Anna;
+        await env.Locks.Acquire(LockedEntity.Task, original.Id, ErrorSubject.Task("Old"));
+        env.Editor.Holder = FakeEditor.Ivan;
+        var result = await env.TaskSvc.ImportBatch(env.Project,
+        [
+            new("old", new("Old", null, env.TypeId, null), ExternalId: "old"),
+            new("allowed", new("Allowed", null, env.TypeId, null), [new(type.Id, "old")]),
+            new("rejected", new("Rejected", null, env.TypeId, null), [new(type.Id, "old", LinkDirection.Inward)])
+        ], BatchMode.Continue);
+        Assert.Equal(BatchItemStatus.Created, result.Items[1].Status);
+        Assert.Equal(BatchItemStatus.Error, result.Items[2].Status);
+        Assert.Equal(original.Version, env.Get(original.Id).Version);
+        Assert.Empty(env.Get(original.Id).Links);
     }
 
     [Fact]
