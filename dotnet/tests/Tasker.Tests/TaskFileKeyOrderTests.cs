@@ -57,7 +57,7 @@ public class TaskFileKeyOrderTests : IDisposable
 
         var written = Path.Combine(_root, name);
         await TaskFile.Write(written, task, CancellationToken.None);
-        Assert.Equal(Encoding.UTF8.GetString(bytes), Encoding.UTF8.GetString(await File.ReadAllBytesAsync(written)));
+        Assert.Equal(FormatVersions.Upgrade(Encoding.UTF8.GetString(bytes), golden), Encoding.UTF8.GetString(await File.ReadAllBytesAsync(written)));
 
         var text = Encoding.UTF8.GetString(bytes);
         Assert.Null(TaskFile.ReorderKeys(text));
@@ -74,6 +74,20 @@ public class TaskFileKeyOrderTests : IDisposable
         Assert.Equal(task.Title, fromOld.Title);
         Assert.Equal(task.TypeId, fromOld.TypeId);
         Assert.Equal(task.Fields.Count, fromOld.Fields.Count);
+    }
+
+    [Fact]
+    public async Task External_id_is_written_with_format_14_and_survives_a_round_trip()
+    {
+        var old = Directory.GetFiles(GoldenTasks(), "*.yaml").First();
+        var task = (await TaskFile.Read(GoldenProject, old, CancellationToken.None))!;
+        Assert.Null(task.ExternalId);
+        var path = Path.Combine(_root, "external.yaml");
+        await TaskFile.Write(path, task with { ExternalId = "source:1" }, CancellationToken.None);
+        var text = await File.ReadAllTextAsync(path);
+        Assert.StartsWith("formatVersion: 14\n", text);
+        Assert.Contains("externalId: source:1", text);
+        Assert.Equal("source:1", (await TaskFile.Read(GoldenProject, path, CancellationToken.None))!.ExternalId);
     }
 
     [Fact]

@@ -233,7 +233,7 @@ public class GoldenFilesTests
                 if (relative.EndsWith("from-the-future-ffffffff.yaml", StringComparison.Ordinal))
                 {
                     var error = await Assert.ThrowsAsync<UnsupportedFormatException>(() => RoundTrip(kind, project, file, scratch));
-                    Assert.Equal("from-the-future-ffffffff.yaml: format version 99 is newer than this Tasker supports (13): update Tasker", error.Message);
+                    Assert.Equal("from-the-future-ffffffff.yaml: format version 99 is newer than this Tasker supports (14): update Tasker", error.Message);
                     continue;
                 }
 
@@ -271,8 +271,7 @@ public class GoldenFilesTests
                 }
             }
             Assert.True(failures.Count == 0, $"{failures.Count} files differ:\n{string.Join("\n", failures)}");
-            Assert.True(exact >= 100, $"only {exact} current-format files checked");
-            Assert.Equal(19, viaMigrate);
+            Assert.True(viaMigrate >= 100, $"only {viaMigrate} older-format files checked");
         }
         finally
         {

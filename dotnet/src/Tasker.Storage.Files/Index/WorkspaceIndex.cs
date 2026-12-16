@@ -82,7 +82,7 @@ internal record IndexQuery(IndexKind Kind)
 internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 {
     // Поднять, если меняется схема или содержимое data: старый индекс пересоберётся.
-    private const int SchemaVersion = 12;
+    private const int SchemaVersion = 13;
 
     private readonly TaskerDirectory directory;
     private readonly ILogger<WorkspaceIndex> log;
