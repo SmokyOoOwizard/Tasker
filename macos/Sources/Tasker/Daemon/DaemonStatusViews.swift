@@ -86,11 +86,19 @@ private struct DaemonFailureView: View {
     @Environment(\.localizer) private var l
 
     var body: some View {
-        DaemonProblemView(
-            titleText: l.string(.daemonStopped),
-            detail: detail,
-            actions: [DaemonAction(title: .daemonRetry) { connection.retry() }]
-        )
+        if case .stoppedByUser = failure {
+            DaemonProblemView(
+                titleText: l.string(.daemonStoppedByUser),
+                detail: l.string(.daemonStoppedByUserBody),
+                actions: [DaemonAction(title: .daemonStart) { connection.userStarted() }]
+            )
+        } else {
+            DaemonProblemView(
+                titleText: l.string(.daemonStopped),
+                detail: detail,
+                actions: [DaemonAction(title: .daemonRetry) { connection.retry() }]
+            )
+        }
     }
 
     private var detail: String {
@@ -99,6 +107,7 @@ private struct DaemonFailureView: View {
         case .notResponding: l.string(.daemonUnreachable, DaemonPaths().logsDirectory.path)
         case .startFailed(let message): l.string(.daemonStartFailed, message)
         case .updateFailed(let message): l.string(.daemonUpdateFailed, message)
+        case .stoppedByUser: l.string(.daemonStoppedByUserBody)
         }
     }
 }

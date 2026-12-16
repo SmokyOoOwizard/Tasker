@@ -30,6 +30,7 @@ enum DaemonFailure: Equatable, Sendable {
     case notResponding
     case startFailed(String)
     case updateFailed(String)
+    case stoppedByUser
 }
 
 enum DaemonConnectionState: Equatable, Sendable {

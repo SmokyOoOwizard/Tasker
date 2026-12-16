@@ -305,6 +305,27 @@ struct DaemonConnectionTests {
         _ = await model.step()
         #expect(model.state == .starting)
     }
+
+    @Test func manualStopIsNotAutomaticallyReverted() async throws {
+        let paths = try makeDirectory()
+        let lock = LockBox()
+        let fake = FakeDaemon {
+            try? writeInfo(paths)
+            lock.acquire(paths)
+        }
+        let model = connection(fake, paths: paths)
+
+        model.userStopped()
+        _ = await model.step()
+        #expect(model.state == .stopped(.stoppedByUser))
+        #expect(fake.startCalls == 0)
+
+        model.userStarted()
+        _ = await model.step()
+        #expect(fake.startCalls == 1)
+        #expect(model.state.status != nil)
+        lock.release()
+    }
 }
 
 @MainActor

@@ -24,6 +24,7 @@ final class StubAdminSource: AdminSource, @unchecked Sendable {
     func agents() async throws -> [AdminAgent] { agentsValue }
     func mcp() async throws -> AdminMcp { mcpValue }
     func problems() async throws -> AdminProblems { problemsValue }
+    func mode() async -> ProjectMode { .local }
 
     func createAgent(name: String) async throws {
         if let failure { throw failure }
@@ -225,7 +226,7 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
         #expect(stopped.command(agent: nil) == nil)
     }
 
-    @Test func pagesAreProfileAgentsProblems() {
-        #expect(AdminPage.allCases.map(\.rawValue) == ["profile", "agents", "problems"])
+    @Test func pagesAreProfileAgentsProblemsDaemon() {
+        #expect(AdminPage.allCases.map(\.rawValue) == ["profile", "agents", "problems", "daemon"])
     }
 }

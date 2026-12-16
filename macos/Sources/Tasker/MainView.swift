@@ -88,9 +88,15 @@ struct MainView: View {
             }
             VStack(spacing: 0) {
                 TopBarView(section: selection.wrappedValue, sidebarVisible: window.sidebarVisible, toggleSidebar: toggleSidebar)
-                DaemonGate {
-                    WorkspaceGate {
+                Group {
+                    if selection.wrappedValue == .admin {
                         SectionContentView(section: selection.wrappedValue)
+                    } else {
+                        DaemonGate {
+                            WorkspaceGate {
+                                SectionContentView(section: selection.wrappedValue)
+                            }
+                        }
                     }
                 }
                 .overlay(alignment: .bottom) {
