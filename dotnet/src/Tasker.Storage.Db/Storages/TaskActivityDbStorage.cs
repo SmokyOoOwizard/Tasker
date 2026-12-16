@@ -26,7 +26,7 @@ internal sealed class TaskActivityDbStorage(AppDbContext context) : IAgentActivi
             await using var tx = await context.Database.BeginTransactionAsync(ct);
             // UPDATE takes a write lock on SQLite and a row lock on PostgreSQL, before allocating a sequence.
             await context.Database.ExecuteSqlRawAsync("UPDATE task_activity_lock SET id = id WHERE id = 1", ct);
-            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot) VALUES ({entry.AgentId.ToString("D")}, {entry.ProjectId?.ToString("D")}, {entry.TaskId?.ToString("D")}, {(int)entry.Operation}, {(int)entry.Outcome}, {entry.At.UtcTicks}, {(entry.Outcome == TaskActivityOutcome.Success && entry.Before != null ? JsonSerializer.Serialize(entry.Before) : null)}, {(entry.Outcome == TaskActivityOutcome.Success && entry.After != null ? JsonSerializer.Serialize(entry.After) : null)})", ct);
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot) VALUES ({entry.AgentId.ToString("D")}, {entry.ProjectId?.ToString("D")}, {entry.TaskId?.ToString("D")}, {(int)entry.Operation}, {(int)entry.Outcome}, {entry.At.UtcTicks}, {(entry.Outcome == TaskActivityOutcome.Success && entry.Before != null ? JsonSerializer.Serialize(entry.Before, ActivityJson.Default.TaskContentSnapshot) : null)}, {(entry.Outcome == TaskActivityOutcome.Success && entry.After != null ? JsonSerializer.Serialize(entry.After, ActivityJson.Default.TaskContentSnapshot) : null)})", ct);
             await context.Database.ExecuteSqlRawAsync("DELETE FROM task_activity WHERE seq <= COALESCE((SELECT seq FROM task_activity ORDER BY seq DESC LIMIT 1 OFFSET 10000), 0)", ct);
             await tx.CommitAsync(ct);
         }
@@ -56,7 +56,7 @@ internal sealed class TaskActivityDbStorage(AppDbContext context) : IAgentActivi
             await using var reader = await command.ExecuteReaderAsync(ct);
             var result = new List<TaskActivityPageItem>();
             while (await reader.ReadAsync(ct))
-                result.Add(new(reader.GetInt64(0), new(Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2)), reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)), (TaskActivityOperation)reader.GetInt32(4), (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero), reader.IsDBNull(7) ? null : JsonSerializer.Deserialize<TaskContentSnapshot>(reader.GetString(7)), reader.IsDBNull(8) ? null : JsonSerializer.Deserialize<TaskContentSnapshot>(reader.GetString(8)))));
+                result.Add(new(reader.GetInt64(0), new(Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2)), reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)), (TaskActivityOperation)reader.GetInt32(4), (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero), reader.IsDBNull(7) ? null : JsonSerializer.Deserialize(reader.GetString(7), ActivityJson.Default.TaskContentSnapshot), reader.IsDBNull(8) ? null : JsonSerializer.Deserialize(reader.GetString(8), ActivityJson.Default.TaskContentSnapshot))));
             return result;
         }
         finally { await context.Database.CloseConnectionAsync(); }

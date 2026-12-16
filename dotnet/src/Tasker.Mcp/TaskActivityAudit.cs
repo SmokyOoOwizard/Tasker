@@ -85,7 +85,7 @@ internal static class TaskActivityAudit
         {
             try
             {
-                var item = JsonSerializer.Deserialize<TaskItem>(block.Text, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                var item = JsonSerializer.Deserialize(block.Text, new ActivityJson(new JsonSerializerOptions(JsonSerializerDefaults.Web)).TaskItem);
                 if (item != null && item.Id == task && item.ProjectId == project)
                     return TaskContentSnapshot.FromTask(item);
             }

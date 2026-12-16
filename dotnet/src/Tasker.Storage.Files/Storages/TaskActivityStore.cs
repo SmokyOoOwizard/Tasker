@@ -72,8 +72,8 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         cmd.Parameters.AddWithValue("$operation", (int)entry.Operation);
         cmd.Parameters.AddWithValue("$outcome", (int)entry.Outcome);
         cmd.Parameters.AddWithValue("$at", entry.At.UtcTicks);
-        cmd.Parameters.AddWithValue("$beforeSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.Before != null ? JsonSerializer.Serialize(entry.Before) : DBNull.Value);
-        cmd.Parameters.AddWithValue("$afterSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.After != null ? JsonSerializer.Serialize(entry.After) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$beforeSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.Before != null ? JsonSerializer.Serialize(entry.Before, ActivityJson.Default.TaskContentSnapshot) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$afterSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.After != null ? JsonSerializer.Serialize(entry.After, ActivityJson.Default.TaskContentSnapshot) : DBNull.Value);
         cmd.Parameters.AddWithValue("$limit", maximumEntries);
         await cmd.ExecuteNonQueryAsync(ct);
         transaction.Commit();
@@ -143,5 +143,5 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         return rows;
     }
 
-    private static TaskContentSnapshot? Snapshot(SqliteDataReader reader, int index) => reader.IsDBNull(index) ? null : JsonSerializer.Deserialize<TaskContentSnapshot>(reader.GetString(index));
+    private static TaskContentSnapshot? Snapshot(SqliteDataReader reader, int index) => reader.IsDBNull(index) ? null : JsonSerializer.Deserialize(reader.GetString(index), ActivityJson.Default.TaskContentSnapshot);
 }
