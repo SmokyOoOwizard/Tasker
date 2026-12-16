@@ -11,6 +11,7 @@ public record TaskItem
     public string? Description { get; init; }
 
     /// <summary>Необязательный ключ импорта, уникальный в проекте.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ExternalId { get; init; }
 
     /// <summary>Ссылка на <see cref="TaskType"/>.</summary>

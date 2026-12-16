@@ -22,6 +22,8 @@ internal static class TaskBatchJournal
         if (tasks.Count == 0)
             return [];
 
+        directory.EnsureServiceFilesIgnored(includeTransactions: true);
+
         var projectId = tasks[0].ProjectId;
         if (tasks.Any(x => x.ProjectId != projectId))
             throw new ArgumentException("All tasks in a batch must belong to the same project", nameof(tasks));

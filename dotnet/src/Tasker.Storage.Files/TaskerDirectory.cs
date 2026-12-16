@@ -90,11 +90,12 @@ public class TaskerDirectory(string workspacePath)
     // Правила дописываются, если их нет: свои правила пользователя в .gitignore не трогаем. Область может открываться одновременно
     // несколькими процессами: на Windows файл, который сейчас дописывает другой, занят — чтение и запись повторяются (AtomicFile).
     // Локальный индекс и блокировки лежат в .cache; *.tmp — временные файлы атомарной записи.
-    private void EnsureServiceFilesIgnored()
+    internal void EnsureServiceFilesIgnored(bool includeTransactions = false)
     {
         var text = File.Exists(GitIgnore) ? AtomicFile.ReadAllTextSync(GitIgnore) : "";
         var lines = text.Split('\n').Select(x => x.Trim()).ToHashSet();
-        var missing = new[] { "/.cache/", "/transactions/", "*.tmp" }.Where(x => !lines.Contains(x)).ToArray();
+        var rules = includeTransactions ? new[] { "/.cache/", "/transactions/", "*.tmp" } : new[] { "/.cache/", "*.tmp" };
+        var missing = rules.Where(x => !lines.Contains(x)).ToArray();
         if (missing.Length == 0)
             return;
 

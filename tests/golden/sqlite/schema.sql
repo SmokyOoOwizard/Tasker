@@ -194,6 +194,7 @@ CREATE TABLE IF NOT EXISTS "tasks" (
     "ProjectId" TEXT NOT NULL,
     "Title" TEXT NOT NULL,
     "Description" TEXT NULL,
+    "ExternalId" TEXT NULL,
     "TypeId" TEXT NOT NULL,
     "StatusId" TEXT NOT NULL,
     "CreatedAt" TEXT NOT NULL,
