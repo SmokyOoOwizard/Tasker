@@ -12,7 +12,8 @@ public partial class TaskService
     /// Создание с отчётом. ExternalId сравнивается ordinal в рамках проекта; существующая задача
     /// возвращается без изменений. Повторяющиеся ключи в запросе запрещены. Dry-run ничего не записывает;
     /// выданные им id и номера предварительны. Существующие задачи не изменяются.
-    /// Continue разрешает ссылки на существующие задачи и ранее созданные строки; прямые ссылки на новые строки запрещены.
+    /// Continue обрабатывает связанные новые строки как атомарные компоненты, включая ссылки вперёд.
+    /// Ошибка любой строки или графа отклоняет весь её компонент; независимые компоненты продолжаются.
     /// </summary>
     public async Task<BatchResult> ImportBatch(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
         BatchMode mode = BatchMode.Atomic, bool dryRun = false, CancellationToken ct = default)
@@ -90,20 +91,68 @@ public partial class TaskService
 
             if (mode == BatchMode.Continue)
             {
-                foreach (var i in pending)
+                // Weakly connected new rows must be prepared together: either direction of a
+                // link can place the stored edge on either endpoint. This also validates cycles
+                // over the complete component before its single AddMany.
+                var byRef = commands.Select((c, i) => (c.Ref, Index: i))
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Ref))
+                    .GroupBy(x => x.Ref!, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.First().Index, StringComparer.Ordinal);
+                var newRows = Enumerable.Range(0, commands.Count)
+                    .Where(i => results[i]?.Status != BatchItemStatus.Existing).ToHashSet();
+                var neighbours = newRows.ToDictionary(i => i, _ => new HashSet<int>());
+                foreach (var i in newRows)
+                    foreach (var link in commands[i].Links ?? [])
+                        if (link.Ref != null && byRef.TryGetValue(link.Ref, out var target) && newRows.Contains(target))
+                        {
+                            neighbours[i].Add(target);
+                            neighbours[target].Add(i);
+                        }
+                var visited = new HashSet<int>();
+                foreach (var first in pending)
                 {
+                    if (!visited.Add(first)) continue;
+                    var component = new List<int>();
+                    var queue = new Queue<int>();
+                    queue.Enqueue(first);
+                    while (queue.TryDequeue(out var i))
+                    {
+                        component.Add(i);
+                        foreach (var n in neighbours[i]) if (visited.Add(n)) queue.Enqueue(n);
+                    }
+                    component.Sort();
                     try
                     {
-                        var c = commands[i];
-                        var resolved = commands.Select((x, n) => (x.Ref, Result: results[n]))
-                            .Where(x => x.Ref != null && x.Result?.Task != null && x.Result.Status is BatchItemStatus.Created or BatchItemStatus.Existing or BatchItemStatus.Validated)
+                        var failed = component.FirstOrDefault(i => results[i]?.Status == BatchItemStatus.Error, -1);
+                        if (failed >= 0)
+                        {
+                            foreach (var i in component.Where(i => results[i] == null))
+                                results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error,
+                                    Error: $"Component not created: row {failed} failed: {results[failed]!.Error}");
+                            continue;
+                        }
+                        var batch = component.Select(i => commands[i]).ToArray();
+                        var map = batch.Select((c, i) => (c.Ref, i)).Where(x => x.Ref != null)
+                            .ToDictionary(x => x.Ref!, x => x.i, StringComparer.Ordinal);
+                        var resolved = commands.Select((c, i) => (c.Ref, Result: results[i]))
+                            .Where(x => x.Ref != null && x.Result?.Status == BatchItemStatus.Existing)
                             .ToDictionary(x => x.Ref!, x => x.Result!.Task!, StringComparer.Ordinal);
-                        var made = await CreateBatchCore(projectId, [c.Task],
-                            p => ApplyBatchLinks(projectId, [c], new Dictionary<string, int>(StringComparer.Ordinal), p, ct, dryRun, resolved),
-                            ct, dryRun, [c.ExternalId], true);
-                        results[i] = new(i, c.Ref, c.ExternalId, dryRun ? BatchItemStatus.Validated : BatchItemStatus.Created, made[0]);
+                        var made = await CreateBatchCore(projectId, batch.Select(x => x.Task).ToArray(),
+                            p => ApplyBatchLinks(projectId, batch, map, p, ct, dryRun, resolved),
+                            ct, dryRun, batch.Select(x => x.ExternalId).ToArray(), true);
+                        for (var j = 0; j < component.Count; j++)
+                        {
+                            var i = component[j];
+                            results[i] = new(i, commands[i].Ref, commands[i].ExternalId,
+                                dryRun ? BatchItemStatus.Validated : BatchItemStatus.Created, made[j]);
+                        }
                     }
-                    catch (TaskerException e) { results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error, Error: e.Message); }
+                    catch (TaskerException e)
+                    {
+                        foreach (var i in component)
+                            results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error,
+                                Error: $"Component not created: {e.Message}");
+                    }
                 }
             }
             else if (pending.Count > 0)

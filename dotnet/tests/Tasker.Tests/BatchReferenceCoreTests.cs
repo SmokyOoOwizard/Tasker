@@ -104,7 +104,7 @@ public class BatchReferenceCoreTests
     }
 
     [Fact]
-    public async Task Continue_links_to_prior_success_but_not_failed_or_future_rows()
+    public async Task Continue_links_forward_and_rejects_failed_components()
     {
         var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
         var result = await env.TaskSvc.ImportBatch(env.Project,
@@ -116,8 +116,44 @@ public class BatchReferenceCoreTests
             new("d", new("D", null, env.TypeId, null), [new(type.Id, "later")]),
             new("later", new("Later", null, env.TypeId, null))
         ], BatchMode.Continue);
-        Assert.Equal(new[] { BatchItemStatus.Created, BatchItemStatus.Created, BatchItemStatus.Error, BatchItemStatus.Error, BatchItemStatus.Error, BatchItemStatus.Created }, result.Items.Select(x => x.Status));
+        Assert.Equal(new[] { BatchItemStatus.Created, BatchItemStatus.Created, BatchItemStatus.Error, BatchItemStatus.Error, BatchItemStatus.Created, BatchItemStatus.Created }, result.Items.Select(x => x.Status));
         Assert.Equal(result.Items[0].Task!.Id, Assert.Single(result.Items[1].Task!.Links).TargetId);
-        Assert.Equal(3, env.Tasks.All().Count());
+        Assert.Equal(result.Items[5].Task!.Id, Assert.Single(result.Items[4].Task!.Links).TargetId);
+        Assert.Equal(4, env.Tasks.All().Count());
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Continue_rejects_cyclic_component_but_processes_independent_rows(bool dryRun)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var result = await env.TaskSvc.ImportBatch(env.Project,
+        [
+            new("a", new("A", null, env.TypeId, null), [new(type.Id, "b")]),
+            new("b", new("B", null, env.TypeId, null), [new(type.Id, "a")]),
+            new("c", new("C", null, env.TypeId, null), [new(type.Id, "d")]),
+            new("d", new("D", null, env.TypeId, null))
+        ], BatchMode.Continue, dryRun);
+        Assert.All(result.Items.Take(2), x => { Assert.Equal(BatchItemStatus.Error, x.Status); Assert.Contains("Component", x.Error); });
+        Assert.All(result.Items.Skip(2), x => Assert.Equal(dryRun ? BatchItemStatus.Validated : BatchItemStatus.Created, x.Status));
+        Assert.Equal(result.Items[3].Task!.Id, Assert.Single(result.Items[2].Task!.Links).TargetId);
+        Assert.Equal(dryRun ? 0 : 2, env.Tasks.All().Length);
+    }
+
+    [Fact]
+    public async Task Preflight_error_rejects_connected_new_row_even_when_error_is_the_source()
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var result = await env.TaskSvc.ImportBatch(env.Project,
+        [
+            new("bad", new("Bad", null, env.TypeId, null), [new(type.Id, "later")], " "),
+            new("later", new("Later", null, env.TypeId, null)),
+            new("independent", new("Independent", null, env.TypeId, null))
+        ], BatchMode.Continue);
+        Assert.Equal(BatchItemStatus.Error, result.Items[0].Status);
+        Assert.Equal(BatchItemStatus.Error, result.Items[1].Status);
+        Assert.Contains("row 0", result.Items[1].Error);
+        Assert.Equal(BatchItemStatus.Created, result.Items[2].Status);
+        Assert.Single(env.Tasks.All());
     }
 }
