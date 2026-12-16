@@ -252,6 +252,19 @@ public class SeriesFilesStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Read_only_lifecycle_finishes_a_committed_batch_journal_before_initial_indexing()
+    {
+        var task = _h.NewTask("Recovered by startup");
+        var folder = await StageJournal(task, committed: true);
+
+        using var storage = FileWorkspaceStorage.Open(_h.Root);
+        await storage.Lifecycle.Start(default);
+
+        Assert.Equal(task.Id, (await storage.Storage.Tasks.GetById(_h.ProjectId, task.Id))!.Id);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
     public async Task Write_scope_never_overwrites_a_differing_destination_while_recovering_a_committed_batch()
     {
         var task = _h.NewTask("Conflicting") with { Description = "staged" };
