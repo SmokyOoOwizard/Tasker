@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
 using Tasker.Core.IO;
 using Tasker.Core.Tasks;
 
@@ -17,7 +18,7 @@ internal static class TaskBatchJournal
     private const string StageName = "stage";
     // Test-only process crash synchronization; unset in normal operation.
     internal static Action<string>? CrashTestCheckpoint;
-    internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames);
+    internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames, string[]? Hashes = null);
 
     public static async Task<string[]> Add(TaskerDirectory directory, IReadOnlyList<TaskItem> tasks, CancellationToken ct)
     {
@@ -53,12 +54,15 @@ internal static class TaskBatchJournal
             for (var i = 0; i < tasks.Count; i++)
                 versions[i] = await TaskFile.WriteDurable(Path.Combine(stage, names[i]), tasks[i], ct);
 
+            var hashes = names.Select(name => Hash(Path.Combine(stage, name))).ToArray();
+
             // A non-committed journal is safe to discard: nothing in a project folder was touched.
-            await WriteManifest(manifestPath, new Manifest(projectId, false, names), ct);
+            await WriteManifest(manifestPath, new Manifest(projectId, false, names, hashes), ct);
             CrashTestCheckpoint?.Invoke("before-commit");
             // This is the transaction commit point. From here recovery must finish, not roll back.
-            await WriteManifest(manifestPath, new Manifest(projectId, true, names), ct);
-            await Publish(directory, folder, new Manifest(projectId, true, names), ct);
+            var committed = new Manifest(projectId, true, names, hashes);
+            await WriteManifest(manifestPath, committed, ct);
+            await Publish(directory, folder, committed, ct);
             return versions;
         }
         catch
@@ -108,8 +112,11 @@ internal static class TaskBatchJournal
     {
         var project = directory.Project(manifest.ProjectId);
         var stage = Path.Combine(folder, StageName);
-        foreach (var name in manifest.FileNames)
+        if (manifest.FileNames == null || (manifest.Hashes != null && manifest.Hashes.Length != manifest.FileNames.Length))
+            throw new IOException($"Task batch journal '{Path.GetFileName(folder)}' has an invalid manifest");
+        for (var i = 0; i < manifest.FileNames.Length; i++)
         {
+            var name = manifest.FileNames[i];
             ct.ThrowIfCancellationRequested();
             if (Path.GetFileName(name) != name)
                 throw new IOException($"Task batch journal '{Path.GetFileName(folder)}' contains an invalid destination name");
@@ -120,8 +127,14 @@ internal static class TaskBatchJournal
             {
                 if (!File.Exists(destination))
                     throw new IOException($"Committed task batch '{Path.GetFileName(folder)}' lost '{name}' before publication");
+                // Old journals have no digest. Do not guess whether this is our published file.
+                if (manifest.Hashes == null || !StringComparer.Ordinal.Equals(Hash(destination), manifest.Hashes[i]))
+                    throw new IOException($"Committed task batch '{Path.GetFileName(folder)}' cannot verify published task file '{name}'");
                 continue;
             }
+
+            if (manifest.Hashes != null && !StringComparer.Ordinal.Equals(Hash(source), manifest.Hashes[i]))
+                throw new IOException($"Committed task batch '{Path.GetFileName(folder)}' has a damaged staged task file '{name}'");
 
             if (File.Exists(destination))
             {
@@ -143,6 +156,8 @@ internal static class TaskBatchJournal
 
     private static Task WriteManifest(string path, Manifest manifest, CancellationToken ct) =>
         AtomicFile.WriteAllTextDurable(path, JsonSerializer.Serialize(manifest, BatchJournalJson.Default.Manifest), ct);
+
+    private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(AtomicFile.ReadAllBytesSync(path)));
 
     private static async Task<bool> IsCommitted(string path, CancellationToken ct)
     {

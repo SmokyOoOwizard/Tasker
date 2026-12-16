@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Tasker.Core.Tasks;
 using Tasker.Storage.Files;
 using Tasker.Storage.Files.Storages;
@@ -8,6 +10,24 @@ namespace Tasker.Tests;
 
 public class TaskBatchCrashTests
 {
+    [Fact]
+    public async Task Recovery_rejects_changed_published_file_and_keeps_journal()
+    {
+        using var h = new FilesHarness();
+        var folder = Path.Combine(h.Directory_.BatchTransactions, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(folder, "stage"));
+        Directory.CreateDirectory(h.Project.Tasks);
+        const string name = "task.yaml";
+        var expected = System.Text.Encoding.UTF8.GetBytes("original");
+        var manifest = new TaskBatchJournal.Manifest(h.ProjectId, true, [name], [Convert.ToHexString(SHA256.HashData(expected))]);
+        await File.WriteAllTextAsync(Path.Combine(folder, "manifest.json"), JsonSerializer.Serialize(manifest, BatchJournalJson.Default.Manifest));
+        await File.WriteAllTextAsync(Path.Combine(h.Project.Tasks, name), "modified externally");
+
+        await Assert.ThrowsAsync<IOException>(() => TaskBatchJournal.Recover(h.Directory_, default));
+        Assert.True(Directory.Exists(folder));
+        Assert.Equal("modified externally", await File.ReadAllTextAsync(Path.Combine(h.Project.Tasks, name)));
+    }
+
     [Fact]
     public async Task Process_killed_during_batch_is_recovered_on_restart()
     {
