@@ -11,8 +11,8 @@ public partial class TaskService
     /// <summary>
     /// Создание с отчётом. ExternalId сравнивается ordinal в рамках проекта; существующая задача
     /// возвращается без изменений. Повторяющиеся ключи в запросе запрещены. Dry-run ничего не записывает;
-    /// выданные им id и номера предварительны. Связи по ref допустимы только между новыми строками.
-    /// Continue сохраняет независимые строки; ссылки в этом режиме не поддерживаются.
+    /// выданные им id и номера предварительны. Существующие задачи не изменяются.
+    /// Continue разрешает ссылки на существующие задачи и ранее созданные строки; прямые ссылки на новые строки запрещены.
     /// </summary>
     public async Task<BatchResult> ImportBatch(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
         BatchMode mode = BatchMode.Atomic, bool dryRun = false, CancellationToken ct = default)
@@ -37,7 +37,6 @@ public partial class TaskService
                 if (c.ExternalId != null && (string.IsNullOrWhiteSpace(c.ExternalId) || c.ExternalId.Length > 500)) error = "ExternalId: expected 1–500 non-blank characters";
                 else if (c.ExternalId != null && !external.Add(c.ExternalId)) error = "ExternalId: duplicate in batch";
                 else if (c.Ref != null && (string.IsNullOrWhiteSpace(c.Ref) || !refs.Add(c.Ref))) error = "Ref: empty or duplicate";
-                else if (mode == BatchMode.Continue && c.Links is { Length: > 0 }) error = "Links: ref links require atomic mode";
                 else if (c.ExternalId != null && existing.TryGetValue(c.ExternalId, out var matches))
                 {
                     if (matches.Length != 1) error = "ExternalId: multiple existing tasks";
@@ -56,7 +55,12 @@ public partial class TaskService
                     try
                     {
                         var c = commands[i];
-                        var made = await CreateBatchCore(projectId, [c.Task], null, ct, dryRun, [c.ExternalId], true);
+                        var resolved = commands.Select((x, n) => (x.Ref, Result: results[n]))
+                            .Where(x => x.Ref != null && x.Result?.Task != null && x.Result.Status is BatchItemStatus.Created or BatchItemStatus.Existing or BatchItemStatus.Validated)
+                            .ToDictionary(x => x.Ref!, x => x.Result!.Task!, StringComparer.Ordinal);
+                        var made = await CreateBatchCore(projectId, [c.Task],
+                            p => ApplyBatchLinks(projectId, [c], new Dictionary<string, int>(StringComparer.Ordinal), p, ct, dryRun, resolved),
+                            ct, dryRun, [c.ExternalId], true);
                         results[i] = new(i, c.Ref, c.ExternalId, dryRun ? BatchItemStatus.Validated : BatchItemStatus.Created, made[0]);
                     }
                     catch (TaskerException e) { results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error, Error: e.Message); }
@@ -68,8 +72,11 @@ public partial class TaskService
                 {
                     var batch = pending.Select(i => commands[i]).ToArray();
                     var map = batch.Select((c, i) => (c.Ref, i)).Where(x => x.Ref != null).ToDictionary(x => x.Ref!, x => x.i, StringComparer.Ordinal);
+                    var resolved = commands.Select((x, i) => (x.Ref, Result: results[i]))
+                        .Where(x => x.Ref != null && x.Result?.Status == BatchItemStatus.Existing)
+                        .ToDictionary(x => x.Ref!, x => x.Result!.Task!, StringComparer.Ordinal);
                     var made = await CreateBatchCore(projectId, batch.Select(x => x.Task).ToArray(),
-                        p => ApplyBatchLinks(projectId, batch, map, p, ct, dryRun), ct, dryRun, batch.Select(x => x.ExternalId).ToArray(), true);
+                        p => ApplyBatchLinks(projectId, batch, map, p, ct, dryRun, resolved), ct, dryRun, batch.Select(x => x.ExternalId).ToArray(), true);
                     for (var j = 0; j < pending.Count; j++)
                     {
                         var i = pending[j];

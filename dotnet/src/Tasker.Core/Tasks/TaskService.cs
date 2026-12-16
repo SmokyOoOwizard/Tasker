@@ -182,7 +182,8 @@ public partial class TaskService(
     }
 
     private async Task ApplyBatchLinks(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
-        IReadOnlyDictionary<string, int> refs, List<TaskItem> prepared, CancellationToken ct, bool dryRun = false)
+        IReadOnlyDictionary<string, int> refs, List<TaskItem> prepared, CancellationToken ct, bool dryRun = false,
+        IReadOnlyDictionary<string, TaskItem>? resolved = null)
     {
         if (commands.All(x => x.Links is not { Length: > 0 }))
             return;
@@ -204,17 +205,23 @@ public partial class TaskService(
 
             foreach (var link in requested)
             {
-                if (string.IsNullOrWhiteSpace(link.Ref) || !refs.TryGetValue(link.Ref, out var targetIndex))
-                    throw TaskerErrors.Invalid($"Links: ref not found in the batch: {link.Ref}");
+                if (string.IsNullOrWhiteSpace(link.Ref))
+                    throw TaskerErrors.Invalid("Links: ref cannot be empty");
+                var targetId = refs.TryGetValue(link.Ref, out var targetIndex) ? prepared[targetIndex].Id
+                    : resolved != null && resolved.TryGetValue(link.Ref, out var existingTarget) ? existingTarget.Id
+                    : throw TaskerErrors.Invalid($"Links: ref not found or not yet available: {link.Ref}");
                 if (!types.TryGetValue(link.TypeId, out var type))
                     throw TaskerErrors.Invalid($"TypeId: link type not found in the project: {link.TypeId}");
 
                 var sourceId = prepared[itemIndex].Id;
-                var targetId = prepared[targetIndex].Id;
+                if (!Enum.IsDefined(link.Direction))
+                    throw TaskerErrors.Invalid("Links: invalid direction");
                 if (link.Direction == Links.LinkDirection.Inward)
                     (sourceId, targetId) = (targetId, sourceId);
                 if (sourceId == targetId)
                     throw TaskerErrors.LinkSelf();
+                if (!prepared.Any(x => x.Id == sourceId))
+                    throw TaskerErrors.Invalid("Links: existing source cannot be modified atomically");
                 if (!seen.Add((link.TypeId, sourceId, targetId)))
                     throw TaskerErrors.Invalid("Links: duplicate links");
 

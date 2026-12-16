@@ -1,0 +1,66 @@
+using Tasker.Core.Links;
+using Tasker.Core.Tasks;
+using Tasker.Tests.SeriesCore;
+using Xunit;
+
+namespace Tasker.Tests;
+
+public class BatchReferenceCoreTests
+{
+    private readonly SeriesEnv env = new();
+
+    [Theory]
+    [InlineData(BatchMode.Atomic)]
+    [InlineData(BatchMode.Continue)]
+    public async Task New_source_links_to_external_id_match_without_changing_existing(BatchMode mode)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var first = await env.TaskSvc.ImportBatch(env.Project,
+            [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")]);
+        var old = first.Items[0].Task!;
+        var result = await env.TaskSvc.ImportBatch(env.Project,
+        [
+            new("old", new("Ignored", null, env.TypeId, null), ExternalId: "old"),
+            new("new", new("New", null, env.TypeId, null), [new(type.Id, "old")], "new")
+        ], mode);
+        Assert.Equal(BatchItemStatus.Existing, result.Items[0].Status);
+        Assert.Equal(BatchItemStatus.Created, result.Items[1].Status);
+        Assert.Equal(new TaskLink(type.Id, old.Id), Assert.Single(result.Items[1].Task!.Links));
+        Assert.Empty(env.Get(old.Id).Links);
+        Assert.Equal(old.Version, env.Get(old.Id).Version);
+    }
+
+    [Theory]
+    [InlineData(BatchMode.Atomic)]
+    [InlineData(BatchMode.Continue)]
+    public async Task Existing_source_is_rejected_before_new_task_is_written(BatchMode mode)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")]);
+        var result = await env.TaskSvc.ImportBatch(env.Project,
+        [
+            new("old", new("Ignored", null, env.TypeId, null), ExternalId: "old"),
+            new("new", new("New", null, env.TypeId, null), [new(type.Id, "old", LinkDirection.Inward)])
+        ], mode);
+        Assert.Equal(BatchItemStatus.Error, result.Items[1].Status);
+        Assert.Single(env.Tasks.All());
+    }
+
+    [Fact]
+    public async Task Continue_links_to_prior_success_but_not_failed_or_future_rows()
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var result = await env.TaskSvc.ImportBatch(env.Project,
+        [
+            new("a", new("A", null, env.TypeId, null)),
+            new("b", new("B", null, env.TypeId, null), [new(type.Id, "a")]),
+            new("bad", new(" ", null, env.TypeId, null)),
+            new("c", new("C", null, env.TypeId, null), [new(type.Id, "bad")]),
+            new("d", new("D", null, env.TypeId, null), [new(type.Id, "later")]),
+            new("later", new("Later", null, env.TypeId, null))
+        ], BatchMode.Continue);
+        Assert.Equal(new[] { BatchItemStatus.Created, BatchItemStatus.Created, BatchItemStatus.Error, BatchItemStatus.Error, BatchItemStatus.Error, BatchItemStatus.Created }, result.Items.Select(x => x.Status));
+        Assert.Equal(result.Items[0].Task!.Id, Assert.Single(result.Items[1].Task!.Links).TargetId);
+        Assert.Equal(3, env.Tasks.All().Count());
+    }
+}
