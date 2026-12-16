@@ -40,6 +40,12 @@ export async function api<T>(path: string, init: { method: 'POST' | 'PATCH' | 'D
   return (response.status === 204 ? undefined : await response.json()) as T
 }
 
+export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await send(path, { method: 'GET', signal })
+  if (!response.ok) throw await toApiError(response)
+  return await response.json() as T
+}
+
 type GraphError = {
   message: string
   extensions?: { status?: number; code?: string; params?: ErrorParams | null; usages?: Usage[] | null }

@@ -11,6 +11,7 @@ import { useLoad } from '../../hooks/useLoad'
 import { loadAgents, loadAgentTokens, loadUsers, loadWorkspaceMcp, type LocalMcp } from '../../reads'
 import type { AgentToken } from '../../types'
 import { isDesktop } from '../../workspace'
+import AgentActivity from './AgentActivity'
 
 function daemonState(mcp: LocalMcp, t: Translate): { text: string; error: boolean } {
   const reason = mcp.error ?? t('web.agents.reasonInLog')
@@ -42,8 +43,11 @@ function AgentsSection() {
   const { busy, error, run } = useAction(reload)
   const [username, setUsername] = useState('')
   const [createdId, setCreatedId] = useState<string | null>(null)
+  const [activityAgent, setActivityAgent] = useState<User | null>(null)
 
   if (!data) return loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>
+
+  if (activityAgent) return <section className="card"><h2>{activityAgent.username}</h2><AgentActivity agent={activityAgent.id} full onFull={() => {}} onBack={() => setActivityAgent(null)} /></section>
 
   const userById = new Map(data.users.map((u) => [u.id, u]))
 
@@ -78,6 +82,7 @@ function AgentsSection() {
           mcp={data.mcp}
           connectOpen={agent.id === createdId}
           reload={reload}
+          showActivity={() => setActivityAgent(agent)}
         />
       ))}
 
@@ -98,12 +103,14 @@ function AgentCard({
   mcp,
   connectOpen,
   reload,
+  showActivity,
 }: {
   agent: User
   owner: User | undefined
   mcp: LocalMcp | null
   connectOpen: boolean
   reload: () => void
+  showActivity: () => void
 }) {
   const t = useT()
   const locale = useLocale()
@@ -154,6 +161,7 @@ function AgentCard({
       {error && <div className="error-message">{error}</div>}
       {mcp?.url && connecting && <LocalConnect agent={agent} mcp={mcp as LocalMcp & { url: string }} onClose={() => setConnecting(false)} />}
       {!isDesktop && <Tokens agent={agent} />}
+      <details><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
     </section>
   )
 }
