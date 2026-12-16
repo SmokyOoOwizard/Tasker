@@ -16924,6 +16924,23 @@
         }
       }
     },
+    "web.activity.openTask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open task ↗"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть задачу ↗"
+          }
+        }
+      }
+    },
     "web.activity.retry" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16954,6 +16971,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Успех"
+          }
+        }
+      }
+    },
+    "web.activity.taskMissing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The task was not found or is unavailable."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача не найдена или недоступна."
           }
         }
       }

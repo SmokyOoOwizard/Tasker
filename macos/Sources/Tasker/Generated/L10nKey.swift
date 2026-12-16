@@ -951,6 +951,8 @@ enum L10nKey: String, CaseIterable, Sendable {
     case webProfilePasswordHint = "web.profile.passwordHint"
     case webProfileRepeatPassword = "web.profile.repeatPassword"
     case webProfileChangePassword = "web.profile.changePassword"
+    case webActivityOpenTask = "web.activity.openTask"
+    case webActivityTaskMissing = "web.activity.taskMissing"
     case webActivityTitle = "web.activity.title"
     case webActivityLead = "web.activity.lead"
     case webActivityMore = "web.activity.more"

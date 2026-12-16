@@ -950,6 +950,8 @@
     "web.profile.passwordHint": {"ru": "Не короче 8 символов. После смены пароля другие устройства выйдут из Tasker.", "en": "At least 8 characters. After the password changes, other devices will be signed out of Tasker."},
     "web.profile.repeatPassword": {"ru": "Повторите новый пароль", "en": "Repeat the new password"},
     "web.profile.changePassword": {"ru": "Сменить пароль", "en": "Change password"},
+    "web.activity.openTask": {"ru": "Открыть задачу ↗", "en": "Open task ↗"},
+    "web.activity.taskMissing": {"ru": "Задача не найдена или недоступна.", "en": "The task was not found or is unavailable."},
     "web.activity.title": {"ru": "Журнал действий", "en": "Activity log"},
     "web.activity.lead": {"ru": "Изменяющие вызовы MCP · время в вашем часовом поясе", "en": "MCP write calls · times in your time zone"},
     "web.activity.more": {"ru": "Показать ещё", "en": "Show more"},
