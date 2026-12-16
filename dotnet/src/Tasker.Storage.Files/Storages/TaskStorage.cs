@@ -73,6 +73,10 @@ internal class TaskStorage(TaskerDirectory directory, WorkspaceIndex index) : IT
             return versions;
         }, ct);
 
+    public Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default) =>
+        throw new NotSupportedException("Mixed task batches are not supported by file storage");
+
     /// <summary>Файл переименовывается вместе с заголовком; задача со старым именем (Guid) получает новое при первой же записи.</summary>
     public Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default) =>
         files.Update(task, expectedVersion, ct);

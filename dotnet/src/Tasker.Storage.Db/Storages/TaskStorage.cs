@@ -385,6 +385,55 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
         return Enumerable.Repeat(DbVersion.ToText(DbVersion.Initial), tasks.Count).ToArray();
     }
 
+    public async Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default)
+    {
+        var all = adds.Concat(updates.Select(x => x.Task)).ToArray();
+        if (all.Select(x => x.ProjectId).Distinct().Skip(1).Any())
+            throw new ArgumentException("All tasks in a batch must belong to the same project");
+        if (all.Select(x => x.Id).Distinct().Count() != all.Length)
+            throw new ArgumentException("A batch cannot contain the same task id twice");
+        if (all.Length == 0) return ([], []);
+
+        var outer = context.Database.CurrentTransaction;
+        if (outer != null && !outer.SupportsSavepoints)
+            throw new NotSupportedException("Mixed task batches require transaction savepoints");
+        var own = outer == null ? await context.Database.BeginTransactionAsync(ct) : null;
+        var transaction = outer ?? own!;
+        var savepoint = "task_batch_" + Guid.NewGuid().ToString("N");
+        await using (own)
+        {
+            if (outer != null) await transaction.CreateSavepointAsync(savepoint, ct);
+            try
+            {
+                var versions = new string[updates.Count];
+                for (var i = 0; i < updates.Count; i++)
+                {
+                    var version = await Update(updates[i].Task, updates[i].ExpectedVersion, ct);
+                    if (version == null)
+                    {
+                        if (outer != null) await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                        else await transaction.RollbackAsync(CancellationToken.None);
+                        if (outer != null) await transaction.ReleaseSavepointAsync(savepoint, CancellationToken.None);
+                        return null;
+                    }
+                    versions[i] = version;
+                }
+                var added = await AddMany(adds, ct);
+                if (outer != null) await transaction.ReleaseSavepointAsync(savepoint, ct);
+                else await transaction.CommitAsync(ct);
+                return (added, versions);
+            }
+            catch
+            {
+                if (outer != null) await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                else await transaction.RollbackAsync(CancellationToken.None);
+                if (outer != null) await transaction.ReleaseSavepointAsync(savepoint, CancellationToken.None);
+                throw;
+            }
+        }
+    }
+
     private static TaskDbModel Model(TaskItem task) => new()
     {
         Id = task.Id,

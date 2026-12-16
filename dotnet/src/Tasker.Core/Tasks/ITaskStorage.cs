@@ -5,6 +5,8 @@ namespace Tasker.Core.Tasks;
 /// <summary>Тип собственного поля (и его перечисление — у типа enum).</summary>
 public record OwnFieldKind(Fields.FieldType Type, Guid? EnumId);
 
+public record VersionedTaskUpdate(TaskItem Task, string ExpectedVersion);
+
 /// <summary>
 /// Хранилище задач. Реализации: Tasker.Storage.Db (SQLite / Postgres)
 /// и Tasker.Storage.Files (папка .tasker в рабочем каталоге).
@@ -107,6 +109,18 @@ public interface ITaskStorage
     /// неопределён до восстановления. Гарантия сохранности при отключении питания не заявляется.
     /// </summary>
     Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default);
+
+    /// <summary>
+    /// Atomic mixed batch in one project. IDs must be distinct across both lists. Returns
+    /// versions in input order, or null when any update is missing or has a stale version.
+    /// On mismatch or exception no batch writes remain, including within an outer transaction;
+    /// a successful call inside one is still subject to its commit/rollback. The caller must
+    /// provide any required edit-lock protection; this API only checks task versions.
+    /// Unsupported implementations throw NotSupportedException before writing.
+    /// </summary>
+    Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default) =>
+        throw new NotSupportedException("Mixed task batches are not supported by this storage");
 
     Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default);
     Task<bool> Delete(Guid projectId, Guid id, string expectedVersion, CancellationToken ct = default);

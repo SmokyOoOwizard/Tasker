@@ -114,6 +114,48 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Mixed_batch_persists_add_and_versioned_update()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var storage = scope.Resolve<ITaskStorage>();
+        var existing = NewTask();
+        var version = await storage.Add(existing);
+        var added = NewTask();
+        var result = await storage.ApplyMixedBatch([added], [new(existing with { Title = "Changed" }, version)]);
+        Assert.NotNull(result);
+        Assert.Single(result.Value.Added);
+        Assert.Single(result.Value.Updated);
+        Assert.Equal("Changed", (await storage.GetById(_projectId, existing.Id))!.Title);
+        Assert.NotNull(await storage.GetById(_projectId, added.Id));
+    }
+
+    [Fact]
+    public async Task Mixed_batch_mismatch_rolls_back_to_savepoint_without_losing_outer_work()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var storage = scope.Resolve<ITaskStorage>();
+        var first = NewTask();
+        var second = NewTask();
+        var firstVersion = await storage.Add(first);
+        await storage.Add(second);
+        var outerTask = NewTask();
+        var added = NewTask();
+        await scope.Resolve<IWriteScope>().Exclusive(_projectId, async () =>
+        {
+            await storage.Add(outerTask);
+            var result = await storage.ApplyMixedBatch([added],
+                [new(first with { Title = "Changed" }, firstVersion), new(second, "99999")]);
+            Assert.Null(result);
+            return true;
+        });
+        await using var fresh = _container.BeginLifetimeScope();
+        var verify = fresh.Resolve<ITaskStorage>();
+        Assert.Equal("Task", (await verify.GetById(_projectId, first.Id))!.Title);
+        Assert.Null(await verify.GetById(_projectId, added.Id));
+        Assert.NotNull(await verify.GetById(_projectId, outerTask.Id));
+    }
+
+    [Fact]
     public async Task TaskFilter_TitleContains_ignores_case()
     {
         await using var scope = _container.BeginLifetimeScope();
