@@ -1,0 +1,41 @@
+using Tasker.Core.Tasks;
+
+namespace Tasker.Core.AgentActivity;
+
+/// <summary>
+/// Task content only, never transport arguments, authorization headers or tokens. It can contain sensitive
+/// user-entered data; access must require both agent management and current project visibility.
+/// </summary>
+public sealed record TaskContentSnapshot(Guid ProjectId, Guid TaskId, string Title, string? Description,
+    IReadOnlyList<TaskField> Fields)
+{
+    public static TaskContentSnapshot FromTask(TaskItem task) => new(task.ProjectId, task.Id, task.Title, task.Description,
+        task.Fields.Select(field => new TaskField(field.FieldId, field.Values.ToArray(), field.Own)).ToArray());
+}
+
+public sealed record TaskTextChange(string? Before, string? After);
+public sealed record TaskFieldChange(Guid FieldId, TaskField? Before, TaskField? After);
+public sealed record TaskContentDiff(TaskTextChange? Title, TaskTextChange? Description, IReadOnlyList<TaskFieldChange> Fields);
+
+public static class TaskContentChanges
+{
+    public static TaskContentDiff Compare(TaskContentSnapshot before, TaskContentSnapshot after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        if (before.ProjectId != after.ProjectId || before.TaskId != after.TaskId)
+            throw new ArgumentException("Snapshots must describe the same task in the same project.", nameof(after));
+        var oldFields = before.Fields.ToDictionary(x => x.FieldId);
+        var newFields = after.Fields.ToDictionary(x => x.FieldId);
+        var fields = new List<TaskFieldChange>();
+        foreach (var id in oldFields.Keys.Union(newFields.Keys).Order())
+        {
+            oldFields.TryGetValue(id, out var oldField);
+            newFields.TryGetValue(id, out var newField);
+            if (oldField is null || newField is null || oldField.Own != newField.Own || !oldField.Values.SequenceEqual(newField.Values))
+                fields.Add(new(id, oldField, newField));
+        }
+        return new(before.Title == after.Title ? null : new(before.Title, after.Title),
+            before.Description == after.Description ? null : new(before.Description, after.Description), fields);
+    }
+}

@@ -3,8 +3,8 @@ using Tasker.Core.Tasks;
 namespace Tasker.Core.AgentActivity;
 
 /// <summary>
-/// A deliberately narrow projection for a future activity journal. Free text and custom field values
-/// may contain credentials or sensitive data and must not be copied into journal records.
+/// Identifier-only projection for status and type changes. User content is handled separately by
+/// TaskContentSnapshot and requires the same strict authorization as the original task.
 /// Names are resolved at read time, subject to project access; an absent name can be shown as an id.
 /// </summary>
 public sealed record TaskActivitySnapshot(Guid ProjectId, Guid TaskId, Guid StatusId, Guid TypeId)
