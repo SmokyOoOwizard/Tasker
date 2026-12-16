@@ -374,6 +374,34 @@ public sealed class DbAgentRightsTests : AgentRightsContract
     }
 
     [Fact]
+    public async Task Activity_reader_requires_agent_owner_and_visible_existing_project()
+    {
+        var setup = await NewSetup();
+        var agent = await NewAgent(setup, null);
+        var foreign = Guid.NewGuid(); var admin = Guid.NewGuid(); var hiddenProject = Guid.NewGuid();
+        await Run(async scope => {
+            var users = scope.Resolve<IUserStorage>();
+            foreach (var (id, isAdmin) in new[] { (foreign, false), (admin, true) })
+                await users.Add(new User { Id = id, Username = "u" + id.ToString("N")[..8], Email = id + "@example.com", IsAdmin = isAdmin, CreatedAt = DateTimeOffset.UtcNow, Version = "" }, null);
+            await scope.Resolve<IProjectStorage>().Add(new Project { Id = hiddenProject, Name = "Hidden", CreatedAt = DateTimeOffset.UtcNow, Version = "" });
+            return 0;
+        });
+        var path = Path.Combine(_root, "activity.db");
+        var store = new Tasker.Storage.Files.Storages.TaskActivityStore(path);
+        foreach (var project in new[] { setup.Project, hiddenProject, Guid.NewGuid() })
+            await store.Append(new(agent, project, Guid.NewGuid(), Tasker.Core.AgentActivity.TaskActivityOperation.Create, Tasker.Core.AgentActivity.TaskActivityOutcome.Success, DateTimeOffset.UtcNow));
+        async Task<IReadOnlyList<Tasker.Core.AgentActivity.TaskActivityPageItem>?> Read(Guid actor) => await Run(async scope => {
+            var core = As(scope, actor);
+            var access = new MemberProjectAccess(core.CurrentUser, scope.Resolve<IUserStorage>(), scope.Resolve<IProjectMemberStorage>());
+            return await new Tasker.Core.AgentActivity.AgentActivityReader(core.Agents, access, scope.Resolve<IProjectStorage>(), store).Read(agent, null, 100);
+        });
+        Assert.Single((await Read(setup.Human))!);
+        Assert.Null(await Read(foreign));
+        Assert.Equal(2, (await Read(admin))!.Count);
+        await Assert.ThrowsAsync<TaskerForbiddenException>(() => Read(agent));
+    }
+
+    [Fact]
     public async Task Rights_are_per_project_and_a_person_changes_them_later()
     {
         var s = await NewSetup();
