@@ -42,6 +42,43 @@ public class TaskImportConsoleTests
         Assert.Equal(2, r.Json["errors"]![0]!["line"]!.GetValue<int>());
     }
 
+    [Theory, MemberData(nameof(TestWorkspace.Storages), MemberType = typeof(TestWorkspace))]
+    public async Task Jsonl_syntax_errors_are_row_errors_and_atomic_import_writes_nothing(string storage)
+    {
+        using var home = new IsolatedHome(); using var ws = TestWorkspace.Create(storage); await Seed(ws);
+        const string input = "{\"title\":\"A\",\"type\":\"Bug\"}\n{bad}\n42\n{\"title\":\"B\",\"type\":\"Bug\"}\n";
+        var atomic = await ws.RunWithInput(input, false, "task", "import", "-", "--format", "jsonl", "--json");
+        Assert.Equal(1, atomic.Code); Assert.Equal(0, atomic.Json["created"]!.GetValue<int>());
+        var list = await ws.Run("task", "list", "--json"); Assert.Empty(list.Json["data"]!.AsArray());
+        var result = await ws.RunWithInput(input, false, "task", "import", "-", "--format", "jsonl", "--continue", "--json");
+        Assert.Equal(1, result.Code); Assert.Equal(2, result.Json["created"]!.GetValue<int>());
+        Assert.Equal(new[] { 2, 3 }, result.Json["errors"]!.AsArray().Select(e => e!["line"]!.GetValue<int>()));
+        Assert.Equal(new[] { 1, 4 }, result.Json["items"]!.AsArray().Select(e => e!["line"]!.GetValue<int>()));
+    }
+
+    [Fact]
+    public async Task Csv_column_errors_preserve_multiline_record_boundaries()
+    {
+        using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);
+        const string input = "title,type,description\r\nA,Bug,\"first\nsecond\"\r\nbad,only\r\nB,Bug,ok\r\n";
+        var atomic = await ws.RunWithInput(input, false, "task", "import", "-", "--format", "csv", "--json");
+        Assert.Equal(1, atomic.Code); Assert.Equal(0, atomic.Json["created"]!.GetValue<int>());
+        var result = await ws.RunWithInput(input, false, "task", "import", "-", "--format", "csv", "--continue", "--json");
+        Assert.Equal(1, result.Code); Assert.Equal(2, result.Json["created"]!.GetValue<int>());
+        Assert.Equal(4, result.Json["errors"]![0]!["line"]!.GetValue<int>());
+        Assert.Equal(new[] { 2, 5 }, result.Json["items"]!.AsArray().Select(e => e!["line"]!.GetValue<int>()));
+        Assert.Equal("first\nsecond", result.Json["tasks"]![0]!["description"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Csv_ambiguous_quote_error_is_fatal_even_with_continue()
+    {
+        using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);
+        var result = await ws.RunWithInput("title,type\nA,Bug\n\"broken,Bug\nB,Bug\n", false, "task", "import", "-", "--format", "csv", "--continue", "--json");
+        Assert.NotEqual(0, result.Code);
+        var list = await ws.Run("task", "list", "--json"); Assert.Empty(list.Json["data"]!.AsArray());
+    }
+
     [Fact]
     public async Task Csv_quotes_and_dry_run_are_safe()
     {

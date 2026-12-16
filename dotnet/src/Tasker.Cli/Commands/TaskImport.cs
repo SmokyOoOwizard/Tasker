@@ -25,8 +25,9 @@ internal static class TaskImport
             var path = parse.GetRequiredValue(file);
             var text = path == "-" ? await ctx.Input.ReadToEndAsync(ctx.Ct) : await File.ReadAllTextAsync(path, ctx.Ct);
             var kind = parse.GetValue(format)?.ToLowerInvariant() ?? (path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? "csv" : path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".ndjson", StringComparison.OrdinalIgnoreCase) ? "jsonl" : text.TrimStart('\uFEFF', ' ', '\r', '\n', '\t').StartsWith('[') ? "json" : "jsonl");
-            var rows = Parse(text, kind);
-            if (rows.Count > TaskService.MaxBatchSize)
+            var errors = new List<(int Line, string Message)>();
+            var rows = Parse(text, kind, errors);
+            if (rows.Count + errors.Count > TaskService.MaxBatchSize)
                 throw new CliException($"At most {TaskService.MaxBatchSize} tasks per import");
             var project = await ctx.ProjectId();
             var types = await ctx.Get<ITaskTypeStorage>().GetAll(project, ctx.Ct);
@@ -34,7 +35,6 @@ internal static class TaskImport
             var fields = await ctx.Get<FieldService>().GetAll(project, ctx.Ct);
             var linkTypes = await ctx.Get<LinkTypeService>().GetAll(project, ctx.Ct);
             var commands = new List<(int Line, CreateBatchTask Task)>();
-            var errors = new List<(int Line, string Message)>();
             foreach (var row in rows)
             {
                 try
@@ -114,7 +114,7 @@ internal static class TaskImport
         throw new CliException($"{name} must be a string or array of strings");
     }
 
-    internal static List<Row> Parse(string text, string format)
+    internal static List<Row> Parse(string text, string format, List<(int Line, string Message)> errors)
     {
         text = text.TrimStart('\uFEFF');
         try
@@ -131,18 +131,22 @@ internal static class TaskImport
                 for (var i = 0; i < lines.Length; i++)
                 {
                     if (string.IsNullOrWhiteSpace(lines[i])) continue;
-                    try { rows.Add(new Row(i + 1, JsonNode.Parse(lines[i]) as JsonObject ?? throw new CliException($"Line {i + 1} must be an object"))); }
-                    catch (JsonException e) { throw new CliException($"Line {i + 1}: {e.Message}"); }
+                    try
+                    {
+                        if (JsonNode.Parse(lines[i]) is JsonObject obj) rows.Add(new Row(i + 1, obj));
+                        else errors.Add((i + 1, "Expected a JSON object"));
+                    }
+                    catch (JsonException e) { errors.Add((i + 1, $"Invalid JSON: {e.Message}")); }
                 }
                 return rows;
             }
-            if (format == "csv") return Csv(text);
+            if (format == "csv") return Csv(text, errors);
             throw new CliException("Format must be json, jsonl or csv");
         }
         catch (JsonException e) { throw new CliException($"Invalid JSON: {e.Message}"); }
     }
 
-    private static List<Row> Csv(string text)
+    private static List<Row> Csv(string text, List<(int Line, string Message)> errors)
     {
         var records = new List<(int Line, List<string> Cells)>();
         var cells = new List<string>(); var cell = new StringBuilder();
@@ -170,12 +174,18 @@ internal static class TaskImport
         if (records.Count == 0) return [];
         var headers = records[0].Cells;
         if (headers.Any(string.IsNullOrWhiteSpace) || headers.Distinct(StringComparer.Ordinal).Count() != headers.Count) throw new CliException("CSV headers must be non-empty and unique");
-        return records.Skip(1).Select(r =>
+        var rows = new List<Row>();
+        foreach (var r in records.Skip(1))
         {
-            if (r.Cells.Count != headers.Count) throw new CliException($"Line {r.Line}: expected {headers.Count} CSV columns, got {r.Cells.Count}");
+            if (r.Cells.Count != headers.Count)
+            {
+                errors.Add((r.Line, $"Expected {headers.Count} CSV columns, got {r.Cells.Count}"));
+                continue;
+            }
             var data = new JsonObject();
             for (var i = 0; i < headers.Count; i++) if (r.Cells[i].Length > 0) data[headers[i]] = r.Cells[i];
-            return new Row(r.Line, data);
-        }).ToList();
+            rows.Add(new Row(r.Line, data));
+        }
+        return rows;
     }
 }
