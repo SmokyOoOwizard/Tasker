@@ -306,6 +306,106 @@
         ]
       }
     },
+    "/api/agents/{id}/activity": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "getAgentActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "beforeSequence",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskActivityPageItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "x-tasker-modes": [
+          "local",
+          "server"
+        ]
+      }
+    },
     "/api/agents/{id}/tokens": {
       "post": {
         "tags": [
@@ -10152,6 +10252,110 @@
           }
         }
       },
+      "TaskActivityEntry": {
+        "required": [
+          "agentId",
+          "operation",
+          "outcome",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "operation": {
+            "$ref": "#/components/schemas/TaskActivityOperation"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TaskActivityOutcome"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskContentSnapshot"
+              }
+            ],
+            "nullable": true
+          },
+          "after": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskContentSnapshot"
+              }
+            ],
+            "nullable": true
+          },
+          "tool": {
+            "type": "string",
+            "nullable": true
+          },
+          "entityKind": {
+            "type": "string",
+            "nullable": true
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "commentBefore": {
+            "type": "string",
+            "nullable": true
+          },
+          "commentAfter": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "TaskActivityOperation": {
+        "type": "string",
+        "enum": [
+          "create",
+          "update",
+          "delete",
+          "other"
+        ]
+      },
+      "TaskActivityOutcome": {
+        "type": "string",
+        "enum": [
+          "success",
+          "error"
+        ]
+      },
+      "TaskActivityPageItem": {
+        "required": [
+          "sequence",
+          "entry"
+        ],
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/TaskActivityEntry"
+          }
+        }
+      },
       "TaskCommentView": {
         "required": [
           "id",
@@ -10210,6 +10414,38 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "TaskContentSnapshot": {
+        "required": [
+          "projectId",
+          "taskId",
+          "title",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskField"
+            }
           }
         }
       },
