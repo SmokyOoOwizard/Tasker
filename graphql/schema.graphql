@@ -402,6 +402,7 @@ type TaskComment {
 type TaskDetails {
   id: UUID!
   projectId: UUID!
+  externalId: String
   title: String!
   description: String
   typeId: UUID!
@@ -438,6 +439,7 @@ type TaskFieldView {
 type TaskItem {
   id: UUID!
   projectId: UUID!
+  externalId: String
   title: String!
   description: String
   typeId: UUID!
@@ -466,6 +468,7 @@ type TaskLinkView {
 type TaskListItem {
   id: UUID!
   projectId: UUID!
+  externalId: String
   title: String!
   description: String
   typeId: UUID!
@@ -554,6 +557,7 @@ type TaskSeriesNumber {
 type TaskTreeItem {
   id: UUID!
   projectId: UUID!
+  externalId: String
   title: String!
   description: String
   typeId: UUID!
