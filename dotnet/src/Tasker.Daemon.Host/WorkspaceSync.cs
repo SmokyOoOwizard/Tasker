@@ -25,6 +25,8 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
     private readonly Dictionary<string, string> _failed = new();
     // Последнее сообщенное состояние серий по областям: в лог пишем, только когда оно изменилось.
     private readonly Dictionary<string, string> _reported = new();
+    // Последнее сообщенное состояние форматов файлов по областям: в лог пишем, только когда оно изменилось.
+    private readonly Dictionary<string, (int Old, int Newer)> _formatsReported = new();
     private readonly HashSet<string> _unsupportedReported = new();
     private IReadOnlyList<WorkspaceEntry> _desired = [];
     private bool _disposed;
@@ -77,8 +79,15 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
 
         var problems = await lease.Sync(SyncResult.ProblemsShown, ct);
         var series = await ComputeSeries(lease, ct);
+        var formats = await CheckFormats(lease, ct);
         Report(location.Id, location.Path, series);
-        return new SyncResult(location.Path, problems?.TotalCount ?? 0, problems?.Data ?? []) { Series = series };
+        ReportFormats(location.Id, location.Path, formats);
+        return new SyncResult(location.Path, problems?.TotalCount ?? 0, problems?.Data ?? [])
+        {
+            Series = series,
+            OldFormatCount = formats.Old,
+            NewerFormatCount = formats.Newer
+        };
     }
 
     public async Task<SearchResult?> Search(WorkspaceLocation location, SearchRequest request, CancellationToken ct)
@@ -112,6 +121,27 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         {
             return [new ProjectSeriesHealth(Guid.Empty, "(workspace)", [], [], 0, 0, $"cannot check the series: {e.Message}")];
         }
+    }
+
+    private static async Task<(int Old, int Newer)> CheckFormats(WorkspaceLease lease, CancellationToken ct)
+    {
+        var report = await lease.Resolve<IFileMigration>().Run(new MigrationOptions(DryRun: true), ct);
+        return (report.Migrated.Length, report.Newer.Length);
+    }
+
+    private void ReportFormats(string id, string path, (int Old, int Newer) formats)
+    {
+        lock (_formatsReported)
+        {
+            if (_formatsReported.TryGetValue(id, out var reported) && reported == formats)
+                return;
+            _formatsReported[id] = formats;
+        }
+
+        if (formats.Old > 0)
+            Log.Warning("Workspace {Path}: {Count} file(s) are in an old format: run 'tasker migrate'", path, formats.Old);
+        if (formats.Newer > 0)
+            Log.Warning("Workspace {Path}: {Count} file(s) use a newer format: update Tasker", path, formats.Newer);
     }
 
     /// <summary>
@@ -204,6 +234,8 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
             _open.Remove(id);
             lock (_reported)
                 _reported.Remove(id);
+            lock (_formatsReported)
+                _formatsReported.Remove(id);
         }
         foreach (var id in _failed.Keys.Where(x => !ids.Contains(x)).ToArray())
             _failed.Remove(id);
@@ -245,7 +277,9 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         {
             try
             {
-                Report(location.Id, location.Path, await ComputeSeries(_open[location.Id].Lease, CancellationToken.None));
+                var lease = _open[location.Id].Lease;
+                Report(location.Id, location.Path, await ComputeSeries(lease, CancellationToken.None));
+                ReportFormats(location.Id, location.Path, await CheckFormats(lease, CancellationToken.None));
             }
             catch (Exception e)
             {

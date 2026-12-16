@@ -10127,7 +10127,9 @@
           "path",
           "problemCount",
           "problems",
-          "series"
+          "series",
+          "oldFormatCount",
+          "newerFormatCount"
         ],
         "type": "object",
         "properties": {
@@ -10149,6 +10151,14 @@
             "items": {
               "$ref": "#/components/schemas/ProjectSeriesHealth"
             }
+          },
+          "oldFormatCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newerFormatCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

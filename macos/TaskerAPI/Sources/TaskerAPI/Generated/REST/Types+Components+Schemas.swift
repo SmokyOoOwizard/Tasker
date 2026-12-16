@@ -2721,6 +2721,10 @@ extension Components {
             public var problems: [Components.Schemas.WorkspaceProblem]
             /// - Remark: Generated from `#/components/schemas/SyncResult/series`.
             public var series: [Components.Schemas.ProjectSeriesHealth]
+            /// - Remark: Generated from `#/components/schemas/SyncResult/oldFormatCount`.
+            public var oldFormatCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/SyncResult/newerFormatCount`.
+            public var newerFormatCount: Swift.Int32
             /// Creates a new `SyncResult`.
             ///
             /// - Parameters:
@@ -2728,22 +2732,30 @@ extension Components {
             ///   - problemCount:
             ///   - problems:
             ///   - series:
+            ///   - oldFormatCount:
+            ///   - newerFormatCount:
             public init(
                 path: Swift.String,
                 problemCount: Swift.Int32,
                 problems: [Components.Schemas.WorkspaceProblem],
-                series: [Components.Schemas.ProjectSeriesHealth]
+                series: [Components.Schemas.ProjectSeriesHealth],
+                oldFormatCount: Swift.Int32,
+                newerFormatCount: Swift.Int32
             ) {
                 self.path = path
                 self.problemCount = problemCount
                 self.problems = problems
                 self.series = series
+                self.oldFormatCount = oldFormatCount
+                self.newerFormatCount = newerFormatCount
             }
             public enum CodingKeys: String, CodingKey {
                 case path
                 case problemCount
                 case problems
                 case series
+                case oldFormatCount
+                case newerFormatCount
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskCommentView`.
