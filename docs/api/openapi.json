@@ -11155,7 +11155,8 @@
         "required": [
           "kind",
           "path",
-          "state"
+          "state",
+          "pendingWatcherEvents"
         ],
         "type": "object",
         "properties": {
@@ -11175,6 +11176,16 @@
           "error": {
             "type": "string",
             "nullable": true
+          },
+          "lastCacheReconcileAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "pendingWatcherEvents": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       }
