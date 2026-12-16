@@ -462,6 +462,36 @@ public class TaskServiceSeriesTests
     }
 
     [Fact]
+    public async Task Import_batch_reuses_external_ids_and_dry_run_does_not_write()
+    {
+        var input = new[] { new CreateBatchTask("a", new CreateTask("A", null, _env.TypeId, null), ExternalId: "source:1") };
+        var preview = await _env.TaskSvc.ImportBatch(_env.Project, input, dryRun: true);
+        Assert.Equal(BatchItemStatus.Validated, preview.Items[0].Status);
+        Assert.Empty(_env.Tasks.All());
+        var first = await _env.TaskSvc.ImportBatch(_env.Project, input);
+        var second = await _env.TaskSvc.ImportBatch(_env.Project, input);
+        Assert.Equal(BatchItemStatus.Created, first.Items[0].Status);
+        Assert.Equal(BatchItemStatus.Existing, second.Items[0].Status);
+        Assert.Equal(first.Items[0].Task!.Id, second.Items[0].Task!.Id);
+        Assert.Single(_env.Tasks.All());
+    }
+
+    [Fact]
+    public async Task Import_batch_continue_reports_invalid_rows_and_atomic_writes_nothing()
+    {
+        var input = new[] {
+            new CreateBatchTask(null, new CreateTask("good", null, _env.TypeId, null)),
+            new CreateBatchTask(null, new CreateTask(" ", null, _env.TypeId, null)) };
+        var atomic = await _env.TaskSvc.ImportBatch(_env.Project, input);
+        Assert.All(atomic.Items, x => Assert.Equal(BatchItemStatus.Error, x.Status));
+        Assert.Empty(_env.Tasks.All());
+        var partial = await _env.TaskSvc.ImportBatch(_env.Project, input, BatchMode.Continue);
+        Assert.Equal(BatchItemStatus.Created, partial.Items[0].Status);
+        Assert.Equal(BatchItemStatus.Error, partial.Items[1].Status);
+        Assert.Single(_env.Tasks.All());
+    }
+
+    [Fact]
     public async Task Create_batch_adds_all_tasks_once_and_allocates_consecutive_series_numbers()
     {
         var series = _env.AddSeries("TSK");

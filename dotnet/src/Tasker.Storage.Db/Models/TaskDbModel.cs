@@ -6,6 +6,7 @@ internal class TaskDbModel
     public Guid ProjectId { get; set; }
     public required string Title { get; set; }
     public string? Description { get; set; }
+    public string? ExternalId { get; set; }
 
     public Guid TypeId { get; set; }
     public Guid StatusId { get; set; }

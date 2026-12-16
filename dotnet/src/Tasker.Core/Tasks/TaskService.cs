@@ -20,7 +20,7 @@ public record NewTaskLink(Guid TypeId, Guid TaskId, Links.LinkDirection Directio
 /// изменение которых не входит в prepared batch. Все <see cref="Links"/> указывают только на <see cref="Ref"/>
 /// другой задачи этого же пакета.
 /// </remarks>
-public record CreateBatchTask(string? Ref, CreateTask Task, BatchTaskLink[]? Links = null);
+public record CreateBatchTask(string? Ref, CreateTask Task, BatchTaskLink[]? Links = null, string? ExternalId = null);
 
 /// <summary>Связь с другой новой задачей пакета по её локальному <see cref="Ref"/>.</summary>
 public record BatchTaskLink(Guid TypeId, string Ref, Links.LinkDirection Direction = Links.LinkDirection.Outward);
@@ -118,18 +118,18 @@ public partial class TaskService(
     }
 
     private async Task<TaskItem[]> CreateBatchCore(Guid projectId, IReadOnlyList<CreateTask> commands,
-        Func<List<TaskItem>, Task>? applyLinks, CancellationToken ct)
+        Func<List<TaskItem>, Task>? applyLinks, CancellationToken ct, bool dryRun = false, IReadOnlyList<string?>? externalIds = null, bool scopeHeld = false)
     {
         if (commands.Any(x => x.Links is { Length: > 0 }))
             throw TaskerErrors.Invalid("Links: batch creation does not support links to existing tasks");
 
-        return await writes.Exclusive(projectId, async () =>
+        async Task<TaskItem[]> Prepare()
         {
             var seriesNumbers = new Dictionary<Guid, int>();
             var knownSeries = new HashSet<Guid>();
             var prepared = new List<TaskItem>(commands.Count);
 
-            foreach (var command in commands)
+            foreach (var (command, commandIndex) in commands.Select((command, index) => (command, index)))
             {
                 var title = Validate.Name(command.Title, ErrorField.Title, MaxTitleLength);
                 var (type, set) = await GetType(projectId, command.TypeId, ct);
@@ -146,6 +146,7 @@ public partial class TaskService(
                     Id = Guid.NewGuid(),
                     ProjectId = projectId,
                     Title = title,
+                    ExternalId = externalIds?[commandIndex],
                     Description = Validate.Description(command.Description),
                     TypeId = type.Id,
                     StatusId = statusId,
@@ -172,13 +173,16 @@ public partial class TaskService(
             if (applyLinks != null)
                 await applyLinks(prepared);
 
+            if (dryRun)
+                return prepared.ToArray();
             var versions = await tasks.AddMany(prepared, ct);
             return prepared.Select((task, index) => task with { Version = versions[index] }).ToArray();
-        }, ct);
+        }
+        return scopeHeld ? await Prepare() : await writes.Exclusive(projectId, Prepare, ct);
     }
 
     private async Task ApplyBatchLinks(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
-        IReadOnlyDictionary<string, int> refs, List<TaskItem> prepared, CancellationToken ct)
+        IReadOnlyDictionary<string, int> refs, List<TaskItem> prepared, CancellationToken ct, bool dryRun = false)
     {
         if (commands.All(x => x.Links is not { Length: > 0 }))
             return;
@@ -228,7 +232,8 @@ public partial class TaskService(
 
         // SQLite enforces task_links.type_id as a FK. This is after all validation and remains
         // inside the write scope/transaction; Files follows the existing link-write convention.
-        await links.EnsureDefaults(projectId, ct);
+        if (!dryRun)
+            await links.EnsureDefaults(projectId, ct);
         foreach (var group in edges.GroupBy(x => x.SourceId))
         {
             var index = prepared.FindIndex(x => x.Id == group.Key);

@@ -112,6 +112,7 @@ internal static class TaskFile
     {
         Id = task.Id,
         Title = task.Title,
+        ExternalId = task.ExternalId,
         TypeId = task.TypeId,
         StatusId = task.StatusId,
         CreatedAt = task.CreatedAt,
@@ -142,6 +143,7 @@ internal static class TaskFile
         Id = file.Model.Id,
         ProjectId = projectId,
         Title = file.Model.Title ?? "",
+        ExternalId = file.Model.ExternalId,
         Description = file.Model.Description,
         TypeId = file.Model.TypeId,
         StatusId = file.Model.StatusId,
@@ -173,6 +175,7 @@ internal static class TaskFile
     {
         public Guid Id { get; set; }
         public string? Title { get; set; }
+        public string? ExternalId { get; set; }
         public Guid TypeId { get; set; }
         public Guid StatusId { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
