@@ -55,6 +55,9 @@ public static class TaskerWebApp
 
             x.RegisterModule<CoreModule>();
             x.RegisterModule<WebModule>();
+            // Runtime следит за файлами; изолированный тест хоста может заменить опцию до сборки
+            // контейнера, не вводя externally-set test-only переменную окружения.
+            x.RegisterInstance(new Workspaces.WorkspaceRegistryOptions()).AsSelf().SingleInstance();
             // Десктоп: хранилище не общее, а своё у каждой открытой рабочей области (см. WorkspaceRegistry).
             if (mode == TaskerMode.Server)
                 x.RegisterStorage(files, db);

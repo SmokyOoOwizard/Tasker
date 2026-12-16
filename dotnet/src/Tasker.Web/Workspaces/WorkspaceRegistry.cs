@@ -27,7 +27,10 @@ namespace Tasker.Web.Workspaces;
 /// адресу <c>/mcp</c>, область там — аргумент вызова: то же имя (см. <see cref="McpWorkspaceCatalog"/>).
 /// </para>
 /// </summary>
-public sealed class WorkspaceRegistry(ILifetimeScope root) : IAsyncDisposable
+/// <summary>Параметры lifecycle файлового хранилища открываемых областей.</summary>
+public sealed record WorkspaceRegistryOptions(bool WatchFiles = true);
+
+public sealed class WorkspaceRegistry(ILifetimeScope root, WorkspaceRegistryOptions options) : IAsyncDisposable
 {
     public const string ScopeTag = "workspace";
 
@@ -209,7 +212,7 @@ public sealed class WorkspaceRegistry(ILifetimeScope root) : IAsyncDisposable
                 builder.RegisterType<WorkspaceEvents>().AsSelf().SingleInstance();
                 builder.RegisterType<WorkspaceLockNotifier>().As<Tasker.Core.Locks.ILockNotifier>().SingleInstance();
 
-                builder.RegisterModule(new FileStorageModule(location.Path));
+                builder.RegisterModule(new FileStorageModule(location.Path, watchFiles: options.WatchFiles));
                 builder.Register(_ => new LuceneTaskSearchIndex(Path.Combine(new TaskerDirectory(location.Path).Cache, "search-1")))
                     .As<ITaskSearchIndex>().SingleInstance();
             });

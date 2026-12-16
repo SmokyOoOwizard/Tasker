@@ -50,11 +50,6 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
         // Первая сверка — до того, как хост начнёт отвечать: списки сразу актуальны.
         await index.EnsureReady();
 
-        // Только для изолированного end-to-end теста страховочной сверки: имитирует том, который не
-        // доставил watcher-событие. В production эта переменная не задаётся.
-        if (Environment.GetEnvironmentVariable("TASKER_TEST_DISABLE_WATCHER") == "1")
-            return;
-
         watcher = new FileSystemWatcher(directory.Root)
         {
             IncludeSubdirectories = true,

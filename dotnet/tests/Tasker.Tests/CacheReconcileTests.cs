@@ -1,4 +1,6 @@
 using Tasker.Core.Workspace;
+using Tasker.Daemon;
+using Tasker.Daemon.Host;
 using Tasker.Global;
 using Tasker.Storage.Files.Index;
 using Xunit;
@@ -8,6 +10,62 @@ namespace Tasker.Tests;
 /// <summary>Страховочная сверка индекса, запускаемая демоном при пропуске файловых событий.</summary>
 public class CacheReconcileTests
 {
+    [Fact]
+    public async Task Reconcile_scheduler_does_not_overlap_and_stop_cancels_the_running_operation()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+
+        await using var scheduler = new CacheReconcileScheduler(async ct =>
+        {
+            Interlocked.Increment(ref calls);
+            started.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            finally
+            {
+                if (ct.IsCancellationRequested)
+                    cancelled.TrySetResult();
+            }
+        });
+        scheduler.Schedule(TimeSpan.FromMilliseconds(10));
+
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(100);
+        Assert.Equal(1, Volatile.Read(ref calls));
+
+        await scheduler.StopAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, Volatile.Read(ref calls));
+    }
+
+    [Fact]
+    public async Task Status_refresh_signal_in_final_window_starts_another_publish()
+    {
+        var secondPublish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publishes = 0;
+        CoalescingTask? refresh = null;
+        var afterIdleCheckCalls = 0;
+
+        refresh = new CoalescingTask(() =>
+        {
+            if (Interlocked.Increment(ref publishes) == 2)
+                secondPublish.TrySetResult();
+            return Task.CompletedTask;
+        }, afterIdleCheck: () =>
+        {
+            if (Interlocked.Increment(ref afterIdleCheckCalls) == 1)
+                refresh!.Signal();
+        });
+
+        refresh.Signal();
+        await secondPublish.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, Volatile.Read(ref publishes));
+    }
+
     [Fact]
     public async Task Batched_rescan_removes_a_file_missing_from_disk()
     {
@@ -29,24 +87,35 @@ public class CacheReconcileTests
     public async Task Periodic_daemon_reconcile_recovers_a_change_when_watcher_misses_it()
     {
         using var daemon = new DaemonFixture();
-        using var noWatcher = AppEnvironment.Override("TASKER_TEST_DISABLE_WATCHER", "1");
         await daemon.Store.Update(x => x with { Mcp = x.Mcp with { CacheReconcileIntervalSeconds = 1 } });
         var folder = await daemon.Workspace("a", "Alpha");
-        var initial = Assert.Single((await daemon.Start()).Workspaces).LastCacheReconcileAt;
-        Assert.NotNull(initial);
+        using var stopping = new CancellationTokenSource();
+        var run = daemon.RunInProcess(stopping.Token, watchFiles: false);
 
-        // Событие не будет доставлено WorkspaceWatcher-у; остаётся только периодическая страховочная сверка.
-        var projectFile = Assert.Single(Directory.EnumerateFiles(Path.Combine(folder, ".tasker", "projects"), "project.yaml", SearchOption.AllDirectories));
-        File.Delete(projectFile);
-
-        await Eventually(async () =>
+        try
         {
-            var current = Assert.Single((await daemon.Status())!.Workspaces).LastCacheReconcileAt;
-            return current > initial;
-        });
+            await Eventually(async () => (await daemon.Status())?.Workspaces is [{ State: WorkspaceState.Open }]);
+            var initial = Assert.Single((await daemon.Status())!.Workspaces).LastCacheReconcileAt;
+            Assert.NotNull(initial);
 
-        var key = Assert.Single((await daemon.Status())!.Workspaces).Key;
-        Assert.Empty(DaemonFixture.ProjectNames(await daemon.CallTool(key, "list_projects")));
+            // В этом тестовом container lifecycle индексирует стартовую папку, но watcher не регистрируется.
+            var projectFile = Assert.Single(Directory.EnumerateFiles(Path.Combine(folder, ".tasker", "projects"), "project.yaml", SearchOption.AllDirectories));
+            File.Delete(projectFile);
+
+            await Eventually(async () =>
+            {
+                var current = Assert.Single((await daemon.Status())!.Workspaces).LastCacheReconcileAt;
+                return current > initial;
+            });
+
+            var key = Assert.Single((await daemon.Status())!.Workspaces).Key;
+            Assert.Empty(DaemonFixture.ProjectNames(await daemon.CallTool(key, "list_projects")));
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(15)));
+        }
     }
 
     [Fact]
