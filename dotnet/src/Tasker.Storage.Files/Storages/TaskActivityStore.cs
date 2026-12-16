@@ -9,6 +9,8 @@ internal enum TaskActivityOutcome { Success = 1, Error = 2 }
 internal sealed record TaskActivityEntry(Guid AgentId, Guid? ProjectId, Guid? TaskId,
     TaskActivityOperation Operation, TaskActivityOutcome Outcome, DateTimeOffset At);
 
+internal sealed record TaskActivityPageItem(long Sequence, TaskActivityEntry Entry);
+
 internal sealed class TaskActivityStore
 {
     private readonly string connectionString;
@@ -19,7 +21,7 @@ internal sealed class TaskActivityStore
         if (maximumEntries <= 0) throw new ArgumentOutOfRangeException(nameof(maximumEntries));
         maximumEntries = Math.Min(maximumEntries, 100000);
         this.maximumEntries = maximumEntries;
-        connectionString = new SqliteConnectionStringBuilder { DataSource = databaseFile, DefaultTimeout = 30 }.ToString();
+        connectionString = new SqliteConnectionStringBuilder { DataSource = databaseFile, DefaultTimeout = 30, Pooling = false }.ToString();
     }
 
     private async Task<SqliteConnection> Open(CancellationToken ct)
@@ -84,4 +86,51 @@ internal sealed class TaskActivityStore
                 (TaskActivityOutcome)reader.GetInt32(4), new DateTimeOffset(reader.GetInt64(5), TimeSpan.Zero)));
         return result;
     }
+    /// <summary>
+    /// Keyset page, newest first. Project visibility is applied inside SQL before LIMIT to avoid leaking
+    /// counts or starving a page with hidden entries. Project-less entries are excluded deliberately.
+    /// The caller must first verify that the current human may manage the agent.
+    /// </summary>
+    public async Task<IReadOnlyList<TaskActivityPageItem>> VisiblePage(Guid agentId, IReadOnlyCollection<Guid> visibleProjects,
+        long? beforeSequence, int limit, CancellationToken ct = default)
+    {
+        if (agentId == Guid.Empty) throw new ArgumentException("Agent id is required", nameof(agentId));
+        ArgumentNullException.ThrowIfNull(visibleProjects);
+        if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (beforeSequence is <= 0) throw new ArgumentOutOfRangeException(nameof(beforeSequence));
+        var visible = visibleProjects.Distinct().Where(id => id != Guid.Empty).ToHashSet();
+        if (visible.Count == 0) return [];
+        await using var connection = await Open(ct);
+        await using var cmd = connection.CreateCommand();
+        // Use a temporary table rather than a dynamic IN list: there is no parameter-count limit and
+        // only canonical Guid values enter it. Temp tables are connection-local, even under concurrency.
+        cmd.CommandText = "CREATE TEMP TABLE visible_projects (id TEXT PRIMARY KEY)";
+        await cmd.ExecuteNonQueryAsync(ct);
+        foreach (var id in visible)
+        {
+            cmd.CommandText = "INSERT INTO visible_projects(id) VALUES ($id)";
+            cmd.Parameters.Clear();
+            cmd.Parameters.AddWithValue("$id", id.ToString("D"));
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        cmd.Parameters.Clear();
+        cmd.CommandText = """
+            SELECT seq, agent, project, task, operation, outcome, at_ticks
+            FROM task_activity WHERE agent = $agent
+              AND project IN (SELECT id FROM visible_projects)
+              AND ($before IS NULL OR seq < $before)
+            ORDER BY seq DESC LIMIT $limit
+            """;
+        cmd.Parameters.AddWithValue("$agent", agentId.ToString("D"));
+        cmd.Parameters.AddWithValue("$before", (object?)beforeSequence ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$limit", limit);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        var rows = new List<TaskActivityPageItem>();
+        while (await reader.ReadAsync(ct))
+            rows.Add(new(reader.GetInt64(0), new(Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2)),
+                reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)), (TaskActivityOperation)reader.GetInt32(4),
+                (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero))));
+        return rows;
+    }
+
 }

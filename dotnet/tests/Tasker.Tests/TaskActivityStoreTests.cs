@@ -50,4 +50,29 @@ public class TaskActivityStoreTests
         }
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
     }
+    [Fact]
+    public async Task Pages_filter_projects_before_limit_and_cursor_is_stable_across_new_writes()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "tasker-activity-" + Guid.NewGuid());
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var store = new TaskActivityStore(Path.Combine(dir, "activity.db"));
+            var agent = Guid.NewGuid(); var otherAgent = Guid.NewGuid(); var visible = Guid.NewGuid(); var hidden = Guid.NewGuid();
+            async Task Add(Guid a, Guid? p) => await store.Append(new(a, p, Guid.NewGuid(), TaskActivityOperation.Update, TaskActivityOutcome.Success, DateTimeOffset.UtcNow));
+            await Add(agent, visible); await Add(agent, hidden); await Add(agent, visible);
+            await Add(otherAgent, visible); await Add(agent, null); await Add(agent, hidden);
+            var first = await store.VisiblePage(agent, [visible], null, 1);
+            Assert.Single(first);
+            await Add(agent, visible);
+            var next = await store.VisiblePage(agent, [visible], first[0].Sequence, 10);
+            Assert.Single(next);
+            Assert.True(next[0].Sequence < first[0].Sequence);
+            Assert.Equal(visible, next[0].Entry.ProjectId);
+            Assert.Empty(await store.VisiblePage(agent, [], null, 10));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.VisiblePage(agent, [visible], 0, 1));
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
+    }
+
 }
