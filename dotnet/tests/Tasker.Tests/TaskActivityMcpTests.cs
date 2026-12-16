@@ -35,6 +35,16 @@ public sealed class TaskActivityMcpTests : IDisposable
         var task = await Call("create_task", new { title = "secret title", typeId = Id(type) });
         var id = Id(task);
         var updated = await Call("update_task", new { taskId = id[..8], version = task["version"]!.GetValue<string>(), title = "updated" });
+        using (var response = await http.PostAsJsonAsync(api + "/graphql", new {
+            query = "query($projectId: UUID!, $taskId: UUID!) { project(id: $projectId) { task(id: $taskId) { id projectId title description typeId statusId createdAt updatedAt version } } }",
+            variables = new { projectId = project, taskId = id }
+        }))
+        {
+            response.EnsureSuccessStatusCode();
+            var graph = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+            Assert.Null(graph["errors"]);
+            Assert.Equal("updated", graph["data"]!["project"]!["task"]!["title"]!.GetValue<string>());
+        }
         var comment = await Call("add_task_comment", new { taskId = id[..8], body = "private comment text" });
         var commentId = Id(comment);
         var changedComment = await Call("update_task_comment", new { taskId = id[..8], commentId = commentId[..8], body = "changed comment text", version = comment["version"]!.GetValue<string>() });
