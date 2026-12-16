@@ -104,6 +104,17 @@ public class TaskImportConsoleTests
     }
 
     [Fact]
+    public async Task Continue_resolves_forward_refs_in_same_component()
+    {
+        using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);
+        const string input = "[{\"ref\":\"a\",\"title\":\"A\",\"type\":\"Bug\",\"links\":[{\"type\":\"Blocks\",\"ref\":\"b\"}]},{\"ref\":\"b\",\"title\":\"B\",\"type\":\"Bug\"}]";
+        var result = await ws.RunWithInput(input, false, "task", "import", "-", "--continue", "--json");
+        Assert.True(result.Code == 0, result.Err + result.Out);
+        Assert.Equal(2, result.Json["created"]!.GetValue<int>());
+        Assert.Equal(result.Json["items"]![1]!["task"]!["id"]!.ToString(), result.Json["items"]![0]!["task"]!["links"]![0]!["targetId"]!.ToString());
+    }
+
+    [Fact]
     public async Task Continue_can_link_new_task_to_existing_external_id()
     {
         using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);

@@ -19,7 +19,7 @@ internal static class TaskImport
         var file = new Argument<string>("file") { Description = "JSON array, JSON Lines or CSV file; - reads JSON/JSONL from stdin" };
         var format = new Option<string?>("--format") { Description = "Input format: json, jsonl or csv (inferred from extension or content)" };
         var dry = new Option<bool>("--dry-run") { Description = "Validate without writing" };
-        var cont = new Option<bool>("--continue") { Description = "Continue after invalid rows; valid rows are committed separately" };
+        var cont = new Option<bool>("--continue") { Description = "Continue after errors; connected rows are committed together" };
         return Kit.Leaf(g, "import", "Imports tasks", c => { c.Arguments.Add(file); c.Options.Add(format); c.Options.Add(dry); c.Options.Add(cont); }, async (parse, ctx) =>
         {
             var path = parse.GetRequiredValue(file);
