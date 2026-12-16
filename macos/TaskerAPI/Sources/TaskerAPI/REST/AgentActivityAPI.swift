@@ -31,6 +31,8 @@ public struct AgentActivityItem: Decodable, Sendable {
         public let tool: String?
         public let entityKind: String?
         public let entityId: UUID?
+        public let commentBefore: String?
+        public let commentAfter: String?
         public let before: AgentActivitySnapshot?
         public let after: AgentActivitySnapshot?
     }

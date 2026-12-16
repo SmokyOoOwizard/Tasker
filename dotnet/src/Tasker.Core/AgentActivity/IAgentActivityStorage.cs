@@ -6,7 +6,8 @@ public enum TaskActivityOutcome { Success = 1, Error = 2 }
 public sealed record TaskActivityEntry(Guid AgentId, Guid? ProjectId, Guid? TaskId,
     TaskActivityOperation Operation, TaskActivityOutcome Outcome, DateTimeOffset At,
     TaskContentSnapshot? Before = null, TaskContentSnapshot? After = null,
-    string? Tool = null, string? EntityKind = null, Guid? EntityId = null);
+    string? Tool = null, string? EntityKind = null, Guid? EntityId = null,
+    string? CommentBefore = null, string? CommentAfter = null);
 public sealed record TaskActivityPageItem(long Sequence, TaskActivityEntry Entry);
 
 public interface IAgentActivityStorage

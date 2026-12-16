@@ -81,9 +81,11 @@ private struct ActivityEventRow: View {
     var body: some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 12) {
+                if let text = event.commentBefore { Text(l.string(.agentActivityBefore)).fontWeight(.semibold); Text(verbatim: text).fixedSize(horizontal: false, vertical: true) }
+                if let text = event.commentAfter { Text(l.string(.agentActivityAfter)).fontWeight(.semibold); Text(verbatim: text).fixedSize(horizontal: false, vertical: true) }
                 if let snapshot = event.before { ActivitySnapshotView(title: l.string(.agentActivityBefore), snapshot: snapshot) }
                 if let snapshot = event.after { ActivitySnapshotView(title: l.string(.agentActivityAfter), snapshot: snapshot) }
-                if event.before == nil && event.after == nil { Text(l.string(.agentActivityNoSnapshot)).foregroundStyle(DesignColor.mut.color) }
+                if event.before == nil && event.after == nil && event.commentBefore == nil && event.commentAfter == nil { Text(l.string(.agentActivityNoSnapshot)).foregroundStyle(DesignColor.mut.color) }
             }.padding(.top, 8).textSelection(.enabled)
         } label: {
         HStack(alignment: .top) {

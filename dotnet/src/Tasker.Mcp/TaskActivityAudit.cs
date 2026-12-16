@@ -52,6 +52,7 @@ internal static class TaskActivityAudit
                 "comment" => "commentId", "lock" => "entityId", _ => "taskId"
             });
             TaskContentSnapshot? before = null;
+            string? commentBefore = null;
             // Resolve short IDs before delete. A failed lookup must never affect the actual call.
             if (operation != TaskActivityOperation.Create && project is { } p && args != null
                 && args.TryGetValue("taskId", out var raw) && raw.ValueKind == JsonValueKind.String)
@@ -74,6 +75,12 @@ internal static class TaskActivityAudit
                 try
                 {
                     entity = await services.GetRequiredService<TaskCommentService>().ResolveId(commentProject, commentTask, commentRef.GetString()!, ct);
+                    if (entity is { } commentId && args.TryGetValue("version", out var version) && version.ValueKind == JsonValueKind.String)
+                    {
+                        var current = await services.GetRequiredService<ITaskCommentStorage>().GetById(commentProject, commentId, ct);
+                        if (current is { Deleted: false } && current.TaskId == commentTask && current.Version == version.GetString())
+                            commentBefore = current.Body;
+                    }
                 }
                 catch { /* The tool reports its own error. */ }
             }
@@ -105,7 +112,9 @@ internal static class TaskActivityAudit
                             result != null && result.IsError != true ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow,
                             result != null && result.IsError != true ? before : null,
                             result != null && result.IsError != true && operation is TaskActivityOperation.Create or TaskActivityOperation.Update ? ResultSnapshot(result, project, task) : null,
-                            tool, kind, entity);
+                            tool, kind, entity,
+                            result != null && result.IsError != true ? commentBefore : null,
+                            result != null && result.IsError != true && kind == "comment" && tool != "delete_task_comment" ? ResultComment(result, entity, task) : null);
                         await services.GetRequiredService<IAgentActivityStorage>().Append(entry, timeout.Token);
                     }
                 }
@@ -116,6 +125,26 @@ internal static class TaskActivityAudit
                 }
             }
         };
+
+    private static string? ResultComment(CallToolResult result, Guid? id, Guid? task)
+    {
+        foreach (var block in result.Content.OfType<TextContentBlock>())
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(block.Text);
+                var root = json.RootElement;
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out var itemId)
+                    && root.TryGetProperty("taskId", out var taskId) && root.TryGetProperty("body", out var body)
+                    && itemId.ValueKind == JsonValueKind.String && taskId.ValueKind == JsonValueKind.String && body.ValueKind == JsonValueKind.String
+                    && Guid.TryParse(itemId.GetString(), out var parsedId) && parsedId == id
+                    && Guid.TryParse(taskId.GetString(), out var parsedTask) && parsedTask == task)
+                    return body.GetString();
+            }
+            catch (JsonException) { }
+        }
+        return null;
+    }
 
     private static string EntityKind(string tool) => tool switch
     {

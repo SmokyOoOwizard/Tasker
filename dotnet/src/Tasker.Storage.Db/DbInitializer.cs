@@ -52,13 +52,13 @@ internal class DbInitializer(ILifetimeScope scope) : IHostedService, IStorageLif
         {
             await AddTextColumn(context, "task_activity", "before_snapshot", ct, "text");
             await AddTextColumn(context, "task_activity", "after_snapshot", ct, "text");
-            foreach (var column in new[] { "tool", "entity_kind", "entity_id" }) await AddTextColumn(context, "task_activity", column, ct, "text");
+            foreach (var column in new[] { "tool", "entity_kind", "entity_id", "comment_before", "comment_after" }) await AddTextColumn(context, "task_activity", column, ct, "text");
         }
         else
         {
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE task_activity ADD COLUMN IF NOT EXISTS before_snapshot TEXT", ct);
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE task_activity ADD COLUMN IF NOT EXISTS after_snapshot TEXT", ct);
-            foreach (var column in new[] { "tool", "entity_kind", "entity_id" }) await context.Database.ExecuteSqlRawAsync($"ALTER TABLE task_activity ADD COLUMN IF NOT EXISTS {column} TEXT", ct);
+            foreach (var column in new[] { "tool", "entity_kind", "entity_id", "comment_before", "comment_after" }) await context.Database.ExecuteSqlRawAsync($"ALTER TABLE task_activity ADD COLUMN IF NOT EXISTS {column} TEXT", ct);
         }
         await context.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS task_activity_agent_seq ON task_activity(agent, seq DESC)", ct);
         // A single row lock serializes append + pruning across PostgreSQL processes.

@@ -93,7 +93,7 @@ public sealed class AgentActivityApiTests : IAsyncLifetime
         {
             var store = scope.ServiceProvider.GetRequiredService<IAgentActivityStorage>();
             var secret = new TaskContentSnapshot(project, task, "confidential title", "confidential description", []);
-            await store.Append(new(agent, project, task, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, After: secret));
+            await store.Append(new(agent, project, task, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, After: secret, CommentAfter: "confidential comment"));
         }
         var ownerPage = await Send(HttpMethod.Get, $"/api/agents/{agent}/activity", ownerToken);
         Assert.Equal(HttpStatusCode.OK, ownerPage.Status);
@@ -101,6 +101,7 @@ public sealed class AgentActivityApiTests : IAsyncLifetime
         var adminPage = await Send(HttpMethod.Get, $"/api/agents/{agent}/activity", adminToken);
         Assert.Single(adminPage.Body!.AsArray());
         Assert.Equal("confidential title", adminPage.Body![0]!["entry"]!["after"]!["title"]!.GetValue<string>());
+        Assert.Equal("confidential comment", adminPage.Body![0]!["entry"]!["commentAfter"]!.GetValue<string>());
     }
 
     [Fact]

@@ -58,8 +58,12 @@ public sealed class TaskActivityMcpTests : IDisposable
         var commentEntries = activity.Where(x => x!["entry"]!["entityKind"]!.GetValue<string>() == "comment").Select(x => x!["entry"]!).ToArray();
         Assert.Equal(3, commentEntries.Length);
         Assert.All(commentEntries, x => { Assert.Equal(commentId, x["entityId"]!.GetValue<string>()); Assert.Equal(id, x["taskId"]!.GetValue<string>()); });
-        Assert.DoesNotContain("private comment text", activity.ToJsonString());
-        Assert.DoesNotContain("changed comment text", activity.ToJsonString());
+        Assert.Equal("changed comment text", commentEntries[0]["commentBefore"]!.GetValue<string>());
+        Assert.Null(commentEntries[0]["commentAfter"]);
+        Assert.Equal("private comment text", commentEntries[1]["commentBefore"]!.GetValue<string>());
+        Assert.Equal("changed comment text", commentEntries[1]["commentAfter"]!.GetValue<string>());
+        Assert.Null(commentEntries[2]["commentBefore"]);
+        Assert.Equal("private comment text", commentEntries[2]["commentAfter"]!.GetValue<string>());
         Assert.All(activity, x => Assert.Equal(project, x!["entry"]!["projectId"]!.GetValue<string>()));
         Assert.All(activity, x => Assert.Equal(agentId, x!["entry"]!["agentId"]!.GetValue<string>()));
         var entries = activity.Select(x => x!["entry"]!).Where(x => x["entityKind"]!.GetValue<string>() == "task").ToArray();
