@@ -10,6 +10,53 @@ public sealed class TaskActivityMcpTests : IDisposable
     public void Dispose() => daemon.Dispose();
 
     [Fact]
+    public async Task Link_mutations_capture_both_tasks_and_rejected_calls_do_not_capture_content()
+    {
+        await daemon.Workspace("audit-links", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "linkbot" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
+        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        async Task<JsonNode> Call(string tool, object args)
+        {
+            var result = await daemon.CallToolResult(key, tool, args, headers);
+            Assert.False(result.IsError, result.Text);
+            return JsonNode.Parse(result.Text)!;
+        }
+        static string Id(JsonNode x) => x["id"]!.GetValue<string>();
+        var todo = await Call("create_status", new { name = "Todo", color = "#112233" });
+        var set = await Call("create_status_set", new { name = "Flow", statusIds = new[] { Id(todo) } });
+        var type = await Call("create_task_type", new { name = "Task", statusSetId = Id(set) });
+        var a = Id(await Call("create_task", new { title = "A", typeId = Id(type) }));
+        var b = Id(await Call("create_task", new { title = "B", typeId = Id(type) }));
+        await Call("link_tasks", new { taskId = a[..8], link = "is blocked by", otherTaskId = b[..8] });
+        await Call("unlink_tasks", new { taskId = a[..8], link = "is blocked by", otherTaskId = b[..8] });
+        await Call("link_tasks", new { taskId = b[..8], link = "relates to", otherTaskId = a[..8] });
+        await Call("unlink_tasks", new { taskId = a[..8], link = "relates to", otherTaskId = b[..8] });
+        Assert.True((await daemon.CallToolResult(key, "link_tasks", new { taskId = a, link = "invalid", otherTaskId = b }, headers)).IsError);
+        var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agent + "/activity"))!.AsArray();
+        var entries = activity.Select(x => x!["entry"]!).Where(x => x["tool"]!.GetValue<string>() is "link_tasks" or "unlink_tasks").ToArray();
+        Assert.Equal(9, entries.Length);
+        Assert.Equal("error", entries[0]["outcome"]!.GetValue<string>());
+        Assert.Null(entries[0]["before"]); Assert.Null(entries[0]["after"]);
+        foreach (var entry in entries.Skip(1))
+        {
+            Assert.Equal("update", entry["operation"]!.GetValue<string>());
+            Assert.Equal(entry["taskId"]!.GetValue<string>(), entry["before"]!["taskId"]!.GetValue<string>());
+            Assert.Equal(entry["taskId"]!.GetValue<string>(), entry["after"]!["taskId"]!.GetValue<string>());
+        }
+        Assert.Equal(4, entries.Skip(1).Count(x => x["taskId"]!.GetValue<string>() == a));
+        Assert.Equal(4, entries.Skip(1).Count(x => x["taskId"]!.GetValue<string>() == b));
+        var changes = entries.Skip(1).Where(x => x["before"]!["links"]!.AsArray().Count != x["after"]!["links"]!.AsArray().Count).ToArray();
+        Assert.Equal(4, changes.Length);
+        Assert.All(changes, x => Assert.Equal(b, x["taskId"]!.GetValue<string>()));
+    }
+
+    [Fact]
     public async Task Series_mutations_capture_full_task_snapshots_and_rejected_version_has_none()
     {
         await daemon.Workspace("audit-series", "Audit");

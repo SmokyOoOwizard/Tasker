@@ -10,6 +10,8 @@ using Tasker.Core.Tasks;
 using Tasker.Core.Fields;
 using Tasker.Core.Comments;
 using Tasker.Core.Users;
+using Tasker.Core.Agents;
+using Tasker.Core.Projects;
 
 namespace Tasker.Mcp;
 
@@ -71,6 +73,8 @@ internal static class TaskActivityAudit
                 "series" => "seriesId", "field" => "fieldId", "enum" => "enumId",
                 "comment" => "commentId", "lock" => "entityId", _ => "taskId"
             });
+            var linkMutation = tool is "link_tasks" or "unlink_tasks";
+            var linkBefore = new Dictionary<Guid, TaskContentSnapshot>();
             TaskContentSnapshot? before = null;
             string? commentBefore = null;
             // Resolve short IDs before delete. A failed lookup must never affect the actual call.
@@ -88,6 +92,23 @@ internal static class TaskActivityAudit
                     }
                 }
                 catch { /* The tool reports its own error. */ }
+            }
+            if (linkMutation && project is { } linkProject && args != null)
+            {
+                try
+                {
+                    await McpCall.RequireProject(services.GetRequiredService<ProjectService>(), linkProject, ct);
+                    await services.GetRequiredService<AgentGuard>().Require(linkProject, AgentRight.EditTasks, ct);
+                    var taskService = services.GetRequiredService<TaskService>();
+                    foreach (var key in new[] { "taskId", "otherTaskId" })
+                    {
+                        if (!args.TryGetValue(key, out var value) || value.ValueKind != JsonValueKind.String) continue;
+                        var id = await taskService.ResolveId(linkProject, value.GetString()!, ct);
+                        if (id is { } resolved && await services.GetRequiredService<ITaskStorage>().GetById(linkProject, resolved, ct) is { } item)
+                            linkBefore[resolved] = TaskContentSnapshot.FromTask(item);
+                    }
+                }
+                catch { linkBefore.Clear(); /* Never interfere with the tool or capture unauthorized content. */ }
             }
             if (kind == "comment" && project is { } commentProject && task is { } commentTask
                 && args != null && args.TryGetValue("commentId", out var commentRef) && commentRef.ValueKind == JsonValueKind.String)
@@ -128,14 +149,35 @@ internal static class TaskActivityAudit
                     if (agent is { } id)
                     {
                         using var timeout = new CancellationTokenSource(WriteTimeout);
-                        var entry = new TaskActivityEntry(id, project, task, operation,
-                            result != null && result.IsError != true ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow,
-                            result != null && result.IsError != true ? before : null,
-                            result != null && result.IsError != true && operation is TaskActivityOperation.Create or TaskActivityOperation.Update ? ResultSnapshot(result, project, task) : null,
-                            tool, kind, entity,
-                            result != null && result.IsError != true ? commentBefore : null,
-                            result != null && result.IsError != true && kind == "comment" && tool != "delete_task_comment" ? ResultComment(result, entity, task) : null);
-                        await services.GetRequiredService<IAgentActivityStorage>().Append(entry, timeout.Token);
+                        var linkRecorded = false;
+                        if (linkMutation && linkBefore.Count > 0 && project is { } afterProject)
+                        {
+                            foreach (var (taskId, snapshot) in linkBefore)
+                            {
+                                var current = await services.GetRequiredService<ITaskStorage>().GetById(afterProject, taskId, timeout.Token);
+                                if (current is null) continue;
+                                var after = TaskContentSnapshot.FromTask(current);
+                                var success = result != null && result.IsError != true;
+                                // On failure, retain content only where a persisted link change is observable.
+                                if (!success && snapshot.Links!.SequenceEqual(after.Links!)) continue;
+                                await services.GetRequiredService<IAgentActivityStorage>().Append(new(
+                                    id, project, taskId, TaskActivityOperation.Update,
+                                    success ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow,
+                                    snapshot, after, tool, "task", taskId), timeout.Token);
+                                linkRecorded = true;
+                            }
+                        }
+                        if (!linkRecorded)
+                        {
+                            var entry = new TaskActivityEntry(id, project, task, operation,
+                                result != null && result.IsError != true ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow,
+                                result != null && result.IsError != true ? before : null,
+                                result != null && result.IsError != true && operation is TaskActivityOperation.Create or TaskActivityOperation.Update ? ResultSnapshot(result, project, task) : null,
+                                tool, kind, entity,
+                                result != null && result.IsError != true ? commentBefore : null,
+                                result != null && result.IsError != true && kind == "comment" && tool != "delete_task_comment" ? ResultComment(result, entity, task) : null);
+                            await services.GetRequiredService<IAgentActivityStorage>().Append(entry, timeout.Token);
+                        }
                     }
                 }
                 catch
