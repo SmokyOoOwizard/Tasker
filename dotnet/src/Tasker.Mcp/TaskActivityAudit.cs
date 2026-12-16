@@ -27,6 +27,26 @@ internal static class TaskActivityAudit
         return new ActivityJson(options);
     }
 
+    // The workspace and agent are known here, but no project can safely be attributed.
+    // Project-less records are retained internally and intentionally excluded from the activity API.
+    internal static async Task RecordProjectSelectionFailure(IServiceProvider services, string? tool)
+    {
+        if (tool is null || !ActivityTools.Mutations.Contains(tool)) return;
+        try
+        {
+            if (services.GetRequiredService<ICurrentUser>().Id is not { } agent) return;
+            using var timeout = new CancellationTokenSource(WriteTimeout);
+            await services.GetRequiredService<IAgentActivityStorage>().Append(new(
+                agent, null, null, TaskActivityOperation.Other, TaskActivityOutcome.Error,
+                DateTimeOffset.UtcNow, Tool: tool, EntityKind: EntityKind(tool)), timeout.Token);
+        }
+        catch
+        {
+            services.GetService<ILoggerFactory>()?.CreateLogger("Tasker.Mcp.TaskActivityAudit")
+                .LogWarning("Could not record MCP task activity.");
+        }
+    }
+
     public static McpRequestHandler<CallToolRequestParams, CallToolResult> Filter(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (context, ct) =>
         {
