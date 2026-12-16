@@ -66,4 +66,42 @@ public class TaskActivityDbTests
         }
         finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
     }
+    [Fact]
+    public async Task Append_prunes_oldest_beyond_retention_limit()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"activity-{Guid.NewGuid():N}.db");
+        try
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterModule(new DbStorageModule(new DbConfigs { SqliteFile = path }));
+            using var container = builder.Build();
+            await container.Resolve<IStorageLifecycle>().Start(default);
+            var agent = Guid.NewGuid(); var project = Guid.NewGuid();
+            await using (var conn = new SqliteConnection($"Data Source={path}"))
+            {
+                await conn.OpenAsync();
+                await using var command = conn.CreateCommand();
+                command.CommandText = """
+                    WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<10000)
+                    INSERT INTO task_activity(agent, project, operation, outcome, at_ticks)
+                    SELECT $agent, $project, 1, 1, x FROM n;
+                    """;
+                command.Parameters.AddWithValue("$agent", agent.ToString("D"));
+                command.Parameters.AddWithValue("$project", project.ToString("D"));
+                await command.ExecuteNonQueryAsync();
+            }
+            using var scope = container.BeginLifetimeScope();
+            await scope.Resolve<IAgentActivityStorage>().Append(new(agent, project, null, TaskActivityOperation.Delete, TaskActivityOutcome.Success, DateTimeOffset.UtcNow));
+            await using var check = new SqliteConnection($"Data Source={path}");
+            await check.OpenAsync();
+            await using var query = check.CreateCommand();
+            query.CommandText = "SELECT COUNT(*) FROM task_activity";
+            Assert.Equal(10000L, (long)(await query.ExecuteScalarAsync())!);
+            query.CommandText = "SELECT MIN(seq) FROM task_activity";
+            Assert.Equal(2L, (long)(await query.ExecuteScalarAsync())!);
+            Assert.Equal(TaskActivityOperation.Delete, (await scope.Resolve<IAgentActivityStorage>().VisiblePage(agent, null, null, 1))[0].Entry.Operation);
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+
 }
