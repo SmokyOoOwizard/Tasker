@@ -40,10 +40,13 @@ public sealed class TaskActivityMcpTests : IDisposable
         await Call("get_task", new { taskId = id });
         Assert.False((await daemon.CallToolResult(key, "delete_task", new { taskId = id[..8], version = updated["version"]!.GetValue<string>() }, headers)).IsError);
         var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agentId + "/activity"))!.AsArray();
-        Assert.Equal(4, activity.Count);
-        Assert.All(activity, x => { Assert.Equal(project, x!["entry"]!["projectId"]!.GetValue<string>()); Assert.Equal(id, x["entry"]!["taskId"]!.GetValue<string>()); });
+        Assert.Equal(7, activity.Count);
+        Assert.Equal(new[] { "create_task_type", "create_status_set", "create_status" }, activity.Skip(4).Select(x => x!["entry"]!["tool"]!.GetValue<string>()));
+        Assert.All(activity, x => Assert.Equal(project, x!["entry"]!["projectId"]!.GetValue<string>()));
         Assert.All(activity, x => Assert.Equal(agentId, x!["entry"]!["agentId"]!.GetValue<string>()));
-        var entries = activity.Select(x => x!["entry"]!).ToArray();
+        var entries = activity.Take(4).Select(x => x!["entry"]!).ToArray();
+        Assert.All(entries, x => { Assert.Equal(id, x["taskId"]!.GetValue<string>()); Assert.Equal("task", x["entityKind"]!.GetValue<string>()); Assert.Equal(id, x["entityId"]!.GetValue<string>()); });
+        Assert.All(activity.Skip(4), x => Assert.NotNull(x!["entry"]!["entityId"]));
         Assert.Equal(new[] { "delete", "update", "update", "create" }, entries.Select(x => x["operation"]!.GetValue<string>()));
         Assert.Equal(new[] { "success", "error", "success", "success" }, entries.Select(x => x["outcome"]!.GetValue<string>()));
         Assert.Equal("updated", entries[0]["before"]!["title"]!.GetValue<string>());

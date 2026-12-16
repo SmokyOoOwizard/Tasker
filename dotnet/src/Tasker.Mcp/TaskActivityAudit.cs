@@ -12,7 +12,7 @@ using Tasker.Core.Users;
 
 namespace Tasker.Mcp;
 
-// Deliberately limited to the three basic task mutations. No argument or exception text is logged.
+// Only stable tool names and typed identifiers are retained; request and error text are never logged.
 internal static class TaskActivityAudit
 {
     private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(2);
@@ -29,19 +29,27 @@ internal static class TaskActivityAudit
     public static McpRequestHandler<CallToolRequestParams, CallToolResult> Filter(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (context, ct) =>
         {
-            var operation = context.Params?.Name switch
+            var tool = context.Params?.Name;
+            if (tool is null || !ActivityTools.Mutations.Contains(tool)) return await next(context, ct);
+            var operation = tool switch
             {
                 "create_task" => TaskActivityOperation.Create,
                 "update_task" => TaskActivityOperation.Update,
                 "delete_task" => TaskActivityOperation.Delete,
-                _ => (TaskActivityOperation?)null
+                _ => TaskActivityOperation.Other
             };
-            if (operation == null) return await next(context, ct);
 
             var services = (context.Services ?? context.Server.Services)!;
             var args = context.Params?.Arguments;
             Guid? project = ReadGuid(args, "projectId");
             Guid? task = null;
+            var kind = EntityKind(tool);
+            var entity = ReadGuid(args, kind switch {
+                "project" => "projectId", "status" => "statusId", "status_set" => "statusSetId",
+                "task_type" => "taskTypeId", "board" => "boardId", "link_type" => "linkTypeId",
+                "series" => "seriesId", "field" => "fieldId", "enum" => "enumId",
+                "comment" => "commentId", "lock" => "entityId", _ => "taskId"
+            });
             TaskContentSnapshot? before = null;
             // Resolve short IDs before delete. A failed lookup must never affect the actual call.
             if (operation != TaskActivityOperation.Create && project is { } p && args != null
@@ -59,13 +67,20 @@ internal static class TaskActivityAudit
                 }
                 catch { /* The tool reports its own error. */ }
             }
+            if (kind == "task") entity = task ?? entity;
 
             CallToolResult? result = null;
             try
             {
                 result = await next(context, ct);
-                if (result.IsError != true && operation != TaskActivityOperation.Delete)
-                    task = ResultId(result) ?? task;
+                if (result.IsError != true)
+                {
+                    var resultId = ResultId(result);
+                    if (tool is "create_task" or "update_task") task = resultId ?? task;
+                    if (tool == "create_project") project = resultId;
+                    if (tool.StartsWith("create_", StringComparison.Ordinal) || tool == "add_task_comment") entity = resultId ?? entity;
+                    if (kind == "task") entity = task ?? entity;
+                }
                 return result;
             }
             finally
@@ -76,10 +91,11 @@ internal static class TaskActivityAudit
                     if (agent is { } id)
                     {
                         using var timeout = new CancellationTokenSource(WriteTimeout);
-                        var entry = new TaskActivityEntry(id, project, task, operation.Value,
+                        var entry = new TaskActivityEntry(id, project, task, operation,
                             result != null && result.IsError != true ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow,
                             result != null && result.IsError != true ? before : null,
-                            result != null && result.IsError != true && operation != TaskActivityOperation.Delete ? ResultSnapshot(result, project, task) : null);
+                            result != null && result.IsError != true && operation is TaskActivityOperation.Create or TaskActivityOperation.Update ? ResultSnapshot(result, project, task) : null,
+                            tool, kind, entity);
                         await services.GetRequiredService<IAgentActivityStorage>().Append(entry, timeout.Token);
                     }
                 }
@@ -90,6 +106,22 @@ internal static class TaskActivityAudit
                 }
             }
         };
+
+    private static string EntityKind(string tool) => tool switch
+    {
+        "create_project" or "update_project" => "project",
+        "create_status" or "update_status" or "delete_status" => "status",
+        "create_status_set" or "update_status_set" or "delete_status_set" => "status_set",
+        "create_task_type" or "update_task_type" or "delete_task_type" => "task_type",
+        "create_board" or "update_board" or "delete_board" => "board",
+        "create_link_type" or "update_link_type" or "delete_link_type" => "link_type",
+        "create_series" or "update_series" or "delete_series" => "series",
+        "create_field" or "update_field" or "delete_field" => "field",
+        "create_enum" or "update_enum" or "delete_enum" => "enum",
+        "add_task_comment" or "update_task_comment" or "delete_task_comment" => "comment",
+        "lock_entity" or "unlock_entity" => "lock",
+        _ => "task"
+    };
 
     private static TaskContentSnapshot? ResultSnapshot(CallToolResult result, Guid? project, Guid? task)
     {
