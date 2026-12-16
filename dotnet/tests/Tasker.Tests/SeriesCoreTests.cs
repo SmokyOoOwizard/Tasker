@@ -1,4 +1,5 @@
 using Tasker.Core;
+using Tasker.Core.Links;
 using Tasker.Core.TaskSeries;
 using Tasker.Core.Tasks;
 using Xunit;
@@ -506,6 +507,54 @@ public class TaskServiceSeriesTests
         await Assert.ThrowsAsync<TaskerValidationException>(() => _env.TaskSvc.CreateBatch(_env.Project, tooMany));
         await Assert.ThrowsAsync<TaskerValidationException>(() => _env.TaskSvc.CreateBatch(_env.Project, [linked]));
         Assert.Empty(_env.Tasks.All());
+    }
+
+    [Fact]
+    public async Task Create_batch_with_refs_publishes_links_between_new_tasks_in_one_batch()
+    {
+        var blocks = (await _env.LinkTypeSvc.Find(_env.Project, "Blocks"))!;
+
+        var created = await _env.TaskSvc.CreateBatch(_env.Project,
+        [
+            new CreateBatchTask("epic", new CreateTask("Epic", null, _env.TypeId, null),
+                [new BatchTaskLink(blocks.Id, "story")]),
+            new CreateBatchTask("story", new CreateTask("Story", null, _env.TypeId, null)),
+            new CreateBatchTask("release", new CreateTask("Release", null, _env.TypeId, null),
+                [new BatchTaskLink(blocks.Id, "epic", LinkDirection.Inward)])
+        ]);
+
+        var epic = created.Single(x => x.Title == "Epic");
+        var story = created.Single(x => x.Title == "Story");
+        var release = created.Single(x => x.Title == "Release");
+        Assert.Equal(new TaskLink[] { new(blocks.Id, story.Id), new(blocks.Id, release.Id) }
+                .OrderBy(x => x.TargetId),
+            epic.Links.OrderBy(x => x.TargetId));
+        Assert.Empty(story.Links);
+        Assert.Empty(release.Links);
+        Assert.Equal(3, _env.Tasks.AddCount);
+        Assert.Equal(1, _env.Scope.Calls);
+    }
+
+    [Fact]
+    public async Task Create_batch_with_refs_rejects_invalid_graph_without_publishing_a_prefix()
+    {
+        var blocks = (await _env.LinkTypeSvc.Find(_env.Project, "Blocks"))!;
+
+        await Assert.ThrowsAsync<TaskerValidationException>(() => _env.TaskSvc.CreateBatch(_env.Project,
+        [
+            new CreateBatchTask("a", new CreateTask("A", null, _env.TypeId, null),
+                [new BatchTaskLink(blocks.Id, "b")]),
+            new CreateBatchTask("b", new CreateTask("B", null, _env.TypeId, null),
+                [new BatchTaskLink(blocks.Id, "a")])
+        ]));
+
+        await Assert.ThrowsAsync<TaskerValidationException>(() => _env.TaskSvc.CreateBatch(
+            _env.Project,
+            [new CreateBatchTask("a", new CreateTask("A", null, _env.TypeId, null),
+                [new BatchTaskLink(blocks.Id, "missing")])]));
+
+        Assert.Empty(_env.Tasks.All());
+        Assert.Equal(0, _env.Tasks.AddCount);
     }
 
     [Fact]

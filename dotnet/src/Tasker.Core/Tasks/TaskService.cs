@@ -14,6 +14,17 @@ public record CreateTask(string Title, string? Description, Guid TypeId, Guid? S
 /// <summary>Связь новой задачи: <paramref name="TaskId"/> — другая задача; Outward — «новая —тип→ другая», Inward — «другая —тип→ новая».</summary>
 public record NewTaskLink(Guid TypeId, Guid TaskId, Links.LinkDirection Direction = Links.LinkDirection.Outward);
 
+/// <summary>Задача в атомарном пакете с необязательной локальной ссылкой <see cref="Ref"/>.</summary>
+/// <remarks>
+/// <see cref="CreateTask.Links"/> здесь намеренно не используется: он адресует уже существующие задачи по Guid,
+/// изменение которых не входит в prepared batch. Все <see cref="Links"/> указывают только на <see cref="Ref"/>
+/// другой задачи этого же пакета.
+/// </remarks>
+public record CreateBatchTask(string? Ref, CreateTask Task, BatchTaskLink[]? Links = null);
+
+/// <summary>Связь с другой новой задачей пакета по её локальному <see cref="Ref"/>.</summary>
+public record BatchTaskLink(Guid TypeId, string Ref, Links.LinkDirection Direction = Links.LinkDirection.Outward);
+
 /// <summary>
 /// Поля null — не меняются. Description: пустая строка — очистить.
 /// При смене типа статус должен быть в наборе нового типа — иначе нужно передать и StatusId.
@@ -72,6 +83,46 @@ public partial class TaskService(
         if (commands.Count == 0)
             return [];
 
+        return await CreateBatchCore(projectId, commands, null, ct);
+    }
+
+    /// <summary>
+    /// Создаёт атомарный пакет, в котором связи разрешены только между его новыми задачами по локальному <c>ref</c>.
+    /// Ни один существующий файл задачи не меняется: связи входят в подготовленные <see cref="TaskItem"/> до одного
+    /// <see cref="ITaskStorage.AddMany"/>, поэтому Files storage может восстановить весь пакет после сбоя.
+    /// </summary>
+    public async Task<TaskItem[]> CreateBatch(Guid projectId, IReadOnlyList<CreateBatchTask> commands, CancellationToken ct = default)
+    {
+        await guard.Require(projectId, Agents.AgentRight.EditTasks, ct);
+        if (commands.Count > MaxBatchSize)
+            throw TaskerErrors.Invalid($"Tasks: at most {MaxBatchSize} tasks in a batch");
+        if (commands.Count == 0)
+            return [];
+
+        var refs = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < commands.Count; index++)
+        {
+            var reference = commands[index].Ref;
+            if (reference == null)
+                continue;
+            if (string.IsNullOrWhiteSpace(reference))
+                throw TaskerErrors.Invalid("Ref: cannot be empty");
+            if (!refs.TryAdd(reference, index))
+                throw TaskerErrors.Invalid($"Ref: duplicate reference: {reference}");
+            if (commands[index].Task.Links is { Length: > 0 })
+                throw TaskerErrors.Invalid("Task.Links: batch links must use a local ref");
+        }
+
+        return await CreateBatchCore(projectId, commands.Select(x => x.Task).ToArray(),
+            prepared => ApplyBatchLinks(projectId, commands, refs, prepared, ct), ct);
+    }
+
+    private async Task<TaskItem[]> CreateBatchCore(Guid projectId, IReadOnlyList<CreateTask> commands,
+        Func<List<TaskItem>, Task>? applyLinks, CancellationToken ct)
+    {
+        if (commands.Any(x => x.Links is { Length: > 0 }))
+            throw TaskerErrors.Invalid("Links: batch creation does not support links to existing tasks");
+
         return await writes.Exclusive(projectId, async () =>
         {
             var seriesNumbers = new Dictionary<Guid, int>();
@@ -118,10 +169,94 @@ public partial class TaskService(
                 prepared.Add(withFields with { SeriesNumbers = numbers });
             }
 
+            if (applyLinks != null)
+                await applyLinks(prepared);
+
             var versions = await tasks.AddMany(prepared, ct);
             return prepared.Select((task, index) => task with { Version = versions[index] }).ToArray();
         }, ct);
     }
+
+    private async Task ApplyBatchLinks(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
+        IReadOnlyDictionary<string, int> refs, List<TaskItem> prepared, CancellationToken ct)
+    {
+        if (commands.All(x => x.Links is not { Length: > 0 }))
+            return;
+
+        // Read virtual defaults without writing so malformed local refs/types/graphs leave no link-type files.
+        // SQLite still needs the default rows persisted immediately before inserting task_links.
+        var types = (await links.LinkTypes(projectId, ct)).ToDictionary(x => x.Id);
+        var edges = new List<BatchLinkEdge>();
+        var seen = new HashSet<(Guid TypeId, Guid SourceId, Guid TargetId)>();
+        var symmetric = new HashSet<(Guid TypeId, Guid FirstId, Guid SecondId)>();
+
+        for (var itemIndex = 0; itemIndex < commands.Count; itemIndex++)
+        {
+            var requested = commands[itemIndex].Links;
+            if (requested == null)
+                continue;
+            if (requested.Length > MaxNewLinks)
+                throw TaskerErrors.Invalid($"Links: at most {MaxNewLinks} links at creation");
+
+            foreach (var link in requested)
+            {
+                if (string.IsNullOrWhiteSpace(link.Ref) || !refs.TryGetValue(link.Ref, out var targetIndex))
+                    throw TaskerErrors.Invalid($"Links: ref not found in the batch: {link.Ref}");
+                if (!types.TryGetValue(link.TypeId, out var type))
+                    throw TaskerErrors.Invalid($"TypeId: link type not found in the project: {link.TypeId}");
+
+                var sourceId = prepared[itemIndex].Id;
+                var targetId = prepared[targetIndex].Id;
+                if (link.Direction == Links.LinkDirection.Inward)
+                    (sourceId, targetId) = (targetId, sourceId);
+                if (sourceId == targetId)
+                    throw TaskerErrors.LinkSelf();
+                if (!seen.Add((link.TypeId, sourceId, targetId)))
+                    throw TaskerErrors.Invalid("Links: duplicate links");
+
+                if (type.IsSymmetric)
+                {
+                    var (first, second) = sourceId.CompareTo(targetId) < 0 ? (sourceId, targetId) : (targetId, sourceId);
+                    if (!symmetric.Add((type.Id, first, second)))
+                        throw TaskerErrors.Invalid("Links: duplicate links");
+                }
+                edges.Add(new BatchLinkEdge(type, sourceId, targetId));
+            }
+        }
+
+        EnsureNoBatchCycles(edges, prepared);
+
+        // SQLite enforces task_links.type_id as a FK. This is after all validation and remains
+        // inside the write scope/transaction; Files follows the existing link-write convention.
+        await links.EnsureDefaults(projectId, ct);
+        foreach (var group in edges.GroupBy(x => x.SourceId))
+        {
+            var index = prepared.FindIndex(x => x.Id == group.Key);
+            prepared[index] = prepared[index] with { Links = group.Select(x => new Links.TaskLink(x.Type.Id, x.TargetId)).ToArray() };
+        }
+    }
+
+    private static void EnsureNoBatchCycles(IReadOnlyList<BatchLinkEdge> edges, IReadOnlyList<TaskItem> prepared)
+    {
+        foreach (var group in edges.Where(x => !x.Type.AllowCycles && !x.Type.IsSymmetric).GroupBy(x => x.Type.Id))
+            ThrowForCycle(group.First().Type.Name, group.Select(x => new Links.LinkEdge(x.SourceId, x.TargetId)), prepared);
+
+        // Hierarchical types form one graph: a cycle may use more than one type.
+        var hierarchy = edges.Where(x => x.Type.Hierarchical && !x.Type.IsSymmetric).ToArray();
+        if (hierarchy.Length > 0)
+            ThrowForCycle("hierarchical links", hierarchy.Select(x => new Links.LinkEdge(x.SourceId, x.TargetId)), prepared);
+    }
+
+    private static void ThrowForCycle(string typeName, IEnumerable<Links.LinkEdge> edges, IReadOnlyList<TaskItem> prepared)
+    {
+        var cycle = Links.LinkCycles.CyclesOf(edges).FirstOrDefault();
+        if (cycle == null)
+            return;
+        var titles = prepared.ToDictionary(x => x.Id, x => x.Title);
+        throw TaskerErrors.LinkCycle(typeName, cycle.Select(x => titles.GetValueOrDefault(x, ShortId.Of(x))).ToArray());
+    }
+
+    private sealed record BatchLinkEdge(Links.LinkType Type, Guid SourceId, Guid TargetId);
 
     public async Task<TaskItem> Create(Guid projectId, CreateTask command, CancellationToken ct = default)
     {

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.Json;
 using Tasker.Core.Dto;
+using Tasker.Core.Links;
 using Tasker.Core.TaskSeries;
 using Tasker.Core.Tasks;
 using Tasker.Storage.Files;
@@ -228,7 +229,8 @@ public class SeriesFilesStorageTests : IDisposable
     public async Task AddMany_publishes_all_tasks_and_refreshes_the_index()
     {
         var first = _h.NewTask("First");
-        var second = _h.NewTask("Second");
+        var linkType = Guid.NewGuid();
+        var second = _h.NewTask("Second") with { Links = [new TaskLink(linkType, first.Id)] };
 
         var versions = await _h.Tasks.AddMany([first, second]);
 
@@ -236,6 +238,7 @@ public class SeriesFilesStorageTests : IDisposable
         Assert.Equal(versions[0], (await _h.Tasks.GetById(_h.ProjectId, first.Id))!.Version);
         Assert.Equal(versions[1], (await _h.Tasks.GetById(_h.ProjectId, second.Id))!.Version);
         Assert.Equal(new[] { first.Id, second.Id }.Order(), (await _h.Tasks.GetAll(_h.ProjectId, new TaskFilter())).Select(x => x.Id).Order());
+        Assert.Equal([new TaskLink(linkType, first.Id)], (await _h.Tasks.GetById(_h.ProjectId, second.Id))!.Links);
         Assert.Empty(Directory.EnumerateDirectories(_h.Directory_.BatchTransactions));
     }
 
@@ -248,6 +251,21 @@ public class SeriesFilesStorageTests : IDisposable
         await _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0));
 
         Assert.Equal(task.Id, (await _h.Tasks.GetById(_h.ProjectId, task.Id))!.Id);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task Write_scope_recovers_all_linked_tasks_from_a_committed_batch_journal()
+    {
+        var target = _h.NewTask("Target");
+        var link = new TaskLink(Guid.NewGuid(), target.Id);
+        var source = _h.NewTask("Source") with { Links = [link] };
+        var folder = await StageJournal([target, source], committed: true);
+
+        await _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0));
+
+        Assert.Equal(link, Assert.Single((await _h.Tasks.GetById(_h.ProjectId, source.Id))!.Links));
+        Assert.Equal(target.Id, (await _h.Tasks.GetById(_h.ProjectId, target.Id))!.Id);
         Assert.False(Directory.Exists(folder));
     }
 
@@ -289,14 +307,21 @@ public class SeriesFilesStorageTests : IDisposable
         Assert.False(Directory.Exists(folder));
     }
 
-    private async Task<string> StageJournal(TaskItem task, bool committed)
+    private Task<string> StageJournal(TaskItem task, bool committed) => StageJournal([task], committed);
+
+    private async Task<string> StageJournal(IReadOnlyList<TaskItem> tasks, bool committed)
     {
         var folder = Path.Combine(_h.Directory_.BatchTransactions, Guid.NewGuid().ToString("N"));
         var stage = Path.Combine(folder, "stage");
-        var name = Path.GetFileName(_h.Project.TaskFile(task.Id, task.Title));
         Directory.CreateDirectory(stage);
-        await TaskFile.Write(Path.Combine(stage, name), task, default);
-        var manifest = JsonSerializer.Serialize(new { task.ProjectId, Committed = committed, FileNames = new[] { name } },
+        var names = new List<string>(tasks.Count);
+        foreach (var task in tasks)
+        {
+            var name = Path.GetFileName(_h.Project.TaskFile(task.Id, task.Title));
+            await TaskFile.Write(Path.Combine(stage, name), task, default);
+            names.Add(name);
+        }
+        var manifest = JsonSerializer.Serialize(new { ProjectId = tasks[0].ProjectId, Committed = committed, FileNames = names },
             new JsonSerializerOptions(JsonSerializerDefaults.Web));
         await File.WriteAllTextAsync(Path.Combine(folder, "manifest.json"), manifest);
         return folder;

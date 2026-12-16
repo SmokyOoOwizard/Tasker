@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Tasker.Core;
 using Tasker.Core.Dto;
+using Tasker.Core.Links;
 using Tasker.Core.Projects;
 using Tasker.Core.Statuses;
 using Tasker.Core.TaskSeries;
@@ -452,7 +453,16 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
         var tasks = scope.Resolve<ITaskStorage>();
         var start = DateTimeOffset.UtcNow;
         var first = NewTask(createdAt: start) with { Title = "First" };
-        var second = NewTask(createdAt: start.AddSeconds(1)) with { Title = "Second" };
+        var linkType = new LinkType
+        {
+            Id = Guid.NewGuid(), ProjectId = _projectId, Name = "Test links", OutwardName = "links", InwardName = "linked by",
+            Version = "", AllowCycles = true
+        };
+        await scope.Resolve<ILinkTypeStorage>().Add(linkType);
+        var second = NewTask(createdAt: start.AddSeconds(1)) with
+        {
+            Title = "Second", Links = [new TaskLink(linkType.Id, first.Id)]
+        };
 
         var versions = await tasks.AddMany([first, second]);
 
@@ -460,6 +470,7 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
         Assert.Equal(versions[0], (await tasks.GetById(_projectId, first.Id))!.Version);
         Assert.Equal(versions[1], (await tasks.GetById(_projectId, second.Id))!.Version);
         Assert.Equal([first.Id, second.Id], (await tasks.GetRange(_projectId, null, All)).Data.Select(x => x.Id));
+        Assert.Equal([new TaskLink(linkType.Id, first.Id)], (await tasks.GetById(_projectId, second.Id))!.Links);
     }
 
     [Fact]
