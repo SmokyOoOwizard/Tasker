@@ -65,4 +65,21 @@ public class TaskImportConsoleTests
         Assert.Equal(0, second.Json["created"]!.GetValue<int>());
         Assert.Equal("existing", second.Json["items"]![0]!["status"]!.GetValue<string>());
     }
+
+    [Fact]
+    public async Task Concurrent_process_imports_reuse_external_id_in_files()
+    {
+        using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);
+        const string input = "[{\"title\":\"A\",\"type\":\"Bug\",\"externalId\":\"source-1\"}]";
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ =>
+            ws.RunWithInput(input, false, "task", "import", "-", "--json")));
+        foreach (var result in results) Assert.True(result.Code == 0, result.Err + result.Out);
+        Assert.Equal(1, results.Sum(r => r.Json["created"]!.GetValue<int>()));
+        Assert.Equal(5, results.Count(r => r.Json["items"]![0]!["status"]!.GetValue<string>() == "existing"));
+        var ids = results.Select(r => r.Json["items"]![0]!["task"]!["id"]!.GetValue<Guid>()).Distinct().ToArray();
+        Assert.Single(ids);
+        var list = await ws.Run("task", "list", "--json");
+        Assert.Equal(0, list.Code);
+        Assert.Single(list.Json["data"]!.AsArray());
+    }
 }

@@ -74,6 +74,31 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
     private static readonly Page All = new(0, 100);
 
     [Fact]
+    public async Task Concurrent_import_like_writes_serialize_external_id_lookup_on_sqlite()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workers = Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
+        {
+            await using var scope = _container.BeginLifetimeScope();
+            var storage = scope.Resolve<ITaskStorage>();
+            await gate.Task;
+            return await scope.Resolve<IWriteScope>().Exclusive(_projectId, async () =>
+            {
+                var existing = (await storage.GetAll(_projectId, new TaskFilter()))
+                    .SingleOrDefault(t => t.ExternalId == "source-1");
+                if (existing != null) return existing.Id;
+                var task = NewTask() with { ExternalId = "source-1" };
+                await storage.AddMany([task]);
+                return task.Id;
+            });
+        })).ToArray();
+        gate.SetResult();
+        Assert.Single((await Task.WhenAll(workers)).Distinct());
+        await using var verify = _container.BeginLifetimeScope();
+        Assert.Single(await verify.Resolve<ITaskStorage>().GetAll(_projectId, new TaskFilter()));
+    }
+
+    [Fact]
     public async Task AddMany_500_persists_external_ids_and_consecutive_numbers()
     {
         await using var scope = _container.BeginLifetimeScope();
