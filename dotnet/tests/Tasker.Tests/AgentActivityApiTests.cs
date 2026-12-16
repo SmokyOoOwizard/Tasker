@@ -80,6 +80,30 @@ public sealed class AgentActivityApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Agent_owner_cannot_read_snapshots_from_a_project_they_cannot_see()
+    {
+        var admin = (await Send(HttpMethod.Post, "/api/auth/register", body: new { username = "admin", email = "admin@example.com", password = "Passw0rd!123" })).Body!;
+        var adminToken = admin["accessToken"]!.GetValue<string>();
+        await Send(HttpMethod.Post, "/api/users", adminToken, new { username = "owner", email = "owner@example.com", password = "Passw0rd!123" });
+        var ownerToken = (await Send(HttpMethod.Post, "/api/auth/login", body: new { login = "owner", password = "Passw0rd!123" })).Body!["accessToken"]!.GetValue<string>();
+        var agent = Guid.Parse((await Send(HttpMethod.Post, "/api/agents", ownerToken, new { username = "ownerbot" })).Body!["id"]!.GetValue<string>());
+        var project = Guid.Parse((await Send(HttpMethod.Post, "/api/projects", adminToken, new { name = "Private" })).Body!["id"]!.GetValue<string>());
+        var task = Guid.NewGuid();
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<IAgentActivityStorage>();
+            var secret = new TaskContentSnapshot(project, task, "confidential title", "confidential description", []);
+            await store.Append(new(agent, project, task, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, After: secret));
+        }
+        var ownerPage = await Send(HttpMethod.Get, $"/api/agents/{agent}/activity", ownerToken);
+        Assert.Equal(HttpStatusCode.OK, ownerPage.Status);
+        Assert.Empty(ownerPage.Body!.AsArray());
+        var adminPage = await Send(HttpMethod.Get, $"/api/agents/{agent}/activity", adminToken);
+        Assert.Single(adminPage.Body!.AsArray());
+        Assert.Equal("confidential title", adminPage.Body![0]!["entry"]!["after"]!["title"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Desktop_read_uses_local_human_and_returns_empty_history()
     {
         using var daemon = new DaemonFixture();
