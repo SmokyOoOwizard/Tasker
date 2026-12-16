@@ -15,6 +15,8 @@ internal static class TaskBatchJournal
 {
     private const string ManifestName = "manifest.json";
     private const string StageName = "stage";
+    // Test-only process crash synchronization; unset in normal operation.
+    internal static Action<string>? CrashTestCheckpoint;
     internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames);
 
     public static async Task<string[]> Add(TaskerDirectory directory, IReadOnlyList<TaskItem> tasks, CancellationToken ct)
@@ -53,6 +55,7 @@ internal static class TaskBatchJournal
 
             // A non-committed journal is safe to discard: nothing in a project folder was touched.
             await WriteManifest(manifestPath, new Manifest(projectId, false, names), ct);
+            CrashTestCheckpoint?.Invoke("before-commit");
             // This is the transaction commit point. From here recovery must finish, not roll back.
             await WriteManifest(manifestPath, new Manifest(projectId, true, names), ct);
             await Publish(directory, folder, new Manifest(projectId, true, names), ct);
@@ -132,6 +135,7 @@ internal static class TaskBatchJournal
 
             Directory.CreateDirectory(project.Tasks);
             AtomicFile.Move(source, destination, overwrite: false);
+            CrashTestCheckpoint?.Invoke("after-publish");
         }
         TryDelete(folder);
         await Task.CompletedTask;
