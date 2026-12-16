@@ -8,6 +8,7 @@ using Tasker.Core.AgentActivity;
 using Tasker.Core;
 using Tasker.Core.Tasks;
 using Tasker.Core.Fields;
+using Tasker.Core.Comments;
 using Tasker.Core.Users;
 
 namespace Tasker.Mcp;
@@ -58,12 +59,21 @@ internal static class TaskActivityAudit
                 try
                 {
                     task = await services.GetRequiredService<TaskService>().ResolveId(p, raw.GetString()!, ct);
-                    if (task is { } tid && args.TryGetValue("version", out var version) && version.ValueKind == JsonValueKind.String)
+                    if (operation is TaskActivityOperation.Update or TaskActivityOperation.Delete && task is { } tid && args.TryGetValue("version", out var version) && version.ValueKind == JsonValueKind.String)
                     {
                         var current = await services.GetRequiredService<ITaskStorage>().GetById(p, tid, ct);
                         if (current != null && current.Version == version.GetString())
                             before = TaskContentSnapshot.FromTask(current);
                     }
+                }
+                catch { /* The tool reports its own error. */ }
+            }
+            if (kind == "comment" && project is { } commentProject && task is { } commentTask
+                && args != null && args.TryGetValue("commentId", out var commentRef) && commentRef.ValueKind == JsonValueKind.String)
+            {
+                try
+                {
+                    entity = await services.GetRequiredService<TaskCommentService>().ResolveId(commentProject, commentTask, commentRef.GetString()!, ct);
                 }
                 catch { /* The tool reports its own error. */ }
             }
