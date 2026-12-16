@@ -170,6 +170,24 @@ import Testing
 }
 
 @Suite struct RESTClientTests {
+    @Test func readsAgentActivity() async throws {
+        let agent = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
+        let server = StubServer { _, _ in .json("""
+        [{"sequence":42,"entry":{"agentId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","projectId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","taskId":null,"operation":"update","outcome":"success","at":"2026-12-16T12:00:00Z"}}]
+        """) }
+        let items = try await server.client().agentActivity(agent: agent, beforeSequence: 43, limit: 30)
+        #expect(items.count == 1)
+        #expect(items[0].sequence == 42)
+        #expect(items[0].entry.agentId == agent)
+        #expect(items[0].entry.operation == "update")
+        #expect(items[0].entry.taskId == nil)
+        let request = try #require(server.requests.first)
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/w/\(server.id)/api/agents/\(agent.uuidString.lowercased())/activity")
+        let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(query.contains(URLQueryItem(name: "beforeSequence", value: "43")))
+        #expect(query.contains(URLQueryItem(name: "limit", value: "30")))
+    }
     @Test func createsProject() async throws {
         let server = StubServer { _, _ in .fixture("rest-project-created.json", status: 201) }
         let api = server.client()
