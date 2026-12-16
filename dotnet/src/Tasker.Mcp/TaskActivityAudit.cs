@@ -55,7 +55,7 @@ internal static class TaskActivityAudit
             var operation = tool switch
             {
                 "create_task" => TaskActivityOperation.Create,
-                "update_task" => TaskActivityOperation.Update,
+                "update_task" or "move_task" or "add_task_to_series" or "remove_task_from_series" or "renumber_task" => TaskActivityOperation.Update,
                 "delete_task" => TaskActivityOperation.Delete,
                 _ => TaskActivityOperation.Other
             };

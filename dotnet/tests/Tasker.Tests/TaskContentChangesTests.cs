@@ -3,6 +3,8 @@ using Tasker.Core.Tasks;
 using Tasker.Core;
 using Tasker.Core.Fields;
 using System.Text.Json;
+using Tasker.Core.TaskSeries;
+using Tasker.Core.Links;
 using Xunit;
 
 namespace Tasker.Tests;
@@ -15,6 +17,7 @@ public class TaskContentChangesTests
         var content = new string('я', 12000) + "\nконец";
         var item = new TaskItem { Id = Guid.NewGuid(), ProjectId = Guid.NewGuid(), TypeId = Guid.NewGuid(), StatusId = Guid.NewGuid(),
             Title = content, Description = content, Fields = [new(Guid.NewGuid(), [content], new("Своё", FieldType.String, true, true, null))],
+            SeriesNumbers = [new TaskSeriesNumber(Guid.NewGuid(), 42)], Links = [new TaskLink(Guid.NewGuid(), Guid.NewGuid())],
             CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = "v" };
         var wire = JsonSerializer.Serialize(item, TaskerJson.Options);
         var context = new ActivityJson(TaskerJson.Configure(new JsonSerializerOptions(JsonSerializerDefaults.Web)));
@@ -26,6 +29,20 @@ public class TaskContentChangesTests
         Assert.Equal(content, restored.Description);
         Assert.Equal(content, restored.Fields[0].Values[0]);
         Assert.Equal(item.Fields[0].Own, restored.Fields[0].Own);
+        Assert.Equal(item.TypeId, restored.TypeId);
+        Assert.Equal(item.StatusId, restored.StatusId);
+        Assert.Equal(item.SeriesNumbers, restored.SeriesNumbers);
+        Assert.Equal(item.Links, restored.Links);
+    }
+
+    [Fact]
+    public void Legacy_snapshot_without_extended_fields_is_readable()
+    {
+        var json = $$"""{"ProjectId":"{{Guid.NewGuid()}}","TaskId":"{{Guid.NewGuid()}}","Title":"old","Description":null,"Fields":[]}""";
+        var snapshot = JsonSerializer.Deserialize(json, ActivityJson.Default.TaskContentSnapshot)!;
+        Assert.Equal("old", snapshot.Title);
+        Assert.Null(snapshot.TypeId); Assert.Null(snapshot.StatusId);
+        Assert.Null(snapshot.SeriesNumbers); Assert.Null(snapshot.Links);
     }
 
     [Fact]

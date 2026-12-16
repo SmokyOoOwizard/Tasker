@@ -3013,6 +3013,14 @@ extension Components {
             public var description: Swift.String?
             /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/fields`.
             public var fields: [Components.Schemas.TaskField]
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/typeId`.
+            public var typeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/statusId`.
+            public var statusId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/seriesNumbers`.
+            public var seriesNumbers: [Components.Schemas.TaskSeriesNumber]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/links`.
+            public var links: [Components.Schemas.TaskLink]?
             /// Creates a new `TaskContentSnapshot`.
             ///
             /// - Parameters:
@@ -3021,18 +3029,30 @@ extension Components {
             ///   - title:
             ///   - description:
             ///   - fields:
+            ///   - typeId:
+            ///   - statusId:
+            ///   - seriesNumbers:
+            ///   - links:
             public init(
                 projectId: Swift.String,
                 taskId: Swift.String,
                 title: Swift.String,
                 description: Swift.String? = nil,
-                fields: [Components.Schemas.TaskField]
+                fields: [Components.Schemas.TaskField],
+                typeId: Swift.String? = nil,
+                statusId: Swift.String? = nil,
+                seriesNumbers: [Components.Schemas.TaskSeriesNumber]? = nil,
+                links: [Components.Schemas.TaskLink]? = nil
             ) {
                 self.projectId = projectId
                 self.taskId = taskId
                 self.title = title
                 self.description = description
                 self.fields = fields
+                self.typeId = typeId
+                self.statusId = statusId
+                self.seriesNumbers = seriesNumbers
+                self.links = links
             }
             public enum CodingKeys: String, CodingKey {
                 case projectId
@@ -3040,6 +3060,10 @@ extension Components {
                 case title
                 case description
                 case fields
+                case typeId
+                case statusId
+                case seriesNumbers
+                case links
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskDetails`.

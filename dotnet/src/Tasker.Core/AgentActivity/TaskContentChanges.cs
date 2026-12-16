@@ -1,4 +1,6 @@
 using Tasker.Core.Tasks;
+using Tasker.Core.Links;
+using Tasker.Core.TaskSeries;
 
 namespace Tasker.Core.AgentActivity;
 
@@ -7,10 +9,12 @@ namespace Tasker.Core.AgentActivity;
 /// user-entered data; access must require both agent management and current project visibility.
 /// </summary>
 public sealed record TaskContentSnapshot(Guid ProjectId, Guid TaskId, string Title, string? Description,
-    IReadOnlyList<TaskField> Fields)
+    IReadOnlyList<TaskField> Fields, Guid? TypeId = null, Guid? StatusId = null,
+    IReadOnlyList<TaskSeriesNumber>? SeriesNumbers = null, IReadOnlyList<TaskLink>? Links = null)
 {
     public static TaskContentSnapshot FromTask(TaskItem task) => new(task.ProjectId, task.Id, task.Title, task.Description,
-        task.Fields.Select(field => new TaskField(field.FieldId, field.Values.ToArray(), field.Own)).ToArray());
+        task.Fields.Select(field => new TaskField(field.FieldId, field.Values.ToArray(), field.Own)).ToArray(),
+        task.TypeId, task.StatusId, task.SeriesNumbers.ToArray(), task.Links.ToArray());
 }
 
 public sealed record TaskTextChange(string? Before, string? After);

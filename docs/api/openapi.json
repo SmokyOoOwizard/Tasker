@@ -10446,6 +10446,30 @@
             "items": {
               "$ref": "#/components/schemas/TaskField"
             }
+          },
+          "typeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "statusId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "seriesNumbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSeriesNumber"
+            },
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskLink"
+            },
+            "nullable": true
           }
         }
       },

@@ -114,6 +114,18 @@ private struct ActivitySnapshotView: View {
             Text(snapshot.title).fixedSize(horizontal: false, vertical: true)
             Text(l.string(.agentActivityDescription)).foregroundStyle(DesignColor.mut.color)
             Text(snapshot.description ?? "—").fixedSize(horizontal: false, vertical: true)
+            if let id = snapshot.typeId { Text(l.string(.agentActivityType)).foregroundStyle(DesignColor.mut.color); Text(verbatim: id.uuidString.lowercased()) }
+            if let id = snapshot.statusId { Text(l.string(.agentActivityStatus)).foregroundStyle(DesignColor.mut.color); Text(verbatim: id.uuidString.lowercased()) }
+            if let numbers = snapshot.seriesNumbers {
+                Text(l.string(.agentActivitySeries)).foregroundStyle(DesignColor.mut.color)
+                if numbers.isEmpty { Text(verbatim: "—") }
+                ForEach(Array(numbers.enumerated()), id: \.offset) { _, item in Text(verbatim: "\(item.seriesId.uuidString.lowercased()) · \(item.number)") }
+            }
+            if let links = snapshot.links {
+                Text(l.string(.agentActivityLinks)).foregroundStyle(DesignColor.mut.color)
+                if links.isEmpty { Text(verbatim: "—") }
+                ForEach(Array(links.enumerated()), id: \.offset) { _, link in Text(verbatim: "\(link.typeId.uuidString.lowercased()) → \(link.targetId.uuidString.lowercased())") }
+            }
             Text(l.string(.agentActivityFields)).foregroundStyle(DesignColor.mut.color)
             if snapshot.fields.isEmpty { Text(verbatim: "—") }
             ForEach(snapshot.fields, id: \.fieldId) { field in

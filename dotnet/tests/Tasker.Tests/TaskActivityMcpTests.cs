@@ -10,6 +10,46 @@ public sealed class TaskActivityMcpTests : IDisposable
     public void Dispose() => daemon.Dispose();
 
     [Fact]
+    public async Task Series_mutations_capture_full_task_snapshots_and_rejected_version_has_none()
+    {
+        await daemon.Workspace("audit-series", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "seriesbot" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
+        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        async Task<JsonNode> Call(string tool, object args)
+        {
+            var result = await daemon.CallToolResult(key, tool, args, headers);
+            Assert.False(result.IsError, result.Text);
+            return JsonNode.Parse(result.Text)!;
+        }
+        static string Id(JsonNode node) => node["id"]!.GetValue<string>();
+        var todo = await Call("create_status", new { name = "Todo", color = "#112233" });
+        var set = await Call("create_status_set", new { name = "Flow", statusIds = new[] { Id(todo) } });
+        var type = await Call("create_task_type", new { name = "Task", statusSetId = Id(set) });
+        var series = await Call("create_series", new { name = "Series", prefix = "AUD" });
+        var task = await Call("create_task", new { title = "test", typeId = Id(type) });
+        var added = await Call("add_task_to_series", new { series = "AUD", taskId = Id(task)[..8], version = task["version"]!.GetValue<string>() });
+        var failed = await daemon.CallToolResult(key, "remove_task_from_series", new { series = "AUD", taskId = Id(task)[..8], version = "wrong" }, headers);
+        Assert.True(failed.IsError);
+        await Call("remove_task_from_series", new { series = "AUD", taskId = Id(task)[..8], version = added["version"]!.GetValue<string>() });
+        var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agent + "/activity"))!.AsArray();
+        var entries = activity.Select(x => x!["entry"]!).Where(x => x["tool"]!.GetValue<string>() is "add_task_to_series" or "remove_task_from_series").ToArray();
+        Assert.Equal(3, entries.Length);
+        Assert.Equal(Id(series), entries[0]["before"]!["seriesNumbers"]![0]!["seriesId"]!.GetValue<string>());
+        Assert.Empty(entries[0]["after"]!["seriesNumbers"]!.AsArray());
+        Assert.Null(entries[1]["before"]); Assert.Null(entries[1]["after"]);
+        Assert.Empty(entries[2]["before"]!["seriesNumbers"]!.AsArray());
+        Assert.Equal(Id(series), entries[2]["after"]!["seriesNumbers"]![0]!["seriesId"]!.GetValue<string>());
+        Assert.Equal(Id(type), entries[2]["after"]!["typeId"]!.GetValue<string>());
+        Assert.Equal(Id(todo), entries[2]["after"]!["statusId"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Basic_mutations_record_real_agent_project_outcome_and_canonical_task_id_but_reads_do_not()
     {
         await daemon.Workspace("audit", "Audit");

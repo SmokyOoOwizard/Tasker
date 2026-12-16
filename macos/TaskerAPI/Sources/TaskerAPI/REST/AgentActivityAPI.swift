@@ -1,6 +1,8 @@
 import Foundation
 
 public struct AgentActivitySnapshot: Decodable, Equatable, Sendable {
+    public struct SeriesNumber: Decodable, Equatable, Sendable { public let seriesId: UUID; public let number: Int }
+    public struct Link: Decodable, Equatable, Sendable { public let typeId: UUID; public let targetId: UUID }
     public struct Field: Decodable, Equatable, Sendable {
         public struct Own: Decodable, Equatable, Sendable {
             public let name: String
@@ -18,6 +20,10 @@ public struct AgentActivitySnapshot: Decodable, Equatable, Sendable {
     public let title: String
     public let description: String?
     public let fields: [Field]
+    public let typeId: UUID?
+    public let statusId: UUID?
+    public let seriesNumbers: [SeriesNumber]?
+    public let links: [Link]?
 }
 
 public struct AgentActivityItem: Decodable, Sendable {
