@@ -96,6 +96,10 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     private static readonly TimeSpan OwnWriteWindow = TimeSpan.FromSeconds(5);
     private readonly ConcurrentDictionary<string, DateTime> ownWrites = new();
 
+    // Тестовый крючок для проверки, что между транзакциями большой сверки другой процесс получает index.lock.
+    // В production не устанавливается.
+    internal static Func<int, CancellationToken, Task>? AfterRescanBatchForTests;
+
     public event Action<IReadOnlyList<WorkspaceFileChange>>? Changed;
 
     public WorkspaceIndex(TaskerDirectory directory, ILogger<WorkspaceIndex> log)
@@ -250,8 +254,15 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
             return paths;
         }, ct);
 
+        var batchNumber = 0;
         foreach (var batch in onDisk.Concat(indexed).Distinct(PathRules.Comparer).Chunk(RescanBatchSize))
+        {
             await Sync(batch, ct, external: true);
+            if (AfterRescanBatchForTests is { } afterBatch)
+                await afterBatch(++batchNumber, ct);
+            else
+                batchNumber++;
+        }
     }
 
     /// <summary>
