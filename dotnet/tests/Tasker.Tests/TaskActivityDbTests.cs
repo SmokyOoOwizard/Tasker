@@ -1,0 +1,69 @@
+using Autofac;
+using Microsoft.Data.Sqlite;
+using Tasker.Core;
+using Tasker.Core.AgentActivity;
+using Tasker.Storage.Db;
+using Tasker.Storage.Db.Configs.Tasker;
+using Xunit;
+
+namespace Tasker.Tests;
+
+public class TaskActivityDbTests
+{
+    [Fact]
+    public async Task Existing_database_is_upgraded_and_pages_filter_before_limit()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"activity-{Guid.NewGuid():N}.db");
+        try
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterModule(new DbStorageModule(new DbConfigs { SqliteFile = path }));
+            using var container = builder.Build();
+            await container.Resolve<IStorageLifecycle>().Start(default);
+            // Simulate a database created before the activity feature.
+            await using (var conn = new SqliteConnection($"Data Source={path}"))
+            {
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DROP TABLE task_activity; DROP TABLE task_activity_lock";
+                await cmd.ExecuteNonQueryAsync();
+            }
+            await container.Resolve<IStorageLifecycle>().Start(default);
+            using var scope = container.BeginLifetimeScope();
+            var store = scope.Resolve<IAgentActivityStorage>();
+            var agent = Guid.NewGuid(); var visible = Guid.NewGuid(); var hidden = Guid.NewGuid();
+            async Task Add(Guid? project) => await store.Append(new(agent, project, null, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow));
+            await Add(visible); await Add(visible); await Add(hidden); await Add(null);
+            var page = await store.VisiblePage(agent, [visible], null, 1);
+            Assert.Single(page);
+            var next = await store.VisiblePage(agent, [visible], page[0].Sequence, 1);
+            Assert.Single(next); Assert.True(next[0].Sequence < page[0].Sequence);
+            Assert.Equal(3, (await store.VisiblePage(agent, null, null, 100)).Count);
+            Assert.Empty(await store.VisiblePage(agent, [], null, 1));
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Concurrent_scopes_do_not_lose_records()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"activity-{Guid.NewGuid():N}.db");
+        try
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterModule(new DbStorageModule(new DbConfigs { SqliteFile = path }));
+            using var container = builder.Build();
+            await container.Resolve<IStorageLifecycle>().Start(default);
+            var agent = Guid.NewGuid(); var project = Guid.NewGuid();
+            await Task.WhenAll(Enumerable.Range(0, 40).Select(_ => Task.Run(async () => {
+                using var scope = container.BeginLifetimeScope();
+                await scope.Resolve<IAgentActivityStorage>().Append(new(agent, project, null, TaskActivityOperation.Update, TaskActivityOutcome.Success, DateTimeOffset.UtcNow));
+            })));
+            using var readScope = container.BeginLifetimeScope();
+            var rows = await readScope.Resolve<IAgentActivityStorage>().VisiblePage(agent, null, null, 100);
+            Assert.Equal(40, rows.Count);
+            Assert.Equal(40, rows.Select(x => x.Sequence).Distinct().Count());
+        }
+        finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+}
