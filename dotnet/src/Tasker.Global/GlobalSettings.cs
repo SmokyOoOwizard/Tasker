@@ -30,12 +30,19 @@ public sealed record LocalUserSettings(Guid Id, DateTimeOffset CreatedAt);
 public sealed record McpSettings
 {
     public const int DefaultPort = 5719;
+    public const int DefaultCacheReconcileIntervalSeconds = 5 * 60;
 
     /// <summary>Порт MCP на 127.0.0.1 — постоянный, чтобы адрес можно было один раз прописать агенту.</summary>
     public int Port { get; init; } = DefaultPort;
 
     /// <summary>Рабочие области, доступные через MCP демона.</summary>
     public IReadOnlyList<WorkspaceEntry> Workspaces { get; init; } = [];
+
+    /// <summary>
+    /// Через сколько секунд демон полностью сверяет файловый кэш с диском. Ноль отключает страховочную
+    /// сверку — это полезно для медленных сетевых томов, где надёжность watcher-а гарантирует оператор.
+    /// </summary>
+    public int CacheReconcileIntervalSeconds { get; init; } = DefaultCacheReconcileIntervalSeconds;
 }
 
 public enum WorkspaceKind

@@ -91,10 +91,13 @@ public static class McpDaemon
             DaemonFiles.WriteInfo(new DaemonInfo(state.Pid, port, token, state.StartedAt));
             Log.Information("MCP server is running: {Url}, the workspace is the 'workspace' argument of a tool (pid {Pid})", McpRegistration.LocalUrl(port), state.Pid);
 
+            using var cacheReconcile = new Timer(_ => _ = sync.ReconcileCaches());
+            ScheduleCacheReconcile(cacheReconcile, settings.Mcp.CacheReconcileIntervalSeconds);
             using var watch = store.Watch(changed =>
             {
                 Log.Information("Settings changed: {Count} workspaces", changed.Mcp.Workspaces.Count);
                 _ = sync.Apply(changed.Mcp.Workspaces);
+                ScheduleCacheReconcile(cacheReconcile, changed.Mcp.CacheReconcileIntervalSeconds);
             });
             using var retry = new Timer(_ => _ = sync.Retry(), null, RetryEvery, RetryEvery);
             using var programWatch = WatchProgram(app.Lifetime);
@@ -124,6 +127,20 @@ public static class McpDaemon
         {
             await Log.CloseAndFlushAsync();
         }
+    }
+
+    private static void ScheduleCacheReconcile(Timer timer, int intervalSeconds)
+    {
+        if (intervalSeconds <= 0)
+        {
+            timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            Log.Information("Periodic workspace cache reconcile is disabled");
+            return;
+        }
+
+        var interval = TimeSpan.FromSeconds(intervalSeconds);
+        timer.Change(interval, interval);
+        Log.Information("Periodic workspace cache reconcile every {Seconds} s", intervalSeconds);
     }
 
     /// <summary>Агент видит и области, которые разрешены, но ещё не открылись (list_workspaces), — их знает состояние демона.</summary>

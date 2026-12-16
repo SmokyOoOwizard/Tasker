@@ -297,6 +297,13 @@ public sealed class WorkspaceLease : IAsyncDisposable
         return _workspace.Scope.Resolve<T>();
     }
 
+    /// <summary>Необязательный сервис открытой области; null, если используемый storage его не регистрирует.</summary>
+    public T? ResolveOptional<T>() where T : class
+    {
+        ObjectDisposedException.ThrowIf(_disposed != 0, this);
+        return _workspace.Scope.ResolveOptional<T>();
+    }
+
     public ValueTask DisposeAsync() =>
         Interlocked.Exchange(ref _disposed, 1) == 0 ? new ValueTask(_registry.Release(_workspace)) : ValueTask.CompletedTask;
 }

@@ -26,7 +26,10 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
     // Последнее сообщенное состояние серий по областям: в лог пишем, только когда оно изменилось.
     private readonly Dictionary<string, string> _reported = new();
     private readonly HashSet<string> _unsupportedReported = new();
+    private readonly Dictionary<string, DateTimeOffset> _lastCacheReconciles = new();
+    private readonly Dictionary<string, IWorkspaceWatchStatus> _watchStatuses = new();
     private IReadOnlyList<WorkspaceEntry> _desired = [];
+    private int _statusRefreshQueued;
     private bool _disposed;
 
     /// <summary>
@@ -170,6 +173,58 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         }
     }
 
+    /// <summary>
+    /// Страховочная полная сверка: watcher может пропустить правку после сна, на сетевом томе или при
+    /// переполнении буфера. Снимок областей берём под блокировкой, саму долгую работу — без неё.
+    /// </summary>
+    public async Task ReconcileCaches()
+    {
+        (string Id, WorkspaceLocation Location, WorkspaceLease Lease)[] open;
+        await _gate.WaitAsync();
+        try
+        {
+            if (_disposed)
+                return;
+            open = _open.Select(x => (x.Key, x.Value.Entry.Location, x.Value.Lease)).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        foreach (var (id, location, lease) in open)
+        {
+            try
+            {
+                if (lease.ResolveOptional<IWorkspaceIndex>() is not { } index)
+                    continue;
+                await index.RescanInBatches();
+                var series = await ComputeSeries(lease, CancellationToken.None);
+                Report(id, location.Path, series);
+
+                await _gate.WaitAsync();
+                try
+                {
+                    // Пока сверяли, область могла быть закрыта или открыта заново.
+                    if (!_disposed && _open.TryGetValue(id, out var current) && ReferenceEquals(current.Lease, lease))
+                    {
+                        _lastCacheReconciles[id] = DateTimeOffset.UtcNow;
+                        Publish(opening: []);
+                    }
+                }
+                finally
+                {
+                    _gate.Release();
+                }
+            }
+            catch (Exception e)
+            {
+                // Одна недоступная папка не отменяет страховочную сверку остальных.
+                Log.Warning(e, "Workspace {Path}: cache reconcile failed", location.Path);
+            }
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _gate.WaitAsync();
@@ -179,6 +234,8 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
                 return;
 
             _disposed = true;
+            foreach (var id in _watchStatuses.Keys.ToArray())
+                UnsubscribeWatchStatus(id);
             foreach (var (lease, _) in _open.Values)
                 await lease.DisposeAsync();
             _open.Clear();
@@ -200,8 +257,10 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         foreach (var id in _open.Keys.Where(x => !ids.Contains(x)).ToArray())
         {
             Log.Information("Workspace removed from MCP: {Path}", _open[id].Entry.Path);
+            UnsubscribeWatchStatus(id);
             await _open[id].Lease.DisposeAsync();
             _open.Remove(id);
+            _lastCacheReconciles.Remove(id);
             lock (_reported)
                 _reported.Remove(id);
         }
@@ -225,6 +284,9 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
 
                 var lease = await registry.Open(location);
                 _open[location.Id] = (lease, entry);
+                SubscribeWatchStatus(location.Id, lease.ResolveOptional<IWorkspaceWatchStatus>());
+                // Lifecycle выполнил первую полную сверку до успешного открытия области.
+                _lastCacheReconciles[location.Id] = DateTimeOffset.UtcNow;
                 _failed.Remove(location.Id);
                 opened.Add(location);
                 Log.Information("Workspace available through MCP: {Path}, argument workspace=\"{Key}\" (address {Url})", location.Path, lease.Key, McpRegistration.LocalUrl(port));
@@ -261,9 +323,52 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
             .Select(x => x.Entry.Unsupported is { } unsupported
                 ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Failed, null, unsupported)
                 : _open.TryGetValue(x.Id, out var open)
-                ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Open, open.Lease.Key, null)
+                ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Open, open.Lease.Key, null,
+                    _lastCacheReconciles.GetValueOrDefault(x.Id), open.Lease.ResolveOptional<IWorkspaceWatchStatus>()?.PendingEvents ?? 0)
                 : _failed.TryGetValue(x.Id, out var error)
                     ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Failed, null, error)
                     : new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, opening.Contains(x.Id) ? WorkspaceState.Opening : WorkspaceState.Failed, null, null))
             .ToArray());
+
+    private void SubscribeWatchStatus(string id, IWorkspaceWatchStatus? watchStatus)
+    {
+        if (watchStatus == null)
+            return;
+        UnsubscribeWatchStatus(id);
+        _watchStatuses[id] = watchStatus;
+        watchStatus.PendingEventsChanged += ScheduleStatusRefresh;
+    }
+
+    private void UnsubscribeWatchStatus(string id)
+    {
+        if (_watchStatuses.Remove(id, out var watchStatus))
+            watchStatus.PendingEventsChanged -= ScheduleStatusRefresh;
+    }
+
+    private void ScheduleStatusRefresh()
+    {
+        if (Interlocked.Exchange(ref _statusRefreshQueued, 1) == 0)
+            _ = RefreshStatusAsync();
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                if (!_disposed)
+                    Publish(opening: []);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _statusRefreshQueued, 0);
+        }
+    }
 }
