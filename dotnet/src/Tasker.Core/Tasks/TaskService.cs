@@ -49,6 +49,80 @@ public partial class TaskService(
 
     public const int MaxNewLinks = 100;
 
+    /// <summary>Верхняя граница одной атомарной загрузки задач.</summary>
+    public const int MaxBatchSize = 500;
+
+    /// <summary>
+    /// Создаёт подготовленный пакет задач как одну операцию хранилища. В отличие от последовательных
+    /// <see cref="Create"/> все номера серий выделяются в одной секции записи, а задачи публикуются
+    /// через <see cref="ITaskStorage.AddMany"/> только после проверки всего пакета.
+    /// <para>
+    /// Связи намеренно пока не поддержаны: связь с уже существующей задачей требует атомарно изменить
+    /// и её файл, что не входит в контракт <c>AddMany</c>. Отклоняем такой запрос, а не обещаем
+    /// атомарность, которой файловое хранилище не может обеспечить.
+    /// </para>
+    /// </summary>
+    public async Task<TaskItem[]> CreateBatch(Guid projectId, IReadOnlyList<CreateTask> commands, CancellationToken ct = default)
+    {
+        await guard.Require(projectId, Agents.AgentRight.EditTasks, ct);
+        if (commands.Count > MaxBatchSize)
+            throw TaskerErrors.Invalid($"Tasks: at most {MaxBatchSize} tasks in a batch");
+        if (commands.Any(x => x.Links is { Length: > 0 }))
+            throw TaskerErrors.Invalid("Links: batch creation does not support links yet");
+        if (commands.Count == 0)
+            return [];
+
+        return await writes.Exclusive(projectId, async () =>
+        {
+            var seriesNumbers = new Dictionary<Guid, int>();
+            var knownSeries = new HashSet<Guid>();
+            var prepared = new List<TaskItem>(commands.Count);
+
+            foreach (var command in commands)
+            {
+                var title = Validate.Name(command.Title, ErrorField.Title, MaxTitleLength);
+                var (type, set) = await GetType(projectId, command.TypeId, ct);
+                var statusId = command.StatusId ?? set.StatusIds.FirstOrDefault();
+                EnsureStatusInSet(statusId, type, set);
+
+                var ids = Validate.Distinct(command.SeriesIds, "SeriesIds");
+                if (command.Fields?.RemoveFields is { Length: > 0 })
+                    throw TaskerErrors.Invalid("RemoveFields: a new task has no fields to remove");
+
+                var now = time.GetUtcNow();
+                var task = new TaskItem
+                {
+                    Id = Guid.NewGuid(),
+                    ProjectId = projectId,
+                    Title = title,
+                    Description = Validate.Description(command.Description),
+                    TypeId = type.Id,
+                    StatusId = statusId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    Version = Versioning.New
+                };
+                var withFields = task with { Fields = await BuildFields(projectId, task, type, command.Fields, contentChanged: true, ct) };
+
+                var numbers = new List<TaskSeries.TaskSeriesNumber>();
+                foreach (var seriesId in ids)
+                {
+                    if (knownSeries.Add(seriesId) && await seriesStorage.GetById(projectId, seriesId, ct) == null)
+                        throw TaskerErrors.Invalid($"SeriesIds: not found in the project: {seriesId}");
+                    var next = seriesNumbers.TryGetValue(seriesId, out var current)
+                        ? current + 1
+                        : await tasks.GetMaxNumber(projectId, seriesId, ct) + 1;
+                    seriesNumbers[seriesId] = next;
+                    numbers.Add(new TaskSeries.TaskSeriesNumber(seriesId, next));
+                }
+                prepared.Add(withFields with { SeriesNumbers = numbers });
+            }
+
+            var versions = await tasks.AddMany(prepared, ct);
+            return prepared.Select((task, index) => task with { Version = versions[index] }).ToArray();
+        }, ct);
+    }
+
     public async Task<TaskItem> Create(Guid projectId, CreateTask command, CancellationToken ct = default)
     {
         await guard.Require(projectId, Agents.AgentRight.EditTasks, ct);

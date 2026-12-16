@@ -461,6 +461,54 @@ public class TaskServiceSeriesTests
     }
 
     [Fact]
+    public async Task Create_batch_adds_all_tasks_once_and_allocates_consecutive_series_numbers()
+    {
+        var series = _env.AddSeries("TSK");
+
+        var created = await _env.TaskSvc.CreateBatch(_env.Project,
+        [
+            new CreateTask("first", null, _env.TypeId, null, [series.Id]),
+            new CreateTask("second", null, _env.TypeId, null, [series.Id]),
+            new CreateTask("third", null, _env.TypeId, null, [series.Id])
+        ]);
+
+        Assert.Equal([1, 2, 3], created.Select(x => x.SeriesNumbers.Single().Number));
+        Assert.Equal(3, _env.Tasks.AddCount);
+        Assert.Equal(1, _env.Scope.Calls);
+        Assert.Equal(0, _env.Tasks.OutsideScope);
+        Assert.Equal(["first", "second", "third"], created.Select(x => x.Title));
+        Assert.Equal(created.Select(x => x.Id).Order(), _env.Tasks.All().Select(x => x.Id).Order());
+    }
+
+    [Fact]
+    public async Task Create_batch_rejects_an_invalid_later_task_without_publishing_a_prefix()
+    {
+        var series = _env.AddSeries("TSK");
+
+        await Assert.ThrowsAsync<TaskerValidationException>(() => _env.TaskSvc.CreateBatch(_env.Project,
+        [
+            new CreateTask("first", null, _env.TypeId, null, [series.Id]),
+            new CreateTask(" ", null, _env.TypeId, null, [series.Id])
+        ]));
+
+        Assert.Empty(_env.Tasks.All());
+        Assert.Equal(0, _env.Tasks.AddCount);
+    }
+
+    [Fact]
+    public async Task Create_batch_has_a_bounded_size_and_explicitly_rejects_links()
+    {
+        var tooMany = Enumerable.Range(0, TaskService.MaxBatchSize + 1)
+            .Select(i => new CreateTask($"task {i}", null, _env.TypeId, null)).ToArray();
+        var linked = new CreateTask("linked", null, _env.TypeId, null, null, null,
+            [new NewTaskLink(Guid.NewGuid(), Guid.NewGuid())]);
+
+        await Assert.ThrowsAsync<TaskerValidationException>(() => _env.TaskSvc.CreateBatch(_env.Project, tooMany));
+        await Assert.ThrowsAsync<TaskerValidationException>(() => _env.TaskSvc.CreateBatch(_env.Project, [linked]));
+        Assert.Empty(_env.Tasks.All());
+    }
+
+    [Fact]
     public async Task Create_with_one_series_numbers_from_one()
     {
         var s = _env.AddSeries("TSK");
