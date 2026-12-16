@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Tasker.Core.IO;
 using Tasker.Core.Tasks;
 
@@ -14,8 +15,6 @@ internal static class TaskBatchJournal
 {
     private const string ManifestName = "manifest.json";
     private const string StageName = "stage";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
     internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames);
 
     public static async Task<string[]> Add(TaskerDirectory directory, IReadOnlyList<TaskItem> tasks, CancellationToken ct)
@@ -81,7 +80,7 @@ internal static class TaskBatchJournal
             try
             {
                 manifest = File.Exists(path)
-                    ? JsonSerializer.Deserialize<Manifest>(await AtomicFile.ReadAllText(path, ct), Json)
+                    ? JsonSerializer.Deserialize(await AtomicFile.ReadAllText(path, ct), BatchJournalJson.Default.Manifest)
                     : null;
             }
             catch (JsonException e)
@@ -137,13 +136,13 @@ internal static class TaskBatchJournal
     }
 
     private static Task WriteManifest(string path, Manifest manifest, CancellationToken ct) =>
-        AtomicFile.WriteAllTextDurable(path, JsonSerializer.Serialize(manifest, Json), ct);
+        AtomicFile.WriteAllTextDurable(path, JsonSerializer.Serialize(manifest, BatchJournalJson.Default.Manifest), ct);
 
     private static async Task<bool> IsCommitted(string path, CancellationToken ct)
     {
         try
         {
-            return File.Exists(path) && JsonSerializer.Deserialize<Manifest>(await AtomicFile.ReadAllText(path, ct), Json) is { Committed: true };
+            return File.Exists(path) && JsonSerializer.Deserialize(await AtomicFile.ReadAllText(path, ct), BatchJournalJson.Default.Manifest) is { Committed: true };
         }
         catch (JsonException)
         {
@@ -157,3 +156,7 @@ internal static class TaskBatchJournal
         catch (DirectoryNotFoundException) { }
     }
 }
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
+[JsonSerializable(typeof(TaskBatchJournal.Manifest))]
+internal partial class BatchJournalJson : JsonSerializerContext;

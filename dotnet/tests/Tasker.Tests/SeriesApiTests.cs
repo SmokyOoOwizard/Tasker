@@ -152,6 +152,41 @@ public class SeriesApiTests
     private static string Id(JsonNode node) => node["id"]!.GetValue<string>();
     private static string Version(JsonNode node) => node["version"]!.GetValue<string>();
 
+    [Fact]
+    public async Task Batch_import_dry_run_and_external_id_are_exposed_over_http()
+    {
+        await using var api = await ApiHost.Start("files");
+        var items = new[] { new { externalId = "source:1", task = new { title = "Imported", typeId = api.TypeId } } };
+        var dry = await api.Post(api.P("/tasks/batch"), new { items, dryRun = true });
+        Assert.Equal(HttpStatusCode.OK, dry.Status);
+        Assert.Equal(0, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+        var first = await api.Post(api.P("/tasks/batch"), new { items });
+        var second = await api.Post(api.P("/tasks/batch"), new { items });
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        Assert.Equal(HttpStatusCode.OK, second.Status);
+        Assert.Equal(first.Body!["items"]![0]!["task"]!["id"]!.ToString(), second.Body!["items"]![0]!["task"]!["id"]!.ToString());
+        Assert.Equal(1, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Batch_create_accepts_500_tasks_and_allocates_consecutive_numbers()
+    {
+        await using var api = await ApiHost.Start("files");
+        var series = await api.NewSeries("TSK");
+        var commands = Enumerable.Range(1, 500).Select(i => new
+        {
+            title = $"Task {i}", typeId = api.TypeId, seriesIds = new[] { Id(series) }
+        }).ToArray();
+
+        var (status, body) = await api.Post(api.P("/tasks/batch"), new { tasks = commands });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var created = body!.AsArray();
+        Assert.Equal(500, created.Count);
+        Assert.Equal(Enumerable.Range(1, 500), created.Select(x => x!["seriesNumbers"]![0]!["number"]!.GetValue<int>()));
+        Assert.Equal(500, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+    }
+
     [Theory, MemberData(nameof(Storages))]
     public async Task Batch_create_returns_task_details_in_input_order_with_consecutive_series_numbers(string storage)
     {

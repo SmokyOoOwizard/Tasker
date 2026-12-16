@@ -74,6 +74,21 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
     private static readonly Page All = new(0, 100);
 
     [Fact]
+    public async Task AddMany_500_persists_external_ids_and_consecutive_numbers()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var series = NewSeries(_projectId, "TSK");
+        await scope.Resolve<ISeriesStorage>().Add(series);
+        var batch = Enumerable.Range(1, 500).Select(i => NewTask(numbers: [new TaskSeriesNumber(series.Id, i)]) with { ExternalId = $"source:{i}" }).ToArray();
+        await scope.Resolve<IWriteScope>().Exclusive(_projectId, () => scope.Resolve<ITaskStorage>().AddMany(batch));
+        await using var fresh = _container.BeginLifetimeScope();
+        var storage = fresh.Resolve<ITaskStorage>();
+        Assert.Equal(500, await storage.Count(_projectId, new TaskFilter()));
+        Assert.Equal(500, await storage.GetMaxNumber(_projectId, series.Id));
+        Assert.Equal("source:500", (await storage.GetById(_projectId, batch[^1].Id))!.ExternalId);
+    }
+
+    [Fact]
     public async Task TaskFilter_TitleContains_ignores_case()
     {
         await using var scope = _container.BeginLifetimeScope();

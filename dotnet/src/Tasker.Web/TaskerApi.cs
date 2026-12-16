@@ -39,7 +39,7 @@ internal static class TaskerApi
     private record RenumberTask(int? To, string? Version);
 
     /// <summary>Тело <c>POST /tasks/batch</c>: до 500 новых задач, атомарно.</summary>
-    private record CreateTaskBatch(CreateTask[] Tasks);
+    private record CreateTaskBatch(CreateTask[]? Tasks, CreateBatchTask[]? Items = null, BatchMode Mode = BatchMode.Atomic, bool DryRun = false);
 
     /// <summary>Тело <c>POST /series/{id}/resolve-conflicts</c>: <c>token</c> — токен плана, который клиент видел (GraphQL <c>seriesConflictPlan</c>).</summary>
     private record ResolveSeriesConflicts(string? Token);
@@ -173,9 +173,15 @@ internal static class TaskerApi
             .RespondsCreated<TaskDetails>("createTask");
 
         project.MapPost("/tasks/batch", async (TaskService service, Guid projectId, CreateTaskBatch command, CancellationToken ct) =>
-            Results.Ok(await Task.WhenAll((await service.CreateBatch(projectId, command.Tasks, ct))
-                .Select(x => service.Describe(projectId, x, ct)))))
-            .RespondsOk<TaskDetails[]>("createTaskBatch");
+        {
+            if (command.Items != null && command.Tasks != null) throw TaskerErrors.Invalid("Use either tasks or items, not both");
+            if (command.Items != null)
+                return Results.Ok((object)await service.ImportBatch(projectId, command.Items, command.Mode, command.DryRun, ct));
+            if (command.Tasks == null) throw TaskerErrors.Invalid("Tasks or items are required");
+            if (command.DryRun || command.Mode != BatchMode.Atomic) throw TaskerErrors.Invalid("Mode and dryRun require items");
+            return Results.Ok((object)await Task.WhenAll((await service.CreateBatch(projectId, command.Tasks, ct))
+                .Select(x => service.Describe(projectId, x, ct))));
+        }).RespondsOk<object>("createTaskBatch");
 
         project.MapPatch("/tasks/{id:guid}", async (TaskService service, Guid projectId, Guid id, UpdateTask command, CancellationToken ct) =>
             await service.Update(projectId, id, command, ct) is { } updated

@@ -95,6 +95,21 @@ public class SeriesFilesStorageTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     [Fact]
+    public async Task AddMany_500_persists_external_ids_and_consecutive_numbers_after_reopening()
+    {
+        var series = _h.NewSeries("TSK");
+        await _h.Series.Add(series);
+        var batch = Enumerable.Range(1, 500).Select(i => _h.NewTask($"Task {i}", numbers: [new TaskSeriesNumber(series.Id, i)]) with { ExternalId = $"source:{i}" }).ToArray();
+        await _h.Scope.Exclusive(_h.ProjectId, () => _h.Tasks.AddMany(batch));
+        using var reopened = FileWorkspaceStorage.Open(_h.Root);
+        await reopened.Lifecycle.Start(default);
+        var tasks = reopened.Storage.Tasks;
+        Assert.Equal(500, await tasks.Count(_h.ProjectId, new TaskFilter()));
+        Assert.Equal(500, await tasks.GetMaxNumber(_h.ProjectId, series.Id));
+        Assert.Equal("source:500", (await tasks.GetById(_h.ProjectId, batch[^1].Id))!.ExternalId);
+    }
+
+    [Fact]
     public async Task Series_crud_with_version_conflicts()
     {
         var series = _h.NewSeries("TSK");

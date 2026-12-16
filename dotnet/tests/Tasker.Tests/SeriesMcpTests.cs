@@ -100,6 +100,19 @@ public class SeriesMcpTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_tasks_import_supports_dry_run_and_external_id()
+    {
+        var agent = await Start();
+        var items = new[] { new { externalId = "source:1", task = new { title = "Imported", typeId = agent.TypeId } } };
+        await agent.Call("create_tasks", new { items, dryRun = true });
+        Assert.Equal(0, (await agent.Call("list_tasks"))["totalCount"]!.GetValue<int>());
+        var first = await agent.Call("create_tasks", new { items });
+        var second = await agent.Call("create_tasks", new { items });
+        Assert.Equal(first["items"]![0]!["task"]!["id"]!.ToString(), second["items"]![0]!["task"]!["id"]!.ToString());
+        Assert.Equal(1, (await agent.Call("list_tasks"))["totalCount"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task Create_tasks_creates_an_atomic_batch_with_consecutive_series_numbers()
     {
         var agent = await Start();

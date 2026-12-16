@@ -96,12 +96,18 @@ public static class TaskTools
         });
 
     [McpServerTool(Name = "create_tasks")]
-    [Description("Creates up to 500 tasks atomically. `tasks` is an array of the same task objects accepted by create_task (title and typeId are required; description, statusId, seriesIds and fields are optional). All tasks are validated before any is created; on an error none is created. Tasks with links are not supported by batch creation yet.")]
-    public static Task<TaskDetails[]> CreateTasks(
-        ProjectService projects, TaskService service, Guid projectId, CreateTask[] tasks, CancellationToken ct) =>
+    [Description("Creates up to 500 tasks. Supply either `tasks` for the legacy atomic result, or `items` for a per-item report: each item has task, optional ref, externalId and links by ref. mode is Atomic or Continue; dryRun validates without writing. Continue does not support links; ref links can target new items in the same atomic batch only. Existing externalId returns the existing task unchanged. Dry-run ids and numbers are provisional.")]
+    public static Task<object> CreateTasks(
+        ProjectService projects, TaskService service, Guid projectId, CreateTask[]? tasks = null,
+        CreateBatchTask[]? items = null, BatchMode mode = BatchMode.Atomic, bool dryRun = false, CancellationToken ct = default) =>
         McpCall.Run(async () =>
         {
             await McpCall.RequireProject(projects, projectId, ct);
+            if (items != null && tasks != null) throw Tasker.Core.TaskerErrors.Invalid("Use either tasks or items, not both");
+            if (items != null)
+                return (object)await service.ImportBatch(projectId, items, mode, dryRun, ct);
+            if (tasks == null) throw Tasker.Core.TaskerErrors.Invalid("Tasks or items are required");
+            if (dryRun || mode != BatchMode.Atomic) throw Tasker.Core.TaskerErrors.Invalid("Mode and dryRun require items");
             var created = await service.CreateBatch(projectId, tasks, ct);
             return await Task.WhenAll(created.Select(x => service.Describe(projectId, x, ct)));
         });
