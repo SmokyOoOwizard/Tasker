@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Tasker.Core.AgentActivity;
 
@@ -25,7 +26,7 @@ internal sealed class TaskActivityDbStorage(AppDbContext context) : IAgentActivi
             await using var tx = await context.Database.BeginTransactionAsync(ct);
             // UPDATE takes a write lock on SQLite and a row lock on PostgreSQL, before allocating a sequence.
             await context.Database.ExecuteSqlRawAsync("UPDATE task_activity_lock SET id = id WHERE id = 1", ct);
-            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks) VALUES ({entry.AgentId.ToString("D")}, {entry.ProjectId?.ToString("D")}, {entry.TaskId?.ToString("D")}, {(int)entry.Operation}, {(int)entry.Outcome}, {entry.At.UtcTicks})", ct);
+            await context.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot) VALUES ({entry.AgentId.ToString("D")}, {entry.ProjectId?.ToString("D")}, {entry.TaskId?.ToString("D")}, {(int)entry.Operation}, {(int)entry.Outcome}, {entry.At.UtcTicks}, {(entry.Outcome == TaskActivityOutcome.Success && entry.Before != null ? JsonSerializer.Serialize(entry.Before) : null)}, {(entry.Outcome == TaskActivityOutcome.Success && entry.After != null ? JsonSerializer.Serialize(entry.After) : null)})", ct);
             await context.Database.ExecuteSqlRawAsync("DELETE FROM task_activity WHERE seq <= COALESCE((SELECT seq FROM task_activity ORDER BY seq DESC LIMIT 1 OFFSET 10000), 0)", ct);
             await tx.CommitAsync(ct);
         }
@@ -47,7 +48,7 @@ internal sealed class TaskActivityDbStorage(AppDbContext context) : IAgentActivi
             var filter = visible is null ? "" : context.Database.IsSqlite()
                 ? " AND project IN (SELECT value FROM json_each(@projects))"
                 : " AND project IN (SELECT jsonb_array_elements_text(CAST(@projects AS jsonb)))";
-            command.CommandText = "SELECT seq, agent, project, task, operation, outcome, at_ticks FROM task_activity WHERE agent = @agent AND project IS NOT NULL" + filter + (beforeSequence.HasValue ? " AND seq < @before" : "") + " ORDER BY seq DESC LIMIT @limit";
+            command.CommandText = "SELECT seq, agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot FROM task_activity WHERE agent = @agent AND project IS NOT NULL" + filter + (beforeSequence.HasValue ? " AND seq < @before" : "") + " ORDER BY seq DESC LIMIT @limit";
             Parameter(command, "@agent", agentId.ToString("D"));
             if (visible is not null) Parameter(command, "@projects", System.Text.Json.JsonSerializer.Serialize(visible));
             if (beforeSequence.HasValue) Parameter(command, "@before", beforeSequence.Value);
@@ -55,7 +56,7 @@ internal sealed class TaskActivityDbStorage(AppDbContext context) : IAgentActivi
             await using var reader = await command.ExecuteReaderAsync(ct);
             var result = new List<TaskActivityPageItem>();
             while (await reader.ReadAsync(ct))
-                result.Add(new(reader.GetInt64(0), new(Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2)), reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)), (TaskActivityOperation)reader.GetInt32(4), (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero))));
+                result.Add(new(reader.GetInt64(0), new(Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2)), reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)), (TaskActivityOperation)reader.GetInt32(4), (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero), reader.IsDBNull(7) ? null : JsonSerializer.Deserialize<TaskContentSnapshot>(reader.GetString(7)), reader.IsDBNull(8) ? null : JsonSerializer.Deserialize<TaskContentSnapshot>(reader.GetString(8)))));
             return result;
         }
         finally { await context.Database.CloseConnectionAsync(); }

@@ -46,6 +46,14 @@ public sealed class TaskActivityMcpTests : IDisposable
         var entries = activity.Select(x => x!["entry"]!).ToArray();
         Assert.Equal(new[] { "delete", "update", "update", "create" }, entries.Select(x => x["operation"]!.GetValue<string>()));
         Assert.Equal(new[] { "success", "error", "success", "success" }, entries.Select(x => x["outcome"]!.GetValue<string>()));
-        Assert.DoesNotContain("secret title", activity.ToJsonString());
+        Assert.Equal("updated", entries[0]["before"]!["title"]!.GetValue<string>());
+        Assert.Null(entries[0]["after"]);
+        Assert.Null(entries[1]["before"]);
+        Assert.Null(entries[1]["after"]);
+        Assert.Equal("secret title", entries[2]["before"]!["title"]!.GetValue<string>());
+        Assert.Equal("updated", entries[2]["after"]!["title"]!.GetValue<string>());
+        Assert.Null(entries[3]["before"]);
+        Assert.Equal("secret title", entries[3]["after"]!["title"]!.GetValue<string>());
+        Assert.DoesNotContain(task["version"]!.GetValue<string>(), activity.ToJsonString());
     }
 }

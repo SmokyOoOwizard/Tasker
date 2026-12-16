@@ -30,11 +30,21 @@ internal static class TaskActivityAudit
             var args = context.Params?.Arguments;
             Guid? project = ReadGuid(args, "projectId");
             Guid? task = null;
+            TaskContentSnapshot? before = null;
             // Resolve short IDs before delete. A failed lookup must never affect the actual call.
             if (operation != TaskActivityOperation.Create && project is { } p && args != null
                 && args.TryGetValue("taskId", out var raw) && raw.ValueKind == JsonValueKind.String)
             {
-                try { task = await services.GetRequiredService<TaskService>().ResolveId(p, raw.GetString()!, ct); }
+                try
+                {
+                    task = await services.GetRequiredService<TaskService>().ResolveId(p, raw.GetString()!, ct);
+                    if (task is { } tid && args.TryGetValue("version", out var version) && version.ValueKind == JsonValueKind.String)
+                    {
+                        var current = await services.GetRequiredService<ITaskStorage>().GetById(p, tid, ct);
+                        if (current != null && current.Version == version.GetString())
+                            before = TaskContentSnapshot.FromTask(current);
+                    }
+                }
                 catch { /* The tool reports its own error. */ }
             }
 
@@ -55,7 +65,9 @@ internal static class TaskActivityAudit
                     {
                         using var timeout = new CancellationTokenSource(WriteTimeout);
                         var entry = new TaskActivityEntry(id, project, task, operation.Value,
-                            result != null && result.IsError != true ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow);
+                            result != null && result.IsError != true ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow,
+                            result != null && result.IsError != true ? before : null,
+                            result != null && result.IsError != true && operation != TaskActivityOperation.Delete ? ResultSnapshot(result, project, task) : null);
                         await services.GetRequiredService<IAgentActivityStorage>().Append(entry, timeout.Token);
                     }
                 }
@@ -66,6 +78,21 @@ internal static class TaskActivityAudit
                 }
             }
         };
+
+    private static TaskContentSnapshot? ResultSnapshot(CallToolResult result, Guid? project, Guid? task)
+    {
+        foreach (var block in result.Content.OfType<TextContentBlock>())
+        {
+            try
+            {
+                var item = JsonSerializer.Deserialize<TaskItem>(block.Text, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (item != null && item.Id == task && item.ProjectId == project)
+                    return TaskContentSnapshot.FromTask(item);
+            }
+            catch (JsonException) { }
+        }
+        return null;
+    }
 
     private static Guid? ReadGuid(IDictionary<string, JsonElement>? args, string key) =>
         args != null && args.TryGetValue(key, out var value) && value.ValueKind == JsonValueKind.String

@@ -48,6 +48,16 @@ internal class DbInitializer(ILifetimeScope scope) : IHostedService, IStorageLif
                 operation INTEGER NOT NULL, outcome INTEGER NOT NULL, at_ticks BIGINT NOT NULL
             )
             """, ct);
+        if (context.Database.IsSqlite())
+        {
+            await AddTextColumn(context, "task_activity", "before_snapshot", ct, "text");
+            await AddTextColumn(context, "task_activity", "after_snapshot", ct, "text");
+        }
+        else
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE task_activity ADD COLUMN IF NOT EXISTS before_snapshot TEXT", ct);
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE task_activity ADD COLUMN IF NOT EXISTS after_snapshot TEXT", ct);
+        }
         await context.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS task_activity_agent_seq ON task_activity(agent, seq DESC)", ct);
         // A single row lock serializes append + pruning across PostgreSQL processes.
         await context.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS task_activity_lock (id INTEGER PRIMARY KEY)", ct);

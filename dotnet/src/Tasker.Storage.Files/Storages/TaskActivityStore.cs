@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using System.Text.Json;
 using Tasker.Core.AgentActivity;
 
 namespace Tasker.Storage.Files.Storages;
@@ -33,6 +34,19 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
                 CREATE INDEX IF NOT EXISTS task_activity_agent_seq ON task_activity(agent, seq DESC);
                 """;
             await cmd.ExecuteNonQueryAsync(ct);
+            // Serialize schema upgrades across processes; old rows remain NULL.
+            using var migration = connection.BeginTransaction();
+            cmd.Transaction = migration;
+            foreach (var column in new[] { "before_snapshot", "after_snapshot" })
+            {
+                cmd.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('task_activity') WHERE name = '{column}'";
+                if (Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 0)
+                {
+                    cmd.CommandText = $"ALTER TABLE task_activity ADD COLUMN {column} TEXT";
+                    await cmd.ExecuteNonQueryAsync(ct);
+                }
+            }
+            migration.Commit();
             return connection;
         }
         catch { await connection.DisposeAsync(); throw; }
@@ -47,8 +61,8 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         await using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
         cmd.CommandText = """
-            INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks)
-            VALUES ($agent, $project, $task, $operation, $outcome, $at);
+            INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot)
+            VALUES ($agent, $project, $task, $operation, $outcome, $at, $beforeSnapshot, $afterSnapshot);
             DELETE FROM task_activity WHERE seq <= COALESCE(
                 (SELECT seq FROM task_activity ORDER BY seq DESC LIMIT 1 OFFSET $limit), 0);
             """;
@@ -58,6 +72,8 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         cmd.Parameters.AddWithValue("$operation", (int)entry.Operation);
         cmd.Parameters.AddWithValue("$outcome", (int)entry.Outcome);
         cmd.Parameters.AddWithValue("$at", entry.At.UtcTicks);
+        cmd.Parameters.AddWithValue("$beforeSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.Before != null ? JsonSerializer.Serialize(entry.Before) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$afterSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.After != null ? JsonSerializer.Serialize(entry.After) : DBNull.Value);
         cmd.Parameters.AddWithValue("$limit", maximumEntries);
         await cmd.ExecuteNonQueryAsync(ct);
         transaction.Commit();
@@ -69,7 +85,7 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         if (agentId == Guid.Empty || limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
         await using var connection = await Open(ct);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT agent, project, task, operation, outcome, at_ticks FROM task_activity WHERE agent = $agent ORDER BY seq DESC LIMIT $limit";
+        cmd.CommandText = "SELECT agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot FROM task_activity WHERE agent = $agent ORDER BY seq DESC LIMIT $limit";
         cmd.Parameters.AddWithValue("$agent", agentId.ToString("D"));
         cmd.Parameters.AddWithValue("$limit", limit);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
@@ -77,7 +93,7 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         while (await reader.ReadAsync(ct))
             result.Add(new(Guid.Parse(reader.GetString(0)), reader.IsDBNull(1) ? null : Guid.Parse(reader.GetString(1)),
                 reader.IsDBNull(2) ? null : Guid.Parse(reader.GetString(2)), (TaskActivityOperation)reader.GetInt32(3),
-                (TaskActivityOutcome)reader.GetInt32(4), new DateTimeOffset(reader.GetInt64(5), TimeSpan.Zero)));
+                (TaskActivityOutcome)reader.GetInt32(4), new DateTimeOffset(reader.GetInt64(5), TimeSpan.Zero), Snapshot(reader, 6), Snapshot(reader, 7)));
         return result;
     }
     /// <summary>
@@ -108,7 +124,7 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         }
         cmd.Parameters.Clear();
         cmd.CommandText = """
-            SELECT seq, agent, project, task, operation, outcome, at_ticks
+            SELECT seq, agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot
             FROM task_activity WHERE agent = $agent
               AND project IS NOT NULL AND ($all = 1 OR project IN (SELECT id FROM visible_projects))
               AND ($before IS NULL OR seq < $before)
@@ -123,8 +139,9 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         while (await reader.ReadAsync(ct))
             rows.Add(new(reader.GetInt64(0), new(Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2)),
                 reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)), (TaskActivityOperation)reader.GetInt32(4),
-                (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero))));
+                (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero), Snapshot(reader, 7), Snapshot(reader, 8))));
         return rows;
     }
 
+    private static TaskContentSnapshot? Snapshot(SqliteDataReader reader, int index) => reader.IsDBNull(index) ? null : JsonSerializer.Deserialize<TaskContentSnapshot>(reader.GetString(index));
 }

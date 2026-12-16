@@ -7,6 +7,32 @@ namespace Tasker.Tests;
 public class TaskActivityStoreTests
 {
     [Fact]
+    public async Task Old_schema_migrates_and_snapshots_round_trip()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"activity-{Guid.NewGuid():N}.db");
+        try
+        {
+            var agent = Guid.NewGuid(); var project = Guid.NewGuid(); var task = Guid.NewGuid();
+            await using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path}"))
+            {
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "CREATE TABLE task_activity(seq INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, project TEXT, task TEXT, operation INTEGER NOT NULL, outcome INTEGER NOT NULL, at_ticks INTEGER NOT NULL); INSERT INTO task_activity(agent,project,operation,outcome,at_ticks) VALUES ($agent,$project,1,1,0)";
+                cmd.Parameters.AddWithValue("$agent", agent.ToString()); cmd.Parameters.AddWithValue("$project", project.ToString());
+                await cmd.ExecuteNonQueryAsync();
+            }
+            var store = new TaskActivityStore(path);
+            var snapshot = new TaskContentSnapshot(project, task, "title", "description", [new(Guid.NewGuid(), ["value"])]);
+            await store.Append(new(agent, project, task, TaskActivityOperation.Update, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, snapshot, snapshot));
+            var rows = await store.VisiblePage(agent, [project], null, 10);
+            Assert.Equal("value", rows[0].Entry.After!.Fields[0].Values[0]);
+            Assert.Equal("description", rows[0].Entry.Before!.Description);
+            Assert.Null(rows[1].Entry.Before); Assert.Null(rows[1].Entry.After);
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(path); }
+    }
+
+    [Fact]
     public async Task Persists_orders_and_bounds_records_without_mixing_agents()
     {
         var dir = Path.Combine(Path.GetTempPath(), "tasker-activity-" + Guid.NewGuid());

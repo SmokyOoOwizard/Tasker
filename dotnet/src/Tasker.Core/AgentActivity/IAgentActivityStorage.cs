@@ -4,7 +4,8 @@ namespace Tasker.Core.AgentActivity;
 public enum TaskActivityOperation { Create = 1, Update = 2, Delete = 3 }
 public enum TaskActivityOutcome { Success = 1, Error = 2 }
 public sealed record TaskActivityEntry(Guid AgentId, Guid? ProjectId, Guid? TaskId,
-    TaskActivityOperation Operation, TaskActivityOutcome Outcome, DateTimeOffset At);
+    TaskActivityOperation Operation, TaskActivityOutcome Outcome, DateTimeOffset At,
+    TaskContentSnapshot? Before = null, TaskContentSnapshot? After = null);
 public sealed record TaskActivityPageItem(long Sequence, TaskActivityEntry Entry);
 
 public interface IAgentActivityStorage

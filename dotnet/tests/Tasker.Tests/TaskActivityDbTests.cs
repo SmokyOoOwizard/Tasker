@@ -25,7 +25,7 @@ public class TaskActivityDbTests
             {
                 await conn.OpenAsync();
                 await using var cmd = conn.CreateCommand();
-                cmd.CommandText = "DROP TABLE task_activity; DROP TABLE task_activity_lock";
+                cmd.CommandText = "DROP TABLE task_activity; DROP TABLE task_activity_lock; CREATE TABLE task_activity(seq INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, project TEXT, task TEXT, operation INTEGER NOT NULL, outcome INTEGER NOT NULL, at_ticks BIGINT NOT NULL)";
                 await cmd.ExecuteNonQueryAsync();
             }
             await container.Resolve<IStorageLifecycle>().Start(default);
@@ -33,11 +33,14 @@ public class TaskActivityDbTests
             var store = scope.Resolve<IAgentActivityStorage>();
             var agent = Guid.NewGuid(); var visible = Guid.NewGuid(); var hidden = Guid.NewGuid();
             async Task Add(Guid? project) => await store.Append(new(agent, project, null, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow));
-            await Add(visible); await Add(visible); await Add(hidden); await Add(null);
+            var snapshot = new TaskContentSnapshot(visible, Guid.NewGuid(), "title", "description", [new(Guid.NewGuid(), ["value"])]);
+            await store.Append(new(agent, visible, snapshot.TaskId, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, null, snapshot));
+            await Add(visible); await Add(hidden); await Add(null);
             var page = await store.VisiblePage(agent, [visible], null, 1);
             Assert.Single(page);
             var next = await store.VisiblePage(agent, [visible], page[0].Sequence, 1);
             Assert.Single(next); Assert.True(next[0].Sequence < page[0].Sequence);
+            Assert.Equal("value", next[0].Entry.After!.Fields[0].Values[0]);
             Assert.Equal(3, (await store.VisiblePage(agent, null, null, 100)).Count);
             Assert.Empty(await store.VisiblePage(agent, [], null, 1));
         }
