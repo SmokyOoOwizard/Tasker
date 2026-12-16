@@ -1,4 +1,5 @@
 import SwiftUI
+import TaskerAPI
 
 struct AgentActivitySection: View {
     let agent: AdminAgent
@@ -78,6 +79,13 @@ private struct ActivityEventRow: View {
         }
     }
     var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                if let snapshot = event.before { ActivitySnapshotView(title: l.string(.agentActivityBefore), snapshot: snapshot) }
+                if let snapshot = event.after { ActivitySnapshotView(title: l.string(.agentActivityAfter), snapshot: snapshot) }
+                if event.before == nil && event.after == nil { Text(l.string(.agentActivityNoSnapshot)).foregroundStyle(DesignColor.mut.color) }
+            }.padding(.top, 8).textSelection(.enabled)
+        } label: {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack { Text(operation).fontWeight(.semibold); Text(outcome) }
@@ -86,6 +94,34 @@ private struct ActivityEventRow: View {
             }
             Spacer()
             Text(event.date, format: .dateTime.day().month().year().hour().minute().second())
+        }
         }.padding(.vertical, 8).overlay(alignment: .bottom) { DesignDivider() }
+    }
+}
+
+private struct ActivitySnapshotView: View {
+    let title: String
+    let snapshot: AgentActivitySnapshot
+    @Environment(\.localizer) private var l
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).fontWeight(.semibold)
+            Text(l.string(.agentActivitySnapshotTitle)).foregroundStyle(DesignColor.mut.color)
+            Text(snapshot.title).fixedSize(horizontal: false, vertical: true)
+            Text(l.string(.agentActivityDescription)).foregroundStyle(DesignColor.mut.color)
+            Text(snapshot.description ?? "—").fixedSize(horizontal: false, vertical: true)
+            Text(l.string(.agentActivityFields)).foregroundStyle(DesignColor.mut.color)
+            if snapshot.fields.isEmpty { Text(verbatim: "—") }
+            ForEach(snapshot.fields, id: \.fieldId) { field in
+                Text(field.own?.name ?? field.fieldId.uuidString.lowercased()).fontWeight(.medium)
+                if let own = field.own {
+                    Text(verbatim: "\(field.fieldId.uuidString.lowercased()) · \(own.type) · \(own.required) · \(own.multiple) · \(own.enumId?.uuidString.lowercased() ?? "—")")
+                        .foregroundStyle(DesignColor.mut.color)
+                }
+                ForEach(Array(field.values.enumerated()), id: \.offset) { _, value in
+                    Text(verbatim: value).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 }

@@ -1948,6 +1948,23 @@
         }
       }
     },
+    "agentActivity.after" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стало"
+          }
+        }
+      }
+    },
     "agentActivity.back" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1961,6 +1978,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "‹ Назад к агентам"
+          }
+        }
+      }
+    },
+    "agentActivity.before" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Было"
           }
         }
       }
@@ -1995,6 +2029,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удаление задачи"
+          }
+        }
+      }
+    },
+    "agentActivity.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Description"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Описание"
           }
         }
       }
@@ -2050,6 +2101,23 @@
         }
       }
     },
+    "agentActivity.fields" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fields"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поля"
+          }
+        }
+      }
+    },
     "agentActivity.lead" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2084,6 +2152,23 @@
         }
       }
     },
+    "agentActivity.noSnapshot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapshot unavailable."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снимок недоступен."
+          }
+        }
+      }
+    },
     "agentActivity.project" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2097,6 +2182,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проект: %@"
+          }
+        }
+      }
+    },
+    "agentActivity.snapshotTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
           }
         }
       }

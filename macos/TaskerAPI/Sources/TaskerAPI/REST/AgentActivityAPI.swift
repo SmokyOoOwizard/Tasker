@@ -1,5 +1,25 @@
 import Foundation
 
+public struct AgentActivitySnapshot: Decodable, Equatable, Sendable {
+    public struct Field: Decodable, Equatable, Sendable {
+        public struct Own: Decodable, Equatable, Sendable {
+            public let name: String
+            public let type: String
+            public let required: Bool
+            public let multiple: Bool
+            public let enumId: UUID?
+        }
+        public let fieldId: UUID
+        public let values: [String]
+        public let own: Own?
+    }
+    public let projectId: UUID
+    public let taskId: UUID
+    public let title: String
+    public let description: String?
+    public let fields: [Field]
+}
+
 public struct AgentActivityItem: Decodable, Sendable {
     public struct Entry: Decodable, Sendable {
         public let agentId: UUID
@@ -8,6 +28,8 @@ public struct AgentActivityItem: Decodable, Sendable {
         public let operation: String
         public let outcome: String
         public let at: Date
+        public let before: AgentActivitySnapshot?
+        public let after: AgentActivitySnapshot?
     }
     public let sequence: Int64
     public let entry: Entry

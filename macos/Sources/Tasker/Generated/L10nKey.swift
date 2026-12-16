@@ -1,6 +1,12 @@
 import Foundation
 
 enum L10nKey: String, CaseIterable, Sendable {
+    case agentActivityBefore = "agentActivity.before"
+    case agentActivityAfter = "agentActivity.after"
+    case agentActivityNoSnapshot = "agentActivity.noSnapshot"
+    case agentActivitySnapshotTitle = "agentActivity.snapshotTitle"
+    case agentActivityDescription = "agentActivity.description"
+    case agentActivityFields = "agentActivity.fields"
     case agentActivityTitle = "agentActivity.title"
     case agentActivityMore = "agentActivity.more"
     case agentActivityBack = "agentActivity.back"

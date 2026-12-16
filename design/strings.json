@@ -1,5 +1,11 @@
 {
   "strings": {
+    "agentActivity.before": {"ru": "Было", "en": "Before"},
+    "agentActivity.after": {"ru": "Стало", "en": "After"},
+    "agentActivity.noSnapshot": {"ru": "Снимок недоступен.", "en": "Snapshot unavailable."},
+    "agentActivity.snapshotTitle": {"ru": "Название", "en": "Title"},
+    "agentActivity.description": {"ru": "Описание", "en": "Description"},
+    "agentActivity.fields": {"ru": "Поля", "en": "Fields"},
     "agentActivity.title": {"ru": "Журнал действий", "en": "Activity log"},
     "agentActivity.more": {"ru": "Показать ещё", "en": "Show more"},
     "agentActivity.back": {"ru": "‹ Назад к агентам", "en": "‹ Back to agents"},

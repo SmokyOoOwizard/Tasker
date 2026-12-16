@@ -9,6 +9,8 @@ struct AgentActivityEvent: Identifiable, Equatable, Sendable {
     let operation: String
     let outcome: String
     let date: Date
+    var before: AgentActivitySnapshot? = nil
+    var after: AgentActivitySnapshot? = nil
 }
 struct AgentActivityPage: Sendable {
     let events: [AgentActivityEvent]
@@ -21,7 +23,7 @@ struct RESTAgentActivitySource: AgentActivitySource {
     let client: TaskerAPIClient
     func activity(agent: UUID, cursor: Int64?, limit: Int) async throws -> AgentActivityPage {
         let items = try await client.agentActivity(agent: agent, beforeSequence: cursor, limit: limit)
-        let events = items.map { AgentActivityEvent(id: $0.sequence, project: $0.entry.projectId, task: $0.entry.taskId, operation: $0.entry.operation, outcome: $0.entry.outcome, date: $0.entry.at) }
+        let events = items.map { AgentActivityEvent(id: $0.sequence, project: $0.entry.projectId, task: $0.entry.taskId, operation: $0.entry.operation, outcome: $0.entry.outcome, date: $0.entry.at, before: $0.entry.before, after: $0.entry.after) }
         return AgentActivityPage(events: events, nextCursor: items.count == limit ? items.last?.sequence : nil)
     }
 }
