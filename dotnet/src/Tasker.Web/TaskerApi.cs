@@ -38,6 +38,9 @@ internal static class TaskerApi
     /// <summary>Тело <c>POST /tasks/{id}/series/{seriesId}/renumber</c>: <c>to</c> null — следующий свободный номер.</summary>
     private record RenumberTask(int? To, string? Version);
 
+    /// <summary>Тело <c>POST /tasks/batch</c>: до 500 новых задач, атомарно.</summary>
+    private record CreateTaskBatch(CreateTask[] Tasks);
+
     /// <summary>Тело <c>POST /series/{id}/resolve-conflicts</c>: <c>token</c> — токен плана, который клиент видел (GraphQL <c>seriesConflictPlan</c>).</summary>
     private record ResolveSeriesConflicts(string? Token);
 
@@ -168,6 +171,11 @@ internal static class TaskerApi
         project.MapPost("/tasks", async (TaskService service, Guid projectId, CreateTask command, CancellationToken ct) =>
             Created(await service.Describe(projectId, await service.Create(projectId, command, ct), ct)))
             .RespondsCreated<TaskDetails>("createTask");
+
+        project.MapPost("/tasks/batch", async (TaskService service, Guid projectId, CreateTaskBatch command, CancellationToken ct) =>
+            Results.Ok(await Task.WhenAll((await service.CreateBatch(projectId, command.Tasks, ct))
+                .Select(x => service.Describe(projectId, x, ct)))))
+            .RespondsOk<TaskDetails[]>("createTaskBatch");
 
         project.MapPatch("/tasks/{id:guid}", async (TaskService service, Guid projectId, Guid id, UpdateTask command, CancellationToken ct) =>
             await service.Update(projectId, id, command, ct) is { } updated

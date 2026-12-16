@@ -95,6 +95,17 @@ public static class TaskTools
             return await tasks.Describe(projectId, await tasks.Create(projectId, new CreateTask(title, description, typeId, statusId, seriesIds, fields), ct), ct);
         });
 
+    [McpServerTool(Name = "create_tasks")]
+    [Description("Creates up to 500 tasks atomically. `tasks` is an array of the same task objects accepted by create_task (title and typeId are required; description, statusId, seriesIds and fields are optional). All tasks are validated before any is created; on an error none is created. Tasks with links are not supported by batch creation yet.")]
+    public static Task<TaskDetails[]> CreateTasks(
+        ProjectService projects, TaskService service, Guid projectId, CreateTask[] tasks, CancellationToken ct) =>
+        McpCall.Run(async () =>
+        {
+            await McpCall.RequireProject(projects, projectId, ct);
+            var created = await service.CreateBatch(projectId, tasks, ct);
+            return await Task.WhenAll(created.Select(x => service.Describe(projectId, x, ct)));
+        });
+
     [McpServerTool(Name = "update_task", Idempotent = true)]
     [Description(
         "Changes a task: title, description (\"\" clears it), type and/or status; null keeps a field. " +

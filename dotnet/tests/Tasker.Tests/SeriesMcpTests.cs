@@ -100,6 +100,26 @@ public class SeriesMcpTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_tasks_creates_an_atomic_batch_with_consecutive_series_numbers()
+    {
+        var agent = await Start();
+        var series = await agent.NewSeries("TSK");
+
+        var created = await agent.Call("create_tasks", new
+        {
+            tasks = new[]
+            {
+                new { title = "first", typeId = agent.TypeId, seriesIds = new[] { Id(series) } },
+                new { title = "second", typeId = agent.TypeId, seriesIds = new[] { Id(series) } }
+            }
+        });
+
+        Assert.Equal(["first", "second"], created.AsArray().Select(x => x!["title"]!.GetValue<string>()));
+        Assert.Equal([1, 2], created.AsArray().Select(x => x!["seriesNumbers"]![0]!["number"]!.GetValue<int>()));
+        Assert.Equal(2, (await agent.Call("list_tasks"))["totalCount"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task Series_crud_numbering_references_and_cascade_through_mcp_are_visible_in_the_cli()
     {
         var agent = await Start();

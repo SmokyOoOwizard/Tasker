@@ -153,6 +153,28 @@ public class SeriesApiTests
     private static string Version(JsonNode node) => node["version"]!.GetValue<string>();
 
     [Theory, MemberData(nameof(Storages))]
+    public async Task Batch_create_returns_task_details_in_input_order_with_consecutive_series_numbers(string storage)
+    {
+        await using var api = await ApiHost.Start(storage);
+        var series = await api.NewSeries("TSK");
+
+        var (status, body) = await api.Post(api.P("/tasks/batch"), new
+        {
+            tasks = new[]
+            {
+                new { title = "first", typeId = api.TypeId, seriesIds = new[] { Id(series) } },
+                new { title = "second", typeId = api.TypeId, seriesIds = new[] { Id(series) } }
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var created = body!.AsArray();
+        Assert.Equal(["first", "second"], created.Select(x => x!["title"]!.GetValue<string>()));
+        Assert.Equal([1, 2], created.Select(x => x!["seriesNumbers"]![0]!["number"]!.GetValue<int>()));
+        Assert.Equal(2, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+    }
+
+    [Theory, MemberData(nameof(Storages))]
     public async Task Create_get_list_in_prefix_order_with_paging(string storage)
     {
         await using var api = await ApiHost.Start(storage);
