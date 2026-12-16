@@ -68,7 +68,7 @@ private struct ActivityEventRow: View {
         case "create": l.string(.agentActivityCreate)
         case "update": l.string(.agentActivityUpdate)
         case "delete": l.string(.agentActivityDelete)
-        default: event.operation
+        default: event.tool ?? event.operation
         }
     }
     private var outcome: String {
@@ -91,6 +91,8 @@ private struct ActivityEventRow: View {
                 HStack { Text(operation).fontWeight(.semibold); Text(outcome) }
                 if let project = event.project { Text(l.string(.agentActivityProject, project.uuidString.lowercased())) }
                 if let task = event.task { Text(l.string(.agentActivityTask, task.uuidString.lowercased())) }
+                if let kind = event.entityKind, let id = event.entityId, kind != "task" { Text(verbatim: "\(kind): \(id.uuidString.lowercased())") }
+                if let tool = event.tool { Text(verbatim: tool).foregroundStyle(DesignColor.mut.color) }
             }
             Spacer()
             Text(event.date, format: .dateTime.day().month().year().hour().minute().second())
