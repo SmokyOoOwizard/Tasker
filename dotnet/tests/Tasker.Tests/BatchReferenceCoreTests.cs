@@ -11,6 +11,41 @@ public class BatchReferenceCoreTests
 {
     private readonly SeriesEnv env = new();
 
+    [Fact]
+    public async Task Retry_checks_links_instead_of_silently_ignoring_them()
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        CreateBatchTask[] initial =
+        [
+            new("a", new("A", null, env.TypeId, null), [new(type.Id, "b")], "a"),
+            new("b", new("B", null, env.TypeId, null), ExternalId: "b")
+        ];
+        var created = await env.TaskSvc.ImportBatch(env.Project, initial);
+        Assert.All(created.Items, x => Assert.Equal(BatchItemStatus.Created, x.Status));
+        var retry = await env.TaskSvc.ImportBatch(env.Project, initial);
+        Assert.All(retry.Items, x => Assert.Equal(BatchItemStatus.Existing, x.Status));
+        var missing = await env.TaskSvc.ImportBatch(env.Project,
+        [
+            new("a", new("A", null, env.TypeId, null), [new(type.Id, "c")], "a"),
+            new("c", new("C", null, env.TypeId, null), ExternalId: "c")
+        ]);
+        Assert.Equal(BatchItemStatus.Error, missing.Items[0].Status);
+        Assert.Equal(BatchItemStatus.NotCreated, missing.Items[1].Status);
+        Assert.Equal(2, env.Tasks.All().Length);
+    }
+
+    [Theory]
+    [InlineData(BatchMode.Atomic)]
+    [InlineData(BatchMode.Continue)]
+    public async Task External_id_import_is_refused_when_existing_tasks_are_unreadable(BatchMode mode)
+    {
+        env.Tasks.UnreadableFiles = 1;
+        var error = await Assert.ThrowsAsync<TaskerValidationException>(() => env.TaskSvc.ImportBatch(env.Project,
+            [new("ref", new("A", null, env.TypeId, null), ExternalId: "source")], mode));
+        Assert.Contains("unreadable", error.Message);
+        Assert.Empty(env.Tasks.All());
+    }
+
     [Theory]
     [InlineData(BatchMode.Atomic)]
     [InlineData(BatchMode.Continue)]

@@ -23,6 +23,10 @@ public partial class TaskService
         if (!Enum.IsDefined(mode)) throw TaskerErrors.Invalid("Mode: invalid batch mode");
         return await writes.Exclusive(projectId, async () =>
         {
+            // A broken task may already own an externalId. Treating it as absent would turn
+            // a retry into a duplicate; refuse the import until the workspace is readable.
+            if (commands.Any(x => x.ExternalId != null) && await tasks.CountUnreadable(projectId, ct) > 0)
+                throw TaskerErrors.Invalid("ExternalId: cannot ensure idempotency while task files are unreadable; repair the workspace first");
             var results = new BatchItemResult?[commands.Count];
             var external = new HashSet<string>(StringComparer.Ordinal);
             var refs = new HashSet<string>(StringComparer.Ordinal);
@@ -44,6 +48,36 @@ public partial class TaskService
                 }
                 if (error != null) results[i] = new(i, c.Ref, c.ExternalId, BatchItemStatus.Error, Error: error);
                 else if (results[i] == null) pending.Add(i);
+            }
+
+            // A retry is a no-op only when explicitly requested links are already present.
+            // Never claim success for a link whose target is new or whose stored edge differs.
+            if (commands.Select((c, i) => (c, i)).Any(x => results[x.i]?.Status == BatchItemStatus.Existing && x.c.Links is { Length: > 0 }))
+            {
+                var resolvedRefs = commands.Select((c, i) => (c.Ref, Result: results[i]))
+                    .Where(x => x.Ref != null && x.Result?.Status == BatchItemStatus.Existing)
+                    .ToDictionary(x => x.Ref!, x => x.Result!.Task!, StringComparer.Ordinal);
+                var linkTypes = (await links.LinkTypes(projectId, ct)).ToDictionary(x => x.Id);
+                for (var i = 0; i < commands.Count; i++)
+                {
+                    if (results[i]?.Status != BatchItemStatus.Existing || commands[i].Links is not { Length: > 0 } requested)
+                        continue;
+                    var source = results[i]!.Task!;
+                    foreach (var link in requested)
+                    {
+                        var valid = !string.IsNullOrWhiteSpace(link.Ref) && Enum.IsDefined(link.Direction)
+                            && resolvedRefs.TryGetValue(link.Ref, out var target)
+                            && linkTypes.TryGetValue(link.TypeId, out var type)
+                            && target.Id != source.Id
+                            && (link.Direction == Links.LinkDirection.Outward
+                                ? source.Links.Contains(new Links.TaskLink(link.TypeId, target.Id)) || (type.IsSymmetric && target.Links.Contains(new Links.TaskLink(link.TypeId, source.Id)))
+                                : target.Links.Contains(new Links.TaskLink(link.TypeId, source.Id)) || (type.IsSymmetric && source.Links.Contains(new Links.TaskLink(link.TypeId, target.Id))));
+                        if (valid) continue;
+                        results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error,
+                            Error: "Links: existing task does not already have the requested link to an existing ref");
+                        break;
+                    }
+                }
             }
             if (mode == BatchMode.Atomic && results.Any(x => x?.Status == BatchItemStatus.Error))
                 return Finish();
