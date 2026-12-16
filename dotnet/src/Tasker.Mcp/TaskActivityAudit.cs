@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Tasker.Core.AgentActivity;
+using Tasker.Core;
 using Tasker.Core.Tasks;
 using Tasker.Core.Users;
 
@@ -85,7 +86,7 @@ internal static class TaskActivityAudit
         {
             try
             {
-                var item = JsonSerializer.Deserialize(block.Text, new ActivityJson(new JsonSerializerOptions(JsonSerializerDefaults.Web)).TaskItem);
+                var item = JsonSerializer.Deserialize(block.Text, new ActivityJson(TaskerJson.Configure(new JsonSerializerOptions(JsonSerializerDefaults.Web))).TaskItem);
                 if (item != null && item.Id == task && item.ProjectId == project)
                     return TaskContentSnapshot.FromTask(item);
             }
