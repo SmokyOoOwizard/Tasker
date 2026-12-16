@@ -189,4 +189,29 @@ private final class FormatCountsSequence: @unchecked Sendable {
         #expect(results.calls == 3)
         #expect(live.formatWarning == .newer(count: 2))
     }
+    @Test func refreshesChangedCountsWithoutReshowingDismissedWarning() async {
+        let live = workspace()
+        defer { live.stop() }
+        let results = FormatCountsSequence([
+            DaemonFormatCounts(oldFormatCount: 1, newerFormatCount: 0),
+            DaemonFormatCounts(oldFormatCount: 1, newerFormatCount: 0),
+            DaemonFormatCounts(oldFormatCount: 0, newerFormatCount: 0),
+            DaemonFormatCounts(oldFormatCount: 0, newerFormatCount: 2)
+        ])
+        live.start(LiveWorkspaceAddress(port: 5719, key: "same", name: "Same"))
+        live.refreshFormatWarning { results.next() }
+        await waitFor { results.calls == 1 }; await settle()
+        #expect(live.formatWarning == .old(count: 1))
+        live.dismissFormatWarning()
+        live.refreshFormatWarning { results.next() }
+        await waitFor { results.calls == 2 }; await settle()
+        #expect(live.formatWarning == nil)
+        live.refreshFormatWarning { results.next() }
+        await waitFor { results.calls == 3 }; await settle()
+        #expect(live.formatWarning == nil)
+        live.refreshFormatWarning { results.next() }
+        await waitFor { results.calls == 4 }; await settle()
+        #expect(live.formatWarning == .newer(count: 2))
+    }
+
 }

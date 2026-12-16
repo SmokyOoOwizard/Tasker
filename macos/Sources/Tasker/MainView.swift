@@ -131,7 +131,13 @@ struct MainView: View {
         .tint(DesignColor.acc.color)
         .navigationTitle(window.title(fallback: l.string(.appName)))
         .focusedSceneValue(\.activeWorkspaceWindow, active)
-        .task { connection.start() }
+        .task {
+            connection.start()
+            while !Task.isCancelled {
+                sessions.sync(with: connection)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
         .onChange(of: connection.state, initial: true) {
             workspaces.sync(with: connection.state)
             sessions.sync(with: connection)

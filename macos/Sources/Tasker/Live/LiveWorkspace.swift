@@ -79,7 +79,8 @@ final class LiveWorkspace {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var projectsTask: Task<Void, Never>?
     @ObservationIgnored private var formatSyncTask: Task<Void, Never>?
-    @ObservationIgnored private var formatSyncRequested = false
+    @ObservationIgnored private var lastFormatCounts: DaemonFormatCounts?
+    @ObservationIgnored private var daemonPid: Int?
     @ObservationIgnored private var everConnected = false
     @ObservationIgnored var onUpdate: ((LiveUpdate) -> Void)?
 
@@ -103,12 +104,23 @@ final class LiveWorkspace {
 
     func follow(_ state: DaemonConnectionState) {
         guard case .running(let status) = state else { return }
+        noteDaemon(status.pid)
         follow(LiveWorkspaceAddress(status: status))
     }
 
     func follow(_ state: DaemonConnectionState, selected path: String?) {
         guard case .running(let status) = state else { return }
+        noteDaemon(status.pid)
         follow(path.flatMap { LiveWorkspaceAddress(status: status, path: $0) })
+    }
+
+    private func noteDaemon(_ pid: Int) {
+        if let daemonPid, daemonPid != pid {
+            formatSyncTask?.cancel()
+            formatSyncTask = nil
+            lastFormatCounts = nil
+        }
+        daemonPid = pid
     }
 
     private func follow(_ address: LiveWorkspaceAddress?) {
@@ -132,7 +144,7 @@ final class LiveWorkspace {
         everConnected = false
         projects = nil
         formatWarning = nil
-        formatSyncRequested = false
+        lastFormatCounts = nil
         task = Task { [weak self] in
             await self?.run(client)
         }
@@ -153,17 +165,16 @@ final class LiveWorkspace {
     }
 
     func refreshFormatWarning(_ fetch: @escaping @Sendable () async -> DaemonFormatCounts?) {
-        guard address != nil, !formatSyncRequested, formatSyncTask == nil else { return }
-        formatSyncRequested = true
+        guard address != nil, formatSyncTask == nil else { return }
         formatSyncTask = Task { [weak self] in
             let counts = await fetch()
             guard !Task.isCancelled, let self else { return }
             formatSyncTask = nil
-            guard let counts else {
-                formatSyncRequested = false
-                return
+            guard let counts else { return }
+            if counts != lastFormatCounts {
+                lastFormatCounts = counts
+                applyFormatCounts(counts)
             }
-            applyFormatCounts(counts)
         }
     }
 
