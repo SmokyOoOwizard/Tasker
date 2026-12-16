@@ -1,6 +1,7 @@
 using Autofac;
 using Autofac.Builder;
 using Tasker.Core;
+using Tasker.Core.AgentActivity;
 using Tasker.Core.Workspace;
 using Tasker.Storage.Files.Index;
 using Tasker.Storage.Files.Storages;
@@ -49,6 +50,11 @@ public class FileStorageModule(string workspacePath, bool watchFiles = true, boo
         Single<UserStorage>(builder, x => x.AsImplementedInterfaces().SingleInstance());
         Single<EditLockStorage>(builder, x => x.AsImplementedInterfaces().SingleInstance());
         Single<TaskCommentStorage>(builder, x => x.AsImplementedInterfaces().SingleInstance());
+        builder.Register(ctx => {
+            var dir = ctx.Resolve<TaskerDirectory>();
+            Directory.CreateDirectory(dir.Cache);
+            return new TaskActivityStore(Path.Combine(dir.Cache, "activity.db"));
+        }).As<IAgentActivityStorage>().SingleInstance();
         // Участников проектов в файлах нет: доступ по участию есть только на сервере, а он работает с БД.
     }
 

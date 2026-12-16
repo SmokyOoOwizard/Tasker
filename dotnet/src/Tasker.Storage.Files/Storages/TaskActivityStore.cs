@@ -1,17 +1,11 @@
 using Microsoft.Data.Sqlite;
+using Tasker.Core.AgentActivity;
 
 namespace Tasker.Storage.Files.Storages;
 
 // A private, unregistered storage primitive. It is not an audit trail until the MCP and read-side
 // authorization are wired up. Its typed payload deliberately cannot contain request data or text.
-internal enum TaskActivityOperation { Create = 1, Update = 2, Delete = 3 }
-internal enum TaskActivityOutcome { Success = 1, Error = 2 }
-internal sealed record TaskActivityEntry(Guid AgentId, Guid? ProjectId, Guid? TaskId,
-    TaskActivityOperation Operation, TaskActivityOutcome Outcome, DateTimeOffset At);
-
-internal sealed record TaskActivityPageItem(long Sequence, TaskActivityEntry Entry);
-
-internal sealed class TaskActivityStore
+internal sealed class TaskActivityStore : IAgentActivityStorage
 {
     private readonly string connectionString;
     private readonly int maximumEntries;
@@ -91,22 +85,21 @@ internal sealed class TaskActivityStore
     /// counts or starving a page with hidden entries. Project-less entries are excluded deliberately.
     /// The caller must first verify that the current human may manage the agent.
     /// </summary>
-    public async Task<IReadOnlyList<TaskActivityPageItem>> VisiblePage(Guid agentId, IReadOnlyCollection<Guid> visibleProjects,
+    public async Task<IReadOnlyList<TaskActivityPageItem>> VisiblePage(Guid agentId, IReadOnlyCollection<Guid>? visibleProjects,
         long? beforeSequence, int limit, CancellationToken ct = default)
     {
         if (agentId == Guid.Empty) throw new ArgumentException("Agent id is required", nameof(agentId));
-        ArgumentNullException.ThrowIfNull(visibleProjects);
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
         if (beforeSequence is <= 0) throw new ArgumentOutOfRangeException(nameof(beforeSequence));
-        var visible = visibleProjects.Distinct().Where(id => id != Guid.Empty).ToHashSet();
-        if (visible.Count == 0) return [];
+        var visible = visibleProjects?.Distinct().Where(id => id != Guid.Empty).ToHashSet();
+        if (visible is { Count: 0 }) return [];
         await using var connection = await Open(ct);
         await using var cmd = connection.CreateCommand();
         // Use a temporary table rather than a dynamic IN list: there is no parameter-count limit and
         // only canonical Guid values enter it. Temp tables are connection-local, even under concurrency.
         cmd.CommandText = "CREATE TEMP TABLE visible_projects (id TEXT PRIMARY KEY)";
         await cmd.ExecuteNonQueryAsync(ct);
-        foreach (var id in visible)
+        foreach (var id in visible ?? [])
         {
             cmd.CommandText = "INSERT INTO visible_projects(id) VALUES ($id)";
             cmd.Parameters.Clear();
@@ -117,12 +110,13 @@ internal sealed class TaskActivityStore
         cmd.CommandText = """
             SELECT seq, agent, project, task, operation, outcome, at_ticks
             FROM task_activity WHERE agent = $agent
-              AND project IN (SELECT id FROM visible_projects)
+              AND project IS NOT NULL AND ($all = 1 OR project IN (SELECT id FROM visible_projects))
               AND ($before IS NULL OR seq < $before)
             ORDER BY seq DESC LIMIT $limit
             """;
         cmd.Parameters.AddWithValue("$agent", agentId.ToString("D"));
         cmd.Parameters.AddWithValue("$before", (object?)beforeSequence ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$all", visible is null ? 1 : 0);
         cmd.Parameters.AddWithValue("$limit", limit);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         var rows = new List<TaskActivityPageItem>();

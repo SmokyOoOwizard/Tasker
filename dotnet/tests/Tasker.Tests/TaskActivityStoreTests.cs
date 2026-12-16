@@ -1,4 +1,5 @@
 using Tasker.Storage.Files.Storages;
+using Tasker.Core.AgentActivity;
 using Xunit;
 
 namespace Tasker.Tests;
@@ -70,6 +71,7 @@ public class TaskActivityStoreTests
             Assert.True(next[0].Sequence < first[0].Sequence);
             Assert.Equal(visible, next[0].Entry.ProjectId);
             Assert.Empty(await store.VisiblePage(agent, [], null, 10));
+            Assert.Equal(5, (await store.VisiblePage(agent, null, null, 100)).Count);
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.VisiblePage(agent, [visible], 0, 1));
         }
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
