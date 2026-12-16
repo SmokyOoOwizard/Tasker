@@ -26,6 +26,9 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /api/agents/{id}`.
     /// - Remark: Generated from `#/paths//api/agents/{id}/delete(deleteAgent)`.
     func deleteAgent(_ input: Operations.DeleteAgent.Input) async throws -> Operations.DeleteAgent.Output
+    /// - Remark: HTTP `GET /api/agents/{id}/activity`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/activity/get(getAgentActivity)`.
+    func getAgentActivity(_ input: Operations.GetAgentActivity.Input) async throws -> Operations.GetAgentActivity.Output
     /// - Remark: HTTP `POST /api/agents/{id}/tokens`.
     /// - Remark: Generated from `#/paths//api/agents/{id}/tokens/post(createAgentToken)`.
     func createAgentToken(_ input: Operations.CreateAgentToken.Input) async throws -> Operations.CreateAgentToken.Output
@@ -305,6 +308,19 @@ extension APIProtocol {
         headers: Operations.DeleteAgent.Input.Headers = .init()
     ) async throws -> Operations.DeleteAgent.Output {
         try await deleteAgent(Operations.DeleteAgent.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /api/agents/{id}/activity`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/activity/get(getAgentActivity)`.
+    public func getAgentActivity(
+        path: Operations.GetAgentActivity.Input.Path,
+        query: Operations.GetAgentActivity.Input.Query = .init(),
+        headers: Operations.GetAgentActivity.Input.Headers = .init()
+    ) async throws -> Operations.GetAgentActivity.Output {
+        try await getAgentActivity(Operations.GetAgentActivity.Input(
             path: path,
             query: query,
             headers: headers
