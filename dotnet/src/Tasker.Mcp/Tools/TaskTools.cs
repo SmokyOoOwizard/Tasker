@@ -96,7 +96,7 @@ public static class TaskTools
         });
 
     [McpServerTool(Name = "create_tasks")]
-    [Description("Creates up to 500 tasks. Supply either `tasks` for the legacy atomic result, or `items` for a per-item report: each item has task, optional ref, externalId and links by ref. mode is Atomic or Continue; dryRun validates without writing. Continue links may target an existing or earlier successful item, not a later one. Links requiring a change to an existing source are rejected. Existing externalId returns the task unchanged; its requested links are not applied or checked. Dry-run ids and numbers are provisional.")]
+    [Description("Creates up to 500 tasks. Supply either `tasks` for the legacy atomic result, or `items` for a per-item report: each item has task, optional ref, externalId and links by ref. mode is Atomic or Continue; dryRun validates without writing. Continue links may target an existing or earlier successful item, not a later one. Links requiring a change to an existing source are rejected. Existing externalId returns the task unchanged; its requested links must already exist and are checked. Dry-run ids and numbers are provisional.")]
     public static Task<object> CreateTasks(
         ProjectService projects, TaskService service, Guid projectId, CreateTask[]? tasks = null,
         CreateBatchTask[]? items = null, BatchMode mode = BatchMode.Atomic, bool dryRun = false, CancellationToken ct = default) =>

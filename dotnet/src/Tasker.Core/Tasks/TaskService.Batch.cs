@@ -63,6 +63,12 @@ public partial class TaskService
                     if (results[i]?.Status != BatchItemStatus.Existing || commands[i].Links is not { Length: > 0 } requested)
                         continue;
                     var source = results[i]!.Task!;
+                    if (requested.Length > MaxNewLinks || requested.Distinct().Count() != requested.Length)
+                    {
+                        results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error,
+                            Error: "Links: too many or duplicate links");
+                        continue;
+                    }
                     foreach (var link in requested)
                     {
                         var valid = !string.IsNullOrWhiteSpace(link.Ref) && Enum.IsDefined(link.Direction)
