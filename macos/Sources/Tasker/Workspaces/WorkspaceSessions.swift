@@ -478,7 +478,7 @@ final class WorkspaceSessions {
         sync(with: connection.state)
         for path in layout.openPaths {
             let live = live(for: path)
-            live.refreshFormatWarning { await connection.syncFormats(for: path) }
+            live.refreshFormatWarning { await connection.formatCounts(for: path) }
         }
     }
 

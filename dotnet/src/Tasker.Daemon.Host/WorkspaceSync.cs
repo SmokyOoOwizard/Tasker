@@ -27,6 +27,10 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
     private readonly Dictionary<string, string> _reported = new();
     // Последнее сообщенное состояние форматов файлов по областям: в лог пишем, только когда оно изменилось.
     private readonly Dictionary<string, (int Old, int Newer)> _formatsReported = new();
+    // Проверка форматов запускается при открытии области ровно раз. Read-only endpoint только ждёт эту task,
+    // не повторяя тяжёлую сверку файлов, серий и dry-run миграцию из /daemon/sync.
+    private readonly object _formatChecksGate = new();
+    private readonly Dictionary<string, Task<(int Old, int Newer)>> _formatChecks = new();
     private readonly HashSet<string> _unsupportedReported = new();
     private IReadOnlyList<WorkspaceEntry> _desired = [];
     private bool _disposed;
@@ -80,6 +84,7 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         var problems = await lease.Sync(SyncResult.ProblemsShown, ct);
         var series = await ComputeSeries(lease, ct);
         var formats = await CheckFormats(lease, ct);
+        SetFormatCheck(location.Id, Task.FromResult(formats));
         Report(location.Id, location.Path, series);
         ReportFormats(location.Id, location.Path, formats);
         return new SyncResult(location.Path, problems?.TotalCount ?? 0, problems?.Data ?? [])
@@ -88,6 +93,30 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
             OldFormatCount = formats.Old,
             NewerFormatCount = formats.Newer
         };
+    }
+
+    /// <summary>
+    /// Возвращает результат проверки форматов, начатой при открытии области. Ожидание не запускает новую проверку:
+    /// клиент может безопасно вызвать метод одновременно с открытием области.
+    /// </summary>
+    public async Task<WorkspaceFormatCounts?> GetFormats(WorkspaceLocation location, CancellationToken ct)
+    {
+        Task<(int Old, int Newer)>? check;
+        lock (_formatChecksGate)
+            _formatChecks.TryGetValue(location.Id, out check);
+        if (check == null)
+            return null;
+
+        try
+        {
+            var formats = await check.WaitAsync(ct);
+            return new WorkspaceFormatCounts(location.Path, formats.Old, formats.Newer);
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // Открытие уже записало ошибку в журнал. Один read не должен запускать новый полный scan.
+            return null;
+        }
     }
 
     public async Task<SearchResult?> Search(WorkspaceLocation location, SearchRequest request, CancellationToken ct)
@@ -127,6 +156,12 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
     {
         var report = await lease.Resolve<IFileMigration>().Run(new MigrationOptions(DryRun: true), ct);
         return (report.Migrated.Length, report.Newer.Length);
+    }
+
+    private void SetFormatCheck(string id, Task<(int Old, int Newer)> check)
+    {
+        lock (_formatChecksGate)
+            _formatChecks[id] = check;
     }
 
     private void ReportFormats(string id, string path, (int Old, int Newer) formats)
@@ -236,13 +271,15 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
                 _reported.Remove(id);
             lock (_formatsReported)
                 _formatsReported.Remove(id);
+            lock (_formatChecksGate)
+                _formatChecks.Remove(id);
         }
         foreach (var id in _failed.Keys.Where(x => !ids.Contains(x)).ToArray())
             _failed.Remove(id);
 
         Publish(opening: wanted.Where(x => !_open.ContainsKey(x.Location.Id)).Select(x => x.Location.Id).ToHashSet());
 
-        var opened = new List<WorkspaceLocation>();
+        var opened = new List<(WorkspaceLocation Location, Task<(int Old, int Newer)> FormatCheck)>();
         foreach (var (entry, location) in wanted.Where(x => !_open.ContainsKey(x.Location.Id)))
         {
             try
@@ -258,7 +295,10 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
                 var lease = await registry.Open(location);
                 _open[location.Id] = (lease, entry);
                 _failed.Remove(location.Id);
-                opened.Add(location);
+                // Начинаем сразу, до публикации Open. GET /daemon/formats лишь ждёт этот single-flight task.
+                var formatCheck = CheckFormats(lease, CancellationToken.None);
+                SetFormatCheck(location.Id, formatCheck);
+                opened.Add((location, formatCheck));
                 Log.Information("Workspace available through MCP: {Path}, argument workspace=\"{Key}\" (address {Url})", location.Path, lease.Key, McpRegistration.LocalUrl(port));
             }
             catch (Exception e)
@@ -273,13 +313,13 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         Publish(opening: []);
 
         // Состояние серий сообщаем после открытия, когда статус уже опубликован: сверка серий не задерживает готовность.
-        foreach (var location in opened)
+        foreach (var (location, formatCheck) in opened)
         {
             try
             {
                 var lease = _open[location.Id].Lease;
                 Report(location.Id, location.Path, await ComputeSeries(lease, CancellationToken.None));
-                ReportFormats(location.Id, location.Path, await CheckFormats(lease, CancellationToken.None));
+                ReportFormats(location.Id, location.Path, await formatCheck);
             }
             catch (Exception e)
             {

@@ -157,8 +157,13 @@ final class LiveWorkspace {
         formatSyncRequested = true
         formatSyncTask = Task { [weak self] in
             let counts = await fetch()
-            guard !Task.isCancelled, let counts else { return }
-            self?.applyFormatCounts(counts)
+            guard !Task.isCancelled, let self else { return }
+            formatSyncTask = nil
+            guard let counts else {
+                formatSyncRequested = false
+                return
+            }
+            applyFormatCounts(counts)
         }
     }
 

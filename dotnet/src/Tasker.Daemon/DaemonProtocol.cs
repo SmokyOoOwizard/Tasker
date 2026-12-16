@@ -21,6 +21,9 @@ public sealed record SyncResult(string Path, int ProblemCount, Tasker.Core.Works
 /// <summary>Просьба сверить область: <c>POST /daemon/sync</c>.</summary>
 public sealed record SyncRequest(string Path);
 
+/// <summary>Результат проверки форматов, запущенной при открытии области. Чтение не запускает сверку заново.</summary>
+public sealed record WorkspaceFormatCounts(string Path, int OldFormatCount, int NewerFormatCount);
+
 public sealed record SearchRequest(string Path, Guid ProjectId, string Text, int? Limit);
 
 public sealed record SearchResult(Tasker.Core.Tasks.Search.TaskSearchHit[] Hits);

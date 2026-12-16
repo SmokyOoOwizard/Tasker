@@ -302,4 +302,52 @@ public class SyncTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, (await http.SendAsync(Request(new { kind = "files", path = "" }))).StatusCode);
     }
+
+    [Fact]
+    public async Task Formats_endpoint_reads_the_initial_check_without_rescanning_and_sync_refreshes_it()
+    {
+        var folder = await _daemon.Workspace("daemon-format-cache", "Alpha");
+        var project = ProjectFile(folder);
+        await SetFormatVersion(project, FormatVersions.Current - 1);
+        var status = await _daemon.Start();
+        var token = DaemonFiles.ReadInfo()!.Token;
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{status.Port}") };
+
+        HttpRequestMessage Get(string path)
+        {
+            var url = $"/daemon/formats?path={Uri.EscapeDataString(path)}";
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Add(DaemonClient.ControlHeader, token);
+            return request;
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"/daemon/formats?path={Uri.EscapeDataString(folder)}")).StatusCode);
+        var missingPath = new HttpRequestMessage(HttpMethod.Get, "/daemon/formats");
+        missingPath.Headers.Add(DaemonClient.ControlHeader, token);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.SendAsync(missingPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(Get(Path.Combine(_daemon.Root, "unknown")))).StatusCode);
+
+        var initialResponse = await http.SendAsync(Get(folder));
+        var initial = JsonNode.Parse(await initialResponse.Content.ReadAsStringAsync())!;
+        Assert.Equal(1, initial["oldFormatCount"]!.GetValue<int>());
+        Assert.Equal(0, initial["newerFormatCount"]!.GetValue<int>());
+
+        var text = await File.ReadAllTextAsync(project);
+        await File.WriteAllTextAsync(project, text.Replace($"formatVersion: {FormatVersions.Current - 1}", $"formatVersion: {FormatVersions.Current + 1}"));
+
+        // GET only reads the cached task/result from open; it does not run a second dry-run migration.
+        var cachedResponse = await http.SendAsync(Get(folder));
+        var cached = JsonNode.Parse(await cachedResponse.Content.ReadAsStringAsync())!;
+        Assert.Equal(1, cached["oldFormatCount"]!.GetValue<int>());
+        Assert.Equal(0, cached["newerFormatCount"]!.GetValue<int>());
+
+        var sync = new HttpRequestMessage(HttpMethod.Post, "/daemon/sync") { Content = JsonContent.Create(new { path = folder }) };
+        sync.Headers.Add(DaemonClient.ControlHeader, token);
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(sync)).StatusCode);
+
+        var refreshedResponse = await http.SendAsync(Get(folder));
+        var refreshed = JsonNode.Parse(await refreshedResponse.Content.ReadAsStringAsync())!;
+        Assert.Equal(0, refreshed["oldFormatCount"]!.GetValue<int>());
+        Assert.Equal(1, refreshed["newerFormatCount"]!.GetValue<int>());
+    }
 }

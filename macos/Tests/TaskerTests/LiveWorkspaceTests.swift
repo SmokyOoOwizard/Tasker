@@ -3,6 +3,29 @@ import Testing
 import TaskerAPI
 @testable import Tasker
 
+private final class FormatCountsSequence: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [DaemonFormatCounts?]
+    private var _calls = 0
+
+    init(_ values: [DaemonFormatCounts?]) {
+        self.values = values
+    }
+
+    var calls: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _calls
+    }
+
+    func next() -> DaemonFormatCounts? {
+        lock.lock()
+        defer { lock.unlock() }
+        _calls += 1
+        return values.removeFirst()
+    }
+}
+
 @MainActor
 @Suite struct LiveWorkspaceTests {
     private let ru = Localizer(language: .ru)
@@ -23,6 +46,18 @@ import TaskerAPI
 
     private func workspace() -> LiveWorkspace {
         LiveWorkspace(makeClient: { TaskerAPIClient(endpoint: .local(port: $0.port, workspace: $0.key)) }, toastDuration: .seconds(60))
+    }
+
+    private func waitFor(_ condition: () -> Bool) async {
+        for _ in 0..<100 where !condition() {
+            await Task.yield()
+        }
+    }
+
+    private func settle() async {
+        // The format fetch task resumes on the main actor after its fetch closure has returned.
+        // Let that continuation clear its request gate before issuing the next public refresh call.
+        for _ in 0..<3 { await Task.yield() }
     }
 
     @Test func describesStatusMovesLikeTheMockup() throws {
@@ -121,5 +156,37 @@ import TaskerAPI
         #expect(live.formatWarning == .old(count: 3))
         live.dismissFormatWarning()
         #expect(live.formatWarning == nil)
+    }
+
+    @Test func retriesFormatWarningAfterTransientFailureAndFetchesAgainAfterReopen() async {
+        let live = workspace()
+        defer { live.stop() }
+        let results = FormatCountsSequence([
+            nil,
+            DaemonFormatCounts(oldFormatCount: 1, newerFormatCount: 0),
+            DaemonFormatCounts(oldFormatCount: 0, newerFormatCount: 2)
+        ])
+        live.start(LiveWorkspaceAddress(port: 5719, key: "first", name: "First"))
+
+        live.refreshFormatWarning { results.next() }
+        await waitFor { results.calls == 1 }
+        await settle()
+        #expect(results.calls == 1)
+        #expect(live.formatWarning == nil)
+
+        // nil cleared both the completed task and request gate, so a recovery can retry.
+        live.refreshFormatWarning { results.next() }
+        await waitFor { results.calls == 2 }
+        await settle()
+        #expect(results.calls == 2)
+        #expect(live.formatWarning == .old(count: 1))
+
+        // Opening the area again gets a fresh daemon result rather than retaining the old success gate.
+        live.start(LiveWorkspaceAddress(port: 5719, key: "second", name: "Second"))
+        live.refreshFormatWarning { results.next() }
+        await waitFor { results.calls == 3 }
+        await settle()
+        #expect(results.calls == 3)
+        #expect(live.formatWarning == .newer(count: 2))
     }
 }

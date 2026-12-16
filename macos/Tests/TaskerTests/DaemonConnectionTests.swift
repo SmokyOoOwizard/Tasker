@@ -43,7 +43,7 @@ private final class FakeDaemon: DaemonTransport, DaemonService, @unchecked Senda
         onStop()
     }
 
-    func syncFormats(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
+    func formatCounts(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
         formatPaths.append(path)
         return formatCounts
     }
@@ -151,7 +151,7 @@ struct DaemonConnectionTests {
         let model = connection(fake, paths: paths)
         _ = await model.step()
 
-        let counts = await model.syncFormats(for: "/work/project")
+        let counts = await model.formatCounts(for: "/work/project")
 
         #expect(counts == DaemonFormatCounts(oldFormatCount: 2, newerFormatCount: 1))
         #expect(fake.formatPaths == ["/work/project"])
@@ -162,7 +162,7 @@ struct DaemonConnectionTests {
         let fake = FakeDaemon()
         let model = connection(fake, paths: paths)
 
-        let counts = await model.syncFormats(for: "/work/project")
+        let counts = await model.formatCounts(for: "/work/project")
 
         #expect(counts == nil)
         #expect(fake.formatPaths.isEmpty)

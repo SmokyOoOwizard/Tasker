@@ -3,7 +3,7 @@ import Foundation
 protocol DaemonTransport: Sendable {
     func status(of info: DaemonInfo) async throws -> DaemonStatus
     func stop(info: DaemonInfo) async throws
-    func syncFormats(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts
+    func formatCounts(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts
 }
 
 struct DaemonTransportError: Error, Equatable {
@@ -22,14 +22,26 @@ struct URLSessionDaemonTransport: DaemonTransport {
         _ = try await send(info: info, path: "/daemon/stop", method: "POST", timeout: 5)
     }
 
-    func syncFormats(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
-        let body = try JSONEncoder().encode(["path": path])
-        let (data, _) = try await send(info: info, path: "/daemon/sync", method: "POST", timeout: 15, body: body)
+    func formatCounts(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
+        let (data, _) = try await send(
+            info: info,
+            path: "/daemon/formats",
+            queryItems: [URLQueryItem(name: "path", value: path)],
+            method: "GET",
+            timeout: 60
+        )
         return try JSONDecoder().decode(DaemonFormatCounts.self, from: data)
     }
 
-    private func send(info: DaemonInfo, path: String, method: String, timeout: TimeInterval, body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(info.port)\(path)")!, timeoutInterval: timeout)
+    private func send(info: DaemonInfo, path: String, queryItems: [URLQueryItem] = [], method: String, timeout: TimeInterval, body: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = "127.0.0.1"
+        components.port = info.port
+        components.path = path
+        components.queryItems = queryItems
+        guard let url = components.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue(info.token, forHTTPHeaderField: Self.controlHeader)
         if let body {

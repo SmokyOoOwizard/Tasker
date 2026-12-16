@@ -62,7 +62,7 @@ private final class FakeLaunchd: CommandRunning, DaemonTransport, @unchecked Sen
         releaseLock()
     }
 
-    func syncFormats(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
+    func formatCounts(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
         DaemonFormatCounts(oldFormatCount: 0, newerFormatCount: 0)
     }
 }
