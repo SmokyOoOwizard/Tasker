@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
@@ -6,6 +7,7 @@ using ModelContextProtocol.Server;
 using Tasker.Core.AgentActivity;
 using Tasker.Core;
 using Tasker.Core.Tasks;
+using Tasker.Core.Fields;
 using Tasker.Core.Users;
 
 namespace Tasker.Mcp;
@@ -14,6 +16,15 @@ namespace Tasker.Mcp;
 internal static class TaskActivityAudit
 {
     private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(2);
+    private static readonly ActivityJson SnapshotJson = CreateSnapshotJson();
+
+    private static ActivityJson CreateSnapshotJson()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new JsonStringEnumConverter<FieldType>(JsonNamingPolicy.CamelCase));
+        TaskerJson.Configure(options);
+        return new ActivityJson(options);
+    }
 
     public static McpRequestHandler<CallToolRequestParams, CallToolResult> Filter(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
         async (context, ct) =>
@@ -86,7 +97,7 @@ internal static class TaskActivityAudit
         {
             try
             {
-                var item = JsonSerializer.Deserialize(block.Text, new ActivityJson(TaskerJson.Configure(new JsonSerializerOptions(JsonSerializerDefaults.Web))).TaskItem);
+                var item = JsonSerializer.Deserialize(block.Text, SnapshotJson.TaskItem);
                 if (item != null && item.Id == task && item.ProjectId == project)
                     return TaskContentSnapshot.FromTask(item);
             }
