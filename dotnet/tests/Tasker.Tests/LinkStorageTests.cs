@@ -520,12 +520,12 @@ public sealed class FilesLinkStorageTests : LinkStorageContract
         Assert.False(types["Blocks"].AllowCycles);
         Assert.True(types["Custom"].AllowCycles);
 
-        // Перезапись пишет признак явно (формат 7).
+        // Перезапись пишет признак явно в текущем формате.
         var custom = types["Custom"];
         await fresh.Resolve<ILinkTypeStorage>().Update(custom with { AllowCycles = false }, custom.Version);
         var text = await File.ReadAllTextAsync(FileFinder.Find(_root, "link-types", customId));
         Assert.Contains("allowCycles: false", text);
-        Assert.Contains("formatVersion: 13", text);
+        Assert.Contains($"formatVersion: {Tasker.Storage.Files.Storages.FormatVersions.Current}", text);
         Assert.Contains("hierarchical: false", text);
         Assert.False((await fresh.Resolve<ILinkTypeStorage>().GetById(project, customId))!.AllowCycles);
     }
