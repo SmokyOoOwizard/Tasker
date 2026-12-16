@@ -61,6 +61,10 @@ private final class FakeLaunchd: CommandRunning, DaemonTransport, @unchecked Sen
         stopped = true
         releaseLock()
     }
+
+    func syncFormats(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
+        DaemonFormatCounts(oldFormatCount: 0, newerFormatCount: 0)
+    }
 }
 
 private final class FakePrompter: IntegrationPrompting {

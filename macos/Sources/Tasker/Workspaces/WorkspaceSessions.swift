@@ -474,6 +474,14 @@ final class WorkspaceSessions {
         }
     }
 
+    func sync(with connection: DaemonConnection) {
+        sync(with: connection.state)
+        for path in layout.openPaths {
+            let live = live(for: path)
+            live.refreshFormatWarning { await connection.syncFormats(for: path) }
+        }
+    }
+
     private func remove(_ id: UUID) {
         sessions[id]?.discard()
         sessions[id] = nil

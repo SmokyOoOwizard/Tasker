@@ -112,6 +112,11 @@ struct MainView: View {
                 ShortcutsDialog { runner.shortcuts.hide() }
             }
         }
+        .overlay {
+            if let warning = session.live.formatWarning {
+                WorkspaceFormatWarningDialog(warning: warning) { session.live.dismissFormatWarning() }
+            }
+        }
         .environment(\.workspaceWindow, window.id)
         .environment(session)
         .environment(session.live)
@@ -129,10 +134,10 @@ struct MainView: View {
         .task { connection.start() }
         .onChange(of: connection.state, initial: true) {
             workspaces.sync(with: connection.state)
-            sessions.sync(with: connection.state)
+            sessions.sync(with: connection)
         }
         .onChange(of: layout.openPaths) {
-            sessions.sync(with: connection.state)
+            sessions.sync(with: connection)
         }
     }
 }

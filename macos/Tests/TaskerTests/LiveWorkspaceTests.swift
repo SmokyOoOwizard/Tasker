@@ -110,4 +110,16 @@ import TaskerAPI
         #expect(live.client == nil)
         live.stop()
     }
+
+    @Test func formatWarningPrefersNewerFilesAndCanBeDismissed() {
+        #expect(WorkspaceFormatWarning(oldFormatCount: 0, newerFormatCount: 0) == nil)
+        #expect(WorkspaceFormatWarning(oldFormatCount: 2, newerFormatCount: 0) == .old(count: 2))
+        #expect(WorkspaceFormatWarning(oldFormatCount: 2, newerFormatCount: 1) == .newer(count: 1))
+
+        let live = workspace()
+        live.applyFormatCounts(DaemonFormatCounts(oldFormatCount: 3, newerFormatCount: 0))
+        #expect(live.formatWarning == .old(count: 3))
+        live.dismissFormatWarning()
+        #expect(live.formatWarning == nil)
+    }
 }

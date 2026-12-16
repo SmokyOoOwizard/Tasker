@@ -69,6 +69,7 @@ final class LiveWorkspace {
     private(set) var connection: LiveConnection = .connecting
     private(set) var projects: [ProjectFields]?
     private(set) var revision = 0
+    private(set) var formatWarning: WorkspaceFormatWarning?
 
     @ObservationIgnored private let makeClient: (LiveWorkspaceAddress) -> TaskerAPIClient
     @ObservationIgnored private let reconnect: ReconnectPolicy
@@ -77,6 +78,8 @@ final class LiveWorkspace {
     @ObservationIgnored private let ownAuthorKey: String
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var projectsTask: Task<Void, Never>?
+    @ObservationIgnored private var formatSyncTask: Task<Void, Never>?
+    @ObservationIgnored private var formatSyncRequested = false
     @ObservationIgnored private var everConnected = false
     @ObservationIgnored var onUpdate: ((LiveUpdate) -> Void)?
 
@@ -128,6 +131,8 @@ final class LiveWorkspace {
         connection = .connecting
         everConnected = false
         projects = nil
+        formatWarning = nil
+        formatSyncRequested = false
         task = Task { [weak self] in
             await self?.run(client)
         }
@@ -143,6 +148,26 @@ final class LiveWorkspace {
         task = nil
         projectsTask?.cancel()
         projectsTask = nil
+        formatSyncTask?.cancel()
+        formatSyncTask = nil
+    }
+
+    func refreshFormatWarning(_ fetch: @escaping @Sendable () async -> DaemonFormatCounts?) {
+        guard address != nil, !formatSyncRequested, formatSyncTask == nil else { return }
+        formatSyncRequested = true
+        formatSyncTask = Task { [weak self] in
+            let counts = await fetch()
+            guard !Task.isCancelled, let counts else { return }
+            self?.applyFormatCounts(counts)
+        }
+    }
+
+    func applyFormatCounts(_ counts: DaemonFormatCounts) {
+        formatWarning = WorkspaceFormatWarning(oldFormatCount: counts.oldFormatCount, newerFormatCount: counts.newerFormatCount)
+    }
+
+    func dismissFormatWarning() {
+        formatWarning = nil
     }
 
     func dismiss(_ id: UUID) {
