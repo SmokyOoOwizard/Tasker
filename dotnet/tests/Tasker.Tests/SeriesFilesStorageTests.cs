@@ -307,6 +307,47 @@ public class SeriesFilesStorageTests : IDisposable
         Assert.False(Directory.Exists(folder));
     }
 
+    [Fact]
+    public async Task AddMany_publication_io_failure_is_recovered_after_restart()
+    {
+        var first = _h.NewTask("First");
+        var second = _h.NewTask("Second") with { Links = [new TaskLink(Guid.NewGuid(), first.Id)] };
+        // A file where the task directory must be causes a real Directory.CreateDirectory failure,
+        // after the commit marker has been persisted but before the first publication.
+        Directory.CreateDirectory(Path.GetDirectoryName(_h.Project.Tasks)!);
+        await File.WriteAllTextAsync(_h.Project.Tasks, "block publication");
+        await Assert.ThrowsAnyAsync<IOException>(() => _h.Tasks.AddMany([first, second]));
+        var journal = Assert.Single(Directory.EnumerateDirectories(_h.Directory_.BatchTransactions));
+        Assert.Contains("\"committed\": true", await File.ReadAllTextAsync(Path.Combine(journal, "manifest.json")));
+        File.Delete(_h.Project.Tasks);
+
+        using var restarted = FileWorkspaceStorage.Open(_h.Root);
+        await restarted.Lifecycle.Start(default);
+        Assert.NotNull(await restarted.Storage.Tasks.GetById(_h.ProjectId, first.Id));
+        Assert.Equal(first.Id, Assert.Single((await restarted.Storage.Tasks.GetById(_h.ProjectId, second.Id))!.Links).TargetId);
+        Assert.False(Directory.Exists(journal));
+    }
+
+    [Fact]
+    public async Task Recovery_finishes_a_partially_published_batch_and_is_idempotent()
+    {
+        var first = _h.NewTask("Published");
+        var second = _h.NewTask("Still staged");
+        var journal = await StageJournal([first, second], committed: true);
+        var name = Path.GetFileName(_h.Project.TaskFile(first.Id, first.Title));
+        Directory.CreateDirectory(_h.Project.Tasks);
+        File.Move(Path.Combine(journal, "stage", name), Path.Combine(_h.Project.Tasks, name));
+
+        using var restarted = FileWorkspaceStorage.Open(_h.Root);
+        await restarted.Lifecycle.Start(default);
+        Assert.NotNull(await restarted.Storage.Tasks.GetById(_h.ProjectId, first.Id));
+        Assert.NotNull(await restarted.Storage.Tasks.GetById(_h.ProjectId, second.Id));
+        Assert.False(Directory.Exists(journal));
+        using var again = FileWorkspaceStorage.Open(_h.Root);
+        await again.Lifecycle.Start(default);
+        Assert.Equal(2, (await again.Storage.Tasks.GetAll(_h.ProjectId, new TaskFilter())).Count());
+    }
+
     private Task<string> StageJournal(TaskItem task, bool committed) => StageJournal([task], committed);
 
     private async Task<string> StageJournal(IReadOnlyList<TaskItem> tasks, bool committed)

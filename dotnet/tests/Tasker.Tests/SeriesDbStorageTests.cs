@@ -492,6 +492,28 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AddMany_is_rolled_back_when_write_scope_fails_after_save()
+    {
+        var first = NewTask();
+        var second = NewTask();
+        await using (var scope = _container.BeginLifetimeScope())
+        {
+            var tasks = scope.Resolve<ITaskStorage>();
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                scope.Resolve<IWriteScope>().Exclusive<int>(_projectId, async () =>
+                {
+                    await tasks.AddMany([first, second]);
+                    throw new InvalidOperationException("failure before commit");
+                }));
+        }
+        // A fresh context verifies the database, not the original EF change tracker.
+        await using var fresh = _container.BeginLifetimeScope();
+        var storage = fresh.Resolve<ITaskStorage>();
+        Assert.Null(await storage.GetById(_projectId, first.Id));
+        Assert.Null(await storage.GetById(_projectId, second.Id));
+    }
+
+    [Fact]
     public async Task Exclusive_rethrows_after_bounded_attempts_and_other_errors_are_not_retried()
     {
         await using var scope = _container.BeginLifetimeScope();
