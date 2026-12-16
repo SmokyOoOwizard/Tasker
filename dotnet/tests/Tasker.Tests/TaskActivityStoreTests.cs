@@ -23,14 +23,21 @@ public class TaskActivityStoreTests
             }
             var store = new TaskActivityStore(path);
             var snapshot = new TaskContentSnapshot(project, task, "title", "description", [new(Guid.NewGuid(), ["value"])]);
-            await store.Append(new(agent, project, task, TaskActivityOperation.Update, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, snapshot, snapshot, "update_task", "task", task));
+            var text = string.Concat(Enumerable.Repeat("длинный комментарий 🐈\n", 12000));
+            await store.Append(new(agent, project, task, TaskActivityOperation.Update, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, snapshot, snapshot, "update_task", "task", task, text, text + "after"));
             var rows = await store.VisiblePage(agent, [project], null, 10);
+            Assert.Equal(text, rows[0].Entry.CommentBefore);
+            Assert.Equal(text + "after", rows[0].Entry.CommentAfter);
             Assert.Equal("value", rows[0].Entry.After!.Fields[0].Values[0]);
             Assert.Equal("description", rows[0].Entry.Before!.Description);
             Assert.Equal("update_task", rows[0].Entry.Tool);
             Assert.Equal("task", rows[0].Entry.EntityKind);
             Assert.Equal(task, rows[0].Entry.EntityId);
             Assert.Null(rows[1].Entry.Before); Assert.Null(rows[1].Entry.After);
+            Assert.Null(rows[1].Entry.CommentBefore); Assert.Null(rows[1].Entry.CommentAfter);
+            await store.Append(new(agent, project, task, TaskActivityOperation.Other, TaskActivityOutcome.Error, DateTimeOffset.UtcNow, CommentBefore: text, CommentAfter: text));
+            var failed = (await store.VisiblePage(agent, [project], null, 1))[0].Entry;
+            Assert.Null(failed.CommentBefore); Assert.Null(failed.CommentAfter);
         }
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(path); }
     }

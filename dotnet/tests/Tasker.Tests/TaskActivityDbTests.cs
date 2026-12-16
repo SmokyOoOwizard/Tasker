@@ -33,9 +33,10 @@ public class TaskActivityDbTests
             var store = scope.Resolve<IAgentActivityStorage>();
             var agent = Guid.NewGuid(); var visible = Guid.NewGuid(); var hidden = Guid.NewGuid();
             var statusId = Guid.NewGuid();
+            var text = string.Concat(Enumerable.Repeat("длинный комментарий 🐈\n", 12000));
             async Task Add(Guid? project) => await store.Append(new(agent, project, null, TaskActivityOperation.Other, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, Tool: "create_status", EntityKind: "status", EntityId: statusId));
             var snapshot = new TaskContentSnapshot(visible, Guid.NewGuid(), "title", "description", [new(Guid.NewGuid(), ["value"])]);
-            await store.Append(new(agent, visible, snapshot.TaskId, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, null, snapshot));
+            await store.Append(new(agent, visible, snapshot.TaskId, TaskActivityOperation.Create, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, null, snapshot, CommentBefore: text, CommentAfter: text + "after"));
             await Add(visible); await Add(hidden); await Add(null);
             var page = await store.VisiblePage(agent, [visible], null, 1);
             Assert.Single(page);
@@ -45,8 +46,13 @@ public class TaskActivityDbTests
             var next = await store.VisiblePage(agent, [visible], page[0].Sequence, 1);
             Assert.Single(next); Assert.True(next[0].Sequence < page[0].Sequence);
             Assert.Equal("value", next[0].Entry.After!.Fields[0].Values[0]);
+            Assert.Equal(text, next[0].Entry.CommentBefore);
+            Assert.Equal(text + "after", next[0].Entry.CommentAfter);
             Assert.Equal(3, (await store.VisiblePage(agent, null, null, 100)).Count);
             Assert.Empty(await store.VisiblePage(agent, [], null, 1));
+            await store.Append(new(agent, visible, null, TaskActivityOperation.Other, TaskActivityOutcome.Error, DateTimeOffset.UtcNow, CommentBefore: text, CommentAfter: text));
+            var failed = (await store.VisiblePage(agent, [visible], null, 1))[0].Entry;
+            Assert.Null(failed.CommentBefore); Assert.Null(failed.CommentAfter);
         }
         finally { SqliteConnection.ClearAllPools(); File.Delete(path); }
     }
