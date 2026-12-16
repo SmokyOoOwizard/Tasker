@@ -345,24 +345,25 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
         return kinds.Select(x => new OwnFieldKind((Core.Fields.FieldType)x.OwnType!.Value, x.OwnEnumId)).ToArray();
     }
 
-    public async Task<string> Add(TaskItem task, CancellationToken ct = default)
+    public async Task<string> Add(TaskItem task, CancellationToken ct = default) =>
+        (await AddMany([task], ct))[0];
+
+    public async Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default)
     {
-        var model = new TaskDbModel
-        {
-            Id = task.Id,
-            ProjectId = task.ProjectId,
-            Title = task.Title,
-            Description = task.Description,
-            TypeId = task.TypeId,
-            StatusId = task.StatusId,
-            CreatedAt = DbTime.ToDb(task.CreatedAt),
-            UpdatedAt = DbTime.ToDb(task.UpdatedAt),
-            Version = DbVersion.Initial
-        };
-        var numbers = NumberModels(task);
-        var links = LinkModels(task);
-        var (fields, values) = FieldModels(task);
-        context.Tasks.Add(model);
+        if (tasks.Count == 0)
+            return [];
+        if (tasks.Select(x => x.ProjectId).Distinct().Skip(1).Any())
+            throw new ArgumentException("All tasks in a batch must belong to the same project", nameof(tasks));
+        if (tasks.Select(x => x.Id).Distinct().Count() != tasks.Count)
+            throw new ArgumentException("A batch cannot contain the same task id twice", nameof(tasks));
+
+        var models = tasks.Select(Model).ToArray();
+        var numbers = tasks.SelectMany(NumberModels).ToArray();
+        var links = tasks.SelectMany(LinkModels).ToArray();
+        var fieldParts = tasks.Select(FieldModels).ToArray();
+        var fields = fieldParts.SelectMany(x => x.Fields).ToArray();
+        var values = fieldParts.SelectMany(x => x.Values).ToArray();
+        context.Tasks.AddRange(models);
         context.TaskSeriesNumbers.AddRange(numbers);
         context.TaskLinks.AddRange(links);
         context.TaskFields.AddRange(fields);
@@ -375,13 +376,27 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
         {
             // Отвергнутая (например, уникальным индексом номеров) запись не должна висеть в трекере:
             // иначе следующее сохранение на этом контексте повторит её вставку.
-            context.Entry(model).State = EntityState.Detached;
+            foreach (var model in models)
+                context.Entry(model).State = EntityState.Detached;
             Detach(numbers);
             Detach(links);
             Detach(fields, values);
         }
-        return DbVersion.ToText(DbVersion.Initial);
+        return Enumerable.Repeat(DbVersion.ToText(DbVersion.Initial), tasks.Count).ToArray();
     }
+
+    private static TaskDbModel Model(TaskItem task) => new()
+    {
+        Id = task.Id,
+        ProjectId = task.ProjectId,
+        Title = task.Title,
+        Description = task.Description,
+        TypeId = task.TypeId,
+        StatusId = task.StatusId,
+        CreatedAt = DbTime.ToDb(task.CreatedAt),
+        UpdatedAt = DbTime.ToDb(task.UpdatedAt),
+        Version = DbVersion.Initial
+    };
 
     public async Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default)
     {

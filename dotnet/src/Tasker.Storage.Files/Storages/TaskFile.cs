@@ -55,6 +55,10 @@ internal static class TaskFile
     public static Task<string> Write(string path, TaskItem task, CancellationToken ct) =>
         YamlFile.Write(path, ToFile(task), ct);
 
+    /// <summary>Подготовка файла для durable-публикации пакета задач.</summary>
+    public static Task<string> WriteDurable(string path, TaskItem task, CancellationToken ct) =>
+        YamlFile.WriteDurable(path, ToFile(task), ct);
+
     /// <summary>Перезапись; <paramref name="newPath"/> другой — файл переименовывается (заголовок изменился или имя старого формата).</summary>
     public static Task<string?> Update(string path, string newPath, TaskItem task, string expectedVersion, CancellationToken ct) =>
         YamlFile.WriteIfMatch(path, newPath, ToFile(task), expectedVersion, ct);

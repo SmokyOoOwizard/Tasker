@@ -1,6 +1,7 @@
 using Autofac;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json;
 using Tasker.Core.Dto;
 using Tasker.Core.TaskSeries;
 using Tasker.Core.Tasks;
@@ -221,5 +222,70 @@ public class SeriesFilesStorageTests : IDisposable
 
         Assert.Equal(2, await _h.Series.CountUnreadable(_h.ProjectId));
         Assert.Equal(good.Id, Assert.Single(await _h.Series.GetAll(_h.ProjectId)).Id);
+    }
+
+    [Fact]
+    public async Task AddMany_publishes_all_tasks_and_refreshes_the_index()
+    {
+        var first = _h.NewTask("First");
+        var second = _h.NewTask("Second");
+
+        var versions = await _h.Tasks.AddMany([first, second]);
+
+        Assert.Equal(2, versions.Length);
+        Assert.Equal(versions[0], (await _h.Tasks.GetById(_h.ProjectId, first.Id))!.Version);
+        Assert.Equal(versions[1], (await _h.Tasks.GetById(_h.ProjectId, second.Id))!.Version);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), (await _h.Tasks.GetAll(_h.ProjectId, new TaskFilter())).Select(x => x.Id).Order());
+        Assert.Empty(Directory.EnumerateDirectories(_h.Directory_.BatchTransactions));
+    }
+
+    [Fact]
+    public async Task Write_scope_finishes_a_committed_batch_journal_and_refreshes_its_tasks()
+    {
+        var task = _h.NewTask("Recovered");
+        var folder = await StageJournal(task, committed: true);
+
+        await _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0));
+
+        Assert.Equal(task.Id, (await _h.Tasks.GetById(_h.ProjectId, task.Id))!.Id);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task Write_scope_never_overwrites_a_differing_destination_while_recovering_a_committed_batch()
+    {
+        var task = _h.NewTask("Conflicting") with { Description = "staged" };
+        await _h.Tasks.Add(task with { Description = "existing" });
+        var folder = await StageJournal(task, committed: true);
+
+        await Assert.ThrowsAsync<IOException>(() => _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0)));
+
+        Assert.Equal("existing", (await _h.Tasks.GetById(_h.ProjectId, task.Id))!.Description);
+        Assert.True(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task Write_scope_discards_an_uncommitted_batch_journal()
+    {
+        var task = _h.NewTask("Not committed");
+        var folder = await StageJournal(task, committed: false);
+
+        await _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0));
+
+        Assert.Null(await _h.Tasks.GetById(_h.ProjectId, task.Id));
+        Assert.False(Directory.Exists(folder));
+    }
+
+    private async Task<string> StageJournal(TaskItem task, bool committed)
+    {
+        var folder = Path.Combine(_h.Directory_.BatchTransactions, Guid.NewGuid().ToString("N"));
+        var stage = Path.Combine(folder, "stage");
+        var name = Path.GetFileName(_h.Project.TaskFile(task.Id, task.Title));
+        Directory.CreateDirectory(stage);
+        await TaskFile.Write(Path.Combine(stage, name), task, default);
+        var manifest = JsonSerializer.Serialize(new { task.ProjectId, Committed = committed, FileNames = new[] { name } },
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await File.WriteAllTextAsync(Path.Combine(folder, "manifest.json"), manifest);
+        return folder;
     }
 }

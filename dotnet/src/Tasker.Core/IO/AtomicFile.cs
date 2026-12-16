@@ -87,20 +87,28 @@ public static class AtomicFile
     /// Атомарная запись: во временный файл рядом (<c>&lt;path&gt;.tmp</c>), затем переименование поверх. При обрыве посреди записи
     /// остаётся только <c>.tmp</c> (он в .gitignore и ничего не значит, следующая запись его перезапишет), а не обрезанный файл.
     /// </summary>
-    public static async Task WriteAllBytes(string path, byte[] bytes, CancellationToken ct = default)
+    public static async Task WriteAllBytes(string path, byte[] bytes, CancellationToken ct = default, bool durable = false)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temp = path + ".tmp";
 
         // Создание временного файла тоже может упереться в файл, который ещё не удалён после прошлой записи (антивирус держит).
         await using (var stream = Retry(() => new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous)))
+        {
             await stream.WriteAsync(bytes, ct);
+            if (durable)
+                stream.Flush(flushToDisk: true);
+        }
 
         Move(temp, path, overwrite: true);
     }
 
     public static Task WriteAllText(string path, string text, CancellationToken ct = default) =>
         WriteAllBytes(path, Utf8.GetBytes(text), ct);
+
+    /// <summary>Как <see cref="WriteAllText"/>, но перед переименованием сбрасывает содержимое временного файла на диск.</summary>
+    public static Task WriteAllTextDurable(string path, string text, CancellationToken ct = default) =>
+        WriteAllBytes(path, Utf8.GetBytes(text), ct, durable: true);
 
     /// <summary>Синхронная <see cref="WriteAllText"/>: для настроек и других мест без асинхронного кода.</summary>
     public static void WriteAllTextSync(string path, string text)

@@ -1,4 +1,5 @@
 using Tasker.Core.Dto;
+using Tasker.Core.IO;
 using Tasker.Core.Tasks;
 using Tasker.Storage.Files.Index;
 
@@ -56,6 +57,21 @@ internal class TaskStorage(TaskerDirectory directory, WorkspaceIndex index) : IT
 
     /// <summary>Новая задача — сразу под именем по заголовку.</summary>
     public Task<string> Add(TaskItem task, CancellationToken ct = default) => files.Add(task, ct);
+
+    public Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default) =>
+        FileLock.Run(directory.WriteLock, async () =>
+        {
+            var recoveredProjects = await TaskBatchJournal.Recover(directory, ct);
+            var versions = await TaskBatchJournal.Add(directory, tasks, ct);
+            foreach (var projectId in recoveredProjects
+                .Concat(tasks.Take(1).Select(x => x.ProjectId))
+                .Distinct())
+            {
+                var tasksFolders = directory.ProjectDirs(projectId).Select(x => x.Tasks).ToArray();
+                await index.Refresh(tasksFolders.Length > 0 ? tasksFolders : [directory.Project(projectId).Tasks], ct);
+            }
+            return versions;
+        }, ct);
 
     /// <summary>Файл переименовывается вместе с заголовком; задача со старым именем (Guid) получает новое при первой же записи.</summary>
     public Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default) =>

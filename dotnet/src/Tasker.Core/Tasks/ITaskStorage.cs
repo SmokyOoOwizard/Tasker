@@ -97,6 +97,15 @@ public interface ITaskStorage
     Task<int> CountUnreadable(Guid projectId, CancellationToken ct = default);
 
     Task<string> Add(TaskItem task, CancellationToken ct = default);
+
+    /// <summary>
+    /// Добавляет подготовленные задачи как одну запись хранилища. Все задачи должны быть одного проекта,
+    /// а результат идёт в том же порядке. Реализации не оставляют успешный префикс при ошибке:
+    /// БД использует текущую транзакцию, а файловое хранилище публикует durable-журнал и завершает
+    /// его публикацию при следующей секции записи после аварийного завершения процесса.
+    /// </summary>
+    Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default);
+
     Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default);
     Task<bool> Delete(Guid projectId, Guid id, string expectedVersion, CancellationToken ct = default);
 }

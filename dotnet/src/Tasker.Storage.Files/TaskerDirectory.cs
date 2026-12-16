@@ -40,6 +40,8 @@ public class TaskerDirectory(string workspacePath)
     public string Projects => Path.Combine(Root, "projects");
     public string Users => Path.Combine(Root, "users");
     public string Cache => Path.Combine(Root, CacheName);
+    /// <summary>Durable незавершённые публикации пакетов задач. Это не кэш: после сбоя журнал нужен для дозавершения.</summary>
+    public string BatchTransactions => Path.Combine(Root, "transactions");
     public string IndexFile => Path.Combine(Cache, "index.db");
     /// <summary>Короткая блокировка обращений к индексу (см. FileLock).</summary>
     public string IndexLock => Path.Combine(Cache, "index.lock");
@@ -92,7 +94,7 @@ public class TaskerDirectory(string workspacePath)
     {
         var text = File.Exists(GitIgnore) ? AtomicFile.ReadAllTextSync(GitIgnore) : "";
         var lines = text.Split('\n').Select(x => x.Trim()).ToHashSet();
-        var missing = new[] { "/.cache/", "*.tmp" }.Where(x => !lines.Contains(x)).ToArray();
+        var missing = new[] { "/.cache/", "/transactions/", "*.tmp" }.Where(x => !lines.Contains(x)).ToArray();
         if (missing.Length == 0)
             return;
 

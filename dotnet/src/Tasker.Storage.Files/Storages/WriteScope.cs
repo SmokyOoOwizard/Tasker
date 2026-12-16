@@ -14,9 +14,15 @@ internal class WriteScope(TaskerDirectory directory, WorkspaceIndex index) : IWr
     public Task<T> Exclusive<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default) =>
         FileLock.Run(directory.WriteLock, async () =>
         {
-            // Задачи всех папок проекта (вторая папка после слияния git — тоже задачи проекта).
-            var tasks = directory.ProjectDirs(projectId).Select(x => x.Tasks).ToArray();
-            await index.Refresh(tasks.Length > 0 ? tasks : [directory.Project(projectId).Tasks], ct);
+            // Незавершённая после аварии публикация должна попасть в индекс целиком, а не как префикс файлов.
+            var recoveredProjects = await TaskBatchJournal.Recover(directory, ct);
+            // В том числе проекты из recovery: иначе они останутся невидимыми в кэше до следующего полного сканирования.
+            foreach (var id in recoveredProjects.Append(projectId).Distinct())
+            {
+                // Задачи всех папок проекта (вторая папка после слияния git — тоже задачи проекта).
+                var tasks = directory.ProjectDirs(id).Select(x => x.Tasks).ToArray();
+                await index.Refresh(tasks.Length > 0 ? tasks : [directory.Project(id).Tasks], ct);
+            }
             return await action();
         }, ct);
 }

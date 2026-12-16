@@ -446,6 +446,41 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AddMany_inserts_all_tasks_and_returns_versions_in_input_order()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var tasks = scope.Resolve<ITaskStorage>();
+        var start = DateTimeOffset.UtcNow;
+        var first = NewTask(createdAt: start) with { Title = "First" };
+        var second = NewTask(createdAt: start.AddSeconds(1)) with { Title = "Second" };
+
+        var versions = await tasks.AddMany([first, second]);
+
+        Assert.Equal(2, versions.Length);
+        Assert.Equal(versions[0], (await tasks.GetById(_projectId, first.Id))!.Version);
+        Assert.Equal(versions[1], (await tasks.GetById(_projectId, second.Id))!.Version);
+        Assert.Equal([first.Id, second.Id], (await tasks.GetRange(_projectId, null, All)).Data.Select(x => x.Id));
+    }
+
+    [Fact]
+    public async Task AddMany_rolls_back_the_entire_batch_when_a_series_number_is_duplicated()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var tasks = scope.Resolve<ITaskStorage>();
+        var writes = scope.Resolve<IWriteScope>();
+        var series = Guid.NewGuid();
+        var first = NewTask(numbers: [new(series, 1)]);
+        var second = NewTask(numbers: [new(series, 1)]);
+
+        var error = await Assert.ThrowsAnyAsync<Exception>(() =>
+            writes.Exclusive(_projectId, () => tasks.AddMany([first, second])));
+
+        Assert.True(IsUnique(error));
+        Assert.Empty((await tasks.GetRange(_projectId, null, All)).Data);
+        Assert.Equal(0, await tasks.GetMaxNumber(_projectId, series));
+    }
+
+    [Fact]
     public async Task Exclusive_rethrows_after_bounded_attempts_and_other_errors_are_not_retried()
     {
         await using var scope = _container.BeginLifetimeScope();
