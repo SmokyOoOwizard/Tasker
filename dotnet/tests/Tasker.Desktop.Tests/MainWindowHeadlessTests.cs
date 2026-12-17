@@ -255,13 +255,118 @@ public sealed class MainWindowHeadlessTests
         }
     }
 
-    private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource
+    [AvaloniaFact]
+    public async Task Selecting_task_row_opens_card_and_back_restores_the_list()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-task-card-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todo = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(todo, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [new TaskerTaskSummary(taskId, "Card task", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 265)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "Card task title",
+                "First description line.\nSecond description line.",
+                Guid.NewGuid(),
+                todo,
+                [new TaskerSeriesNumber(seriesId, 265)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [new TaskerTaskFieldView(Guid.NewGuid(), "Priority", "enum", false, false, "catalog", ["high"], ["High"])],
+                [
+                    new TaskerTaskLinkView(
+                        Guid.NewGuid(),
+                        "Parent/Child",
+                        "inward",
+                        "is part of",
+                        new TaskerLinkedTask(Guid.NewGuid(), "Epic title", Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 261)])),
+                ]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 1, 1, 1, 1, 6), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot, details);
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var list = window.FindControl<ListBox>("TaskListBox")!;
+            Assert.True(list.IsVisible);
+            list.SelectedItem = vm.TaskListRows.Single(row => row.IsTask);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsTaskCardReady);
+            Assert.False(list.IsVisible);
+            Assert.Null(list.SelectedItem);
+            Assert.Equal("Card task title", window.FindControl<TextBlock>("TaskCardTitleText")!.Text);
+            Assert.Equal("TSK-265", window.FindControl<TextBlock>("TaskCardReferenceText")!.Text);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("First description line.\nSecond description line.", texts);
+            Assert.Contains("Priority", texts);
+            Assert.Contains("High", texts);
+            Assert.Contains("Epic title", texts);
+            Assert.Contains("TSK-261", texts);
+            Assert.Contains("Todo", texts);
+            Assert.Contains(window.GetVisualDescendants().OfType<StatusGlyphIcon>(), icon => icon.Glyph?.NamedIcon == "dashed");
+
+            vm.CloseTaskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(list.IsVisible);
+            Assert.False(vm.IsTaskCardVisible);
+
+            list.SelectedItem = vm.TaskListRows.Single(row => row.IsTask);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsTaskCardReady);
+            Assert.False(list.IsVisible);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource
     {
         private readonly TaskerWorkspaceSnapshot _snapshot;
+        private readonly TaskerTaskDetails? _details;
 
-        public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot)
+        public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
             _snapshot = snapshot;
+            _details = details;
         }
 
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
@@ -270,6 +375,15 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(_snapshot);
+        }
+
+        public Task<TaskerTaskDetails?> GetTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(_details);
         }
     }
 }

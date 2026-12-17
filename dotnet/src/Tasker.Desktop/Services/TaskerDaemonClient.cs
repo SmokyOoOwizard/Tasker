@@ -176,6 +176,50 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return new TaskerTaskListData(statuses, statusSets, series, tasks);
     }
 
+    public async Task<TaskerTaskDetails?> GetTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken = default)
+    {
+        var task = await QueryTaskAsync(workspaceKey, projectId, taskId, cancellationToken).ConfigureAwait(false);
+        if (task is null)
+        {
+            return null;
+        }
+
+        return new TaskerTaskDetails(
+            task.Id,
+            task.ProjectId,
+            task.Title,
+            task.Description,
+            task.TypeId,
+            task.StatusId,
+            task.SeriesNumbers.Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number)).ToArray(),
+            task.CreatedAt,
+            task.UpdatedAt,
+            task.Version,
+            task.FieldViews.Select(field => new TaskerTaskFieldView(
+                field.FieldId,
+                field.Name,
+                field.Type,
+                field.Multiple,
+                field.Required,
+                field.Source,
+                field.Values,
+                field.Texts)).ToArray(),
+            task.LinkViews.Select(link => new TaskerTaskLinkView(
+                link.TypeId,
+                link.TypeName,
+                link.Direction,
+                link.Name,
+                new TaskerLinkedTask(
+                    link.Task.Id,
+                    link.Task.Title,
+                    link.Task.StatusId,
+                    link.Task.SeriesNumbers.Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number)).ToArray()))).ToArray());
+    }
+
     private async Task<ProjectsPagePayload> QueryProjectsPageAsync(
         string workspaceKey,
         int offset,
@@ -346,6 +390,46 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return data.Project?.Tasks ?? throw new TaskerApiException("The project was not found in the workspace response");
     }
 
+    private async Task<TaskDetailsPayload?> QueryTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query TaskDetails($projectId: UUID!, $taskId: UUID!) {
+              project(id: $projectId) {
+                task(id: $taskId) {
+                  id
+                  projectId
+                  title
+                  description
+                  typeId
+                  statusId
+                  seriesNumbers { seriesId number }
+                  createdAt
+                  updatedAt
+                  version
+                  fieldViews { fieldId name type multiple required source values texts }
+                  linkViews {
+                    typeId
+                    typeName
+                    direction
+                    name
+                    task { id title statusId seriesNumbers { seriesId number } }
+                  }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TaskEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, taskId },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.Task;
+    }
+
     private async Task<T> PostGraphQlAsync<T>(
         string workspaceKey,
         string query,
@@ -467,4 +551,45 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         DateTimeOffset UpdatedAt);
 
     private sealed record SeriesNumberPayload(Guid SeriesId, int Number);
+
+    private sealed record TaskEnvelope(TaskProjectPayload? Project);
+
+    private sealed record TaskProjectPayload(TaskDetailsPayload? Task);
+
+    private sealed record TaskDetailsPayload(
+        Guid Id,
+        Guid ProjectId,
+        string Title,
+        string? Description,
+        Guid TypeId,
+        Guid StatusId,
+        SeriesNumberPayload[] SeriesNumbers,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset UpdatedAt,
+        string Version,
+        TaskFieldViewPayload[] FieldViews,
+        TaskLinkViewPayload[] LinkViews);
+
+    private sealed record TaskFieldViewPayload(
+        Guid FieldId,
+        string Name,
+        string Type,
+        bool Multiple,
+        bool Required,
+        string Source,
+        string[] Values,
+        string[] Texts);
+
+    private sealed record TaskLinkViewPayload(
+        Guid TypeId,
+        string TypeName,
+        string Direction,
+        string Name,
+        LinkedTaskPayload Task);
+
+    private sealed record LinkedTaskPayload(
+        Guid Id,
+        string Title,
+        Guid StatusId,
+        SeriesNumberPayload[] SeriesNumbers);
 }

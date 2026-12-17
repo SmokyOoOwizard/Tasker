@@ -60,11 +60,20 @@ public interface ITaskerWorkspaceSource
         CancellationToken cancellationToken = default);
 }
 
+public interface ITaskerTaskDetailSource
+{
+    Task<TaskerTaskDetails?> GetTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Owns the local daemon connection. Every refresh re-reads daemon.json so a restarted daemon
 /// (new port/token/pid) is picked up without restarting the Avalonia app.
 /// </summary>
-public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, IAsyncDisposable
+public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, ITaskerTaskDetailSource, IAsyncDisposable
 {
     private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
 
@@ -258,6 +267,29 @@ public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, IAsyncDi
     public async ValueTask DisposeAsync()
     {
         await ResetClientAsync().ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskDetails?> GetTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = _client;
+        if (client is null)
+        {
+            var info = _infoProvider();
+            if (info is null)
+            {
+                return null;
+            }
+
+            _clientInfo = info;
+            _client = _clientFactory(info);
+            client = _client;
+        }
+
+        return await client.GetTaskAsync(workspaceKey, projectId, taskId, cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask ResetClientAsync()

@@ -217,6 +217,43 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal("Done", recovered.TaskList!.Statuses[0].Name);
     }
 
+    [Fact]
+    public async Task Task_details_are_loaded_through_the_active_daemon_client()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var taskId = Guid.NewGuid();
+        var details = new TaskerTaskDetails(
+            taskId,
+            TaskerProjectId,
+            "Task",
+            "Description",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            [],
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            "v1",
+            [],
+            []);
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            TaskDetails = (_, _, id) => id == taskId ? details : null,
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+
+        var loaded = await connection.GetTaskAsync("TaskerNew", TaskerProjectId, taskId);
+        var missing = await connection.GetTaskAsync("TaskerNew", TaskerProjectId, Guid.NewGuid());
+
+        Assert.Same(details, loaded);
+        Assert.Null(missing);
+        Assert.Equal(2, fake.TaskDetailsCalls);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -243,9 +280,13 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, TaskerTaskListData> TaskList { get; init; } = (_, _) =>
             new TaskerTaskListData([], [], [], []);
 
+        public Func<string, Guid, Guid, TaskerTaskDetails?> TaskDetails { get; init; } = (_, _, _) => null;
+
         public int ProjectsCalls { get; private set; }
 
         public int TaskListCalls { get; private set; }
+
+        public int TaskDetailsCalls { get; private set; }
 
         public Guid? LastProjectId { get; private set; }
 
@@ -280,6 +321,16 @@ public sealed class TaskerWorkspaceConnectionTests
         {
             TaskListCalls++;
             return Task.FromResult(TaskList(workspaceKey, projectId));
+        }
+
+        public Task<TaskerTaskDetails?> GetTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            CancellationToken cancellationToken = default)
+        {
+            TaskDetailsCalls++;
+            return Task.FromResult(TaskDetails(workspaceKey, projectId, taskId));
         }
 
         public ValueTask DisposeAsync()

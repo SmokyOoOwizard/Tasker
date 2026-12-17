@@ -253,6 +253,85 @@ public sealed class TaskerDaemonClientTests
         Assert.All(handler.Requests, request => Assert.Equal("/w/TaskerNew/api/graphql", request.Path));
     }
 
+    [Fact]
+    public async Task Task_details_query_maps_description_fields_links_and_dates()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("92fe297b-38fa-4237-8f7a-511511fa8677");
+        var statusId = Guid.Parse("4ce1556d-867c-4e2a-a7a6-8de92081babc");
+        var typeId = Guid.Parse("52c69d59-658f-467b-8e64-0eb42c3dd961");
+        var seriesId = Guid.Parse("d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1");
+        var linkedId = Guid.Parse("3de817a9-9b9d-4be2-8096-7874712928dc");
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            Assert.Contains(
+                "query TaskDetails",
+                document.RootElement.GetProperty("query").GetString());
+            Assert.Equal(projectId, document.RootElement.GetProperty("variables").GetProperty("projectId").GetGuid());
+            Assert.Equal(taskId, document.RootElement.GetProperty("variables").GetProperty("taskId").GetGuid());
+            return JsonResponse(
+                """
+                {"data":{"project":{"task":{
+                  "id":"92fe297b-38fa-4237-8f7a-511511fa8677",
+                  "projectId":"6cb8f29b-d6d5-4987-a61d-745df39b1ded",
+                  "title":"Avalonia: read-only карточка задачи",
+                  "description":"Первая строка описания.\nВторая строка.",
+                  "typeId":"52c69d59-658f-467b-8e64-0eb42c3dd961",
+                  "statusId":"4ce1556d-867c-4e2a-a7a6-8de92081babc",
+                  "seriesNumbers":[{"seriesId":"d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1","number":265}],
+                  "createdAt":"2026-12-17T04:33:23.3118067Z",
+                  "updatedAt":"2026-12-17T04:33:32.1022147Z",
+                  "version":"1609e10e37378dd2",
+                  "fieldViews":[
+                    {"fieldId":"11111111-1111-1111-1111-111111111111","name":"Приоритет","type":"enum","multiple":false,"required":false,"source":"catalog","values":["v1"],"texts":["Высокий"]},
+                    {"fieldId":"22222222-2222-2222-2222-222222222222","name":"Оценка","type":"int","multiple":false,"required":false,"source":"type","values":["3"],"texts":["3"]}
+                  ],
+                  "linkViews":[
+                    {"typeId":"9fdfc900-1e6f-8733-ac44-aad690f1a850","typeName":"Parent/Child","direction":"inward","name":"is part of","task":{"id":"3de817a9-9b9d-4be2-8096-7874712928dc","title":"Эпик: нативный клиент Tasker","statusId":"19d3f76d-e068-4e23-83c9-cebd1c982ca3","seriesNumbers":[{"seriesId":"d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1","number":261}]}}
+                  ]
+                }}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.GetTaskAsync("TaskerNew", projectId, taskId);
+
+        Assert.NotNull(details);
+        Assert.Equal(taskId, details!.Id);
+        Assert.Equal(projectId, details.ProjectId);
+        Assert.Equal("Avalonia: read-only карточка задачи", details.Title);
+        Assert.Equal("Первая строка описания.\nВторая строка.", details.Description);
+        Assert.Equal(statusId, details.StatusId);
+        Assert.Equal(typeId, details.TypeId);
+        Assert.Equal(265, details.SeriesNumbers[0].Number);
+        Assert.Equal(statusId, details.StatusId);
+        Assert.Equal(2, details.FieldViews.Count);
+        Assert.Equal("Приоритет", details.FieldViews[0].Name);
+        Assert.Equal("enum", details.FieldViews[0].Type);
+        Assert.Equal(["Высокий"], details.FieldViews[0].Texts);
+        Assert.Equal("3", details.FieldViews[1].Values[0]);
+        var link = Assert.Single(details.LinkViews);
+        Assert.Equal("is part of", link.Name);
+        Assert.Equal("inward", link.Direction);
+        Assert.Equal("Эпик: нативный клиент Tasker", link.Task.Title);
+        Assert.Equal(linkedId, link.Task.Id);
+        Assert.Equal(261, link.Task.SeriesNumbers[0].Number);
+        Assert.Equal("1609e10e37378dd2", details.Version);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-17T04:33:23.3118067Z"), details.CreatedAt);
+        Assert.Single(handler.Requests);
+        Assert.Equal("/w/TaskerNew/api/graphql", handler.Requests[0].Path);
+    }
+
+    [Fact]
+    public async Task Missing_task_details_are_returned_as_null()
+    {
+        var handler = new StubHandler((_, _) => JsonResponse("""{"data":{"project":{"task":null}}}"""));
+        await using var client = CreateClient(handler, "token");
+
+        Assert.Null(await client.GetTaskAsync("TaskerNew", Guid.NewGuid(), Guid.NewGuid()));
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Tasker.Desktop.Models;
 using Tasker.Desktop.ViewModels;
 
 namespace Tasker.Desktop.Views;
@@ -9,6 +11,7 @@ namespace Tasker.Desktop.Views;
 public partial class MainWindow : Window
 {
     private MainWindowViewModel? _viewModel;
+    private bool _resettingTaskSelection;
 
     public MainWindow()
     {
@@ -46,6 +49,11 @@ public partial class MainWindow : Window
         {
             RebuildProjectMenu(_viewModel);
         }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.TaskCardTitle))
+        {
+            Dispatcher.UIThread.Post(() => TaskCardScrollViewer.Offset = default);
+        }
     }
 
     private void RebuildProjectMenu(MainWindowViewModel viewModel)
@@ -72,6 +80,30 @@ public partial class MainWindow : Window
                     IsChecked = viewModel.ProjectName == project.Name,
                 });
             }
+        }
+    }
+
+    private void OnTaskListSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_resettingTaskSelection || DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (TaskListBox.SelectedItem is not TaskListRow { TaskId: not null } row)
+        {
+            return;
+        }
+
+        _resettingTaskSelection = true;
+        try
+        {
+            TaskListBox.SelectedItem = null;
+            viewModel.OpenTaskCommand.Execute(row);
+        }
+        finally
+        {
+            _resettingTaskSelection = false;
         }
     }
 

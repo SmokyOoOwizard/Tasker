@@ -55,6 +55,43 @@ public sealed record TaskerTaskListData(
     IReadOnlyList<TaskerSeriesSummary> Series,
     IReadOnlyList<TaskerTaskSummary> Tasks);
 
+public sealed record TaskerTaskFieldView(
+    Guid FieldId,
+    string Name,
+    string Type,
+    bool Multiple,
+    bool Required,
+    string Source,
+    string[] Values,
+    string[] Texts);
+
+public sealed record TaskerLinkedTask(
+    Guid Id,
+    string Title,
+    Guid StatusId,
+    IReadOnlyList<TaskerSeriesNumber> SeriesNumbers);
+
+public sealed record TaskerTaskLinkView(
+    Guid TypeId,
+    string TypeName,
+    string Direction,
+    string Name,
+    TaskerLinkedTask Task);
+
+public sealed record TaskerTaskDetails(
+    Guid Id,
+    Guid ProjectId,
+    string Title,
+    string? Description,
+    Guid TypeId,
+    Guid StatusId,
+    IReadOnlyList<TaskerSeriesNumber> SeriesNumbers,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    string Version,
+    IReadOnlyList<TaskerTaskFieldView> FieldViews,
+    IReadOnlyList<TaskerTaskLinkView> LinkViews);
+
 public sealed class TaskerApiException : Exception
 {
     public TaskerApiException(string message)

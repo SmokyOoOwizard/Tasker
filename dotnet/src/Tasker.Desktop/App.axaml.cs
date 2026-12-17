@@ -30,7 +30,8 @@ public partial class App : Application
                 store,
                 workspaceName: options.WorkspaceName,
                 workspaceSource: workspaceSource,
-                requestedWorkspacePath: options.WorkspacePath);
+                requestedWorkspacePath: options.WorkspacePath,
+                taskDetailSource: workspaceSource);
 
             ThemeManager.Apply(viewModel.SelectedTheme);
             viewModel.ThemeChanged += (_, theme) => ThemeManager.Apply(theme);

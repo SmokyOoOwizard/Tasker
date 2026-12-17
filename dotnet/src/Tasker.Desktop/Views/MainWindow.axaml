@@ -427,6 +427,7 @@
                      Classes="task-list"
                      IsVisible="{Binding IsTaskListVisible}"
                      ItemsSource="{Binding TaskListRows}"
+                     SelectionChanged="OnTaskListSelectionChanged"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
               <ListBox.ItemsPanel>
@@ -524,6 +525,198 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <Grid IsVisible="{Binding IsTaskCardVisible}">
+              <Grid RowDefinitions="Auto,*">
+                <Border Height="44"
+                        BorderBrush="{DynamicResource DesignLineBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="20,0">
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Button x:Name="TaskCardBackButton"
+                            Classes="chrome task-card-back"
+                            Command="{Binding CloseTaskCommand}"
+                            AutomationProperties.Name="{Binding TaskCardBackLabel}">
+                      <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <controls:MockupIcon Kind="Back"
+                                             Width="12"
+                                             Height="12"
+                                             Foreground="{Binding $parent[Button].Foreground}" />
+                        <TextBlock Text="{Binding TaskCardBackLabel}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{Binding $parent[Button].Foreground}"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <TextBlock Grid.Column="1"
+                               x:Name="TaskCardReferenceText"
+                               Text="{Binding TaskCardReference}"
+                               FontFamily="{StaticResource DesignMonoFont}"
+                               FontSize="{StaticResource DesignFontSizeMono}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               VerticalAlignment="Center"
+                               Margin="12,0,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </Border>
+
+                <Grid Grid.Row="1">
+                  <TextBlock x:Name="TaskCardMessage"
+                             IsVisible="{Binding HasTaskCardMessage}"
+                             Text="{Binding TaskCardMessage}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             FontSize="{StaticResource DesignFontSizeBase}"
+                             TextWrapping="Wrap"
+                             TextAlignment="Center"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             Margin="24" />
+                  <Grid IsVisible="{Binding IsTaskCardReady}" ColumnDefinitions="*,260">
+                    <ScrollViewer Grid.Column="0"
+                                  x:Name="TaskCardScrollViewer"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel Margin="36,26,24,60">
+                        <TextBlock x:Name="TaskCardTitleText"
+                                   Text="{Binding TaskCardTitle}"
+                                   FontSize="{StaticResource DesignFontSizeTitle}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource DesignTxBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="TaskCardDescriptionText"
+                                   Text="{Binding TaskCardDescription}"
+                                   IsVisible="{Binding HasTaskCardDescription}"
+                                   Margin="0,12,0,0"
+                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                   Foreground="{DynamicResource DesignTxBrush}"
+                                   TextWrapping="Wrap"
+                                   LineHeight="20" />
+
+                        <StackPanel IsVisible="{Binding HasTaskCardFields}" Margin="0,24,0,0">
+                          <TextBlock Text="{Binding TaskCardFieldsTitle}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     Margin="0,0,0,10" />
+                          <ItemsControl ItemsSource="{Binding TaskCardFields}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="models:TaskCardFieldItem">
+                                <Grid ColumnDefinitions="150,*" Margin="0,0,0,6">
+                                  <TextBlock Text="{Binding Name}"
+                                             FontSize="{StaticResource DesignFontSizeSmall}"
+                                             Foreground="{DynamicResource DesignMutBrush}"
+                                             TextWrapping="Wrap" />
+                                  <TextBlock Grid.Column="1"
+                                             Text="{Binding Value}"
+                                             FontSize="{StaticResource DesignFontSizeBase}"
+                                             Foreground="{DynamicResource DesignTxBrush}"
+                                             TextWrapping="Wrap" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+
+                        <StackPanel IsVisible="{Binding HasTaskCardLinks}" Margin="0,24,0,0">
+                          <TextBlock Text="{Binding TaskCardLinksTitle}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     Margin="0,0,0,10" />
+                          <ItemsControl ItemsSource="{Binding TaskCardLinks}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="models:TaskCardLinkItem">
+                                <Grid ColumnDefinitions="140,*" Margin="0,0,0,8">
+                                  <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{Binding Name}"
+                                               FontSize="{StaticResource DesignFontSizeSmall}"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding Reference}"
+                                               FontFamily="{StaticResource DesignMonoFont}"
+                                               FontSize="{StaticResource DesignFontSizeMono}"
+                                               Foreground="{DynamicResource DesignDimBrush}"
+                                               Margin="0,2,0,0" />
+                                  </StackPanel>
+                                  <TextBlock Grid.Column="1"
+                                             Text="{Binding Title}"
+                                             FontSize="{StaticResource DesignFontSizeBase}"
+                                             Foreground="{DynamicResource DesignTxBrush}"
+                                             TextWrapping="Wrap" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </StackPanel>
+                    </ScrollViewer>
+
+                    <Border Grid.Column="1"
+                            BorderBrush="{DynamicResource DesignLineBrush}"
+                            BorderThickness="1,0,0,0">
+                      <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                    HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="14,20" Spacing="16">
+                          <StackPanel>
+                            <TextBlock Text="{Binding TaskCardStatusTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,6" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <controls:StatusGlyphIcon Glyph="{Binding TaskCardStatusGlyph}"
+                                                        ColorHex="{Binding TaskCardStatusColorHex}"
+                                                        Width="{StaticResource DesignLayoutStatusIconBox}"
+                                                        Height="{StaticResource DesignLayoutStatusIconBox}"
+                                                        VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding TaskCardStatusName}"
+                                         FontSize="{StaticResource DesignFontSizeBase}"
+                                         Foreground="{DynamicResource DesignTxBrush}"
+                                         VerticalAlignment="Center" />
+                            </StackPanel>
+                          </StackPanel>
+                          <StackPanel IsVisible="{Binding HasTaskCardSeries}">
+                            <TextBlock Text="{Binding TaskCardSeriesTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,4" />
+                            <ItemsControl ItemsSource="{Binding TaskCardSeries}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                  <TextBlock Text="{Binding}"
+                                             FontFamily="{StaticResource DesignMonoFont}"
+                                             FontSize="{StaticResource DesignFontSizeMono}"
+                                             Foreground="{DynamicResource DesignTxBrush}"
+                                             Margin="0,0,0,2" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <StackPanel>
+                            <TextBlock Text="{Binding TaskCardCreatedTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding TaskCardCreatedText}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       TextWrapping="Wrap" />
+                          </StackPanel>
+                          <StackPanel>
+                            <TextBlock Text="{Binding TaskCardUpdatedTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding TaskCardUpdatedText}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       TextWrapping="Wrap" />
+                          </StackPanel>
+                        </StackPanel>
+                      </ScrollViewer>
+                    </Border>
+                  </Grid>
+                </Grid>
+              </Grid>
+            </Grid>
           </Grid>
         </Border>
       </Grid>

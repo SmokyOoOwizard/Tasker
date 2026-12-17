@@ -412,6 +412,245 @@ public sealed class MainWindowViewModelTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Opening_task_row_loads_read_only_card_and_back_returns_to_list()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var linkedTaskId = Guid.NewGuid();
+        var parentStatusId = Guid.NewGuid();
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+            [new TaskerTaskSummary(taskId, "Open me", statusId, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 264)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+        var details = new TaskerTaskDetails(
+            taskId,
+            projectId,
+            "Avalonia: read-only карточка задачи",
+            "Первая строка описания.\nВторая строка.",
+            Guid.NewGuid(),
+            statusId,
+            [new TaskerSeriesNumber(seriesId, 264)],
+            new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+            "v1",
+            [
+                new TaskerTaskFieldView(Guid.NewGuid(), "Priority", "enum", false, false, "catalog", ["high"], ["High"]),
+                new TaskerTaskFieldView(Guid.NewGuid(), "Empty", "string", false, false, "type", [], []),
+            ],
+            [
+                new TaskerTaskLinkView(
+                    Guid.NewGuid(),
+                    "Parent/Child",
+                    "inward",
+                    "is part of",
+                    new TaskerLinkedTask(
+                        linkedTaskId,
+                        "Epic: native Tasker client",
+                        parentStatusId,
+                        [new TaskerSeriesNumber(seriesId, 261)])),
+            ]);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 1, 1, 1, 1, 6), []),
+            null,
+            taskList);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(id == taskId ? details : null),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source);
+        await vm.RefreshNowAsync();
+        var row = vm.TaskListRows.Single(item => item.IsTask);
+
+        await vm.OpenTaskCommand.ExecuteAsync(row);
+
+        Assert.Equal(1, source.TaskDetailCalls);
+        Assert.Equal(taskId, source.TaskDetailIds.Single());
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.True(vm.IsTaskCardVisible);
+        Assert.True(vm.IsTaskCardReady);
+        Assert.False(vm.IsTaskListVisible);
+        Assert.False(vm.HasTaskCardMessage);
+        Assert.Equal("Avalonia: read-only карточка задачи", vm.TaskCardTitle);
+        Assert.Equal("Первая строка описания.\nВторая строка.", vm.TaskCardDescription);
+        Assert.True(vm.HasTaskCardDescription);
+        Assert.Equal("TSK-264", vm.TaskCardReference);
+        Assert.Equal("Todo", vm.TaskCardStatusName);
+        Assert.Equal("#2684FF", vm.TaskCardStatusColorHex);
+        Assert.Equal("dashed", vm.TaskCardStatusGlyph!.NamedIcon);
+        Assert.Equal(["TSK-264"], vm.TaskCardSeries);
+        var field = Assert.Single(vm.TaskCardFields);
+        Assert.Equal("Priority", field.Name);
+        Assert.Equal("High", field.Value);
+        var link = Assert.Single(vm.TaskCardLinks);
+        Assert.Equal("is part of", link.Name);
+        Assert.Equal("TSK-261", link.Reference);
+        Assert.Equal("Epic: native Tasker client", link.Title);
+        Assert.Contains("2026", vm.TaskCardCreatedText);
+        Assert.Contains("2026", vm.TaskCardUpdatedText);
+        Assert.Equal(string.Empty, vm.ContentMessage);
+        Assert.False(vm.HasContentMessage);
+
+        vm.SetLanguageCommand.Execute(AppLanguage.Ru);
+        Assert.Equal("Назад", vm.TaskCardBackLabel);
+        Assert.Equal("Статус", vm.TaskCardStatusTitle);
+
+        vm.CloseTaskCommand.Execute(null);
+        Assert.False(vm.IsTaskCardVisible);
+        Assert.False(vm.IsTaskCardOpen);
+        Assert.True(vm.IsTaskListVisible);
+        Assert.Equal(string.Empty, vm.TaskCardTitle);
+
+        await vm.OpenTaskCommand.ExecuteAsync(row);
+        vm.SelectSectionCommand.Execute(AppSection.Boards);
+        Assert.False(vm.IsTaskCardOpen);
+        Assert.False(vm.IsTaskCardVisible);
+        Assert.False(vm.IsTaskListVisible);
+    }
+
+    [Fact]
+    public async Task Task_card_error_can_be_retried_locally()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var attempts = 0;
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            [],
+            [new TaskerTaskSummary(taskId, "Open me", statusId, Guid.NewGuid(), [], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 1, 1, 1, 0, 6), []),
+            null,
+            taskList);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) =>
+            {
+                attempts++;
+                if (attempts == 1)
+                {
+                    throw new TaskerApiException("boom");
+                }
+
+                return Task.FromResult<TaskerTaskDetails?>(SimpleTaskDetails(taskId, projectId, statusId, "Recovered task"));
+            },
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source);
+        await vm.RefreshNowAsync();
+
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(item => item.IsTask));
+
+        Assert.True(vm.IsTaskCardVisible);
+        Assert.False(vm.IsTaskCardReady);
+        Assert.True(vm.HasTaskCardMessage);
+        Assert.Contains("boom", vm.TaskCardMessage);
+        Assert.Equal(1, source.TaskDetailCalls);
+
+        await vm.RetryTaskCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, source.TaskDetailCalls);
+        Assert.True(vm.IsTaskCardReady);
+        Assert.False(vm.HasTaskCardMessage);
+        Assert.Equal("Recovered task", vm.TaskCardTitle);
+    }
+
+    [Fact]
+    public async Task Stale_task_details_do_not_replace_a_newer_opened_task()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstRelease = new TaskCompletionSource<TaskerTaskDetails?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            [],
+            [
+                new TaskerTaskSummary(firstId, "First task", statusId, Guid.NewGuid(), [], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                new TaskerTaskSummary(secondId, "Second task", statusId, Guid.NewGuid(), [], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+            ]);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(2, 0, 1, 1, 1, 0, 6), []),
+            null,
+            taskList);
+        var detailsA = SimpleTaskDetails(firstId, projectId, statusId, "First details");
+        var detailsB = SimpleTaskDetails(secondId, projectId, statusId, "Second details");
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = async (_, _, id, _) =>
+            {
+                if (id == firstId)
+                {
+                    firstStarted.TrySetResult();
+                    return await firstRelease.Task;
+                }
+
+                return detailsB;
+            },
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source);
+        await vm.RefreshNowAsync();
+        var rows = vm.TaskListRows.Where(item => item.IsTask).ToArray();
+
+        var firstOpen = vm.OpenTaskCommand.ExecuteAsync(rows.Single(row => row.TaskId == firstId));
+        await firstStarted.Task;
+        await vm.OpenTaskCommand.ExecuteAsync(rows.Single(row => row.TaskId == secondId));
+        Assert.Equal("Second details", vm.TaskCardTitle);
+
+        firstRelease.SetResult(detailsA);
+        await firstOpen;
+
+        Assert.Equal("Second details", vm.TaskCardTitle);
+        Assert.Equal("Second task", vm.TaskListRows.Single(row => row.TaskId == secondId).Title);
+        Assert.True(vm.IsTaskCardReady);
+    }
+
     [Theory]
     [InlineData(new[] { "--workspace", @"C:\work\TaskerNew\.tasker" }, "TaskerNew", false)]
     [InlineData(new[] { "--smoke-test" }, null, true)]
@@ -432,7 +671,28 @@ public sealed class MainWindowViewModelTests : IDisposable
         }
     }
 
-    private sealed class DelegateWorkspaceSource : ITaskerWorkspaceSource, IAsyncDisposable
+    private static TaskerTaskDetails SimpleTaskDetails(
+        Guid taskId,
+        Guid projectId,
+        Guid statusId,
+        string title)
+    {
+        return new TaskerTaskDetails(
+            taskId,
+            projectId,
+            title,
+            "Description",
+            Guid.NewGuid(),
+            statusId,
+            [],
+            new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+            new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+            "v1",
+            [],
+            []);
+    }
+
+    private sealed class DelegateWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource, IAsyncDisposable
     {
         private readonly Func<string?, Guid?, Task<TaskerWorkspaceSnapshot>> _refresh;
 
@@ -443,6 +703,12 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public List<(string? WorkspacePath, Guid? PreferredProjectId)> Calls { get; } = [];
 
+        public Func<string, Guid, Guid, CancellationToken, Task<TaskerTaskDetails?>>? TaskDetails { get; set; }
+
+        public List<Guid> TaskDetailIds { get; } = [];
+
+        public int TaskDetailCalls { get; private set; }
+
         public bool Disposed { get; private set; }
 
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
@@ -452,6 +718,18 @@ public sealed class MainWindowViewModelTests : IDisposable
         {
             Calls.Add((preferredWorkspacePath, preferredProjectId));
             return _refresh(preferredWorkspacePath, preferredProjectId);
+        }
+
+        public Task<TaskerTaskDetails?> GetTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            CancellationToken cancellationToken = default)
+        {
+            TaskDetailCalls++;
+            TaskDetailIds.Add(taskId);
+            return TaskDetails?.Invoke(workspaceKey, projectId, taskId, cancellationToken) ??
+                Task.FromResult<TaskerTaskDetails?>(null);
         }
 
         public ValueTask DisposeAsync()

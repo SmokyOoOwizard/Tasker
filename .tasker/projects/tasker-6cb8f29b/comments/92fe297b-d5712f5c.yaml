@@ -1,0 +1,24 @@
+formatVersion: 13
+id: d5712f5c-899a-4db5-867e-4ccadc32158c
+taskId: 92fe297b-38fa-4237-8f7a-511511fa8677
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T04:39:46.1858504+00:00
+body: |-
+  TSK-265 готово к проверке (2026-12-17).
+
+  **Что добавлено**
+  - `TaskerDaemonClient.GetTaskAsync`: GraphQL `project(id).task(id)` с `id/projectId/title/description/typeId/statusId/seriesNumbers/createdAt/updatedAt/version/fieldViews/linkViews`; модели `TaskerTaskDetails`, `TaskerTaskFieldView`, `TaskerTaskLinkView`, `TaskerLinkedTask`.
+  - `ITaskerTaskDetailSource` реализован в `TaskerWorkspaceConnection` (использует текущий клиент демона, после переподключения — новый).
+  - `MainWindowViewModel`: команды `OpenTask`/`CloseTask`/`RetryTask`, состояния loading/ready/error/missing, отмена устаревшего запроса при открытии другой задачи, отмена и закрытие при смене проекта/раздела, локальный retry. Карта полей/связей, статус с иконкой/цветом, серии, даты создания/обновления, ссылка `PREFIX-N`/`#id`. При смене языка карточка перечитывает подписи/даты без нового запроса.
+  - UI: выбор строки в `ListBox` (SelectionChanged + сброс выделения) открывает карточку; шапка 44 px с кнопкой «Назад» и моно-ссылкой; основная колонка: заголовок 17 px, многострочное описание, поля (имя → значения), связи (имя, моно-ссылка, заголовок); боковая колонка 260 px: статус, серии, создана/обновлена. Прокрутка карточки сбрасывается при открытии другой задачи. Все размеры/цвета — из токенов.
+
+  **Проверка**
+  - `dotnet test ...Tasker.Desktop.Tests -c Release` — **61/61**. Новые: GraphQL-детали с полями/связями и null для отсутствующей задачи; делегирование через соединение; открытие/закрытие карточки и возврат к списку; ошибка + retry; устаревший ответ не перезаписывает новую задачу; смена раздела закрывает карточку; headless-открытие карточки выбором строки, поля/связи/статус на экране, повторное открытие после закрытия.
+  - `dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false` — 0 ошибок; `gen-design-tokens.py --check`, `gen-strings.py --check`, `git diff --check` проходят.
+  - Живой TaskerNew: карточка TSK-1 (длинное описание, боковая панель) и TSK-264 (связь `is part of` → `TSK-261` «Эпик: нативный клиент Tasker для Windows и Linux на Avalonia»); после прокрутки старой карточки новая открывается сверху. DentaCRM: DENT-11, поля «Приоритет: Low», «Компонент: Агент, Бэкенд»; статус «Не начата». Скриншоты: `artifacts/desktop/screenshots/live-task-card-tsk1-dark-ru.png`, `live-task-card-tsk264-dark-ru.png`, `live-task-card-links-dark-ru.png`, `live-task-card-fields-dentacrm-dark-ru.png`.
+  - Публикация: win-x64 106,44 МБ, linux-x64 103,79 МБ; Windows smoke опубликованного exe — код 0. Отдельный Linux smoke не перезапускался, linux-x64 опубликован успешно.
+
+  **Ограничения среза**
+  Карточка только для чтения: нет редактирования, смены статуса, комментариев, вложений и переходов по связям. Тип задачи не отображается (имя типа в детальном запросе не резолвится), показываются поля/связи, описание, статус, серии и даты. Связи показаны текстом, без открытия связанной задачи.

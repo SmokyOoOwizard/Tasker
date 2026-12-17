@@ -12,6 +12,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly DesktopSettingsStore _store;
     private readonly LocalizationService _localization;
     private readonly ITaskerWorkspaceSource? _workspaceSource;
+    private readonly ITaskerTaskDetailSource? _taskDetailSource;
     private readonly string? _systemCulture;
     private readonly TimeSpan _pollInterval;
     private readonly string? _fixedRequestedWorkspacePath;
@@ -23,8 +24,58 @@ public partial class MainWindowViewModel : ObservableObject
     private TaskerTaskListData? _rowsSource;
     private Language? _rowsLanguage;
     private IReadOnlyList<TaskListRow> _taskListRows = [];
+    private Guid? _selectedTaskId;
+    private Guid? _taskCardProjectId;
+    private TaskerTaskDetails? _selectedTask;
+    private CancellationTokenSource? _taskCardCts;
+    private bool _taskCardLoading;
+    private string? _taskCardError;
+    private IReadOnlyList<TaskCardFieldItem> _taskCardFields = [];
+    private IReadOnlyList<TaskCardLinkItem> _taskCardLinks = [];
+    private IReadOnlyList<string> _taskCardSeries = [];
+    private string _taskCardReference = string.Empty;
+    private string _taskCardStatusName = string.Empty;
+    private string _taskCardStatusColorHex = "#8B8F99";
+    private TaskStatusGlyph? _taskCardStatusGlyph;
+    private string _taskCardCreatedText = string.Empty;
+    private string _taskCardUpdatedText = string.Empty;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
+
+    private static readonly string[] TaskCardPropertyNames =
+    [
+        nameof(IsTaskCardOpen),
+        nameof(IsTaskCardVisible),
+        nameof(IsTaskCardReady),
+        nameof(IsTaskCardLoadingVisible),
+        nameof(IsTaskListVisible),
+        nameof(TaskCardMessage),
+        nameof(HasTaskCardMessage),
+        nameof(TaskCardTitle),
+        nameof(TaskCardDescription),
+        nameof(HasTaskCardDescription),
+        nameof(TaskCardFields),
+        nameof(HasTaskCardFields),
+        nameof(TaskCardLinks),
+        nameof(HasTaskCardLinks),
+        nameof(TaskCardSeries),
+        nameof(HasTaskCardSeries),
+        nameof(TaskCardReference),
+        nameof(TaskCardStatusName),
+        nameof(TaskCardStatusColorHex),
+        nameof(TaskCardStatusGlyph),
+        nameof(TaskCardCreatedText),
+        nameof(TaskCardUpdatedText),
+        nameof(TaskCardBackLabel),
+        nameof(TaskCardStatusTitle),
+        nameof(TaskCardSeriesTitle),
+        nameof(TaskCardCreatedTitle),
+        nameof(TaskCardUpdatedTitle),
+        nameof(TaskCardFieldsTitle),
+        nameof(TaskCardLinksTitle),
+        nameof(ContentMessage),
+        nameof(HasContentMessage),
+    ];
 
     [ObservableProperty]
     private AppSection _selectedSection;
@@ -45,12 +96,14 @@ public partial class MainWindowViewModel : ObservableObject
         string? systemCulture = null,
         ITaskerWorkspaceSource? workspaceSource = null,
         string? requestedWorkspacePath = null,
-        TimeSpan? pollInterval = null)
+        TimeSpan? pollInterval = null,
+        ITaskerTaskDetailSource? taskDetailSource = null)
     {
         _store = store;
         _workspaceName = workspaceName;
         _systemCulture = systemCulture;
         _workspaceSource = workspaceSource;
+        _taskDetailSource = taskDetailSource;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
             : requestedWorkspacePath;
@@ -89,7 +142,85 @@ public partial class MainWindowViewModel : ObservableObject
     public IReadOnlyList<TaskListRow> TaskListRows => _taskListRows;
 
     public bool IsTaskListVisible =>
-        SelectedSection == AppSection.Tasks && _taskListRows.Count > 0;
+        SelectedSection == AppSection.Tasks && !IsTaskCardOpen && _taskListRows.Count > 0;
+
+    public bool IsTaskCardOpen => _selectedTaskId is not null;
+
+    public bool IsTaskCardVisible => SelectedSection == AppSection.Tasks && IsTaskCardOpen;
+
+    public bool IsTaskCardReady =>
+        IsTaskCardVisible && !_taskCardLoading && _taskCardError is null && _selectedTask is not null;
+
+    public bool IsTaskCardLoadingVisible => IsTaskCardVisible && _taskCardLoading;
+
+    public string TaskCardMessage
+    {
+        get
+        {
+            if (!IsTaskCardVisible)
+            {
+                return string.Empty;
+            }
+
+            if (_taskCardLoading)
+            {
+                return T(L10nKeys.TaskListLoading);
+            }
+
+            if (_taskCardError is not null)
+            {
+                return _taskCardError;
+            }
+
+            return _selectedTask is null ? T(L10nKeys.TaskDetailMissing) : string.Empty;
+        }
+    }
+
+    public bool HasTaskCardMessage => TaskCardMessage.Length > 0;
+
+    public string TaskCardTitle => _selectedTask?.Title ?? string.Empty;
+
+    public string TaskCardDescription => _selectedTask?.Description ?? string.Empty;
+
+    public bool HasTaskCardDescription => !string.IsNullOrWhiteSpace(TaskCardDescription);
+
+    public IReadOnlyList<TaskCardFieldItem> TaskCardFields => _taskCardFields;
+
+    public bool HasTaskCardFields => _taskCardFields.Count > 0;
+
+    public IReadOnlyList<TaskCardLinkItem> TaskCardLinks => _taskCardLinks;
+
+    public bool HasTaskCardLinks => _taskCardLinks.Count > 0;
+
+    public IReadOnlyList<string> TaskCardSeries => _taskCardSeries;
+
+    public bool HasTaskCardSeries => _taskCardSeries.Count > 0;
+
+    public string TaskCardReference => _taskCardReference;
+
+    public string TaskCardStatusName => _taskCardStatusName;
+
+    public string TaskCardStatusColorHex => _taskCardStatusColorHex;
+
+    public TaskStatusGlyph? TaskCardStatusGlyph => _taskCardStatusGlyph;
+
+    public string TaskCardCreatedText => _taskCardCreatedText;
+
+    public string TaskCardUpdatedText => _taskCardUpdatedText;
+
+    public string TaskCardBackLabel => T(L10nKeys.TaskDetailBack);
+
+    public string TaskCardStatusTitle => T(L10nKeys.TaskDetailStatus);
+
+    public string TaskCardSeriesTitle => T(L10nKeys.TaskDetailSeries);
+
+    public string TaskCardCreatedTitle => T(L10nKeys.TaskDetailCreated);
+
+    public string TaskCardUpdatedTitle => T(L10nKeys.TaskDetailUpdated);
+
+    public string TaskCardFieldsTitle => T(L10nKeys.TaskListColumnFields);
+
+    public string TaskCardLinksTitle => T(L10nKeys.TaskDetailLinks);
 
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
@@ -178,6 +309,7 @@ public partial class MainWindowViewModel : ObservableObject
                         ? T(L10nKeys.WorkspaceOpening)
                         : T(L10nKeys.WorkspaceFailed),
                 _ when snapshot.SelectedProject is null => T(L10nKeys.OverviewNoProjects),
+                _ when SelectedSection == AppSection.Tasks && IsTaskCardOpen => string.Empty,
                 _ when SelectedSection == AppSection.Tasks && snapshot.TaskList is { Tasks.Count: 0 } =>
                     T(L10nKeys.TaskListEmptyProject),
                 _ => string.Empty,
@@ -343,6 +475,30 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(WorkspaceTabTitle));
     }
 
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task OpenTaskAsync(TaskListRow row)
+    {
+        if (row.TaskId is Guid taskId)
+        {
+            await LoadTaskCardAsync(taskId);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RetryTaskAsync()
+    {
+        if (_selectedTaskId is Guid taskId)
+        {
+            await LoadTaskCardAsync(taskId);
+        }
+    }
+
+    [RelayCommand]
+    private void CloseTask()
+    {
+        CloseTaskInternal();
+    }
+
     [RelayCommand]
     private async Task SelectProjectAsync(TaskerProjectSummary project)
     {
@@ -358,6 +514,11 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnSelectedSectionChanged(AppSection value)
     {
+        if (value != AppSection.Tasks && IsTaskCardOpen)
+        {
+            CloseTaskInternal();
+        }
+
         SaveSettings();
         OnPropertyChanged(nameof(IsTasksSelected));
         OnPropertyChanged(nameof(IsBoardsSelected));
@@ -415,6 +576,11 @@ public partial class MainWindowViewModel : ObservableObject
         var previousWorkspaceName = _workspaceName;
 
         _snapshot = snapshot;
+        if (IsTaskCardOpen && _taskCardProjectId != snapshot.SelectedProject?.Id)
+        {
+            CloseTaskInternal();
+        }
+
         var taskRowsChanged = RebuildTaskListRows();
         var settingsChanged = false;
         if (snapshot.WorkspacePath is not null && !PathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
@@ -536,25 +702,7 @@ public partial class MainWindowViewModel : ObservableObject
             return [];
         }
 
-        var statusPlace = new Dictionary<Guid, int>();
-        foreach (var statusSet in data.StatusSets)
-        {
-            for (var index = 0; index < statusSet.StatusIds.Count; index++)
-            {
-                var statusId = statusSet.StatusIds[index];
-                if (!statusPlace.TryGetValue(statusId, out var current) || index < current)
-                {
-                    statusPlace[statusId] = index;
-                }
-            }
-        }
-
-        var orderedStatuses = data.Statuses
-            .Select((status, index) => (Status: status, Index: index))
-            .OrderBy(item => statusPlace.TryGetValue(item.Status.Id, out var place) ? place : int.MaxValue)
-            .ThenBy(item => item.Index)
-            .Select(item => item.Status)
-            .ToArray();
+        var orderedStatuses = OrderStatuses(data);
 
         var prefixes = new Dictionary<Guid, string>();
         foreach (var series in data.Series)
@@ -607,6 +755,29 @@ public partial class MainWindowViewModel : ObservableObject
         return rows;
     }
 
+    private static TaskerStatusSummary[] OrderStatuses(TaskerTaskListData data)
+    {
+        var statusPlace = new Dictionary<Guid, int>();
+        foreach (var statusSet in data.StatusSets)
+        {
+            for (var index = 0; index < statusSet.StatusIds.Count; index++)
+            {
+                var statusId = statusSet.StatusIds[index];
+                if (!statusPlace.TryGetValue(statusId, out var current) || index < current)
+                {
+                    statusPlace[statusId] = index;
+                }
+            }
+        }
+
+        return data.Statuses
+            .Select((status, index) => (Status: status, Index: index))
+            .OrderBy(item => statusPlace.TryGetValue(item.Status.Id, out var place) ? place : int.MaxValue)
+            .ThenBy(item => item.Index)
+            .Select(item => item.Status)
+            .ToArray();
+    }
+
     private static TaskStatusGlyph ResolveStatusGlyph(TaskerStatusSummary status, int index, int count)
     {
         if (!string.IsNullOrWhiteSpace(status.Icon) && IsNamedGlyph(status.Icon))
@@ -625,7 +796,15 @@ public partial class MainWindowViewModel : ObservableObject
 
     private static string FormatReference(TaskerTaskSummary task, IReadOnlyDictionary<Guid, string> prefixes)
     {
-        foreach (var number in task.SeriesNumbers)
+        return FormatReference(task.SeriesNumbers, task.Id, prefixes);
+    }
+
+    private static string FormatReference(
+        IReadOnlyList<TaskerSeriesNumber> seriesNumbers,
+        Guid taskId,
+        IReadOnlyDictionary<Guid, string> prefixes)
+    {
+        foreach (var number in seriesNumbers)
         {
             if (prefixes.TryGetValue(number.SeriesId, out var prefix))
             {
@@ -633,7 +812,7 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
 
-        return "#" + task.Id.ToString("N")[..8];
+        return "#" + taskId.ToString("N")[..8];
     }
 
     private static string FormatShortDate(DateTimeOffset value, Language language)
@@ -643,6 +822,182 @@ public partial class MainWindowViewModel : ObservableObject
         return language == Language.Ru
             ? local.ToString("d MMM", culture)
             : local.ToString("MMM d", culture);
+    }
+
+    private static string FormatDateTime(DateTimeOffset value, Language language)
+    {
+        var culture = CultureInfo.GetCultureInfo(language == Language.Ru ? "ru-RU" : "en-US");
+        var local = value.ToLocalTime();
+        return language == Language.Ru
+            ? local.ToString("d MMM yyyy, HH:mm", culture)
+            : local.ToString("MMM d, yyyy, h:mm tt", culture);
+    }
+
+    private async Task LoadTaskCardAsync(Guid taskId)
+    {
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        CancelTaskCardRequest();
+        var cts = new CancellationTokenSource();
+        _taskCardCts = cts;
+        _selectedTaskId = taskId;
+        _taskCardProjectId = projectId;
+        _selectedTask = null;
+        _taskCardLoading = true;
+        _taskCardError = null;
+        ResetTaskCardDerived();
+        NotifyTaskCardChanged();
+
+        try
+        {
+            if (_taskDetailSource is null)
+            {
+                _taskCardError = string.Format(
+                    T(L10nKeys.TaskDetailLoadFailed),
+                    "Task details are not available");
+                return;
+            }
+
+            var detail = await _taskDetailSource.GetTaskAsync(workspaceKey, projectId, taskId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_taskCardCts, cts))
+            {
+                return;
+            }
+
+            if (detail is null)
+            {
+                _taskCardError = T(L10nKeys.TaskDetailMissing);
+            }
+            else
+            {
+                PopulateTaskCard(detail);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_taskCardCts, cts))
+            {
+                return;
+            }
+
+            _taskCardError = string.Format(T(L10nKeys.TaskDetailLoadFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_taskCardCts, cts))
+            {
+                _taskCardLoading = false;
+                _taskCardCts = null;
+                cts.Dispose();
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    private void PopulateTaskCard(TaskerTaskDetails detail)
+    {
+        _selectedTask = detail;
+        _taskCardError = null;
+        var data = _snapshot?.TaskList;
+        var prefixes = new Dictionary<Guid, string>();
+        if (data is not null)
+        {
+            foreach (var series in data.Series)
+            {
+                prefixes[series.Id] = series.Prefix;
+            }
+        }
+
+        _taskCardReference = FormatReference(detail.SeriesNumbers, detail.Id, prefixes);
+        var statuses = data is null ? [] : OrderStatuses(data);
+        var statusIndex = Array.FindIndex(statuses, status => status.Id == detail.StatusId);
+        if (statusIndex >= 0)
+        {
+            var status = statuses[statusIndex];
+            _taskCardStatusName = status.Name;
+            _taskCardStatusColorHex = status.Color;
+            _taskCardStatusGlyph = ResolveStatusGlyph(status, statusIndex, statuses.Length);
+        }
+        else
+        {
+            _taskCardStatusName = string.Empty;
+            _taskCardStatusColorHex = "#8B8F99";
+            _taskCardStatusGlyph = TaskStatusGlyph.Named("dashed");
+        }
+
+        _taskCardSeries = detail.SeriesNumbers
+            .Select(number => prefixes.TryGetValue(number.SeriesId, out var prefix)
+                ? $"{prefix}-{number.Number}"
+                : $"?-{number.Number}")
+            .ToArray();
+        _taskCardFields = detail.FieldViews
+            .Select(field => new TaskCardFieldItem(
+                field.Name,
+                string.Join(", ", field.Texts.Where(text => !string.IsNullOrWhiteSpace(text)).DefaultIfEmpty(
+                    string.Join(", ", field.Values.Where(value => !string.IsNullOrWhiteSpace(value)))))))
+            .Where(field => !string.IsNullOrWhiteSpace(field.Value))
+            .ToArray();
+        _taskCardLinks = detail.LinkViews
+            .Select(link => new TaskCardLinkItem(
+                link.Name,
+                FormatReference(link.Task.SeriesNumbers, link.Task.Id, prefixes),
+                link.Task.Title))
+            .ToArray();
+        _taskCardCreatedText = FormatDateTime(detail.CreatedAt, CurrentLanguage);
+        _taskCardUpdatedText = FormatDateTime(detail.UpdatedAt, CurrentLanguage);
+    }
+
+    private void CloseTaskInternal()
+    {
+        CancelTaskCardRequest();
+        _selectedTaskId = null;
+        _taskCardProjectId = null;
+        _selectedTask = null;
+        _taskCardLoading = false;
+        _taskCardError = null;
+        ResetTaskCardDerived();
+        NotifyTaskCardChanged();
+    }
+
+    private void CancelTaskCardRequest()
+    {
+        var cts = _taskCardCts;
+        _taskCardCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void ResetTaskCardDerived()
+    {
+        _taskCardFields = [];
+        _taskCardLinks = [];
+        _taskCardSeries = [];
+        _taskCardReference = string.Empty;
+        _taskCardStatusName = string.Empty;
+        _taskCardStatusColorHex = "#8B8F99";
+        _taskCardStatusGlyph = null;
+        _taskCardCreatedText = string.Empty;
+        _taskCardUpdatedText = string.Empty;
+    }
+
+    private void NotifyTaskCardChanged()
+    {
+        foreach (var propertyName in TaskCardPropertyNames)
+        {
+            OnPropertyChanged(propertyName);
+        }
     }
 
     private string T(string key) => _localization.Get(key);
@@ -702,5 +1057,11 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ThemeDarkLabel));
         OnPropertyChanged(nameof(SidebarToggleHelp));
         OnPropertyChanged(nameof(CurrentBreadcrumbTitle));
+        if (_selectedTask is not null)
+        {
+            PopulateTaskCard(_selectedTask);
+        }
+
+        NotifyTaskCardChanged();
     }
 }
