@@ -92,6 +92,21 @@ public sealed record TaskerTaskDetails(
     IReadOnlyList<TaskerTaskFieldView> FieldViews,
     IReadOnlyList<TaskerTaskLinkView> LinkViews);
 
+public sealed record TaskerCommentAuthor(Guid Id, string Name, string Kind);
+
+public sealed record TaskerTaskComment(
+    Guid Id,
+    Guid TaskId,
+    Guid? ParentId,
+    int Depth,
+    TaskerCommentAuthor? Author,
+    string Body,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? EditedAt,
+    bool Deleted,
+    bool Mine,
+    string Version);
+
 public sealed class TaskerApiException : Exception
 {
     public TaskerApiException(string message, string? code = null, int? statusCode = null)

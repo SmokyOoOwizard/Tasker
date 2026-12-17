@@ -254,6 +254,80 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal(2, fake.TaskDetailsCalls);
     }
 
+    [Fact]
+    public async Task Comment_methods_delegate_to_active_client_and_propagate_errors()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var taskId = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
+        var author = new TaskerCommentAuthor(Guid.NewGuid(), "Alice", "human");
+        var root = new TaskerTaskComment(
+            rootId,
+            taskId,
+            null,
+            0,
+            author,
+            "Root",
+            DateTimeOffset.UtcNow,
+            null,
+            false,
+            true,
+            "c1");
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            Comments = (key, projectId, id) =>
+                key == "TaskerNew" && projectId == TaskerProjectId && id == taskId ? [root] : null,
+            AddComment = (key, projectId, id, body, parentId) =>
+                root with { Id = Guid.NewGuid(), ParentId = parentId, Body = body, Version = "c2" },
+            UpdateComment = (key, projectId, id, commentId, body, version) =>
+                root with { Id = commentId, Body = body, Version = "c3", EditedAt = DateTimeOffset.UtcNow },
+            DeleteComment = (key, projectId, id, commentId, version) => true,
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+
+        var loaded = await connection.GetTaskCommentsAsync("TaskerNew", TaskerProjectId, taskId);
+        var added = await connection.AddTaskCommentAsync("TaskerNew", TaskerProjectId, taskId, "Reply", rootId);
+        var updated = await connection.UpdateTaskCommentAsync(
+            "TaskerNew", TaskerProjectId, taskId, rootId, "Edited", "c2");
+        await connection.DeleteTaskCommentAsync("TaskerNew", TaskerProjectId, taskId, rootId, "c3");
+
+        Assert.Same(root, Assert.Single(loaded!));
+        Assert.Equal(rootId, added.ParentId);
+        Assert.Equal("Edited", updated.Body);
+        Assert.Equal((TaskerProjectId, taskId, "Reply", rootId), (
+            fake.CommentAdds[0].ProjectId,
+            fake.CommentAdds[0].TaskId,
+            fake.CommentAdds[0].Body,
+            fake.CommentAdds[0].ParentId));
+        Assert.Equal((rootId, "Edited", "c2"), (
+            fake.CommentUpdates[0].CommentId,
+            fake.CommentUpdates[0].Body,
+            fake.CommentUpdates[0].Version));
+        Assert.Equal((rootId, "c3"), (fake.CommentDeletes[0].CommentId, fake.CommentDeletes[0].Version));
+
+        var failing = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            AddComment = (_, _, _, _, _) => throw new TaskerApiException("daemon offline", "network"),
+        };
+        await using var second = new TaskerWorkspaceConnection(() => info, _ => failing);
+        await second.RefreshAsync(null, null);
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            second.AddTaskCommentAsync("TaskerNew", TaskerProjectId, taskId, "Hello", null));
+
+        Assert.Equal("daemon offline", exception.Message);
+        Assert.Equal("network", exception.Code);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -289,6 +363,24 @@ public sealed class TaskerWorkspaceConnectionTests
             (_, _, _, _, _, _) => throw new TaskerApiException("No content update handler");
 
         public Func<string, Guid, string, TaskerTaskSummary?> ResolveReference { get; init; } = (_, _, _) => null;
+
+        public Func<string, Guid, Guid, IReadOnlyList<TaskerTaskComment>?> Comments { get; init; } =
+            (_, _, _) => [];
+
+        public Func<string, Guid, Guid, string, Guid?, TaskerTaskComment> AddComment { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No add comment handler");
+
+        public Func<string, Guid, Guid, Guid, string, string, TaskerTaskComment> UpdateComment { get; init; } =
+            (_, _, _, _, _, _) => throw new TaskerApiException("No update comment handler");
+
+        public Func<string, Guid, Guid, Guid, string, bool> DeleteComment { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No delete comment handler");
+
+        public List<(string WorkspaceKey, Guid ProjectId, Guid TaskId, string Body, Guid? ParentId)> CommentAdds { get; } = [];
+
+        public List<(Guid ProjectId, Guid TaskId, Guid CommentId, string Body, string Version)> CommentUpdates { get; } = [];
+
+        public List<(Guid ProjectId, Guid TaskId, Guid CommentId, string Version)> CommentDeletes { get; } = [];
 
         public int ProjectsCalls { get; private set; }
 
@@ -374,6 +466,53 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(ResolveReference(workspaceKey, projectId, reference));
+        }
+
+        public Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Comments(workspaceKey, projectId, taskId));
+        }
+
+        public Task<TaskerTaskComment> AddTaskCommentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string body,
+            Guid? parentId = null,
+            CancellationToken cancellationToken = default)
+        {
+            CommentAdds.Add((workspaceKey, projectId, taskId, body, parentId));
+            return Task.FromResult(AddComment(workspaceKey, projectId, taskId, body, parentId));
+        }
+
+        public Task<TaskerTaskComment> UpdateTaskCommentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid commentId,
+            string body,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            CommentUpdates.Add((projectId, taskId, commentId, body, version));
+            return Task.FromResult(UpdateComment(workspaceKey, projectId, taskId, commentId, body, version));
+        }
+
+        public Task DeleteTaskCommentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid commentId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            CommentDeletes.Add((projectId, taskId, commentId, version));
+            DeleteComment(workspaceKey, projectId, taskId, commentId, version);
+            return Task.CompletedTask;
         }
 
         public ValueTask DisposeAsync()

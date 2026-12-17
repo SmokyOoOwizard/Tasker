@@ -6,8 +6,8 @@ using System.Text.Json;
 namespace Tasker.Desktop.Services;
 
 /// <summary>
-/// Read-only HTTP client for the local Tasker daemon: daemon status plus the workspace GraphQL API.
-/// Mirrors the endpoints used by the macOS TaskerAPI client; writes are intentionally absent.
+/// HTTP client for the local Tasker daemon: daemon status, workspace GraphQL reads and the REST
+/// mutations used by the task card (status/content and comments).
 /// </summary>
 public sealed class TaskerDaemonClient : ITaskerDaemonClient
 {
@@ -304,6 +304,151 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 task.UpdatedAt);
     }
 
+    public async Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken = default)
+    {
+        // Reads go through GraphQL (same query as the macOS TaskCommentsQuery); writes use the REST endpoints.
+        const string query = """
+            query TaskComments($projectId: UUID!, $taskId: UUID!) {
+              project(id: $projectId) {
+                taskComments(id: $taskId) {
+                  id
+                  taskId
+                  parentId
+                  depth
+                  author { id name kind }
+                  body
+                  createdAt
+                  editedAt
+                  deleted
+                  mine
+                  version
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TaskCommentsEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, taskId },
+            cancellationToken).ConfigureAwait(false);
+        if (data.Project is null)
+        {
+            return null;
+        }
+
+        return data.Project.TaskComments?.Select(MapTaskComment).ToArray();
+    }
+
+    public async Task<TaskerTaskComment> AddTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string body,
+        Guid? parentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = CommentPath(workspaceKey, projectId, taskId);
+        var requestJson = JsonSerializer.Serialize(new AddTaskCommentRequest(body, parentId), JsonOptions);
+        using var content = new StringContent(requestJson, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PostAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        return ParseTaskComment(text, "Comment creation");
+    }
+
+    public async Task<TaskerTaskComment> UpdateTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string body,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"{CommentPath(workspaceKey, projectId, taskId)}/{commentId}";
+        var requestJson = JsonSerializer.Serialize(new UpdateTaskCommentRequest(body, version), JsonOptions);
+        using var content = new StringContent(requestJson, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PatchAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        return ParseTaskComment(text, "Comment update");
+    }
+
+    public async Task DeleteTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"{CommentPath(workspaceKey, projectId, taskId)}/{commentId}" +
+                   $"?version={Uri.EscapeDataString(version)}";
+        using var response = await _http.DeleteAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
+    }
+
+    private static string CommentPath(string workspaceKey, Guid projectId, Guid taskId)
+    {
+        return $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/tasks/{taskId}/comments";
+    }
+
+    private static TaskerTaskComment ParseTaskComment(string text, string what)
+    {
+        TaskCommentPayload? comment;
+        try
+        {
+            comment = JsonSerializer.Deserialize<TaskCommentPayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException($"{what} returned invalid JSON: {exception.Message}");
+        }
+
+        if (comment is null)
+        {
+            throw new TaskerApiException($"{what} returned no comment");
+        }
+
+        return MapTaskComment(comment);
+    }
+
+    private static TaskerTaskComment MapTaskComment(TaskCommentPayload comment)
+    {
+        return new TaskerTaskComment(
+            comment.Id,
+            comment.TaskId,
+            comment.ParentId,
+            comment.Depth,
+            comment.Author is null
+                ? null
+                : new TaskerCommentAuthor(comment.Author.Id, comment.Author.Name, comment.Author.Kind),
+            comment.Body ?? string.Empty,
+            comment.CreatedAt,
+            comment.EditedAt,
+            comment.Deleted,
+            comment.Mine,
+            comment.Version);
+    }
+
     private static TaskerTaskDetails MapTaskDetails(TaskDetailsPayload task)
     {
         return new TaskerTaskDetails(
@@ -346,7 +491,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             if (error is not null && (!string.IsNullOrWhiteSpace(error.Error) || !string.IsNullOrWhiteSpace(error.Code)))
             {
                 return new TaskerApiException(
-                    error.Error ?? error.Code ?? "Task update failed",
+                    error.Error ?? error.Code ?? "Tasker API request failed",
                     error.Code,
                     (int)statusCode);
             }
@@ -355,7 +500,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         {
         }
 
-        return new TaskerApiException($"Task update HTTP {(int)statusCode}: {text}", statusCode: (int)statusCode);
+        return new TaskerApiException($"Tasker API HTTP {(int)statusCode}: {text}", statusCode: (int)statusCode);
     }
 
     private async Task<ProjectsPagePayload> QueryProjectsPageAsync(
@@ -735,9 +880,32 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
 
     private sealed record UpdateTaskContentRequest(string Title, string Description, string Version);
 
+    private sealed record AddTaskCommentRequest(string Body, Guid? ParentId);
+
+    private sealed record UpdateTaskCommentRequest(string Body, string Version);
+
     private sealed record ApiErrorPayload(string? Error, string? Code);
 
     private sealed record ResolveTaskEnvelope(ResolveTaskProjectPayload? Project);
 
     private sealed record ResolveTaskProjectPayload(TaskPayload[] ResolveTasks);
+
+    private sealed record TaskCommentsEnvelope(TaskCommentsProjectPayload? Project);
+
+    private sealed record TaskCommentsProjectPayload(TaskCommentPayload[]? TaskComments);
+
+    private sealed record TaskCommentPayload(
+        Guid Id,
+        Guid TaskId,
+        Guid? ParentId,
+        int Depth,
+        CommentAuthorPayload? Author,
+        string? Body,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset? EditedAt,
+        bool Deleted,
+        bool Mine,
+        string Version);
+
+    private sealed record CommentAuthorPayload(Guid Id, string Name, string Kind);
 }

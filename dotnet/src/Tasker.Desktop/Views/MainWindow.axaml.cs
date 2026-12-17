@@ -68,6 +68,78 @@ public partial class MainWindow : Window
         {
             Dispatcher.UIThread.Post(() => TaskDescriptionEditBox.Focus());
         }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsEditingComment) &&
+            _viewModel?.IsEditingComment == true)
+        {
+            Dispatcher.UIThread.Post(() => CommentEditTextBox.Focus());
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.HasCommentReplyTarget) &&
+            _viewModel?.HasCommentReplyTarget == true)
+        {
+            Dispatcher.UIThread.Post(() => CommentReplyTextBox.Focus());
+        }
+    }
+
+    private void OnNewCommentKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            e.Key == Key.Enter &&
+            (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+        {
+            e.Handled = true;
+            if (viewModel.CanSubmitNewComment)
+            {
+                viewModel.SendNewCommentCommand.Execute(null);
+            }
+        }
+    }
+
+    private void OnCommentReplyKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter &&
+            (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+        {
+            e.Handled = true;
+            if (viewModel.CanSubmitCommentReply)
+            {
+                viewModel.SendCommentReplyCommand.Execute(null);
+            }
+        }
+        else if (e.Key == Key.Escape && viewModel.HasCommentReplyTarget)
+        {
+            e.Handled = true;
+            viewModel.CancelCommentReplyCommand.Execute(null);
+        }
+    }
+
+    private void OnCommentEditKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter &&
+            (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+        {
+            e.Handled = true;
+            if (viewModel.CanSubmitCommentEdit)
+            {
+                viewModel.SaveCommentEditCommand.Execute(null);
+            }
+        }
+        else if (e.Key == Key.Escape && viewModel.IsEditingComment)
+        {
+            e.Handled = true;
+            viewModel.CancelCommentEditCommand.Execute(null);
+        }
     }
 
     private void OnTaskTitleLostFocus(object? sender, RoutedEventArgs e)

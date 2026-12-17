@@ -691,6 +691,301 @@
                             </ItemsControl.ItemTemplate>
                           </ItemsControl>
                         </StackPanel>
+
+                        <StackPanel x:Name="TaskCommentsSection" Margin="0,28,0,0">
+                          <Grid ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding TaskCommentsTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       FontWeight="SemiBold"
+                                       LetterSpacing="0.6"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       VerticalAlignment="Center" />
+                            <Border Grid.Column="1"
+                                    Classes="comment-tag"
+                                    IsVisible="{Binding HasTaskCommentsCount}"
+                                    Margin="8,0,0,0">
+                              <TextBlock Text="{Binding TaskCommentsCountText}" />
+                            </Border>
+                          </Grid>
+
+                          <Border x:Name="CommentDeleteConfirmPanel"
+                                  Classes="comment-confirm"
+                                  IsVisible="{Binding HasPendingCommentDelete}"
+                                  Margin="0,0,0,10">
+                            <StackPanel Spacing="8">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding CommentDeleteTitle}"
+                                           FontSize="{StaticResource DesignFontSizeBase}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding CommentDeleteMessage}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           TextWrapping="Wrap" />
+                              </StackPanel>
+                              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button x:Name="CancelCommentDeleteButton"
+                                        Classes="comment-secondary"
+                                        Command="{Binding CancelCommentDeleteCommand}"
+                                        IsEnabled="{Binding CanBeginCommentAction}"
+                                        Content="{Binding CommentCancelLabel}" />
+                                <Button x:Name="ConfirmCommentDeleteButton"
+                                        Classes="comment-danger"
+                                        Command="{Binding ConfirmCommentDeleteCommand}"
+                                        IsEnabled="{Binding CanBeginCommentAction}"
+                                        Content="{Binding CommentDeleteActionLabel}" />
+                              </StackPanel>
+                            </StackPanel>
+                          </Border>
+
+                          <TextBlock x:Name="TaskCommentsLoadingText"
+                                     Text="{Binding TaskCommentsLoadingText}"
+                                     IsVisible="{Binding AreTaskCommentsLoading}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     Margin="0,0,0,8" />
+
+                          <StackPanel IsVisible="{Binding HasTaskCommentsError}"
+                                      Spacing="6"
+                                      Margin="0,0,0,10">
+                            <TextBlock x:Name="TaskCommentsErrorText"
+                                       Text="{Binding TaskCommentsError}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignRedBrush}"
+                                       TextWrapping="Wrap" />
+                            <Button x:Name="RetryTaskCommentsButton"
+                                    Classes="comment-secondary"
+                                    Command="{Binding RetryTaskCommentsCommand}"
+                                    IsEnabled="{Binding CanBeginCommentAction}"
+                                    Content="{Binding TaskCommentsRetryLabel}"
+                                    HorizontalAlignment="Left" />
+                          </StackPanel>
+
+                          <TextBlock x:Name="TaskCommentsEmptyText"
+                                     Text="{Binding TaskCommentsEmptyText}"
+                                     IsVisible="{Binding ShowTaskCommentsEmpty}"
+                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     Margin="0,0,0,10" />
+
+                          <ItemsControl x:Name="TaskCommentsList"
+                                        ItemsSource="{Binding TaskComments}"
+                                        IsVisible="{Binding HasTaskComments}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="models:TaskCardCommentItem">
+                                <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,10">
+                                  <Border Width="{Binding IndentWidth}" />
+                                  <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding DeletedText}"
+                                               IsVisible="{Binding IsDeleted}"
+                                               FontStyle="Italic"
+                                               FontSize="{StaticResource DesignFontSizeSmall}"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               Margin="0,4,0,6" />
+                                    <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding ShowContent}">
+                                      <Border Classes="comment-avatar"
+                                              Classes.mine="{Binding IsMine}"
+                                              IsVisible="{Binding HasAuthor}"
+                                              VerticalAlignment="Top"
+                                              Margin="0,2,8,0">
+                                        <TextBlock Classes="comment-avatar-text" Text="{Binding AuthorInitials}" />
+                                      </Border>
+                                      <StackPanel Grid.Column="1" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                          <TextBlock Text="{Binding AuthorName}"
+                                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                                     FontWeight="SemiBold"
+                                                     Foreground="{DynamicResource DesignTxBrush}"
+                                                     VerticalAlignment="Center" />
+                                          <Border Classes="comment-tag" IsVisible="{Binding IsAgent}">
+                                            <TextBlock Text="{Binding AgentTagText}" />
+                                          </Border>
+                                          <TextBlock Text="{Binding YouTagText}"
+                                                     IsVisible="{Binding IsMine}"
+                                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                                     Foreground="{DynamicResource DesignAccBrush}"
+                                                     VerticalAlignment="Center" />
+                                          <TextBlock Text="{Binding TimeText}"
+                                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                                     Foreground="{DynamicResource DesignMutBrush}"
+                                                     VerticalAlignment="Center" />
+                                          <TextBlock Text="{Binding EditedText}"
+                                                     IsVisible="{Binding IsEdited}"
+                                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                                     Foreground="{DynamicResource DesignMutBrush}"
+                                                     VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <controls:MarkdownView Text="{Binding Body}"
+                                                               Prefixes="{Binding Prefixes}"
+                                                               OpenReferenceCommand="{Binding OpenReferenceCommand}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,3,0,0">
+                                          <Button Classes="comment-action"
+                                                  Command="{Binding ReplyCommand}"
+                                                  Content="{Binding ReplyLabel}" />
+                                          <Button Classes="comment-action"
+                                                  IsVisible="{Binding CanEdit}"
+                                                  Command="{Binding EditCommand}"
+                                                  Content="{Binding EditLabel}" />
+                                          <Button Classes="comment-action danger"
+                                                  IsVisible="{Binding CanDelete}"
+                                                  Command="{Binding DeleteCommand}"
+                                                  Content="{Binding DeleteLabel}" />
+                                        </StackPanel>
+                                      </StackPanel>
+                                    </Grid>
+                                  </StackPanel>
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+
+                          <Border x:Name="CommentEditComposer"
+                                  Classes="comment-composer"
+                                  IsVisible="{Binding IsEditingComment}"
+                                  Margin="0,8,0,0">
+                            <StackPanel>
+                              <Grid ColumnDefinitions="*,Auto" Margin="10,6,4,0">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding CommentEditHeading}"
+                                             FontSize="{StaticResource DesignFontSizeSmall}"
+                                             Foreground="{DynamicResource DesignMutBrush}"
+                                             VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding CommentEditAuthor}"
+                                             FontSize="{StaticResource DesignFontSizeSmall}"
+                                             FontWeight="SemiBold"
+                                             Foreground="{DynamicResource DesignTxBrush}"
+                                             VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Classes="comment-icon"
+                                        Command="{Binding CancelCommentEditCommand}"
+                                        IsEnabled="{Binding CanBeginCommentAction}"
+                                        ToolTip.Tip="{Binding CommentCancelLabel}"
+                                        AutomationProperties.Name="{Binding CommentCancelLabel}">
+                                  <controls:MockupIcon Kind="X"
+                                                       Width="10"
+                                                       Height="10"
+                                                       Foreground="{Binding $parent[Button].Foreground}" />
+                                </Button>
+                              </Grid>
+                              <TextBox x:Name="CommentEditTextBox"
+                                       Classes="comment-input"
+                                       Text="{Binding CommentEditDraft, Mode=TwoWay}"
+                                       AcceptsReturn="True"
+                                       TextWrapping="Wrap"
+                                       MinHeight="64"
+                                       MaxHeight="180"
+                                       IsEnabled="{Binding CanEditComments}"
+                                       KeyDown="OnCommentEditKeyDown" />
+                              <Border Height="1" Background="{DynamicResource DesignLineBrush}" />
+                              <Grid ColumnDefinitions="*,Auto,Auto" Margin="8,6">
+                                <TextBlock Text="{Binding CommentHintSave}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap" />
+                                <Button Grid.Column="1"
+                                        Classes="comment-secondary"
+                                        Command="{Binding CancelCommentEditCommand}"
+                                        IsEnabled="{Binding CanBeginCommentAction}"
+                                        Content="{Binding CommentCancelLabel}"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center" />
+                                <Button Grid.Column="2"
+                                        x:Name="SaveCommentEditButton"
+                                        Classes="comment-primary"
+                                        Command="{Binding SaveCommentEditCommand}"
+                                        IsEnabled="{Binding CanSubmitCommentEdit}"
+                                        Content="{Binding CommentSaveLabel}"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center" />
+                              </Grid>
+                            </StackPanel>
+                          </Border>
+
+                          <Border x:Name="CommentReplyComposer"
+                                  Classes="comment-composer"
+                                  IsVisible="{Binding HasCommentReplyTarget}"
+                                  Margin="0,8,0,0">
+                            <StackPanel>
+                              <Grid ColumnDefinitions="*,Auto" Margin="10,6,4,0">
+                                <TextBlock Text="{Binding CommentReplyHeading}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           VerticalAlignment="Center" />
+                                <Button Grid.Column="1"
+                                        Classes="comment-icon"
+                                        Command="{Binding CancelCommentReplyCommand}"
+                                        IsEnabled="{Binding CanBeginCommentAction}"
+                                        ToolTip.Tip="{Binding CommentReplyCancelHelp}"
+                                        AutomationProperties.Name="{Binding CommentReplyCancelHelp}">
+                                  <controls:MockupIcon Kind="X"
+                                                       Width="10"
+                                                       Height="10"
+                                                       Foreground="{Binding $parent[Button].Foreground}" />
+                                </Button>
+                              </Grid>
+                              <TextBox x:Name="CommentReplyTextBox"
+                                       Classes="comment-input"
+                                       Text="{Binding CommentReplyDraft, Mode=TwoWay}"
+                                       PlaceholderText="{Binding CommentReplyPlaceholder}"
+                                       AcceptsReturn="True"
+                                       TextWrapping="Wrap"
+                                       MinHeight="56"
+                                       MaxHeight="180"
+                                       IsEnabled="{Binding CanEditComments}"
+                                       KeyDown="OnCommentReplyKeyDown" />
+                              <Border Height="1" Background="{DynamicResource DesignLineBrush}" />
+                              <Grid ColumnDefinitions="*,Auto" Margin="8,6">
+                                <TextBlock Text="{Binding CommentHintSend}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap" />
+                                <Button Grid.Column="1"
+                                        x:Name="SendCommentReplyButton"
+                                        Classes="comment-primary"
+                                        Command="{Binding SendCommentReplyCommand}"
+                                        IsEnabled="{Binding CanSubmitCommentReply}"
+                                        Content="{Binding CommentReplySendLabel}"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center" />
+                              </Grid>
+                            </StackPanel>
+                          </Border>
+
+                          <Border Classes="comment-composer" Margin="0,14,0,0">
+                            <StackPanel>
+                              <TextBox x:Name="NewCommentTextBox"
+                                       Classes="comment-input"
+                                       Text="{Binding NewCommentDraft, Mode=TwoWay}"
+                                       PlaceholderText="{Binding NewCommentPlaceholder}"
+                                       AcceptsReturn="True"
+                                       TextWrapping="Wrap"
+                                       MinHeight="56"
+                                       MaxHeight="200"
+                                       IsEnabled="{Binding CanEditComments}"
+                                       KeyDown="OnNewCommentKeyDown" />
+                              <Border Height="1" Background="{DynamicResource DesignLineBrush}" />
+                              <Grid ColumnDefinitions="*,Auto" Margin="8,6">
+                                <TextBlock Text="{Binding CommentHintSend}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap" />
+                                <Button Grid.Column="1"
+                                        x:Name="SendNewCommentButton"
+                                        Classes="comment-primary"
+                                        Command="{Binding SendNewCommentCommand}"
+                                        IsEnabled="{Binding CanSubmitNewComment}"
+                                        Content="{Binding CommentSendLabel}"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center" />
+                              </Grid>
+                            </StackPanel>
+                          </Border>
+                        </StackPanel>
                       </StackPanel>
                     </ScrollViewer>
 

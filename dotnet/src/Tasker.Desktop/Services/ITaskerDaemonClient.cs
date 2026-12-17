@@ -46,4 +46,35 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         Guid projectId,
         string reference,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskComment> AddTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string body,
+        Guid? parentId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskComment> UpdateTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string body,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string version,
+        CancellationToken cancellationToken = default);
 }

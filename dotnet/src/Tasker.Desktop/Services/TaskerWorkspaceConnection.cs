@@ -90,6 +90,37 @@ public interface ITaskerTaskDetailSource
         Guid projectId,
         string reference,
         CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskComment> AddTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string body,
+        Guid? parentId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskComment> UpdateTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string body,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string version,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -377,6 +408,83 @@ public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, ITaskerT
             ? null
             : await client.ResolveTaskReferenceAsync(workspaceKey, projectId, reference, cancellationToken)
                 .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.GetTaskCommentsAsync(workspaceKey, projectId, taskId, cancellationToken)
+                .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskComment> AddTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string body,
+        Guid? parentId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.AddTaskCommentAsync(workspaceKey, projectId, taskId, body, parentId, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskComment> UpdateTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string body,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.UpdateTaskCommentAsync(
+            workspaceKey,
+            projectId,
+            taskId,
+            commentId,
+            body,
+            version,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task DeleteTaskCommentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid commentId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await client.DeleteTaskCommentAsync(workspaceKey, projectId, taskId, commentId, version, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private ITaskerDaemonClient? EnsureClient()
+    {
+        var client = _client;
+        if (client is not null)
+        {
+            return client;
+        }
+
+        if (_infoProvider() is not { } info)
+        {
+            return null;
+        }
+
+        _clientInfo = info;
+        _client = _clientFactory(info);
+        return _client;
     }
 
     private async ValueTask ResetClientAsync()

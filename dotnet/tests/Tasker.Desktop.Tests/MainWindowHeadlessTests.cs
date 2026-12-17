@@ -407,6 +407,167 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Task_card_comment_section_renders_tree_and_sending_updates_it()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-comments-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todo = Guid.NewGuid();
+            var done = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var rootId = Guid.NewGuid();
+            var replyId = Guid.NewGuid();
+            var taskList = new TaskerTaskListData(
+                [
+                    new TaskerStatusSummary(todo, "Todo", "#2684FF", ""),
+                    new TaskerStatusSummary(done, "Done", "#36B37E", ""),
+                ],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo, done])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [new TaskerTaskSummary(taskId, "Card task", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 272)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "Card task with comments",
+                "Description",
+                Guid.NewGuid(),
+                todo,
+                [new TaskerSeriesNumber(seriesId, 272)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 2, 1, 1, 1, 6), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot, details);
+            source.Comments.Add(new TaskerTaskComment(
+                rootId,
+                taskId,
+                null,
+                0,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Alice", "human"),
+                "First comment body",
+                new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 10, 5, 0, TimeSpan.Zero),
+                false,
+                true,
+                "c1"));
+            source.Comments.Add(new TaskerTaskComment(
+                replyId,
+                taskId,
+                rootId,
+                1,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Review Bot", "agent"),
+                "Agent **reply**",
+                new DateTimeOffset(2026, 12, 17, 10, 10, 0, TimeSpan.Zero),
+                null,
+                false,
+                false,
+                "c2"));
+            source.OnAddComment = (_, _, id, body, parentId) =>
+            {
+                var added = new TaskerTaskComment(
+                    Guid.NewGuid(),
+                    id,
+                    parentId,
+                    parentId is null ? 0 : 1,
+                    new TaskerCommentAuthor(Guid.NewGuid(), "Me", "human"),
+                    body,
+                    new DateTimeOffset(2026, 12, 17, 11, 0, 0, TimeSpan.Zero),
+                    null,
+                    false,
+                    true,
+                    "c3");
+                source.Comments.Add(added);
+                return Task.FromResult(added);
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsTaskCardReady);
+            Assert.True(vm.AreTaskCommentsLoaded);
+            var section = window.FindControl<StackPanel>("TaskCommentsSection")!;
+            Assert.True(section.IsVisible);
+            var list = window.FindControl<ItemsControl>("TaskCommentsList")!;
+            Assert.True(list.IsVisible);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("COMMENTS", texts);
+            Assert.Contains("Alice", texts);
+            Assert.Contains("Review Bot", texts);
+            Assert.Contains("First comment body", texts);
+            Assert.Contains("Agent reply", texts);
+            Assert.Contains("agent", texts);
+            Assert.Contains("you", texts);
+            Assert.Contains("· edited", texts);
+            Assert.Contains("2", texts);
+            Assert.Contains("Reply", texts);
+            Assert.Contains("Edit", texts);
+            Assert.Contains("Delete", texts);
+            Assert.False(window.FindControl<TextBlock>("TaskCommentsEmptyText")!.IsVisible);
+            Assert.False(window.FindControl<TextBlock>("TaskCommentsLoadingText")!.IsVisible);
+            var newComment = window.FindControl<TextBox>("NewCommentTextBox")!;
+            var send = window.FindControl<Button>("SendNewCommentButton")!;
+            Assert.True(newComment.IsVisible);
+            Assert.False(send.IsEnabled);
+
+            vm.NewCommentDraft = "New from the UI";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("New from the UI", newComment.Text);
+            Assert.True(send.IsEnabled);
+
+            await vm.SendNewCommentCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(3, vm.TaskComments.Count);
+            Assert.Equal("New from the UI", vm.TaskComments[^1].Body);
+            Assert.Equal(string.Empty, vm.NewCommentDraft);
+            Assert.Equal(string.Empty, newComment.Text);
+            Assert.False(vm.AreTaskCommentsLoading);
+            Assert.False(vm.HasTaskCommentsError);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("New from the UI", texts);
+            Assert.Contains("3", texts);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public void Markdown_view_renders_blocks_and_inline_runs_as_controls()
     {
         var view = new MarkdownView
@@ -463,6 +624,14 @@ public sealed class MainWindowHeadlessTests
 
         public Func<string, Guid, string, TaskerTaskSummary?>? OnResolveReference { get; set; }
 
+        public List<TaskerTaskComment> Comments { get; } = [];
+
+        public Func<string, Guid, Guid, string, Guid?, Task<TaskerTaskComment>>? OnAddComment { get; set; }
+
+        public Func<string, Guid, Guid, Guid, string, string, Task<TaskerTaskComment>>? OnUpdateComment { get; set; }
+
+        public Func<string, Guid, Guid, Guid, string, Task>? OnDeleteComment { get; set; }
+
         public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
             _snapshot = snapshot;
@@ -516,6 +685,52 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(OnResolveReference?.Invoke(workspaceKey, projectId, reference));
+        }
+
+        public Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(Comments.ToArray());
+        }
+
+        public Task<TaskerTaskComment> AddTaskCommentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string body,
+            Guid? parentId = null,
+            CancellationToken cancellationToken = default)
+        {
+            var handler = OnAddComment ?? throw new TaskerApiException("No add comment handler");
+            return handler(workspaceKey, projectId, taskId, body, parentId);
+        }
+
+        public Task<TaskerTaskComment> UpdateTaskCommentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid commentId,
+            string body,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            var handler = OnUpdateComment ?? throw new TaskerApiException("No update comment handler");
+            return handler(workspaceKey, projectId, taskId, commentId, body, version);
+        }
+
+        public Task DeleteTaskCommentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid commentId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            var handler = OnDeleteComment ?? throw new TaskerApiException("No delete comment handler");
+            return handler(workspaceKey, projectId, taskId, commentId, version);
         }
     }
 }

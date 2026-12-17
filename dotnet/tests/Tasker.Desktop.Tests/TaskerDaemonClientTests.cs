@@ -437,6 +437,187 @@ public sealed class TaskerDaemonClientTests
         Assert.Single(handler.Requests);
     }
 
+    [Fact]
+    public async Task Comments_query_maps_tree_author_kind_and_edit_metadata()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("92fe297b-38fa-4237-8f7a-511511fa8677");
+        var rootId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var replyId = Guid.Parse("66666666-7777-8888-9999-aaaaaaaaaaaa");
+        var authorId = Guid.Parse("bbbbbbbb-cccc-dddd-eeee-ffffffffffff");
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString();
+            Assert.Contains("query TaskComments", query);
+            Assert.Contains("taskComments(id: $taskId)", query);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
+            Assert.Equal(taskId, variables.GetProperty("taskId").GetGuid());
+            return JsonResponse(
+                """
+                {"data":{"project":{"taskComments":[
+                  {"id":"11111111-2222-3333-4444-555555555555","taskId":"92fe297b-38fa-4237-8f7a-511511fa8677","parentId":null,"depth":0,"author":{"id":"bbbbbbbb-cccc-dddd-eeee-ffffffffffff","name":"Alice","kind":"human"},"body":"Root **comment**","createdAt":"2026-12-17T10:00:00Z","editedAt":"2026-12-17T10:05:00Z","deleted":false,"mine":true,"version":"c1"},
+                  {"id":"66666666-7777-8888-9999-aaaaaaaaaaaa","taskId":"92fe297b-38fa-4237-8f7a-511511fa8677","parentId":"11111111-2222-3333-4444-555555555555","depth":1,"author":{"id":"bbbbbbbb-cccc-dddd-eeee-ffffffffffff","name":"Review Bot","kind":"agent"},"body":"Agent reply","createdAt":"2026-12-17T10:10:00Z","editedAt":null,"deleted":false,"mine":false,"version":"c2"},
+                  {"id":"aaaaaaaa-1111-2222-3333-444444444444","taskId":"92fe297b-38fa-4237-8f7a-511511fa8677","parentId":"11111111-2222-3333-4444-555555555555","depth":1,"author":null,"body":"","createdAt":"2026-12-17T10:11:00Z","editedAt":null,"deleted":true,"mine":false,"version":"c3"}
+                ]}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var comments = await client.GetTaskCommentsAsync("TaskerNew", projectId, taskId);
+
+        Assert.NotNull(comments);
+        Assert.Equal(3, comments!.Count);
+        var root = comments[0];
+        Assert.Equal(rootId, root.Id);
+        Assert.Equal(taskId, root.TaskId);
+        Assert.Null(root.ParentId);
+        Assert.Equal(0, root.Depth);
+        Assert.NotNull(root.Author);
+        Assert.Equal(authorId, root.Author!.Id);
+        Assert.Equal("Alice", root.Author.Name);
+        Assert.Equal("human", root.Author.Kind);
+        Assert.Equal("Root **comment**", root.Body);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-17T10:00:00Z"), root.CreatedAt);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-17T10:05:00Z"), root.EditedAt);
+        Assert.False(root.Deleted);
+        Assert.True(root.Mine);
+        Assert.Equal("c1", root.Version);
+        var reply = comments[1];
+        Assert.Equal(replyId, reply.Id);
+        Assert.Equal(rootId, reply.ParentId);
+        Assert.Equal(1, reply.Depth);
+        Assert.Equal("agent", reply.Author!.Kind);
+        Assert.Equal("Review Bot", reply.Author.Name);
+        Assert.Null(reply.EditedAt);
+        Assert.False(reply.Mine);
+        var deleted = comments[2];
+        Assert.True(deleted.Deleted);
+        Assert.Null(deleted.Author);
+        Assert.Equal(string.Empty, deleted.Body);
+        Assert.Single(handler.Requests);
+        Assert.Equal("/w/TaskerNew/api/graphql", handler.Requests[0].Path);
+    }
+
+    [Fact]
+    public async Task Missing_task_comments_are_returned_as_null()
+    {
+        var handler = new StubHandler((_, _) => JsonResponse("""{"data":{"project":{"taskComments":null}}}"""));
+        await using var client = CreateClient(handler, "token");
+
+        Assert.Null(await client.GetTaskCommentsAsync("TaskerNew", Guid.NewGuid(), Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Add_comment_posts_root_and_reply_with_parent_id()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var parentId = Guid.NewGuid();
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("POST", method);
+            return JsonResponse(
+                """
+                {"id":"11111111-2222-3333-4444-555555555555","taskId":"92fe297b-38fa-4237-8f7a-511511fa8677","parentId":null,"depth":0,"author":{"id":"bbbbbbbb-cccc-dddd-eeee-ffffffffffff","name":"Alice","kind":"human"},"body":"Hello","createdAt":"2026-12-17T10:00:00Z","editedAt":null,"deleted":false,"mine":true,"version":"c1"}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var root = await client.AddTaskCommentAsync("TaskerNew", projectId, taskId, "Hello");
+        await client.AddTaskCommentAsync("TaskerNew", projectId, taskId, "Reply", parentId);
+
+        Assert.Equal(Guid.Parse("11111111-2222-3333-4444-555555555555"), root.Id);
+        Assert.Equal("Hello", root.Body);
+        Assert.Equal("Alice", root.Author!.Name);
+        Assert.Equal("human", root.Author.Kind);
+        Assert.Equal("c1", root.Version);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.Requests, request =>
+            Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}/comments", request.Path));
+        using var rootBody = JsonDocument.Parse(handler.Requests[0].Body!);
+        Assert.Equal("Hello", rootBody.RootElement.GetProperty("body").GetString());
+        Assert.True(
+            !rootBody.RootElement.TryGetProperty("parentId", out var rootParent) ||
+            rootParent.ValueKind == JsonValueKind.Null);
+        using var replyBody = JsonDocument.Parse(handler.Requests[1].Body!);
+        Assert.Equal("Reply", replyBody.RootElement.GetProperty("body").GetString());
+        Assert.Equal(parentId, replyBody.RootElement.GetProperty("parentId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Update_comment_patches_body_and_version_and_maps_edited_view()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var commentId = Guid.NewGuid();
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("PATCH", method);
+            return JsonResponse(
+                """
+                {"id":"11111111-2222-3333-4444-555555555555","taskId":"92fe297b-38fa-4237-8f7a-511511fa8677","parentId":null,"depth":0,"author":{"id":"bbbbbbbb-cccc-dddd-eeee-ffffffffffff","name":"Alice","kind":"human"},"body":"Edited body","createdAt":"2026-12-17T10:00:00Z","editedAt":"2026-12-17T10:05:00Z","deleted":false,"mine":true,"version":"c2"}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var comment = await client.UpdateTaskCommentAsync(
+            "TaskerNew", projectId, taskId, commentId, "Edited body", "c1");
+
+        Assert.Equal("Edited body", comment.Body);
+        Assert.Equal("c2", comment.Version);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-17T10:05:00Z"), comment.EditedAt);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}/comments/{commentId}", request.Path);
+        using var body = JsonDocument.Parse(request.Body!);
+        Assert.Equal("Edited body", body.RootElement.GetProperty("body").GetString());
+        Assert.Equal("c1", body.RootElement.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task Delete_comment_sends_version_query_and_accepts_no_content()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var commentId = Guid.NewGuid();
+        var version = "c1+/=";
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("DELETE", method);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        await client.DeleteTaskCommentAsync("TaskerNew", projectId, taskId, commentId, version);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}/comments/{commentId}", request.Path);
+        Assert.Equal($"?version={Uri.EscapeDataString(version)}", request.Query);
+        Assert.Null(request.Body);
+    }
+
+    [Fact]
+    public async Task Comment_conflict_exposes_api_code_http_status_and_server_message()
+    {
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"error":"Comment was changed","code":"entity.modified","params":{},"usages":[]}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.UpdateTaskCommentAsync(
+                "TaskerNew", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Edited", "c1"));
+
+        Assert.Equal("entity.modified", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
+        Assert.Equal("Comment was changed", exception.Message);
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)
@@ -487,11 +668,12 @@ public sealed class TaskerDaemonClientTests
                 request.Method.Method,
                 request.RequestUri!.AbsolutePath,
                 body,
-                control);
+                control,
+                request.RequestUri.Query);
             Requests.Add(captured);
             return _responder(captured.Method, body);
         }
     }
 
-    private sealed record CapturedRequest(string Method, string Path, string? Body, string? Control);
+    private sealed record CapturedRequest(string Method, string Path, string? Body, string? Control, string Query);
 }

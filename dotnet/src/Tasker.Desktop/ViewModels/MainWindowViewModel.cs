@@ -48,8 +48,25 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isTaskContentSaving;
     private string _taskTitleDraft = string.Empty;
     private string _taskDescriptionDraft = string.Empty;
+    private string? _taskCardWorkspaceKey;
+    private IReadOnlyList<TaskerTaskComment> _taskCommentModels = [];
+    private IReadOnlyList<TaskCardCommentItem> _taskComments = [];
+    private bool _commentsLoading;
+    private bool _commentsLoaded;
+    private string? _commentsError;
+    private bool _isCommentMutating;
+    private Guid? _commentReplyTargetId;
+    private Guid? _commentEditTargetId;
+    private Guid? _commentDeleteTargetId;
+    private string _newCommentDraft = string.Empty;
+    private string _commentReplyDraft = string.Empty;
+    private string _commentEditDraft = string.Empty;
+    private readonly Dictionary<string, string> _commentDrafts = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _commentsCts;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
+
+    private const string NewCommentSlot = "new";
 
     private static readonly string[] TaskCardPropertyNames =
     [
@@ -107,6 +124,46 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(TaskCardCancelLabel),
         nameof(ContentMessage),
         nameof(HasContentMessage),
+        nameof(TaskComments),
+        nameof(HasTaskComments),
+        nameof(AreTaskCommentsLoading),
+        nameof(AreTaskCommentsLoaded),
+        nameof(HasTaskCommentsError),
+        nameof(TaskCommentsError),
+        nameof(ShowTaskCommentsEmpty),
+        nameof(TaskCommentsTitle),
+        nameof(TaskCommentsCountText),
+        nameof(HasTaskCommentsCount),
+        nameof(TaskCommentsLoadingText),
+        nameof(TaskCommentsEmptyText),
+        nameof(TaskCommentsRetryLabel),
+        nameof(NewCommentPlaceholder),
+        nameof(CommentSendLabel),
+        nameof(CommentReplySendLabel),
+        nameof(CommentSaveLabel),
+        nameof(CommentCancelLabel),
+        nameof(CommentHintSend),
+        nameof(CommentHintSave),
+        nameof(CommentReplyPlaceholder),
+        nameof(CommentReplyCancelHelp),
+        nameof(CommentEditHeading),
+        nameof(CommentDeleteTitle),
+        nameof(CommentDeleteActionLabel),
+        nameof(HasCommentReplyTarget),
+        nameof(IsEditingComment),
+        nameof(CommentReplyHeading),
+        nameof(CommentEditAuthor),
+        nameof(HasPendingCommentDelete),
+        nameof(CommentDeleteMessage),
+        nameof(CanEditComments),
+        nameof(CanSubmitNewComment),
+        nameof(CanSubmitCommentReply),
+        nameof(CanSubmitCommentEdit),
+        nameof(CanBeginCommentAction),
+        nameof(IsCommentMutationInProgress),
+        nameof(NewCommentDraft),
+        nameof(CommentReplyDraft),
+        nameof(CommentEditDraft),
     ];
 
     [ObservableProperty]
@@ -313,6 +370,153 @@ public partial class MainWindowViewModel : ObservableObject
 
     public string TaskCardLinksTitle => T(L10nKeys.TaskDetailLinks);
 
+    public IReadOnlyList<TaskCardCommentItem> TaskComments => _taskComments;
+
+    public bool HasTaskComments => _taskComments.Count > 0;
+
+    public bool AreTaskCommentsLoading => _commentsLoading;
+
+    public bool AreTaskCommentsLoaded => _commentsLoaded;
+
+    public bool HasTaskCommentsError => _commentsError is not null;
+
+    public string TaskCommentsError => _commentsError ?? string.Empty;
+
+    public bool ShowTaskCommentsEmpty =>
+        IsTaskCardReady && _commentsLoaded && !_commentsLoading && _taskComments.Count == 0;
+
+    public string TaskCommentsTitle => T(L10nKeys.TaskDetailComments).ToUpperInvariant();
+
+    public string TaskCommentsCountText =>
+        _taskCommentModels.Count(comment => !comment.Deleted).ToString(CultureInfo.InvariantCulture);
+
+    public bool HasTaskCommentsCount => _taskCommentModels.Any(comment => !comment.Deleted);
+
+    public string TaskCommentsLoadingText => T(L10nKeys.TaskListLoading);
+
+    public string TaskCommentsEmptyText => T(L10nKeys.TaskDetailCommentsEmpty);
+
+    public string TaskCommentsRetryLabel => T(L10nKeys.TaskListRetry);
+
+    public string NewCommentPlaceholder => T(L10nKeys.TaskDetailCommentPlaceholder);
+
+    public string CommentSendLabel => T(L10nKeys.TaskDetailCommentSend);
+
+    public string CommentReplySendLabel => T(L10nKeys.TaskDetailCommentReply);
+
+    public string CommentSaveLabel => T(L10nKeys.TaskDetailCommentSave);
+
+    public string CommentCancelLabel => T(L10nKeys.CommonCancel);
+
+    public string CommentHintSend => T(L10nKeys.TaskDetailCommentHintSend);
+
+    public string CommentHintSave => T(L10nKeys.TaskDetailCommentHintSave);
+
+    public string CommentReplyPlaceholder => T(L10nKeys.TaskDetailCommentReplyPlaceholder);
+
+    public string CommentReplyCancelHelp => T(L10nKeys.TaskDetailCommentReplyCancel);
+
+    public string CommentEditHeading => T(L10nKeys.TaskDetailCommentEdit);
+
+    public string CommentDeleteTitle => T(L10nKeys.TaskDetailCommentDeleteTitle);
+
+    public string CommentDeleteActionLabel => T(L10nKeys.TaskDetailCommentDelete);
+
+    public bool HasCommentReplyTarget => _commentReplyTargetId is not null;
+
+    public bool IsEditingComment => _commentEditTargetId is not null;
+
+    public string CommentReplyHeading =>
+        _commentReplyTargetId is Guid replyId &&
+        _taskCommentModels.FirstOrDefault(comment => comment.Id == replyId) is { } replyTarget
+            ? string.Format(
+                T(L10nKeys.TaskDetailCommentReplyTo),
+                replyTarget.Author?.Name ?? T(L10nKeys.TaskDetailCommentDeleted))
+            : string.Empty;
+
+    public string CommentEditAuthor =>
+        _commentEditTargetId is Guid editId &&
+        _taskCommentModels.FirstOrDefault(comment => comment.Id == editId) is { } editTarget
+            ? editTarget.Author?.Name ?? string.Empty
+            : string.Empty;
+
+    public bool HasPendingCommentDelete => _commentDeleteTargetId is not null;
+
+    public string CommentDeleteMessage =>
+        _commentDeleteTargetId is Guid deleteId && _taskCommentModels.Any(comment => comment.ParentId == deleteId)
+            ? T(L10nKeys.TaskDetailCommentDeleteKeeps)
+            : T(L10nKeys.TaskDetailCommentDeleteGone);
+
+    public bool CanEditComments => IsTaskCardReady && !_isCommentMutating;
+
+    public bool CanSubmitNewComment => CanEditComments && _newCommentDraft.Trim().Length > 0;
+
+    public bool CanSubmitCommentReply =>
+        CanEditComments && HasCommentReplyTarget && _commentReplyDraft.Trim().Length > 0;
+
+    public bool CanSubmitCommentEdit =>
+        CanEditComments && IsEditingComment && _commentEditDraft.Trim().Length > 0;
+
+    public bool CanBeginCommentAction => IsTaskCardReady && !_isCommentMutating;
+
+    public bool IsCommentMutationInProgress => _isCommentMutating;
+
+    public string NewCommentDraft
+    {
+        get => _newCommentDraft;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (!SetProperty(ref _newCommentDraft, text))
+            {
+                return;
+            }
+
+            StoreCommentDraft(NewCommentSlot, text);
+            OnPropertyChanged(nameof(CanSubmitNewComment));
+        }
+    }
+
+    public string CommentReplyDraft
+    {
+        get => _commentReplyDraft;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (!SetProperty(ref _commentReplyDraft, text))
+            {
+                return;
+            }
+
+            if (_commentReplyTargetId is Guid replyId)
+            {
+                StoreCommentDraft(ReplyCommentSlot(replyId), text);
+            }
+
+            OnPropertyChanged(nameof(CanSubmitCommentReply));
+        }
+    }
+
+    public string CommentEditDraft
+    {
+        get => _commentEditDraft;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (!SetProperty(ref _commentEditDraft, text))
+            {
+                return;
+            }
+
+            if (_commentEditTargetId is Guid editId)
+            {
+                StoreCommentDraft(EditCommentSlot(editId), text);
+            }
+
+            OnPropertyChanged(nameof(CanSubmitCommentEdit));
+        }
+    }
+
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
     public string LogoLetter
@@ -505,6 +709,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async ValueTask DisposeAsync()
     {
+        CancelTaskCardRequest();
         var cts = _pollCts;
         var poll = _pollTask;
         _pollCts = null;
@@ -1003,6 +1208,287 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task SendNewCommentAsync()
+    {
+        if (!IsTaskCardReady || _isCommentMutating)
+        {
+            return;
+        }
+
+        var body = NewCommentDraft.Trim();
+        if (body.Length == 0)
+        {
+            _taskCardActionMessage = string.Format(
+                T(L10nKeys.ErrorValidationRequired),
+                T(L10nKeys.ErrorLabelCommentBody));
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        await MutateCommentsAsync(
+            (source, workspaceKey, projectId, taskId, token) =>
+                source.AddTaskCommentAsync(workspaceKey, projectId, taskId, body, parentId: null, token),
+            () =>
+            {
+                _newCommentDraft = string.Empty;
+                _commentDrafts.Remove(NewCommentSlot);
+                OnPropertyChanged(nameof(NewCommentDraft));
+            });
+    }
+
+    [RelayCommand]
+    private void BeginCommentReply(TaskCardCommentItem? item)
+    {
+        if (item is null || item.IsDeleted || !IsTaskCardReady || _isCommentMutating)
+        {
+            return;
+        }
+
+        var model = _taskCommentModels.FirstOrDefault(comment => comment.Id == item.Id);
+        if (model is null || model.Deleted)
+        {
+            return;
+        }
+
+        SaveReplyDraft();
+        SaveEditDraft();
+        _commentEditTargetId = null;
+        _commentEditDraft = string.Empty;
+        _commentDeleteTargetId = null;
+        _commentReplyTargetId = model.Id;
+        _commentReplyDraft = _commentDrafts.TryGetValue(ReplyCommentSlot(model.Id), out var draft)
+            ? draft
+            : string.Empty;
+        _taskCardActionMessage = string.Empty;
+        RebuildCommentItems();
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelCommentReply()
+    {
+        if (_isCommentMutating)
+        {
+            return;
+        }
+
+        SaveReplyDraft();
+        _commentReplyTargetId = null;
+        _commentReplyDraft = string.Empty;
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task SendCommentReplyAsync()
+    {
+        if (!IsTaskCardReady || _isCommentMutating)
+        {
+            return;
+        }
+
+        var body = CommentReplyDraft.Trim();
+        if (body.Length == 0)
+        {
+            _taskCardActionMessage = string.Format(
+                T(L10nKeys.ErrorValidationRequired),
+                T(L10nKeys.ErrorLabelCommentBody));
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        if (_commentReplyTargetId is not Guid parentId ||
+            !_taskCommentModels.Any(comment => comment.Id == parentId && !comment.Deleted))
+        {
+            return;
+        }
+
+        await MutateCommentsAsync(
+            (source, workspaceKey, projectId, taskId, token) =>
+                source.AddTaskCommentAsync(workspaceKey, projectId, taskId, body, parentId, token),
+            () =>
+            {
+                _commentDrafts.Remove(ReplyCommentSlot(parentId));
+                _commentReplyTargetId = null;
+                _commentReplyDraft = string.Empty;
+                OnPropertyChanged(nameof(CommentReplyDraft));
+            });
+    }
+
+    [RelayCommand]
+    private void BeginCommentEdit(TaskCardCommentItem? item)
+    {
+        if (item is null || item.IsDeleted || !item.IsMine || !IsTaskCardReady || _isCommentMutating)
+        {
+            return;
+        }
+
+        var model = _taskCommentModels.FirstOrDefault(comment => comment.Id == item.Id);
+        if (model is null || model.Deleted || !model.Mine)
+        {
+            return;
+        }
+
+        SaveReplyDraft();
+        _commentReplyTargetId = null;
+        _commentReplyDraft = string.Empty;
+        SaveEditDraft();
+        _commentDeleteTargetId = null;
+        _commentEditTargetId = model.Id;
+        _commentEditDraft = _commentDrafts.TryGetValue(EditCommentSlot(model.Id), out var draft)
+            ? draft
+            : model.Body;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelCommentEdit()
+    {
+        if (_isCommentMutating)
+        {
+            return;
+        }
+
+        SaveEditDraft();
+        _commentEditTargetId = null;
+        _commentEditDraft = string.Empty;
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task SaveCommentEditAsync()
+    {
+        if (!IsTaskCardReady || _isCommentMutating || _commentEditTargetId is not Guid commentId)
+        {
+            return;
+        }
+
+        var body = CommentEditDraft.Trim();
+        if (body.Length == 0)
+        {
+            _taskCardActionMessage = string.Format(
+                T(L10nKeys.ErrorValidationRequired),
+                T(L10nKeys.ErrorLabelCommentBody));
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        var model = _taskCommentModels.FirstOrDefault(comment => comment.Id == commentId);
+        if (model is null || model.Deleted || !model.Mine)
+        {
+            return;
+        }
+
+        if (string.Equals(body, model.Body, StringComparison.Ordinal))
+        {
+            _commentDrafts.Remove(EditCommentSlot(commentId));
+            _commentEditTargetId = null;
+            _commentEditDraft = string.Empty;
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        var version = model.Version;
+        await MutateCommentsAsync(
+            (source, workspaceKey, projectId, taskId, token) =>
+                source.UpdateTaskCommentAsync(workspaceKey, projectId, taskId, commentId, body, version, token),
+            () =>
+            {
+                _commentDrafts.Remove(EditCommentSlot(commentId));
+                _commentEditTargetId = null;
+                _commentEditDraft = string.Empty;
+                OnPropertyChanged(nameof(CommentEditDraft));
+            });
+    }
+
+    [RelayCommand]
+    private void RequestCommentDelete(TaskCardCommentItem? item)
+    {
+        if (item is null || item.IsDeleted || !item.IsMine || !IsTaskCardReady || _isCommentMutating)
+        {
+            return;
+        }
+
+        var model = _taskCommentModels.FirstOrDefault(comment => comment.Id == item.Id);
+        if (model is null || model.Deleted || !model.Mine)
+        {
+            return;
+        }
+
+        _commentDeleteTargetId = model.Id;
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelCommentDelete()
+    {
+        if (_isCommentMutating)
+        {
+            return;
+        }
+
+        _commentDeleteTargetId = null;
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task ConfirmCommentDeleteAsync()
+    {
+        if (!IsTaskCardReady || _isCommentMutating || _commentDeleteTargetId is not Guid commentId)
+        {
+            return;
+        }
+
+        _commentDeleteTargetId = null;
+        var model = _taskCommentModels.FirstOrDefault(comment => comment.Id == commentId);
+        if (model is null || model.Deleted || !model.Mine)
+        {
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        var version = model.Version;
+        await MutateCommentsAsync(
+            (source, workspaceKey, projectId, taskId, token) =>
+                source.DeleteTaskCommentAsync(workspaceKey, projectId, taskId, commentId, version, token),
+            () =>
+            {
+                _commentDrafts.Remove(EditCommentSlot(commentId));
+                if (_commentEditTargetId == commentId)
+                {
+                    _commentEditTargetId = null;
+                    _commentEditDraft = string.Empty;
+                }
+
+                if (_commentReplyTargetId == commentId)
+                {
+                    _commentDrafts.Remove(ReplyCommentSlot(commentId));
+                    _commentReplyTargetId = null;
+                    _commentReplyDraft = string.Empty;
+                }
+            });
+    }
+
+    [RelayCommand]
+    private async Task RetryTaskCommentsAsync()
+    {
+        if (_selectedTaskId is not Guid taskId || _isCommentMutating || _selectedTask is null)
+        {
+            return;
+        }
+
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId ||
+            _taskCardProjectId != projectId)
+        {
+            return;
+        }
+
+        await LoadTaskCommentsForCardAsync(workspaceKey, projectId, taskId);
+    }
+
+    [RelayCommand]
     private async Task SelectProjectAsync(TaskerProjectSummary project)
     {
         if (_preferredProjectId == project.Id)
@@ -1079,7 +1565,11 @@ public partial class MainWindowViewModel : ObservableObject
         var previousWorkspaceName = _workspaceName;
 
         _snapshot = snapshot;
-        if (IsTaskCardOpen && _taskCardProjectId != snapshot.SelectedProject?.Id)
+        if (IsTaskCardOpen &&
+            (_taskCardProjectId != snapshot.SelectedProject?.Id ||
+             (_taskCardWorkspaceKey is not null &&
+              snapshot.WorkspaceKey is not null &&
+              !string.Equals(_taskCardWorkspaceKey, snapshot.WorkspaceKey, StringComparison.Ordinal))))
         {
             CloseTaskInternal();
         }
@@ -1351,6 +1841,7 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardCts = cts;
         _selectedTaskId = taskId;
         _taskCardProjectId = projectId;
+        _taskCardWorkspaceKey = workspaceKey;
         _selectedTask = null;
         _taskCardLoading = true;
         _taskCardError = null;
@@ -1382,6 +1873,9 @@ public partial class MainWindowViewModel : ObservableObject
             else
             {
                 PopulateTaskCard(detail);
+                // The card is usable while its comments load; the section shows its own loading state.
+                _taskCardLoading = false;
+                await LoadTaskCommentsForCardAsync(workspaceKey, projectId, taskId);
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -1470,6 +1964,7 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardUpdatedText = FormatDateTime(detail.UpdatedAt, CurrentLanguage);
         _taskTitleDraft = detail.Title;
         _taskDescriptionDraft = detail.Description ?? string.Empty;
+        RebuildCommentItems();
     }
 
     private void CloseTaskInternal()
@@ -1478,6 +1973,7 @@ public partial class MainWindowViewModel : ObservableObject
         _taskHistory.Clear();
         _selectedTaskId = null;
         _taskCardProjectId = null;
+        _taskCardWorkspaceKey = null;
         _selectedTask = null;
         _taskCardLoading = false;
         _taskCardError = null;
@@ -1490,6 +1986,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void CancelTaskCardRequest()
     {
+        CancelCommentsRequest();
         var cts = _taskCardCts;
         _taskCardCts = null;
         if (cts is not null)
@@ -1514,6 +2011,353 @@ public partial class MainWindowViewModel : ObservableObject
         _taskStatusOptions = [];
         _taskTitleDraft = string.Empty;
         _taskDescriptionDraft = string.Empty;
+        ResetTaskComments();
+    }
+
+    private static string ReplyCommentSlot(Guid commentId) => "reply:" + commentId.ToString("N");
+
+    private static string EditCommentSlot(Guid commentId) => "edit:" + commentId.ToString("N");
+
+    private void StoreCommentDraft(string slot, string text)
+    {
+        if (text.Length == 0)
+        {
+            _commentDrafts.Remove(slot);
+        }
+        else
+        {
+            _commentDrafts[slot] = text;
+        }
+    }
+
+    private void SaveReplyDraft()
+    {
+        if (_commentReplyTargetId is Guid replyId)
+        {
+            StoreCommentDraft(ReplyCommentSlot(replyId), _commentReplyDraft);
+        }
+    }
+
+    private void SaveEditDraft()
+    {
+        if (_commentEditTargetId is Guid editId)
+        {
+            StoreCommentDraft(EditCommentSlot(editId), _commentEditDraft);
+        }
+    }
+
+    private void CancelCommentsRequest()
+    {
+        var cts = _commentsCts;
+        _commentsCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private async Task LoadTaskCommentsForCardAsync(string workspaceKey, Guid projectId, Guid taskId)
+    {
+        if (_selectedTaskId != taskId || _taskDetailSource is null)
+        {
+            return;
+        }
+
+        CancelCommentsRequest();
+        var cts = new CancellationTokenSource();
+        _commentsCts = cts;
+        _commentsLoading = true;
+        _commentsError = null;
+        NotifyTaskCardChanged();
+        try
+        {
+            await FetchTaskCommentsAsync(workspaceKey, projectId, taskId, cts);
+        }
+        finally
+        {
+            if (ReferenceEquals(_commentsCts, cts))
+            {
+                _commentsCts = null;
+                _commentsLoading = false;
+                cts.Dispose();
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    private async Task FetchTaskCommentsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            var comments = _taskDetailSource is null
+                ? null
+                : await _taskDetailSource.GetTaskCommentsAsync(workspaceKey, projectId, taskId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_commentsCts, cts) || _selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCommentModels = comments ?? [];
+            _commentsLoaded = true;
+            _commentsError = null;
+            ReconcileCommentState();
+            RebuildCommentItems();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_commentsCts, cts) || _selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _commentsError = string.Format(T(L10nKeys.TaskDetailLoadFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_commentsCts, cts) && _selectedTaskId == taskId)
+            {
+                _commentsLoading = false;
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    private async Task MutateCommentsAsync(
+        Func<ITaskerTaskDetailSource, string, Guid, Guid, CancellationToken, Task> mutation,
+        Action onSuccess)
+    {
+        if (!IsTaskCardReady || _selectedTaskId is not Guid taskId || _isCommentMutating)
+        {
+            return;
+        }
+
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey || snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        if (_taskDetailSource is not { } source)
+        {
+            _taskCardActionMessage = string.Format(
+                T(L10nKeys.TaskDetailFailed),
+                "Task details are not available");
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        CancelCommentsRequest();
+        var cts = new CancellationTokenSource();
+        _commentsCts = cts;
+        _isCommentMutating = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            await mutation(source, workspaceKey, projectId, taskId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_commentsCts, cts) || _selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            onSuccess();
+            _commentsError = null;
+            _commentsLoading = true;
+            NotifyTaskCardChanged();
+            await FetchTaskCommentsAsync(workspaceKey, projectId, taskId, cts);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_commentsCts, cts) || _selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = DescribeCommentError(exception);
+            // Re-read the tree so the next attempt uses fresh comment versions, but keep every draft and target.
+            _commentsLoading = true;
+            NotifyTaskCardChanged();
+            await FetchTaskCommentsAsync(workspaceKey, projectId, taskId, cts);
+        }
+        finally
+        {
+            if (ReferenceEquals(_commentsCts, cts))
+            {
+                _commentsCts = null;
+                _isCommentMutating = false;
+                _commentsLoading = false;
+                cts.Dispose();
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    private void ReconcileCommentState()
+    {
+        if (_commentReplyTargetId is Guid replyId &&
+            !_taskCommentModels.Any(comment => comment.Id == replyId && !comment.Deleted))
+        {
+            _commentDrafts.Remove(ReplyCommentSlot(replyId));
+            _commentReplyTargetId = null;
+            _commentReplyDraft = string.Empty;
+        }
+
+        if (_commentEditTargetId is Guid editId &&
+            !_taskCommentModels.Any(comment => comment.Id == editId && !comment.Deleted && comment.Mine))
+        {
+            _commentDrafts.Remove(EditCommentSlot(editId));
+            _commentEditTargetId = null;
+            _commentEditDraft = string.Empty;
+        }
+
+        if (_commentDeleteTargetId is Guid deleteId &&
+            !_taskCommentModels.Any(comment => comment.Id == deleteId && !comment.Deleted && comment.Mine))
+        {
+            _commentDeleteTargetId = null;
+        }
+    }
+
+    private void RebuildCommentItems()
+    {
+        var prefixes = TaskCardSeriesPrefixes;
+        var replyLabel = T(L10nKeys.TaskDetailCommentReply);
+        var editLabel = T(L10nKeys.TaskDetailCommentEdit);
+        var deleteLabel = T(L10nKeys.TaskDetailCommentDelete);
+        var agentTag = T(L10nKeys.TaskDetailCommentAgent);
+        var youTag = T(L10nKeys.TaskDetailCommentYou);
+        var editedText = T(L10nKeys.TaskDetailCommentEdited);
+        var deletedText = T(L10nKeys.TaskDetailCommentDeleted);
+        var items = new List<TaskCardCommentItem>(_taskCommentModels.Count);
+        foreach (var comment in _taskCommentModels)
+        {
+            var isDeleted = comment.Deleted;
+            var isMine = comment.Mine && !isDeleted;
+            var author = comment.Author?.Name ?? string.Empty;
+            items.Add(new TaskCardCommentItem
+            {
+                Id = comment.Id,
+                ParentId = comment.ParentId,
+                Depth = Math.Max(0, comment.Depth),
+                AuthorName = author,
+                AuthorInitials = CommentInitials(author),
+                HasAuthor = !isDeleted && author.Length > 0,
+                IsAgent = !isDeleted &&
+                          string.Equals(comment.Author?.Kind, "agent", StringComparison.OrdinalIgnoreCase),
+                IsMine = isMine,
+                IsDeleted = isDeleted,
+                ShowContent = !isDeleted,
+                Body = comment.Body,
+                TimeText = FormatCommentTime(comment.CreatedAt, CurrentLanguage),
+                IsEdited = !isDeleted && comment.EditedAt is not null,
+                EditedText = editedText,
+                AgentTagText = agentTag,
+                YouTagText = youTag,
+                DeletedText = deletedText,
+                ReplyLabel = replyLabel,
+                EditLabel = editLabel,
+                DeleteLabel = deleteLabel,
+                Prefixes = prefixes,
+                ReplyCommand = BeginCommentReplyCommand,
+                EditCommand = BeginCommentEditCommand,
+                DeleteCommand = RequestCommentDeleteCommand,
+                OpenReferenceCommand = OpenTaskReferenceCommand,
+            });
+        }
+
+        _taskComments = items;
+    }
+
+    private void ResetTaskComments()
+    {
+        _taskCommentModels = [];
+        _taskComments = [];
+        _commentsLoading = false;
+        _commentsLoaded = false;
+        _commentsError = null;
+        _isCommentMutating = false;
+        _commentReplyTargetId = null;
+        _commentEditTargetId = null;
+        _commentDeleteTargetId = null;
+        _newCommentDraft = string.Empty;
+        _commentReplyDraft = string.Empty;
+        _commentEditDraft = string.Empty;
+        _commentDrafts.Clear();
+    }
+
+    private string DescribeCommentError(Exception exception)
+    {
+        if (exception is TaskerApiException api)
+        {
+            if (api.Code == "comment.notAuthor")
+            {
+                return T(L10nKeys.ErrorCommentNotAuthor);
+            }
+
+            if (api.Code == "comment.parentDeleted")
+            {
+                return T(L10nKeys.ErrorCommentParentDeleted);
+            }
+
+            if (api.Code == "comment.parentNotFound")
+            {
+                return T(L10nKeys.ErrorCommentParentNotFound);
+            }
+
+            if (api.Code == "entity.modified" || api.StatusCode == 409)
+            {
+                return string.Format(T(L10nKeys.ErrorEntityModified), T(L10nKeys.TaskDetailCommentAdd));
+            }
+
+            if (api.StatusCode == 403)
+            {
+                return string.Format(T(L10nKeys.TaskDetailForbidden), T(L10nKeys.ErrorCommentNotAuthor));
+            }
+        }
+
+        return string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+    }
+
+    private static string CommentInitials(string? name)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2)
+        {
+            return string.Concat(parts[0][..1], parts[1][..1]).ToUpperInvariant();
+        }
+
+        return trimmed.Length >= 2 ? trimmed[..2].ToUpperInvariant() : trimmed.ToUpperInvariant();
+    }
+
+    private static string FormatCommentTime(DateTimeOffset value, Language language)
+    {
+        var culture = CultureInfo.GetCultureInfo(language == Language.Ru ? "ru-RU" : "en-US");
+        var local = value.ToLocalTime();
+        var sameYear = local.Year == DateTimeOffset.Now.Year;
+        if (language == Language.Ru)
+        {
+            return sameYear ? local.ToString("d MMM, HH:mm", culture) : local.ToString("d MMM yyyy, HH:mm", culture);
+        }
+
+        return sameYear ? local.ToString("MMM d, h:mm tt", culture) : local.ToString("MMM d, yyyy, h:mm tt", culture);
     }
 
     private void NotifyTaskCardChanged()
