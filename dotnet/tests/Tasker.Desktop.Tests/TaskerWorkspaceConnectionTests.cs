@@ -658,6 +658,98 @@ public sealed class TaskerWorkspaceConnectionTests
 
 
     [Fact]
+    public async Task Board_page_column_info_and_editor_methods_delegate_through_connection()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var projectId = TaskerProjectId;
+        var boardId = Guid.NewGuid();
+        var columnId = Guid.NewGuid();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var task = new TaskerTaskSummary(
+            Guid.NewGuid(),
+            "Task",
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            [],
+            createdAt,
+            Version: "v1",
+            CreatedAt: createdAt);
+        var boardPage = new TaskerBoardData(
+            boardId,
+            projectId,
+            "Board",
+            [],
+            [new TaskerBoardColumnData(columnId, "Todo", [], null, [task], [], 1)],
+            "v2");
+        var boardInfo = boardPage with
+        {
+            Columns = [new TaskerBoardColumnData(columnId, "Todo", [], null, [], [], 1)],
+        };
+        var page = new TaskerBoardColumnPage([task], 1, 0, 50);
+        var summary = new TaskerBoardSummary(boardId, "Board");
+        var draft = new TaskerBoardDraft("Board", [], []);
+        var calls = new List<string>();
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            Project = (_, _) => Details(projectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            BoardPage = (_, _, _, limit, query) =>
+            {
+                calls.Add($"page:{limit}:{query}");
+                return boardPage;
+            },
+            BoardInfo = (_, _, _) =>
+            {
+                calls.Add("info");
+                return boardInfo;
+            },
+            ColumnTasks = (_, _, _, _, query, offset, limit) =>
+            {
+                calls.Add($"column:{query}:{offset}:{limit}");
+                return page;
+            },
+            TaskCount = (_, _, typeIds) =>
+            {
+                calls.Add("count:" + string.Join(",", typeIds));
+                return 5;
+            },
+            TasksByTypes = (_, _, _, offset, limit) =>
+            {
+                calls.Add($"types:{offset}:{limit}");
+                return page;
+            },
+            CreateBoard = (_, _, _) => summary,
+            UpdateBoard = (_, _, _, _, _) => summary,
+            DeleteBoard = (_, _, _, _) => true,
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+        var typeIds = new[] { Guid.NewGuid() };
+
+        Assert.Same(boardPage, await connection.GetBoardPageAsync("TaskerNew", projectId, boardId, 50, "label:bug"));
+        Assert.Same(boardInfo, await connection.GetBoardInfoAsync("TaskerNew", projectId, boardId));
+        Assert.Same(page, await connection.GetBoardColumnTasksAsync(
+            "TaskerNew", projectId, boardId, columnId, "label:bug", 50, 200));
+        Assert.Equal(5, await connection.GetProjectTaskCountAsync("TaskerNew", projectId, typeIds));
+        Assert.Same(page, await connection.GetProjectTasksByTypesAsync("TaskerNew", projectId, typeIds, 100, 100));
+        Assert.Same(summary, await connection.CreateBoardAsync("TaskerNew", projectId, draft));
+        Assert.Same(summary, await connection.UpdateBoardAsync("TaskerNew", projectId, boardId, draft, "v2"));
+        await connection.DeleteBoardAsync("TaskerNew", projectId, boardId, "v2");
+
+        Assert.Equal(
+            [
+                "page:50:label:bug",
+                "info",
+                "column:label:bug:50:200",
+                "count:" + string.Join(",", typeIds),
+                "types:100:100",
+            ],
+            calls);
+    }
+
+    [Fact]
     public async Task Board_move_delegates_and_invalidates_task_list_cache()
     {
         var info = new TaskerDaemonInfo(10, 5719, "token");
@@ -971,6 +1063,28 @@ public sealed class TaskerWorkspaceConnectionTests
 
         public Func<string, Guid, Guid, TaskerBoardData?> Board { get; init; } = (_, _, _) => null;
 
+        public Func<string, Guid, Guid, int, string?, TaskerBoardData?> BoardPage { get; init; } =
+            (_, _, _, _, _) => null;
+
+        public Func<string, Guid, Guid, TaskerBoardData?> BoardInfo { get; init; } = (_, _, _) => null;
+
+        public Func<string, Guid, Guid, Guid, string?, int, int, TaskerBoardColumnPage> ColumnTasks { get; init; } =
+            (_, _, _, _, _, _, _) => new TaskerBoardColumnPage([], 0, 0, 100);
+
+        public Func<string, Guid, IReadOnlyList<Guid>, int> TaskCount { get; init; } = (_, _, _) => 0;
+
+        public Func<string, Guid, IReadOnlyList<Guid>, int, int, TaskerBoardColumnPage> TasksByTypes { get; init; } =
+            (_, _, _, _, _) => new TaskerBoardColumnPage([], 0, 0, 100);
+
+        public Func<string, Guid, TaskerBoardDraft, TaskerBoardSummary> CreateBoard { get; init; } =
+            (_, _, _) => throw new TaskerApiException("No create board handler");
+
+        public Func<string, Guid, Guid, TaskerBoardDraft, string, TaskerBoardSummary> UpdateBoard { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update board handler");
+
+        public Func<string, Guid, Guid, string, bool> DeleteBoard { get; init; } =
+            (_, _, _, _) => throw new TaskerApiException("No delete board handler");
+
         public Func<string, Guid, Guid, Guid, Guid, string?, TaskerBoardMoveResult> MoveTask { get; init; } =
             (_, _, _, _, _, _) => throw new TaskerApiException("No board move handler");
 
@@ -1170,6 +1284,90 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(Board(workspaceKey, projectId, boardId));
+        }
+
+        public Task<TaskerBoardData?> GetBoardPageAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            int columnLimit,
+            string? query,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(BoardPage(workspaceKey, projectId, boardId, columnLimit, query));
+        }
+
+        public Task<TaskerBoardData?> GetBoardInfoAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(BoardInfo(workspaceKey, projectId, boardId));
+        }
+
+        public Task<TaskerBoardColumnPage> GetBoardColumnTasksAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            Guid columnId,
+            string? query,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(ColumnTasks(workspaceKey, projectId, boardId, columnId, query, offset, limit));
+        }
+
+        public Task<int> GetProjectTaskCountAsync(
+            string workspaceKey,
+            Guid projectId,
+            IReadOnlyList<Guid> typeIds,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(TaskCount(workspaceKey, projectId, typeIds));
+        }
+
+        public Task<TaskerBoardColumnPage> GetProjectTasksByTypesAsync(
+            string workspaceKey,
+            Guid projectId,
+            IReadOnlyList<Guid> typeIds,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(TasksByTypes(workspaceKey, projectId, typeIds, offset, limit));
+        }
+
+        public Task<TaskerBoardSummary> CreateBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerBoardDraft draft,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(CreateBoard(workspaceKey, projectId, draft));
+        }
+
+        public Task<TaskerBoardSummary> UpdateBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            TaskerBoardDraft draft,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(UpdateBoard(workspaceKey, projectId, boardId, draft, version));
+        }
+
+        public Task DeleteBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            DeleteBoard(workspaceKey, projectId, boardId, version);
+            return Task.CompletedTask;
         }
 
         public Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(

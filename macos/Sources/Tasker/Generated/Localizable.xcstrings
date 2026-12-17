@@ -2577,6 +2577,23 @@
         }
       }
     },
+    "board.addColumnButton" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add column"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить колонку"
+          }
+        }
+      }
+    },
     "board.cards" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2730,6 +2747,23 @@
         }
       }
     },
+    "board.columns" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Columns"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Колонки"
+          }
+        }
+      }
+    },
     "board.created" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2743,6 +2777,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Доска «%@» создана"
+          }
+        }
+      }
+    },
+    "board.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete board"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить доску"
+          }
+        }
+      }
+    },
+    "board.deleteBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The board “%@” and its columns will be deleted. Tasks are not deleted."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доска «%@» и её колонки будут удалены. Задачи не удаляются."
+          }
+        }
+      }
+    },
+    "board.deleteFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not delete the board: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось удалить доску: %@"
+          }
+        }
+      }
+    },
+    "board.deleteTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the board?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить доску?"
+          }
+        }
+      }
+    },
+    "board.deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Board “%@” deleted"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доска «%@» удалена"
           }
         }
       }
@@ -3270,6 +3389,57 @@
         }
       }
     },
+    "board.outsideCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ outside columns"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ вне колонок"
+          }
+        }
+      }
+    },
+    "board.outsideEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such tasks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Таких задач нет"
+          }
+        }
+      }
+    },
+    "board.outsideLoading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading tasks outside the columns…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружаю задачи вне колонок…"
+          }
+        }
+      }
+    },
     "board.outsideShow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3283,6 +3453,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "показать"
+          }
+        }
+      }
+    },
+    "board.outsideTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks outside the columns"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачи вне колонок"
           }
         }
       }

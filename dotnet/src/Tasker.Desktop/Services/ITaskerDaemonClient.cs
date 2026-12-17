@@ -41,6 +41,65 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         Guid boardId,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerBoardData?> GetBoardPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        int columnLimit,
+        string? query,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardData?> GetBoardInfoAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardColumnPage> GetBoardColumnTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        string? query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+
+    Task<int> GetProjectTaskCountAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardColumnPage> GetProjectTasksByTypesAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardSummary> CreateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerBoardDraft draft,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardSummary> UpdateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        TaskerBoardDraft draft,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        string version,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
         string workspaceKey,
         Guid projectId,

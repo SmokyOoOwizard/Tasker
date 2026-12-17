@@ -109,6 +109,33 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _isBoardMoveInProgress;
     private string _boardMoveMessage = string.Empty;
     private bool _isBoardMoveError;
+    private const int BoardColumnFirstPageSize = 50;
+    private const int BoardColumnLoadMorePageSize = 200;
+    private static readonly TimeSpan BoardCacheTtl = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan BoardPollRefreshInterval = TimeSpan.FromSeconds(10);
+    private DateTimeOffset _boardFetchedAt;
+    private string? _boardVocabularyKey;
+    private readonly HashSet<Guid> _boardExpandedColumnIds = [];
+    private readonly HashSet<Guid> _boardDirtyTaskIds = [];
+    private bool _boardPendingScanAll;
+    private bool _boardPendingFullRefresh;
+    private string _boardQuery = string.Empty;
+    private string _boardQueryDraft = string.Empty;
+    private int _boardOutsideCount;
+    private bool _isBoardOutsideOpen;
+    private bool _isBoardOutsideLoading;
+    private string _boardOutsideError = string.Empty;
+    private IReadOnlyList<BoardOutsideTaskItem> _boardOutsideTasks = [];
+    private bool _isBoardEditorOpen;
+    private bool _isBoardEditorNew;
+    private Guid? _boardEditorBoardId;
+    private string _boardEditorVersion = string.Empty;
+    private string _boardEditorName = string.Empty;
+    private string _boardEditorError = string.Empty;
+    private bool _isBoardEditorBusy;
+    private bool _isBoardDeleteConfirmOpen;
+    private IReadOnlyList<BoardEditorSetOption> _boardEditorSets = [];
+    private List<BoardEditorColumnItem> _boardEditorColumns = [];
     private TaskerTaskVocabulary? _taskVocabulary;
     private IReadOnlyList<TaskCardFieldEditorItem> _taskCardFieldEditors = [];
     private IReadOnlyList<TaskTypeOption> _taskTypeOptions = [];
@@ -533,6 +560,71 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(HasBoardMoveMessage),
         nameof(IsBoardMoveError),
         nameof(BoardMoveBusyText),
+        nameof(BoardQueryLabel),
+        nameof(BoardQueryPlaceholder),
+        nameof(BoardQueryApplyLabel),
+        nameof(BoardQueryClearLabel),
+        nameof(BoardEditButtonLabel),
+        nameof(BoardEditButtonTooltip),
+        nameof(BoardNewButtonLabel),
+        nameof(HasBoardQueryDraft),
+        nameof(HasBoardQuery),
+        nameof(CanApplyBoardQuery),
+        nameof(BoardOutsideText),
+        nameof(HasBoardOutside),
+        nameof(BoardOutsideShowLabel),
+        nameof(BoardOutsideTitle),
+        nameof(BoardOutsideBody),
+        nameof(BoardOutsideCloseLabel),
+        nameof(BoardOutsideEmptyText),
+        nameof(BoardOutsideLoadingLabel),
+        nameof(IsBoardOutsideOpen),
+        nameof(IsBoardOutsideLoading),
+        nameof(BoardOutsideError),
+        nameof(HasBoardOutsideError),
+        nameof(BoardOutsideTasks),
+        nameof(HasBoardOutsideTasks),
+        nameof(IsBoardOutsideEmpty),
+        nameof(IsBoardEditorOpen),
+        nameof(IsBoardDialogOpen),
+        nameof(IsBoardEditorNew),
+        nameof(BoardEditorTitle),
+        nameof(BoardEditorNameLabel),
+        nameof(BoardEditorNamePlaceholder),
+        nameof(BoardEditorSetsLabel),
+        nameof(BoardEditorColumnsLabel),
+        nameof(BoardEditorAddColumnLabel),
+        nameof(BoardEditorColumnNamePlaceholder),
+        nameof(BoardEditorQueryLabel),
+        nameof(BoardEditorQueryHint),
+        nameof(BoardEditorDropLabel),
+        nameof(BoardEditorColumnStatusesLabel),
+        nameof(BoardEditorNoStatusesLabel),
+        nameof(BoardEditorNoSetsLabel),
+        nameof(BoardEditorAutoLabel),
+        nameof(BoardEditorSaveLabel),
+        nameof(BoardEditorCancelLabel),
+        nameof(BoardEditorCloseLabel),
+        nameof(BoardEditorDeleteLabel),
+        nameof(BoardEditorDeleteTitle),
+        nameof(BoardEditorDeleteBody),
+        nameof(IsBoardDeleteConfirmOpen),
+        nameof(HasBoardEditorError),
+        nameof(BoardEditorError),
+        nameof(IsBoardEditorBusy),
+        nameof(CanEditBoardEditor),
+        nameof(CanCancelBoardEditor),
+        nameof(CanSaveBoardEditor),
+        nameof(CanDeleteBoardEditor),
+        nameof(CanCancelBoardDelete),
+        nameof(CanConfirmBoardDelete),
+        nameof(BoardEditorName),
+        nameof(BoardEditorSets),
+        nameof(BoardEditorColumns),
+        nameof(HasBoardEditorSets),
+        nameof(HasBoardEditorNoSets),
+        nameof(HasBoardEditorColumns),
+        nameof(HasBoardEditorDeleteButton),
     ];
 
     private static readonly string[] CreateTaskPropertyNames =
@@ -952,6 +1044,182 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string BoardEmptyText => T(L10nKeys.BoardNoBoards);
 
     public string BoardRetryLabel => T(L10nKeys.TaskListRetry);
+
+    public string BoardQueryLabel => T(L10nKeys.QueryLabel);
+
+    public string BoardQueryPlaceholder => T(L10nKeys.QueryPlaceholder);
+
+    public string BoardQueryApplyLabel => T(L10nKeys.SettingsChangeApply);
+
+    public string BoardQueryClearLabel => T(L10nKeys.QueryClear);
+
+    public string BoardEditButtonLabel => T(L10nKeys.BoardEdit);
+
+    public string BoardEditButtonTooltip => T(L10nKeys.BoardEditHelp);
+
+    public string BoardNewButtonLabel => T(L10nKeys.PaletteNewBoard);
+
+    public string BoardQueryDraft
+    {
+        get => _boardQueryDraft;
+        set
+        {
+            var value2 = value ?? string.Empty;
+            if (_boardQueryDraft == value2)
+            {
+                return;
+            }
+
+            _boardQueryDraft = value2;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasBoardQueryDraft));
+            OnPropertyChanged(nameof(CanApplyBoardQuery));
+        }
+    }
+
+    public bool HasBoardQueryDraft => !string.IsNullOrWhiteSpace(_boardQueryDraft);
+
+    public bool HasBoardQuery => !string.IsNullOrWhiteSpace(_boardQuery);
+
+    public bool CanApplyBoardQuery =>
+        IsBoardScreenVisible &&
+        !IsBoardDropInteractionActive &&
+        !_isBoardMoveInProgress &&
+        !IsBoardDialogOpen &&
+        !string.Equals(_boardQueryDraft.Trim(), _boardQuery.Trim(), StringComparison.Ordinal);
+
+    public string BoardOutsideText =>
+        string.Format(T(L10nKeys.BoardOutsideCount), _boardOutsideCount);
+
+    public int BoardOutsideCount => _boardOutsideCount;
+
+    public bool HasBoardOutside =>
+        IsBoardReady && EffectiveBoardQuery is null && _boardOutsideCount > 0;
+
+    public string BoardOutsideShowLabel => T(L10nKeys.BoardOutsideShow);
+
+    public string BoardOutsideTitle => T(L10nKeys.BoardOutsideTitle);
+
+    public string BoardOutsideBody => T(L10nKeys.BoardOutsideBody);
+
+    public string BoardOutsideCloseLabel => T(L10nKeys.BoardClose);
+
+    public string BoardOutsideEmptyText => T(L10nKeys.BoardOutsideEmpty);
+
+    public string BoardOutsideLoadingLabel => T(L10nKeys.BoardOutsideLoading);
+
+    public bool IsBoardOutsideOpen => _isBoardOutsideOpen;
+
+    public bool IsBoardOutsideLoading => _isBoardOutsideLoading;
+
+    public string BoardOutsideError => _boardOutsideError;
+
+    public bool HasBoardOutsideError => _boardOutsideError.Length > 0;
+
+    public IReadOnlyList<BoardOutsideTaskItem> BoardOutsideTasks => _boardOutsideTasks;
+
+    public bool HasBoardOutsideTasks => _boardOutsideTasks.Count > 0;
+
+    public bool IsBoardOutsideEmpty =>
+        _isBoardOutsideOpen && !_isBoardOutsideLoading && !HasBoardOutsideError && _boardOutsideTasks.Count == 0;
+
+    public bool IsBoardEditorOpen => _isBoardEditorOpen;
+
+    public bool IsBoardDialogOpen => _isBoardEditorOpen;
+
+    public bool IsBoardEditorNew => _isBoardEditorNew;
+
+    public string BoardEditorTitle =>
+        T(_isBoardEditorNew ? L10nKeys.BoardTitleNew : L10nKeys.BoardTitleEdit);
+
+    public string BoardEditorNameLabel => T(L10nKeys.BoardName);
+
+    public string BoardEditorNamePlaceholder => T(L10nKeys.BoardNamePlaceholder);
+
+    public string BoardEditorSetsLabel => T(L10nKeys.BoardSets);
+
+    public string BoardEditorColumnsLabel => T(L10nKeys.BoardColumns);
+
+    public string BoardEditorAddColumnLabel => T(L10nKeys.BoardAddColumnButton);
+
+    public string BoardEditorColumnNamePlaceholder => T(L10nKeys.BoardColumnName);
+
+    public string BoardEditorQueryLabel => T(L10nKeys.BoardQuery);
+
+    public string BoardEditorQueryHint => T(L10nKeys.BoardQueryHint);
+
+    public string BoardEditorDropLabel => T(L10nKeys.BoardDrop);
+
+    public string BoardEditorColumnStatusesLabel => T(L10nKeys.BoardColumnStatuses);
+
+    public string BoardEditorNoStatusesLabel => T(L10nKeys.BoardNoStatuses);
+
+    public string BoardEditorNoSetsLabel => T(L10nKeys.BoardNoSets);
+
+    public string BoardEditorAutoLabel => T(L10nKeys.BoardDropAuto);
+
+    public string BoardEditorSaveLabel => T(L10nKeys.CommonSave);
+
+    public string BoardEditorCancelLabel => T(L10nKeys.CommonCancel);
+
+    public string BoardEditorCloseLabel => T(L10nKeys.BoardClose);
+
+    public string BoardEditorDeleteLabel => T(L10nKeys.BoardDelete);
+
+    public string BoardEditorDeleteTitle => T(L10nKeys.BoardDeleteTitle);
+
+    public string BoardEditorDeleteBody =>
+        string.Format(T(L10nKeys.BoardDeleteBody), _boardEditorName);
+
+    public bool IsBoardDeleteConfirmOpen => _isBoardDeleteConfirmOpen;
+
+    public bool HasBoardEditorError => _boardEditorError.Length > 0;
+
+    public string BoardEditorError => _boardEditorError;
+
+    public bool IsBoardEditorBusy => _isBoardEditorBusy;
+
+    public bool CanEditBoardEditor => _isBoardEditorOpen && !_isBoardEditorBusy && !_isBoardDeleteConfirmOpen;
+
+    public bool CanCancelBoardEditor => _isBoardEditorOpen && !_isBoardEditorBusy;
+
+    public bool CanSaveBoardEditor => _isBoardEditorOpen && !_isBoardEditorBusy && !_isBoardDeleteConfirmOpen;
+
+    public bool CanDeleteBoardEditor =>
+        _isBoardEditorOpen && !_isBoardEditorNew && !_isBoardEditorBusy && !_isBoardDeleteConfirmOpen;
+
+    public bool CanCancelBoardDelete => _isBoardDeleteConfirmOpen && !_isBoardEditorBusy;
+
+    public bool CanConfirmBoardDelete => _isBoardDeleteConfirmOpen && !_isBoardEditorBusy;
+
+    public string BoardEditorName
+    {
+        get => _boardEditorName;
+        set
+        {
+            if (_boardEditorName == value)
+            {
+                return;
+            }
+
+            _boardEditorName = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(BoardEditorDeleteBody));
+            ClearBoardEditorError();
+        }
+    }
+
+    public IReadOnlyList<BoardEditorSetOption> BoardEditorSets => _boardEditorSets;
+
+    public IReadOnlyList<BoardEditorColumnItem> BoardEditorColumns => _boardEditorColumns;
+
+    public bool HasBoardEditorSets => _boardEditorSets.Count > 0;
+
+    public bool HasBoardEditorNoSets => _boardEditorSets.Count == 0;
+
+    public bool HasBoardEditorColumns => _boardEditorColumns.Count > 0;
+
+    public bool HasBoardEditorDeleteButton => !_isBoardEditorNew && _isBoardEditorOpen;
 
     public bool IsBoardScreenVisible =>
         SelectedSection == AppSection.Boards &&
@@ -2969,7 +3237,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public async Task RefreshNowAsync(
         CancellationToken cancellationToken = default,
         bool refreshBoard = false,
-        bool keepBoardVisible = false)
+        bool keepBoardVisible = false,
+        bool boardIncremental = false)
     {
         if (_workspaceSource is null)
         {
@@ -2994,11 +3263,34 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 if (IsBoardDropInteractionActive)
                 {
                     _liveRefreshPending = true;
+                    if (refreshBoard && !boardIncremental)
+                    {
+                        _boardPendingFullRefresh = true;
+                    }
+                }
+                else if (boardIncremental &&
+                         _boardPhase == BoardPhase.Ready &&
+                         SelectedSection == AppSection.Boards &&
+                         _boardData is not null &&
+                         !_boardPendingFullRefresh)
+                {
+                    await RefreshBoardIncrementallyAsync(cancellationToken);
                 }
                 else
                 {
+                    _boardPendingFullRefresh = false;
                     await RefreshBoardForCurrentProjectAsync(cancellationToken, keepBoardVisible);
                 }
+            }
+            else if (SelectedSection == AppSection.Boards &&
+                     _boardPhase == BoardPhase.Ready &&
+                     _boardData is not null &&
+                     !IsBoardDropInteractionActive &&
+                     DateTimeOffset.UtcNow - _boardFetchedAt >= BoardPollRefreshInterval)
+            {
+                // Polling fallback (no live stream): refresh the board metadata and the first
+                // page of each column only; the full column pages stay cached.
+                await RefreshBoardIncrementallyAsync(cancellationToken, scanAllColumns: true);
             }
 
             await RefreshAdministrationIfNeededAsync(cancellationToken);
@@ -4178,6 +4470,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _selectedBoardId = boardId;
+        _boardExpandedColumnIds.Clear();
+        _boardFetchedAt = default;
+        ClearBoardLiveDirtyState();
+        ResetBoardFilterState();
         RebuildBoardChoices();
         NotifyBoardChanged();
         await RefreshBoardForCurrentProjectAsync();
@@ -4187,6 +4483,776 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private async Task RetryBoardAsync()
     {
         await RefreshBoardForCurrentProjectAsync();
+    }
+
+    [RelayCommand]
+    private async Task ApplyBoardQueryAsync()
+    {
+        if (!CanApplyBoardQuery)
+        {
+            return;
+        }
+
+        var query = _boardQueryDraft.Trim();
+        BoardQueryDraft = query;
+        await SetBoardQueryAsync(query);
+    }
+
+    [RelayCommand]
+    private async Task ClearBoardQueryAsync()
+    {
+        _boardQueryDraft = string.Empty;
+        OnPropertyChanged(nameof(BoardQueryDraft));
+        OnPropertyChanged(nameof(HasBoardQueryDraft));
+        if (_boardQuery.Length == 0)
+        {
+            OnPropertyChanged(nameof(CanApplyBoardQuery));
+            return;
+        }
+
+        await SetBoardQueryAsync(string.Empty);
+    }
+
+    private async Task SetBoardQueryAsync(string query)
+    {
+        if (string.Equals(_boardQuery, query, StringComparison.Ordinal))
+        {
+            OnPropertyChanged(nameof(CanApplyBoardQuery));
+            return;
+        }
+
+        _boardQuery = query;
+        _boardDirtyTaskIds.Clear();
+        _boardPendingScanAll = false;
+        _boardPendingFullRefresh = false;
+        _boardExpandedColumnIds.Clear();
+        _boardFetchedAt = default;
+        _isBoardOutsideOpen = false;
+        _boardOutsideCount = 0;
+        _boardOutsideTasks = [];
+        OnPropertyChanged(nameof(HasBoardQuery));
+        OnPropertyChanged(nameof(HasBoardOutside));
+        OnPropertyChanged(nameof(CanApplyBoardQuery));
+        await RefreshBoardForCurrentProjectAsync();
+    }
+
+    [RelayCommand]
+    private async Task ShowBoardOutsideAsync()
+    {
+        if (!IsBoardReady ||
+            _boardData is null ||
+            IsBoardDropInteractionActive ||
+            _isBoardMoveInProgress)
+        {
+            return;
+        }
+
+        _isBoardOutsideOpen = true;
+        _boardOutsideError = string.Empty;
+        await LoadBoardOutsideTasksAsync();
+    }
+
+    [RelayCommand]
+    private void CloseBoardOutside()
+    {
+        if (!_isBoardOutsideOpen)
+        {
+            return;
+        }
+
+        _isBoardOutsideOpen = false;
+        NotifyBoardChanged();
+    }
+
+    private Guid[] BoardTaskTypeIds(TaskerBoardData board)
+    {
+        if (_boardVocabulary is null)
+        {
+            return [];
+        }
+
+        var setIds = board.StatusSetIds.ToHashSet();
+        return _boardVocabulary.TaskTypes
+            .Where(type => type.StatusSetId is Guid setId && setIds.Contains(setId))
+            .Select(type => type.Id)
+            .Distinct()
+            .ToArray();
+    }
+
+    private async Task UpdateBoardOutsideCountAsync(CancellationToken cancellationToken)
+    {
+        if (_boardData is not { } board ||
+            _boardSource is not { } source ||
+            _snapshot is not { WorkspaceKey: { } workspaceKey, SelectedProject: { } project })
+        {
+            _boardOutsideCount = 0;
+            return;
+        }
+
+        if (EffectiveBoardQuery is not null)
+        {
+            _boardOutsideCount = 0;
+            return;
+        }
+
+        var typeIds = BoardTaskTypeIds(board);
+        if (typeIds.Length == 0)
+        {
+            _boardOutsideCount = 0;
+            return;
+        }
+
+        try
+        {
+            var total = await source.GetProjectTaskCountAsync(workspaceKey, project.Id, typeIds, cancellationToken);
+            var inColumns = board.Columns.Sum(column =>
+                column.TotalCount > 0 ? column.TotalCount : column.Tasks.Count);
+            _boardOutsideCount = Math.Max(0, total - inColumns);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            _boardOutsideCount = 0;
+        }
+    }
+
+    private async Task LoadBoardOutsideTasksAsync()
+    {
+        _isBoardOutsideLoading = true;
+        _boardOutsideTasks = [];
+        _boardOutsideError = string.Empty;
+        NotifyBoardChanged();
+        try
+        {
+            if (_boardData is not { } board ||
+                _boardSource is not { } source ||
+                _snapshot is not
+                {
+                    WorkspaceKey: { } workspaceKey,
+                    SelectedProject: { } project,
+                    TaskList: { } taskList,
+                })
+            {
+                return;
+            }
+
+            var typeIds = BoardTaskTypeIds(board);
+            var inColumns = new HashSet<Guid>();
+            foreach (var column in board.Columns)
+            {
+                var offset = 0;
+                while (true)
+                {
+                    var page = await source.GetBoardColumnTasksAsync(
+                        workspaceKey,
+                        project.Id,
+                        board.Id,
+                        column.Id,
+                        null,
+                        offset,
+                        BoardColumnLoadMorePageSize,
+                        CancellationToken.None);
+                    foreach (var task in page.Tasks)
+                    {
+                        inColumns.Add(task.Id);
+                    }
+
+                    offset += page.Tasks.Count;
+                    if (page.Tasks.Count == 0 || offset >= page.TotalCount)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            var outside = new List<TaskerTaskSummary>();
+            if (typeIds.Length > 0)
+            {
+                var offset = 0;
+                while (true)
+                {
+                    var page = await source.GetProjectTasksByTypesAsync(
+                        workspaceKey,
+                        project.Id,
+                        typeIds,
+                        offset,
+                        BoardColumnLoadMorePageSize,
+                        CancellationToken.None);
+                    outside.AddRange(page.Tasks.Where(task => !inColumns.Contains(task.Id)));
+                    offset += page.Tasks.Count;
+                    if (page.Tasks.Count == 0 || offset >= page.TotalCount)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            var statusNames = taskList.Statuses.ToDictionary(status => status.Id, status => status.Name);
+            var prefixes = taskList.Series.ToDictionary(series => series.Id, series => series.Prefix);
+            _boardOutsideTasks = outside
+                .Select(task => new BoardOutsideTaskItem(
+                    task.Id,
+                    FormatReference(task.SeriesNumbers, task.Id, prefixes),
+                    task.Title,
+                    statusNames.TryGetValue(task.StatusId, out var statusName) ? statusName : string.Empty,
+                    OpenBoardTaskCommand))
+                .ToArray();
+        }
+        catch (Exception exception)
+        {
+            _boardOutsideError = string.Format(T(L10nKeys.BoardLoadFailed), exception.Message);
+        }
+        finally
+        {
+            _isBoardOutsideLoading = false;
+            NotifyBoardChanged();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenBoardEditor()
+    {
+        if (!IsBoardReady ||
+            _boardData is not { } data ||
+            _isBoardEditorBusy ||
+            _snapshot?.TaskList is not { })
+        {
+            return;
+        }
+
+        _isBoardEditorOpen = true;
+        _isBoardEditorNew = false;
+        _boardEditorBoardId = data.Id;
+        _boardEditorVersion = data.Version;
+        _boardEditorName = data.Name;
+        _boardEditorError = string.Empty;
+        _isBoardDeleteConfirmOpen = false;
+        _boardEditorSets = BuildBoardEditorSets(data.StatusSetIds);
+        var selectedSetIds = _boardEditorSets.Where(option => option.IsSelected).Select(option => option.Id).ToArray();
+        var (allowedStatuses, selectedSets) = BoardEditorCatalog(selectedSetIds);
+        _boardEditorColumns = data.Columns
+            .Select(column => CreateBoardEditorColumn(
+                column.Id,
+                column.Name,
+                column.Query ?? string.Empty,
+                column.StatusIds,
+                column.DropStatuses?.ToDictionary(
+                    drop => drop.StatusSetId,
+                    drop => drop.StatusId) ?? new Dictionary<Guid, Guid>(),
+                allowedStatuses,
+                selectedSets))
+            .ToList();
+        RefreshBoardEditorColumnAvailability();
+        NotifyBoardChanged();
+    }
+
+    [RelayCommand]
+    private void OpenNewBoardEditor()
+    {
+        if (_isBoardEditorBusy || !IsBoardScreenVisible || _snapshot?.TaskList is not { } taskList)
+        {
+            return;
+        }
+
+        _isBoardEditorOpen = true;
+        _isBoardEditorNew = true;
+        _boardEditorBoardId = null;
+        _boardEditorVersion = string.Empty;
+        _boardEditorName = string.Empty;
+        _boardEditorError = string.Empty;
+        _isBoardDeleteConfirmOpen = false;
+        var firstSet = taskList.StatusSets.FirstOrDefault();
+        _boardEditorSets = firstSet is null ? [] : BuildBoardEditorSets([firstSet.Id]);
+        if (firstSet is null)
+        {
+            _boardEditorColumns = [];
+        }
+        else
+        {
+            var (allowedStatuses, selectedSets) = BoardEditorCatalog([firstSet.Id]);
+            _boardEditorColumns = allowedStatuses
+                .Where(status => status.SetIds.Contains(firstSet.Id))
+                .Select(status => CreateBoardEditorColumn(
+                    null,
+                    status.Name,
+                    string.Empty,
+                    [status.Id],
+                    new Dictionary<Guid, Guid>(),
+                    allowedStatuses,
+                    selectedSets))
+                .ToList();
+        }
+
+        RefreshBoardEditorColumnAvailability();
+        NotifyBoardChanged();
+    }
+
+    [RelayCommand]
+    private void CloseBoardEditor()
+    {
+        if (_isBoardEditorBusy)
+        {
+            return;
+        }
+
+        CloseBoardEditorCore();
+        NotifyBoardChanged();
+    }
+
+    [RelayCommand]
+    private void AddBoardEditorColumn()
+    {
+        if (!CanEditBoardEditor)
+        {
+            return;
+        }
+
+        var selectedIds = _boardEditorSets.Where(option => option.IsSelected).Select(option => option.Id).ToArray();
+        var (statuses, sets) = BoardEditorCatalog(selectedIds);
+        _boardEditorColumns.Add(CreateBoardEditorColumn(
+            null,
+            T(L10nKeys.BoardNewColumn),
+            string.Empty,
+            [],
+            new Dictionary<Guid, Guid>(),
+            statuses,
+            sets));
+        RefreshBoardEditorColumnAvailability();
+        ClearBoardEditorError();
+        OnPropertyChanged(nameof(BoardEditorColumns));
+        OnPropertyChanged(nameof(HasBoardEditorColumns));
+    }
+
+    [RelayCommand]
+    private void RemoveBoardEditorColumn(BoardEditorColumnItem? column)
+    {
+        if (!CanEditBoardEditor || column is null || !_boardEditorColumns.Remove(column))
+        {
+            return;
+        }
+
+        RefreshBoardEditorColumnAvailability();
+        ClearBoardEditorError();
+        OnPropertyChanged(nameof(BoardEditorColumns));
+        OnPropertyChanged(nameof(HasBoardEditorColumns));
+    }
+
+    [RelayCommand]
+    private void MoveBoardEditorColumnUp(BoardEditorColumnItem? column)
+    {
+        if (!CanEditBoardEditor || column is null)
+        {
+            return;
+        }
+
+        var index = _boardEditorColumns.IndexOf(column);
+        if (index <= 0)
+        {
+            return;
+        }
+
+        _boardEditorColumns.RemoveAt(index);
+        _boardEditorColumns.Insert(index - 1, column);
+        RefreshBoardEditorColumnAvailability();
+        OnPropertyChanged(nameof(BoardEditorColumns));
+    }
+
+    [RelayCommand]
+    private void MoveBoardEditorColumnDown(BoardEditorColumnItem? column)
+    {
+        if (!CanEditBoardEditor || column is null)
+        {
+            return;
+        }
+
+        var index = _boardEditorColumns.IndexOf(column);
+        if (index < 0 || index >= _boardEditorColumns.Count - 1)
+        {
+            return;
+        }
+
+        _boardEditorColumns.RemoveAt(index);
+        _boardEditorColumns.Insert(index + 1, column);
+        RefreshBoardEditorColumnAvailability();
+        OnPropertyChanged(nameof(BoardEditorColumns));
+    }
+
+    [RelayCommand]
+    private void RequestDeleteBoard()
+    {
+        if (!CanDeleteBoardEditor)
+        {
+            return;
+        }
+
+        _isBoardDeleteConfirmOpen = true;
+        NotifyBoardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelDeleteBoard()
+    {
+        if (!_isBoardDeleteConfirmOpen || _isBoardEditorBusy)
+        {
+            return;
+        }
+
+        _isBoardDeleteConfirmOpen = false;
+        NotifyBoardChanged();
+    }
+
+    [RelayCommand]
+    private async Task SaveBoardEditorAsync()
+    {
+        if (!CanSaveBoardEditor || _boardSource is not { } source ||
+            _snapshot is not { WorkspaceKey: { } workspaceKey, SelectedProject: { } project })
+        {
+            return;
+        }
+
+        var validation = ValidateBoardEditor();
+        if (validation is not null)
+        {
+            _boardEditorError = validation;
+            NotifyBoardChanged();
+            return;
+        }
+
+        var draft = new TaskerBoardDraft(
+            _boardEditorName.Trim(),
+            _boardEditorSets.Where(option => option.IsSelected).Select(option => option.Id).ToArray(),
+            _boardEditorColumns
+                .Select(column => new TaskerBoardColumnDraft(
+                    column.ServerId,
+                    column.Name.Trim(),
+                    column.SelectedStatusIds,
+                    column.SelectedDropStatuses,
+                    string.IsNullOrWhiteSpace(column.Query) ? null : column.Query.Trim()))
+                .ToArray());
+        var isNew = _isBoardEditorNew;
+        var boardId = _boardEditorBoardId;
+        var version = _boardEditorVersion;
+        _isBoardEditorBusy = true;
+        _boardEditorError = string.Empty;
+        NotifyBoardChanged();
+        try
+        {
+            if (isNew)
+            {
+                var created = await source.CreateBoardAsync(workspaceKey, project.Id, draft, CancellationToken.None);
+                CloseBoardEditorCore();
+                ResetBoardFilterState();
+                ResetBoardCacheForNewSelection();
+                _selectedBoardId = created.Id;
+                await RefreshNowAsync(refreshBoard: true);
+                if (_selectedBoardId != created.Id &&
+                    _snapshot?.SelectedProject?.Boards.Any(board => board.Id == created.Id) == true)
+                {
+                    _selectedBoardId = created.Id;
+                    RebuildBoardChoices();
+                    await RefreshBoardForCurrentProjectAsync();
+                }
+
+                _boardMoveMessage = string.Format(T(L10nKeys.BoardCreated), created.Name);
+                _isBoardMoveError = false;
+            }
+            else if (boardId is Guid id)
+            {
+                await source.UpdateBoardAsync(workspaceKey, project.Id, id, draft, version, CancellationToken.None);
+                CloseBoardEditorCore();
+                await RefreshNowAsync(refreshBoard: true, keepBoardVisible: true);
+                _boardMoveMessage = T(L10nKeys.BoardSaved);
+                _isBoardMoveError = false;
+            }
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            _boardEditorError = T(L10nKeys.BoardModified);
+            if (!isNew && boardId is Guid conflictId)
+            {
+                try
+                {
+                    var info = await source.GetBoardInfoAsync(workspaceKey, project.Id, conflictId, CancellationToken.None);
+                    if (info is not null)
+                    {
+                        _boardEditorVersion = info.Version;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            _boardEditorError = string.Format(T(L10nKeys.BoardSaveFailed), exception.Message);
+        }
+        finally
+        {
+            _isBoardEditorBusy = false;
+            NotifyBoardChanged();
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConfirmDeleteBoardAsync()
+    {
+        if (!_isBoardDeleteConfirmOpen ||
+            _isBoardEditorBusy ||
+            _isBoardEditorNew ||
+            _boardEditorBoardId is not Guid boardId ||
+            _boardSource is not { } source ||
+            _snapshot is not { WorkspaceKey: { } workspaceKey, SelectedProject: { } project })
+        {
+            return;
+        }
+
+        var name = _boardEditorName;
+        var version = _boardEditorVersion;
+        _isBoardEditorBusy = true;
+        _boardEditorError = string.Empty;
+        NotifyBoardChanged();
+        try
+        {
+            await source.DeleteBoardAsync(workspaceKey, project.Id, boardId, version, CancellationToken.None);
+            CloseBoardEditorCore();
+            ResetBoardFilterState();
+            ResetBoardCacheForNewSelection();
+            _selectedBoardId = null;
+            await RefreshNowAsync(refreshBoard: true);
+            _boardMoveMessage = string.Format(T(L10nKeys.BoardDeleted), name);
+            _isBoardMoveError = false;
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            _boardEditorError = T(L10nKeys.BoardModified);
+            try
+            {
+                var info = await source.GetBoardInfoAsync(workspaceKey, project.Id, boardId, CancellationToken.None);
+                if (info is not null)
+                {
+                    _boardEditorVersion = info.Version;
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+        catch (Exception exception)
+        {
+            _boardEditorError = string.Format(T(L10nKeys.BoardDeleteFailed), exception.Message);
+        }
+        finally
+        {
+            _isBoardEditorBusy = false;
+            NotifyBoardChanged();
+        }
+    }
+
+    private string? ValidateBoardEditor()
+    {
+        if (string.IsNullOrWhiteSpace(_boardEditorName))
+        {
+            return T(L10nKeys.BoardNameRequired);
+        }
+
+        if (!_boardEditorSets.Any(option => option.IsSelected))
+        {
+            return T(L10nKeys.BoardSetRequired);
+        }
+
+        if (_boardEditorColumns.Count == 0)
+        {
+            return T(L10nKeys.BoardColumnRequired);
+        }
+
+        if (_boardEditorColumns.Any(column => string.IsNullOrWhiteSpace(column.Name)))
+        {
+            return T(L10nKeys.BoardColumnNameRequired);
+        }
+
+        return null;
+    }
+
+    private IReadOnlyList<BoardEditorSetOption> BuildBoardEditorSets(IReadOnlyCollection<Guid> selectedSetIds)
+    {
+        var taskList = _snapshot?.TaskList;
+        if (taskList is null)
+        {
+            return [];
+        }
+
+        return taskList.StatusSets
+            .Select(set => new BoardEditorSetOption(
+                set.Id,
+                set.Name,
+                selectedSetIds.Contains(set.Id),
+                OnBoardEditorSetToggled))
+            .ToArray();
+    }
+
+    private (IReadOnlyList<BoardEditorStatusInfo> Statuses, IReadOnlyList<BoardEditorSetInfo> Sets)
+        BoardEditorCatalog(IReadOnlyCollection<Guid> selectedSetIds)
+    {
+        var taskList = _snapshot?.TaskList;
+        if (taskList is null)
+        {
+            return ([], []);
+        }
+
+        var selected = selectedSetIds.ToHashSet();
+        var sets = new List<BoardEditorSetInfo>();
+        foreach (var set in taskList.StatusSets.Where(set => selected.Contains(set.Id)))
+        {
+            sets.Add(new BoardEditorSetInfo(set.Id, set.Name));
+        }
+
+        var statusSetsById = new Dictionary<Guid, List<Guid>>();
+        foreach (var set in taskList.StatusSets)
+        {
+            foreach (var statusId in set.StatusIds)
+            {
+                if (!statusSetsById.TryGetValue(statusId, out var list))
+                {
+                    list = [];
+                    statusSetsById[statusId] = list;
+                }
+
+                list.Add(set.Id);
+            }
+        }
+
+        var statuses = new List<BoardEditorStatusInfo>();
+        foreach (var status in taskList.Statuses)
+        {
+            if (statusSetsById.TryGetValue(status.Id, out var statusSets) &&
+                statusSets.Any(setId => selected.Contains(setId)))
+            {
+                statuses.Add(new BoardEditorStatusInfo(
+                    status.Id,
+                    status.Name,
+                    status.Color,
+                    statusSets.Where(setId => selected.Contains(setId)).ToArray()));
+            }
+        }
+
+        return (statuses, sets);
+    }
+
+    private BoardEditorColumnItem CreateBoardEditorColumn(
+        Guid? serverId,
+        string name,
+        string query,
+        IReadOnlyList<Guid> statusIds,
+        IReadOnlyDictionary<Guid, Guid> dropStatuses,
+        IReadOnlyList<BoardEditorStatusInfo> allowedStatuses,
+        IReadOnlyList<BoardEditorSetInfo> selectedSets)
+    {
+        var column = new BoardEditorColumnItem(
+            serverId,
+            name,
+            query,
+            statusIds,
+            dropStatuses,
+            MoveBoardEditorColumnUpCommand,
+            MoveBoardEditorColumnDownCommand,
+            RemoveBoardEditorColumnCommand,
+            OnBoardEditorColumnChanged)
+        {
+            NameLabel = T(L10nKeys.BoardColumnName),
+            QueryLabel = T(L10nKeys.BoardQuery),
+            QueryHint = T(L10nKeys.BoardQueryHint),
+            StatusesLabel = T(L10nKeys.BoardColumnStatuses),
+            NoStatusesLabel = T(L10nKeys.BoardNoStatuses),
+            DropLabel = T(L10nKeys.BoardDrop),
+            MoveUpHelp = T(L10nKeys.BoardColumnMoveUp),
+            MoveDownHelp = T(L10nKeys.BoardColumnMoveDown),
+            RemoveHelp = T(L10nKeys.BoardColumnRemove),
+        };
+        column.ApplyCatalog(allowedStatuses, selectedSets, BoardEditorAutoLabel);
+        return column;
+    }
+
+    private void OnBoardEditorSetToggled(Guid setId, bool selected)
+    {
+        if (!_isBoardEditorOpen || _isBoardEditorBusy)
+        {
+            return;
+        }
+
+        var selectedIds = _boardEditorSets.Where(option => option.IsSelected).Select(option => option.Id).ToArray();
+        var (statuses, sets) = BoardEditorCatalog(selectedIds);
+        foreach (var column in _boardEditorColumns)
+        {
+            column.ApplyCatalog(statuses, sets, BoardEditorAutoLabel);
+        }
+
+        ClearBoardEditorError();
+    }
+
+    private void OnBoardEditorColumnChanged()
+    {
+        ClearBoardEditorError();
+    }
+
+    private void ClearBoardEditorError()
+    {
+        if (_boardEditorError.Length == 0)
+        {
+            return;
+        }
+
+        _boardEditorError = string.Empty;
+        OnPropertyChanged(nameof(BoardEditorError));
+        OnPropertyChanged(nameof(HasBoardEditorError));
+    }
+
+    private void RefreshBoardEditorColumnAvailability()
+    {
+        for (var index = 0; index < _boardEditorColumns.Count; index++)
+        {
+            _boardEditorColumns[index].CanMoveUp = index > 0;
+            _boardEditorColumns[index].CanMoveDown = index < _boardEditorColumns.Count - 1;
+        }
+    }
+
+    private void CloseBoardEditorCore()
+    {
+        _isBoardEditorOpen = false;
+        _isBoardEditorNew = false;
+        _boardEditorBoardId = null;
+        _boardEditorVersion = string.Empty;
+        _boardEditorName = string.Empty;
+        _boardEditorError = string.Empty;
+        _isBoardDeleteConfirmOpen = false;
+        _boardEditorSets = [];
+        _boardEditorColumns = [];
+    }
+
+    private void ResetBoardFilterState()
+    {
+        _boardQuery = string.Empty;
+        _boardQueryDraft = string.Empty;
+        _isBoardOutsideOpen = false;
+        _boardOutsideCount = 0;
+        _boardOutsideTasks = [];
+        _boardOutsideError = string.Empty;
+        OnPropertyChanged(nameof(BoardQueryDraft));
+        OnPropertyChanged(nameof(HasBoardQueryDraft));
+        OnPropertyChanged(nameof(HasBoardQuery));
+        OnPropertyChanged(nameof(CanApplyBoardQuery));
+    }
+
+    private void ResetBoardCacheForNewSelection()
+    {
+        _boardDirtyTaskIds.Clear();
+        _boardPendingScanAll = false;
+        _boardPendingFullRefresh = false;
+        _boardExpandedColumnIds.Clear();
+        _boardFetchedAt = default;
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -6036,7 +7102,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         if (value == AppSection.Boards)
         {
-            _ = RefreshBoardForCurrentProjectAsync();
+            _ = RefreshBoardForCurrentProjectAsync(
+                keepBoardVisible: _boardPhase == BoardPhase.Ready,
+                respectCache: true);
         }
         else
         {
@@ -6218,6 +7286,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                         if (liveEvent.Reconnected)
                         {
                             _liveVocabularyInvalidated = true;
+                            _boardPendingScanAll = true;
                         }
 
                         if (liveEvent.Reconnected || _liveVocabularyInvalidated)
@@ -6239,6 +7308,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                             if (IsLiveVocabularyChange(change.Entity))
                             {
                                 _liveVocabularyInvalidated = true;
+                                _boardVocabulary = null;
+                                _boardVocabularyKey = null;
+                            }
+
+                            if (string.Equals(change.Entity, "task", StringComparison.OrdinalIgnoreCase) &&
+                                change.Id is Guid changedTaskId)
+                            {
+                                _boardDirtyTaskIds.Add(changedTaskId);
+                            }
+                            else
+                            {
+                                _boardPendingScanAll = true;
                             }
 
                             ScheduleLiveRefresh();
@@ -6338,7 +7419,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             try
             {
                 var cardTaskId = IsTaskCardOpen ? _selectedTaskId : null;
-                await RefreshNowAsync(refreshBoard: SelectedSection == AppSection.Boards);
+                await RefreshNowAsync(
+                    refreshBoard: SelectedSection == AppSection.Boards,
+                    boardIncremental: true);
                 if (cardTaskId is Guid taskId &&
                     _selectedTaskId == taskId &&
                     IsTaskCardOpen)
@@ -6507,6 +7590,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _boardError = string.Empty;
             _boardPhase = BoardPhase.Idle;
             ResetBoardMoveState();
+            _boardVocabulary = null;
+            _boardVocabularyKey = null;
+            _boardFetchedAt = default;
+            _boardExpandedColumnIds.Clear();
+            ClearBoardLiveDirtyState();
+            ResetBoardFilterState();
         }
         else
         {
@@ -6527,6 +7616,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 _boardError = string.Empty;
                 _boardPhase = BoardPhase.Idle;
                 ResetBoardMoveState();
+                _boardVocabulary = null;
+                _boardVocabularyKey = null;
+                _boardFetchedAt = default;
+                _boardExpandedColumnIds.Clear();
+                ClearBoardLiveDirtyState();
+                ResetBoardFilterState();
             }
 
             var boardSelectionChanged = RebuildBoardChoices();
@@ -6540,6 +7635,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 _boardError = string.Empty;
                 _boardPhase = BoardPhase.Idle;
                 ResetBoardMoveState();
+                _boardFetchedAt = default;
+                _boardExpandedColumnIds.Clear();
+                ClearBoardLiveDirtyState();
+                ResetBoardFilterState();
             }
         }
 
@@ -6688,7 +7787,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     private async Task RefreshBoardForCurrentProjectAsync(
         CancellationToken cancellationToken = default,
-        bool keepBoardVisible = false)
+        bool keepBoardVisible = false,
+        bool respectCache = false)
     {
         if (!CanRefreshBoard)
         {
@@ -6712,15 +7812,20 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _boardCardsCountText = string.Empty;
             _boardError = string.Empty;
             _boardPhase = BoardPhase.Empty;
+            _boardFetchedAt = default;
+            ClearBoardLiveDirtyState();
             ResetBoardMoveState();
             NotifyBoardChanged();
             return;
         }
 
-        await LoadBoardAsync(cancellationToken, keepBoardVisible);
+        await LoadBoardAsync(cancellationToken, keepBoardVisible, respectCache);
     }
 
-    private async Task LoadBoardAsync(CancellationToken cancellationToken = default, bool keepBoardVisible = false)
+    private async Task LoadBoardAsync(
+        CancellationToken cancellationToken = default,
+        bool keepBoardVisible = false,
+        bool respectCache = false)
     {
         if (!CanRefreshBoard)
         {
@@ -6744,6 +7849,19 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         var boardId = _selectedBoardId!.Value;
+        if (respectCache &&
+            _boardPhase == BoardPhase.Ready &&
+            _boardData is { } cachedBoard &&
+            cachedBoard.Id == boardId &&
+            DateTimeOffset.UtcNow - _boardFetchedAt < BoardCacheTtl &&
+            _boardDirtyTaskIds.Count == 0 &&
+            !_boardPendingScanAll)
+        {
+            // Re-entering the section with a fresh cache: keep the columns and scroll
+            // position, no network round trip until the TTL expires or a live change arrives.
+            return;
+        }
+
         CancelBoardRequest();
         var cts = cancellationToken.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
@@ -6765,7 +7883,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 throw new TaskerApiException("Board data is not available");
             }
 
-            var data = await _boardSource.GetBoardAsync(workspaceKey, project.Id, boardId, cts.Token);
+            var data = await _boardSource.GetBoardPageAsync(
+                workspaceKey,
+                project.Id,
+                boardId,
+                BoardColumnFirstPageSize,
+                EffectiveBoardQuery,
+                cts.Token);
             if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
             {
                 return;
@@ -6783,25 +7907,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
             else
             {
-                TaskerTaskVocabulary? vocabulary = null;
-                if (_taskDetailSource is not null)
-                {
-                    try
-                    {
-                        vocabulary = await _taskDetailSource.GetTaskVocabularyAsync(
-                            workspaceKey,
-                            project.Id,
-                            cts.Token);
-                    }
-                    catch (OperationCanceledException) when (cts.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception)
-                    {
-                        vocabulary = null;
-                    }
-                }
+                await LoadBoardVocabularyAsync(cts.Token);
 
                 if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
                 {
@@ -6809,12 +7915,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 }
 
                 _boardData = data;
-                _boardVocabulary = vocabulary;
                 _selectedBoardId = data.Id;
                 RebuildBoardChoices();
                 ApplyBoardData(data, snapshot);
                 _boardError = string.Empty;
                 _boardPhase = BoardPhase.Ready;
+                _boardFetchedAt = DateTimeOffset.UtcNow;
+                ClearBoardLiveDirtyState();
+                await UpdateBoardOutsideCountAsync(cts.Token);
+                if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+                {
+                    return;
+                }
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -6881,58 +7993,23 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var totalCards = 0;
         foreach (var column in data.Columns)
         {
-            var statuses = new List<BoardStatusItem>(column.StatusIds?.Count ?? 0);
-            foreach (var statusId in column.StatusIds ?? [])
-            {
-                if (statusById.TryGetValue(statusId, out var status))
-                {
-                    statuses.Add(new BoardStatusItem(
-                        status.Status.Id,
-                        status.Status.Name,
-                        status.Status.Color,
-                        ResolveStatusGlyph(status.Status, status.Index, statusList.Length)));
-                }
-                else
-                {
-                    statuses.Add(new BoardStatusItem(
-                        statusId,
-                        "#" + statusId.ToString("N")[..8],
-                        "#8B8F99",
-                        TaskStatusGlyph.Named("dashed")));
-                }
-            }
+            var statuses = CreateBoardStatuses(column, statusById, statusList);
 
             var cards = new List<BoardCardItem>(column.Tasks.Count);
             foreach (var task in column.Tasks)
             {
-                var hasStatus = statusById.TryGetValue(task.StatusId, out var status);
-                var reference = FormatReference(task.SeriesNumbers, task.Id, prefixes);
-                cards.Add(new BoardCardItem
-                {
-                    TaskId = task.Id,
-                    StatusId = task.StatusId,
-                    TypeId = task.TypeId,
-                    StatusSetId = _boardVocabulary?.TaskTypes
-                        .FirstOrDefault(type => type.Id == task.TypeId)?.StatusSetId,
-                    Version = task.Version ?? string.Empty,
-                    CreatedAt = task.CreatedAt ?? task.UpdatedAt,
-                    Reference = reference,
-                    Title = task.Title,
-                    DateText = FormatShortDate(task.UpdatedAt, CurrentLanguage),
-                    MoveLabel = string.Format(T(L10nKeys.BoardMoveCard), reference, task.Title),
-                    StatusColorHex = hasStatus ? status.Status.Color : "#8B8F99",
-                    StatusGlyph = hasStatus
-                        ? ResolveStatusGlyph(status.Status, status.Index, statusList.Length)
-                        : TaskStatusGlyph.Named("dashed"),
-                    OpenCommand = OpenBoardTaskCommand,
-                });
+                cards.Add(CreateBoardCard(task, statusById, statusList, prefixes));
             }
 
+            var totalCount = column.TotalCount > 0 ? column.TotalCount : cards.Count;
             columns.Add(new BoardColumnItem
             {
                 Id = column.Id,
                 Name = column.Name,
-                CountText = cards.Count.ToString(CultureInfo.InvariantCulture),
+                CountText = totalCount.ToString(CultureInfo.InvariantCulture),
+                TotalCount = totalCount,
+                ShowAllLabel = string.Format(T(L10nKeys.BoardShowAll), totalCount),
+                LoadMoreCommand = LoadMoreBoardColumnCommand,
                 StatusIds = column.StatusIds ?? [],
                 Statuses = statuses,
                 DropStatuses = column.DropStatuses ?? [],
@@ -6947,6 +8024,496 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         UpdateBoardMoveAvailability();
         _boardName = data.Name;
         _boardCardsCountText = string.Format(T(L10nKeys.BoardCards), totalCards);
+    }
+
+    private BoardCardItem CreateBoardCard(
+        TaskerTaskSummary task,
+        Dictionary<Guid, (TaskerStatusSummary Status, int Index)> statusById,
+        TaskerStatusSummary[] statusList,
+        Dictionary<Guid, string> prefixes)
+    {
+        var hasStatus = statusById.TryGetValue(task.StatusId, out var status);
+        var reference = FormatReference(task.SeriesNumbers, task.Id, prefixes);
+        return new BoardCardItem
+        {
+            TaskId = task.Id,
+            StatusId = task.StatusId,
+            TypeId = task.TypeId,
+            StatusSetId = _boardVocabulary?.TaskTypes
+                .FirstOrDefault(type => type.Id == task.TypeId)?.StatusSetId,
+            Version = task.Version ?? string.Empty,
+            CreatedAt = task.CreatedAt ?? task.UpdatedAt,
+            Reference = reference,
+            Title = task.Title,
+            DateText = FormatShortDate(task.UpdatedAt, CurrentLanguage),
+            MoveLabel = string.Format(T(L10nKeys.BoardMoveCard), reference, task.Title),
+            StatusColorHex = hasStatus ? status.Status.Color : "#8B8F99",
+            StatusGlyph = hasStatus
+                ? ResolveStatusGlyph(status.Status, status.Index, statusList.Length)
+                : TaskStatusGlyph.Named("dashed"),
+            OpenCommand = OpenBoardTaskCommand,
+        };
+    }
+
+    private List<BoardStatusItem> CreateBoardStatuses(
+        TaskerBoardColumnData column,
+        Dictionary<Guid, (TaskerStatusSummary Status, int Index)> statusById,
+        TaskerStatusSummary[] statusList)
+    {
+        var statuses = new List<BoardStatusItem>(column.StatusIds?.Count ?? 0);
+        foreach (var statusId in column.StatusIds ?? [])
+        {
+            if (statusById.TryGetValue(statusId, out var status))
+            {
+                statuses.Add(new BoardStatusItem(
+                    status.Status.Id,
+                    status.Status.Name,
+                    status.Status.Color,
+                    ResolveStatusGlyph(status.Status, status.Index, statusList.Length)));
+            }
+            else
+            {
+                statuses.Add(new BoardStatusItem(
+                    statusId,
+                    "#" + statusId.ToString("N")[..8],
+                    "#8B8F99",
+                    TaskStatusGlyph.Named("dashed")));
+            }
+        }
+
+        return statuses;
+    }
+
+    private string? EffectiveBoardQuery =>
+        string.IsNullOrWhiteSpace(_boardQuery) ? null : _boardQuery.Trim();
+
+    private static string BoardVocabularyKey(string workspaceKey, Guid projectId) =>
+        workspaceKey + "|" + projectId.ToString("N");
+
+    private async Task LoadBoardVocabularyAsync(CancellationToken cancellationToken)
+    {
+        if (_snapshot is not { WorkspaceKey: { } workspaceKey, SelectedProject: { } project })
+        {
+            return;
+        }
+
+        var key = BoardVocabularyKey(workspaceKey, project.Id);
+        if (_boardVocabulary is not null && _boardVocabularyKey == key)
+        {
+            return;
+        }
+
+        TaskerTaskVocabulary? vocabulary = null;
+        if (_taskDetailSource is not null)
+        {
+            try
+            {
+                vocabulary = await _taskDetailSource.GetTaskVocabularyAsync(workspaceKey, project.Id, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                vocabulary = null;
+            }
+        }
+
+        _boardVocabulary = vocabulary;
+        _boardVocabularyKey = vocabulary is null ? null : key;
+    }
+
+    private void ClearBoardLiveDirtyState()
+    {
+        _boardDirtyTaskIds.Clear();
+        _boardPendingScanAll = false;
+        _boardPendingFullRefresh = false;
+    }
+
+    private static bool BoardDropStatusesEqual(
+        IReadOnlyList<TaskerBoardDropStatus>? left,
+        IReadOnlyList<TaskerBoardDropStatus>? right)
+    {
+        var a = left ?? [];
+        var b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < a.Count; index++)
+        {
+            if (a[index] != b[index])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task LoadMoreBoardColumnAsync(Guid columnId)
+    {
+        if (_boardPhase != BoardPhase.Ready ||
+            _boardData is not { } board ||
+            _boardSource is not { } source ||
+            _snapshot is not { WorkspaceKey: { } workspaceKey, SelectedProject: { } project } ||
+            IsBoardDropInteractionActive ||
+            _isBoardMoveInProgress)
+        {
+            return;
+        }
+
+        var index = -1;
+        for (var i = 0; i < _boardColumns.Count; i++)
+        {
+            if (_boardColumns[i].Id == columnId)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            return;
+        }
+
+        var column = _boardColumns[index];
+        if (!column.HasMoreCards || column.IsLoadingMore)
+        {
+            return;
+        }
+
+        var alreadyExpanded = _boardExpandedColumnIds.Contains(columnId);
+        _boardExpandedColumnIds.Add(columnId);
+        column.IsLoadingMore = true;
+        NotifyBoardChanged();
+        try
+        {
+            var dataColumn = board.Columns.FirstOrDefault(item => item.Id == columnId);
+            var tasks = new List<TaskerTaskSummary>(dataColumn?.Tasks ?? []);
+            var knownIds = tasks.Select(task => task.Id).ToHashSet();
+            // Cards may have been appended locally after a page load; rebuild from tasks then
+            // top up with the pages that are still missing.
+            var statusList = _snapshot?.TaskList is null
+                ? Array.Empty<TaskerStatusSummary>()
+                : OrderStatuses(_snapshot.TaskList);
+            var statusById = new Dictionary<Guid, (TaskerStatusSummary Status, int Index)>();
+            for (var statusIndex = 0; statusIndex < statusList.Length; statusIndex++)
+            {
+                statusById[statusList[statusIndex].Id] = (statusList[statusIndex], statusIndex);
+            }
+
+            var prefixes = new Dictionary<Guid, string>();
+            if (_snapshot?.TaskList is not null)
+            {
+                foreach (var series in _snapshot.TaskList.Series)
+                {
+                    prefixes[series.Id] = series.Prefix;
+                }
+            }
+
+            var total = Math.Max(column.TotalCount, tasks.Count);
+            while (tasks.Count < total)
+            {
+                var page = await source.GetBoardColumnTasksAsync(
+                    workspaceKey,
+                    project.Id,
+                    board.Id,
+                    columnId,
+                    EffectiveBoardQuery,
+                    tasks.Count,
+                    BoardColumnLoadMorePageSize,
+                    CancellationToken.None);
+                total = page.TotalCount;
+                if (page.Tasks.Count == 0)
+                {
+                    break;
+                }
+
+                foreach (var task in page.Tasks)
+                {
+                    if (knownIds.Add(task.Id))
+                    {
+                        tasks.Add(task);
+                    }
+                }
+
+                if (page.Tasks.Count < BoardColumnLoadMorePageSize && tasks.Count < total && page.Offset + page.Tasks.Count >= total)
+                {
+                    break;
+                }
+            }
+
+            if (!ReferenceEquals(_boardData, board) || _boardPhase != BoardPhase.Ready)
+            {
+                return;
+            }
+
+            var cards = tasks.Select(task => CreateBoardCard(task, statusById, statusList, prefixes)).ToArray();
+            var updatedColumn = CloneBoardColumn(column, cards, Math.Max(total, cards.Length));
+            var updated = new List<BoardColumnItem>(_boardColumns.Count);
+            for (var i = 0; i < _boardColumns.Count; i++)
+            {
+                updated.Add(i == index ? updatedColumn : _boardColumns[i]);
+            }
+
+            _boardColumns = updated;
+            _boardData = board with
+            {
+                Columns = board.Columns.Select(item => item.Id == columnId
+                    ? item with { Tasks = tasks, TotalCount = Math.Max(total, tasks.Count) }
+                    : item).ToArray(),
+            };
+            RebuildBoardMoveTargets();
+            UpdateBoardMoveAvailability();
+            _boardCardsCountText = string.Format(
+                T(L10nKeys.BoardCards),
+                _boardColumns.Sum(item => item.Cards.Count));
+            _boardFetchedAt = DateTimeOffset.UtcNow;
+            NotifyBoardChanged();
+        }
+        catch (Exception exception)
+        {
+            _boardMoveMessage = string.Format(T(L10nKeys.BoardLoadFailed), exception.Message);
+            _isBoardMoveError = true;
+            NotifyBoardChanged();
+        }
+        finally
+        {
+            if (ReferenceEquals(_boardData, board))
+            {
+                column.IsLoadingMore = false;
+            }
+
+            if (!alreadyExpanded && _boardExpandedColumnIds.Contains(columnId))
+            {
+                // Keep the expansion for incremental refreshes only while the board is open.
+            }
+        }
+    }
+
+    private async Task RefreshBoardIncrementallyAsync(
+        CancellationToken cancellationToken = default,
+        bool scanAllColumns = false)
+    {
+        if (!CanRefreshBoard ||
+            IsBoardDropInteractionActive ||
+            _boardPhase != BoardPhase.Ready ||
+            _boardData is not { } cached ||
+            _boardSource is not { } source ||
+            _snapshot is not { WorkspaceKey: { } workspaceKey, SelectedProject: { } project })
+        {
+            return;
+        }
+
+        var boardId = cached.Id;
+        var dirtyTaskIds = _boardDirtyTaskIds.ToArray();
+        var scan = scanAllColumns || _boardPendingScanAll;
+        _boardDirtyTaskIds.Clear();
+        _boardPendingScanAll = false;
+
+        CancelBoardRequest();
+        var cts = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : new CancellationTokenSource();
+        _boardCts = cts;
+        try
+        {
+            var info = await source.GetBoardInfoAsync(workspaceKey, project.Id, boardId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+            {
+                return;
+            }
+
+            if (info is null)
+            {
+                _boardData = null;
+                _boardColumns = [];
+                _boardName = string.Empty;
+                _boardCardsCountText = string.Empty;
+                _boardError = string.Format(T(L10nKeys.BoardLoadFailed), T(L10nKeys.BoardMissing));
+                _boardPhase = BoardPhase.Error;
+                _boardVocabulary = null;
+                _boardVocabularyKey = null;
+                NotifyBoardChanged();
+                return;
+            }
+
+            var oldColumns = cached.Columns.ToDictionary(column => column.Id);
+            var oldVmColumns = _boardColumns.ToDictionary(column => column.Id);
+            var columnsToRefresh = new HashSet<Guid>();
+            var structureChanged = cached.Name != info.Name ||
+                !cached.StatusSetIds.SequenceEqual(info.StatusSetIds) ||
+                cached.Columns.Count != info.Columns.Count ||
+                info.Columns.Any(column => !oldColumns.ContainsKey(column.Id));
+            if (scan || structureChanged)
+            {
+                columnsToRefresh.UnionWith(info.Columns.Select(column => column.Id));
+            }
+
+            foreach (var column in info.Columns)
+            {
+                if (!oldColumns.TryGetValue(column.Id, out var old) ||
+                    old.Name != column.Name ||
+                    old.Query != column.Query ||
+                    !old.StatusIds.SequenceEqual(column.StatusIds) ||
+                    !BoardDropStatusesEqual(old.DropStatuses, column.DropStatuses))
+                {
+                    columnsToRefresh.Add(column.Id);
+                }
+            }
+
+            foreach (var taskId in dirtyTaskIds)
+            {
+                var owner = _boardColumns.FirstOrDefault(column => column.Cards.Any(card => card.TaskId == taskId));
+                if (owner is not null)
+                {
+                    columnsToRefresh.Add(owner.Id);
+                }
+                else
+                {
+                    scan = true;
+                }
+            }
+
+            if (scan)
+            {
+                columnsToRefresh.UnionWith(info.Columns.Select(column => column.Id));
+            }
+
+            var refreshed = new Dictionary<Guid, (List<TaskerTaskSummary> Tasks, int Total)>();
+            foreach (var column in info.Columns)
+            {
+                if (!columnsToRefresh.Contains(column.Id))
+                {
+                    continue;
+                }
+
+                var previousLoaded = oldVmColumns.TryGetValue(column.Id, out var vmColumn)
+                    ? vmColumn.Cards.Count
+                    : 0;
+                var limit = Math.Max(BoardColumnFirstPageSize, previousLoaded);
+                var tasks = new List<TaskerTaskSummary>();
+                var total = oldColumns.TryGetValue(column.Id, out var oldColumn) ? oldColumn.TotalCount : 0;
+                while (tasks.Count < limit)
+                {
+                    var page = await source.GetBoardColumnTasksAsync(
+                        workspaceKey,
+                        project.Id,
+                        boardId,
+                        column.Id,
+                        EffectiveBoardQuery,
+                        tasks.Count,
+                        Math.Min(BoardColumnLoadMorePageSize, limit - tasks.Count),
+                        cts.Token);
+                    if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+                    {
+                        return;
+                    }
+
+                    total = page.TotalCount;
+                    tasks.AddRange(page.Tasks);
+                    if (page.Tasks.Count == 0 || tasks.Count >= total)
+                    {
+                        break;
+                    }
+                }
+
+                refreshed[column.Id] = (tasks, total);
+            }
+
+            var updatedColumns = new List<TaskerBoardColumnData>(info.Columns.Count);
+            foreach (var column in info.Columns)
+            {
+                if (refreshed.TryGetValue(column.Id, out var fresh))
+                {
+                    updatedColumns.Add(new TaskerBoardColumnData(
+                        column.Id,
+                        column.Name,
+                        column.StatusIds,
+                        column.Query,
+                        fresh.Tasks,
+                        column.DropStatuses ?? [],
+                        fresh.Total));
+                }
+                else if (oldColumns.TryGetValue(column.Id, out var old))
+                {
+                    updatedColumns.Add(new TaskerBoardColumnData(
+                        column.Id,
+                        column.Name,
+                        column.StatusIds,
+                        column.Query,
+                        old.Tasks,
+                        column.DropStatuses ?? [],
+                        old.TotalCount));
+                }
+                else
+                {
+                    updatedColumns.Add(new TaskerBoardColumnData(
+                        column.Id,
+                        column.Name,
+                        column.StatusIds,
+                        column.Query,
+                        [],
+                        column.DropStatuses ?? [],
+                        0));
+                }
+            }
+
+            var updated = new TaskerBoardData(
+                info.Id,
+                info.ProjectId,
+                info.Name,
+                info.StatusSetIds,
+                updatedColumns,
+                info.Version ?? string.Empty);
+            _boardData = updated;
+            _boardName = info.Name;
+            RebuildBoardChoices();
+            await LoadBoardVocabularyAsync(cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+            {
+                return;
+            }
+
+            ApplyBoardData(updated, _snapshot!);
+            _boardError = string.Empty;
+            _boardPhase = BoardPhase.Ready;
+            _boardFetchedAt = DateTimeOffset.UtcNow;
+            await UpdateBoardOutsideCountAsync(cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+            {
+                return;
+            }
+
+            NotifyBoardChanged();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            // A quiet refresh keeps the board that is already on screen; restore the dirty
+            // hints so the next poll/live tick tries the changed columns again.
+            foreach (var taskId in dirtyTaskIds)
+            {
+                _boardDirtyTaskIds.Add(taskId);
+            }
+
+            _boardPendingScanAll |= scan;
+        }
+        finally
+        {
+            if (ReferenceEquals(_boardCts, cts))
+            {
+                _boardCts = null;
+                cts.Dispose();
+            }
+        }
     }
 
     /// <summary>
@@ -7084,7 +8651,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _draggingBoardTaskId = null;
         _boardMoveMessage = string.Empty;
         _isBoardMoveError = false;
-        _boardVocabulary = null;
         foreach (var column in _boardColumns)
         {
             column.IsDropTarget = false;
@@ -7154,11 +8720,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             if (column.Id == sourceColumn.Id)
             {
-                updated.Add(CloneBoardColumn(column, sourceCards));
+                updated.Add(CloneBoardColumn(column, sourceCards, Math.Max(0, column.TotalCount - 1)));
             }
             else if (column.Id == targetColumn.Id)
             {
-                updated.Add(CloneBoardColumn(column, targetCards.ToArray()));
+                updated.Add(CloneBoardColumn(column, targetCards.ToArray(), column.TotalCount + 1));
             }
             else
             {
@@ -7174,20 +8740,25 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _boardColumns.Sum(column => column.Cards.Count));
     }
 
-    private static BoardColumnItem CloneBoardColumn(
+    private BoardColumnItem CloneBoardColumn(
         BoardColumnItem column,
-        IReadOnlyList<BoardCardItem> cards)
+        IReadOnlyList<BoardCardItem> cards,
+        int? totalCount = null)
     {
+        var total = totalCount ?? Math.Max(column.TotalCount, cards.Count);
         return new BoardColumnItem
         {
             Id = column.Id,
             Name = column.Name,
+            TotalCount = total,
+            ShowAllLabel = string.Format(T(L10nKeys.BoardShowAll), total),
+            LoadMoreCommand = LoadMoreBoardColumnCommand,
             StatusIds = column.StatusIds,
             Statuses = column.Statuses,
             DropStatuses = column.DropStatuses,
             Query = column.Query,
             Cards = cards,
-            CountText = cards.Count.ToString(CultureInfo.InvariantCulture),
+            CountText = total.ToString(CultureInfo.InvariantCulture),
             IsDropTarget = false,
         };
     }

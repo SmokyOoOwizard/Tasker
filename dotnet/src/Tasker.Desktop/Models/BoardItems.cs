@@ -146,12 +146,42 @@ public sealed class BoardCardItem : INotifyPropertyChanged
 public sealed class BoardColumnItem : INotifyPropertyChanged
 {
     private bool _isDropTarget;
+    private bool _isLoadingMore;
 
     public Guid Id { get; init; }
 
     public string Name { get; init; } = string.Empty;
 
     public string CountText { get; init; } = "0";
+
+    /// <summary>All cards in the column (server total), not just the loaded page.</summary>
+    public int TotalCount { get; init; }
+
+    public int HiddenCount => Math.Max(0, TotalCount - Cards.Count);
+
+    public bool HasMoreCards => HiddenCount > 0;
+
+    public string ShowAllLabel { get; init; } = string.Empty;
+
+    public ICommand? LoadMoreCommand { get; init; }
+
+    public bool IsLoadingMore
+    {
+        get => _isLoadingMore;
+        set
+        {
+            if (_isLoadingMore == value)
+            {
+                return;
+            }
+
+            _isLoadingMore = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanLoadMoreCards));
+        }
+    }
+
+    public bool CanLoadMoreCards => HasMoreCards && !IsLoadingMore;
 
     public IReadOnlyList<Guid> StatusIds { get; init; } = [];
 

@@ -937,12 +937,12 @@
             </Grid>
             <Grid x:Name="BoardScreen"
                   IsVisible="{Binding IsBoardScreenVisible}"
-                  RowDefinitions="Auto,*">
+                  RowDefinitions="Auto,Auto,*">
               <Border Grid.Row="0"
                       BorderBrush="{DynamicResource DesignLineBrush}"
                       BorderThickness="0,0,0,1"
                       Padding="20,10">
-                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
                   <controls:MockupIcon Grid.Column="0"
                                        Kind="Board"
                                        Width="14"
@@ -977,7 +977,24 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </ScrollViewer>
-                  <TextBlock Grid.Column="2"
+                  <StackPanel Grid.Column="2"
+                              Orientation="Horizontal"
+                              Spacing="4"
+                              VerticalAlignment="Center">
+                    <Button x:Name="BoardEditorButton"
+                            Classes="comment-secondary"
+                            Command="{Binding OpenBoardEditorCommand}"
+                            IsVisible="{Binding IsBoardReady}"
+                            ToolTip.Tip="{Binding BoardEditButtonTooltip}"
+                            Content="{Binding BoardEditButtonLabel}"
+                            AutomationProperties.Name="{Binding BoardEditButtonLabel}" />
+                    <Button x:Name="NewBoardButton"
+                            Classes="comment-secondary"
+                            Command="{Binding OpenNewBoardEditorCommand}"
+                            Content="{Binding BoardNewButtonLabel}"
+                            AutomationProperties.Name="{Binding BoardNewButtonLabel}" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="3"
                              x:Name="BoardCardsCountText"
                              Text="{Binding BoardCardsCountText}"
                              IsVisible="{Binding IsBoardReady}"
@@ -986,7 +1003,7 @@
                              VerticalAlignment="Center" />
                   <TextBlock Grid.Row="1"
                              Grid.Column="1"
-                             Grid.ColumnSpan="2"
+                             Grid.ColumnSpan="3"
                              x:Name="BoardMoveMessageText"
                              Classes="board-move-message"
                              Classes.error="{Binding IsBoardMoveError}"
@@ -997,7 +1014,7 @@
                              VerticalAlignment="Center" />
                   <TextBlock Grid.Row="1"
                              Grid.Column="1"
-                             Grid.ColumnSpan="2"
+                             Grid.ColumnSpan="3"
                              x:Name="BoardMoveBusyText"
                              Text="{Binding BoardMoveBusyText}"
                              IsVisible="{Binding IsBoardMoveInProgress}"
@@ -1007,7 +1024,57 @@
                 </Grid>
               </Border>
 
-              <Grid Grid.Row="1">
+              <Border Grid.Row="1"
+                      x:Name="BoardQueryBar"
+                      BorderBrush="{DynamicResource DesignLineBrush}"
+                      BorderThickness="0,0,0,1"
+                      Padding="20,6">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                  <TextBox Grid.Column="0"
+                           x:Name="BoardQueryTextBox"
+                           Classes="field-input board-query-input"
+                           Text="{Binding BoardQueryDraft, Mode=TwoWay}"
+                           PlaceholderText="{Binding BoardQueryPlaceholder}"
+                           AutomationProperties.Name="{Binding BoardQueryLabel}"
+                           KeyDown="OnBoardQueryKeyDown" />
+                  <Button Grid.Column="1"
+                          x:Name="ApplyBoardQueryButton"
+                          Classes="comment-secondary"
+                          Command="{Binding ApplyBoardQueryCommand}"
+                          IsEnabled="{Binding CanApplyBoardQuery}"
+                          Content="{Binding BoardQueryApplyLabel}" />
+                  <Button Grid.Column="2"
+                          x:Name="ClearBoardQueryButton"
+                          Classes="comment-action"
+                          Command="{Binding ClearBoardQueryCommand}"
+                          IsVisible="{Binding HasBoardQueryDraft}"
+                          Content="{Binding BoardQueryClearLabel}"
+                          AutomationProperties.Name="{Binding BoardQueryClearLabel}" />
+                  <StackPanel Grid.Column="3"
+                              Orientation="Horizontal"
+                              Spacing="6"
+                              VerticalAlignment="Center"
+                              IsVisible="{Binding HasBoardOutside}">
+                    <controls:MockupIcon Kind="Inbox"
+                                         Width="12"
+                                         Height="12"
+                                         Foreground="{DynamicResource DesignMutBrush}"
+                                         VerticalAlignment="Center" />
+                    <TextBlock x:Name="BoardOutsideText"
+                               Text="{Binding BoardOutsideText}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               VerticalAlignment="Center" />
+                    <Button x:Name="BoardOutsideShowButton"
+                            Classes="comment-action"
+                            Command="{Binding ShowBoardOutsideCommand}"
+                            Content="{Binding BoardOutsideShowLabel}"
+                            AutomationProperties.Name="{Binding BoardOutsideShowLabel}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <Grid Grid.Row="2">
                 <TextBlock x:Name="BoardLoadingText"
                            IsVisible="{Binding IsBoardLoading}"
                            Text="{Binding BoardLoadingText}"
@@ -1207,6 +1274,14 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <Button Classes="board-show-all"
+                                    IsVisible="{Binding HasMoreCards}"
+                                    IsEnabled="{Binding CanLoadMoreCards}"
+                                    Command="{Binding LoadMoreCommand}"
+                                    CommandParameter="{Binding Id}"
+                                    Content="{Binding ShowAllLabel}"
+                                    HorizontalAlignment="Left"
+                                    Margin="4,0,8,6" />
                             <TextBlock Text="—"
                                        IsVisible="{Binding IsEmpty}"
                                        Foreground="{DynamicResource DesignDimBrush}"
@@ -4781,6 +4856,403 @@
           </Border>
         </Grid>
       </Border>
+    </Border>
+
+    <Border x:Name="BoardOutsideOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsBoardOutsideOpen}"
+            ZIndex="20">
+      <Border x:Name="BoardOutsideSheet"
+              Classes="admin-dialog-sheet"
+              Width="520"
+              MaxHeight="560"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              KeyboardNavigation.TabNavigation="Cycle"
+              AutomationProperties.Name="{Binding BoardOutsideTitle}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Row="0" Margin="20,18,20,8" Spacing="4">
+            <TextBlock Text="{Binding BoardOutsideTitle}"
+                       FontSize="{StaticResource DesignFontSizeTitle}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DesignTxBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding BoardOutsideBody}"
+                       FontSize="{StaticResource DesignFontSizeSmall}"
+                       Foreground="{DynamicResource DesignMutBrush}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <Grid Grid.Row="1" Margin="20,0,20,10">
+            <TextBlock x:Name="BoardOutsideLoadingText"
+                       IsVisible="{Binding IsBoardOutsideLoading}"
+                       Text="{Binding BoardOutsideLoadingLabel}"
+                       Foreground="{DynamicResource DesignMutBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="BoardOutsideErrorText"
+                       IsVisible="{Binding HasBoardOutsideError}"
+                       Text="{Binding BoardOutsideError}"
+                       Foreground="{DynamicResource DesignRedBrush}"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="BoardOutsideEmptyText"
+                       IsVisible="{Binding IsBoardOutsideEmpty}"
+                       Text="{Binding BoardOutsideEmptyText}"
+                       Foreground="{DynamicResource DesignDimBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+            <ScrollViewer IsVisible="{Binding HasBoardOutsideTasks}"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="BoardOutsideTasksList" ItemsSource="{Binding BoardOutsideTasks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:BoardOutsideTaskItem">
+                    <Border Classes="info-row">
+                      <Button Classes="admin-row-action"
+                              Command="{Binding OpenCommand}"
+                              CommandParameter="{Binding TaskId}"
+                              HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Left"
+                              AutomationProperties.Name="{Binding Title}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Reference}"
+                                     FontFamily="{StaticResource DesignMonoFont}"
+                                     FontSize="{StaticResource DesignFontSizeMono}"
+                                     Foreground="{DynamicResource DesignDimBrush}"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Title}"
+                                     Foreground="{DynamicResource DesignTxBrush}"
+                                     TextWrapping="Wrap"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding StatusText}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+          <Border Grid.Row="2"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0"
+                  Padding="16,10">
+            <Button x:Name="CloseBoardOutsideButton"
+                    Classes="comment-secondary"
+                    HorizontalAlignment="Right"
+                    Command="{Binding CloseBoardOutsideCommand}"
+                    Content="{Binding BoardOutsideCloseLabel}" />
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+    <Border x:Name="BoardEditorOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsBoardEditorOpen}"
+            ZIndex="21">
+      <Grid>
+      <Border x:Name="BoardEditorSheet"
+              Classes="admin-dialog-sheet"
+              Width="760"
+              MaxHeight="650"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              KeyboardNavigation.TabNavigation="Cycle"
+              AutomationProperties.Name="{Binding BoardEditorTitle}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,18,12,8">
+            <TextBlock x:Name="BoardEditorTitleText"
+                       Text="{Binding BoardEditorTitle}"
+                       FontSize="{StaticResource DesignFontSizeTitle}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DesignTxBrush}"
+                       TextWrapping="Wrap" />
+            <Button Grid.Column="1"
+                    x:Name="CloseBoardEditorButton"
+                    Classes="chrome icon-button"
+                    Command="{Binding CloseBoardEditorCommand}"
+                    IsEnabled="{Binding CanCancelBoardEditor}"
+                    ToolTip.Tip="{Binding BoardEditorCloseLabel}"
+                    AutomationProperties.Name="{Binding BoardEditorCloseLabel}">
+              <controls:MockupIcon Kind="X"
+                                   Width="12"
+                                   Height="12"
+                                   Foreground="{Binding $parent[Button].Foreground}" />
+            </Button>
+          </Grid>
+          <ScrollViewer Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,0,20,14"
+                        Spacing="12"
+                        IsEnabled="{Binding CanEditBoardEditor}">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding BoardEditorNameLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <TextBox x:Name="BoardEditorNameTextBox"
+                         Classes="field-input"
+                         Text="{Binding BoardEditorName, Mode=TwoWay}"
+                         PlaceholderText="{Binding BoardEditorNamePlaceholder}"
+                         AutomationProperties.Name="{Binding BoardEditorNameLabel}" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding BoardEditorSetsLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <TextBlock Text="{Binding BoardEditorNoSetsLabel}"
+                           IsVisible="{Binding HasBoardEditorNoSets}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap" />
+                <ItemsControl x:Name="BoardEditorSetsItems"
+                              ItemsSource="{Binding BoardEditorSets}"
+                              IsVisible="{Binding HasBoardEditorSets}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:BoardEditorSetOption">
+                      <CheckBox Theme="{StaticResource TaskerCheckBoxTheme}"
+                                Margin="0,0,14,2"
+                                Content="{Binding Name}"
+                                IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                Foreground="{DynamicResource DesignTxBrush}"
+                                AutomationProperties.Name="{Binding Name}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{Binding BoardEditorColumnsLabel}"
+                             FontSize="{StaticResource DesignFontSizeBase}"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource DesignTxBrush}"
+                             VerticalAlignment="Center" />
+                  <Button Grid.Column="1"
+                          x:Name="BoardEditorAddColumnButton"
+                          Classes="comment-secondary"
+                          Command="{Binding AddBoardEditorColumnCommand}"
+                          Content="{Binding BoardEditorAddColumnLabel}" />
+                </Grid>
+                <ItemsControl x:Name="BoardEditorColumnsItems" ItemsSource="{Binding BoardEditorColumns}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:BoardEditorColumnItem">
+                      <Border Classes="board-editor-column" Margin="0,0,0,8">
+                        <StackPanel Spacing="6">
+                          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2">
+                            <TextBox Grid.Column="0"
+                                     Classes="field-input"
+                                     Text="{Binding Name, Mode=TwoWay}"
+                                     PlaceholderText="{Binding NameLabel}"
+                                     AutomationProperties.Name="{Binding NameLabel}" />
+                            <Button Grid.Column="1"
+                                    Classes="comment-icon"
+                                    Command="{Binding MoveUpCommand}"
+                                    CommandParameter="{Binding}"
+                                    IsEnabled="{Binding CanMoveUp}"
+                                    ToolTip.Tip="{Binding MoveUpHelp}"
+                                    AutomationProperties.Name="{Binding MoveUpHelp}">
+                              <controls:MockupIcon Kind="Up"
+                                                   Width="12"
+                                                   Height="12"
+                                                   Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                            <Button Grid.Column="2"
+                                    Classes="comment-icon"
+                                    Command="{Binding MoveDownCommand}"
+                                    CommandParameter="{Binding}"
+                                    IsEnabled="{Binding CanMoveDown}"
+                                    ToolTip.Tip="{Binding MoveDownHelp}"
+                                    AutomationProperties.Name="{Binding MoveDownHelp}">
+                              <controls:MockupIcon Kind="Down"
+                                                   Width="12"
+                                                   Height="12"
+                                                   Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                            <Button Grid.Column="3"
+                                    Classes="comment-icon"
+                                    Command="{Binding RemoveCommand}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip.Tip="{Binding RemoveHelp}"
+                                    AutomationProperties.Name="{Binding RemoveHelp}">
+                              <controls:MockupIcon Kind="Trash"
+                                                   Width="12"
+                                                   Height="12"
+                                                   Foreground="{DynamicResource DesignRedBrush}" />
+                            </Button>
+                          </Grid>
+                          <StackPanel Spacing="3">
+                            <TextBlock Text="{Binding StatusesLabel}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}" />
+                            <TextBlock Text="{Binding NoStatusesLabel}"
+                                       IsVisible="{Binding HasNoStatusOptions}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignDimBrush}" />
+                            <ItemsControl ItemsSource="{Binding StatusOptions}"
+                                          IsVisible="{Binding HasStatusOptions}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:BoardEditorStatusOption">
+                                  <CheckBox Theme="{StaticResource TaskerCheckBoxTheme}"
+                                            Margin="0,0,12,2"
+                                            Content="{Binding Name}"
+                                            IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                            Foreground="{DynamicResource DesignTxBrush}"
+                                            AutomationProperties.Name="{Binding Name}" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <StackPanel Spacing="3" IsVisible="{Binding HasDropRules}">
+                            <TextBlock Text="{Binding DropLabel}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}" />
+                            <ItemsControl ItemsSource="{Binding DropRules}">
+                              <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                  <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                              </ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:BoardEditorDropRule">
+                                  <StackPanel Orientation="Horizontal"
+                                              Spacing="4"
+                                              Margin="0,0,12,4">
+                                    <TextBlock Text="{Binding SetName}"
+                                               FontSize="{StaticResource DesignFontSizeSmall}"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               VerticalAlignment="Center" />
+                                    <ComboBox Classes="create-task-menu"
+                                              ItemsSource="{Binding Choices}"
+                                              SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
+                                              MinHeight="26"
+                                              MinWidth="90"
+                                              AutomationProperties.Name="{Binding SetName}">
+                                      <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="models:BoardEditorDropChoice">
+                                          <TextBlock Text="{Binding Label}" />
+                                        </DataTemplate>
+                                      </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                          <StackPanel Spacing="3">
+                            <TextBlock Text="{Binding QueryLabel}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}" />
+                            <TextBox Classes="field-input"
+                                     Text="{Binding Query, Mode=TwoWay}"
+                                     AutomationProperties.Name="{Binding QueryLabel}" />
+                            <TextBlock Text="{Binding QueryHint}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignDimBrush}"
+                                       TextWrapping="Wrap" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <TextBlock x:Name="BoardEditorErrorText"
+                         IsVisible="{Binding HasBoardEditorError}"
+                         Text="{Binding BoardEditorError}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         Foreground="{DynamicResource DesignRedBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0"
+                  Padding="16,10">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <Button Grid.Column="0"
+                      x:Name="BoardEditorDeleteButton"
+                      Classes="comment-danger"
+                      HorizontalAlignment="Left"
+                      Command="{Binding RequestDeleteBoardCommand}"
+                      IsVisible="{Binding HasBoardEditorDeleteButton}"
+                      IsEnabled="{Binding CanDeleteBoardEditor}"
+                      Content="{Binding BoardEditorDeleteLabel}" />
+              <Button Grid.Column="1"
+                      x:Name="BoardEditorCancelButton"
+                      Classes="comment-secondary"
+                      Command="{Binding CloseBoardEditorCommand}"
+                      IsEnabled="{Binding CanCancelBoardEditor}"
+                      Content="{Binding BoardEditorCancelLabel}"
+                      Margin="8,0,0,0" />
+              <Button Grid.Column="2"
+                      x:Name="BoardEditorSaveButton"
+                      Classes="comment-primary"
+                      Command="{Binding SaveBoardEditorCommand}"
+                      IsEnabled="{Binding CanSaveBoardEditor}"
+                      Content="{Binding BoardEditorSaveLabel}"
+                      Margin="8,0,0,0" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+      <Border x:Name="BoardDeleteConfirmPanel"
+              Classes="admin-dialog-sheet"
+              Width="420"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              IsVisible="{Binding IsBoardDeleteConfirmOpen}"
+              ZIndex="2">
+        <StackPanel Margin="20,18" Spacing="10">
+          <TextBlock Text="{Binding BoardEditorDeleteTitle}"
+                     FontSize="{StaticResource DesignFontSizeBase}"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource DesignTxBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock Text="{Binding BoardEditorDeleteBody}"
+                     FontSize="{StaticResource DesignFontSizeSmall}"
+                     Foreground="{DynamicResource DesignMutBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock x:Name="BoardDeleteErrorText"
+                     IsVisible="{Binding HasBoardEditorError}"
+                     Text="{Binding BoardEditorError}"
+                     FontSize="{StaticResource DesignFontSizeSmall}"
+                     Foreground="{DynamicResource DesignRedBrush}"
+                     TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button x:Name="BoardDeleteCancelButton"
+                    Classes="comment-secondary"
+                    Command="{Binding CancelDeleteBoardCommand}"
+                    IsEnabled="{Binding CanCancelBoardDelete}"
+                    Content="{Binding BoardEditorCancelLabel}" />
+            <Button x:Name="BoardDeleteConfirmButton"
+                    Classes="comment-primary danger"
+                    Command="{Binding ConfirmDeleteBoardCommand}"
+                    IsEnabled="{Binding CanConfirmBoardDelete}"
+                    Content="{Binding BoardEditorDeleteLabel}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      </Grid>
     </Border>
 
   </Grid>

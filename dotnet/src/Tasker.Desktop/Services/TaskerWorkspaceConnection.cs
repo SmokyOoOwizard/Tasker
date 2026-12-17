@@ -175,6 +175,67 @@ public interface ITaskerBoardSource
         Guid boardId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Board metadata plus only the first page of every column (lazy board).</summary>
+    Task<TaskerBoardData?> GetBoardPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        int columnLimit,
+        string? query,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Board metadata without any tasks — used for cheap incremental refreshes.</summary>
+    Task<TaskerBoardData?> GetBoardInfoAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardColumnPage> GetBoardColumnTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        string? query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+
+    Task<int> GetProjectTaskCountAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardColumnPage> GetProjectTasksByTypesAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardSummary> CreateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerBoardDraft draft,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardSummary> UpdateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        TaskerBoardDraft draft,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        string version,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
         string workspaceKey,
         Guid projectId,
@@ -632,6 +693,121 @@ public sealed class TaskerWorkspaceConnection :
             ? null
             : await client.GetBoardAsync(workspaceKey, projectId, boardId, cancellationToken)
                 .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerBoardData?> GetBoardPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        int columnLimit,
+        string? query,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.GetBoardPageAsync(workspaceKey, projectId, boardId, columnLimit, query, cancellationToken)
+                .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerBoardData?> GetBoardInfoAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.GetBoardInfoAsync(workspaceKey, projectId, boardId, cancellationToken)
+                .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerBoardColumnPage> GetBoardColumnTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        string? query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.GetBoardColumnTasksAsync(
+            workspaceKey,
+            projectId,
+            boardId,
+            columnId,
+            query,
+            offset,
+            limit,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<int> GetProjectTaskCountAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? 0
+            : await client.GetProjectTaskCountAsync(workspaceKey, projectId, typeIds, cancellationToken)
+                .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerBoardColumnPage> GetProjectTasksByTypesAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.GetProjectTasksByTypesAsync(
+            workspaceKey,
+            projectId,
+            typeIds,
+            offset,
+            limit,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerBoardSummary> CreateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerBoardDraft draft,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.CreateBoardAsync(workspaceKey, projectId, draft, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerBoardSummary> UpdateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        TaskerBoardDraft draft,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.UpdateBoardAsync(workspaceKey, projectId, boardId, draft, version, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task DeleteBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await client.DeleteBoardAsync(workspaceKey, projectId, boardId, version, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(

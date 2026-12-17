@@ -557,6 +557,36 @@
     <Setter Property="Opacity" Value="0.4" />
   </Style>
 
+  <Style Selector="Border.board-editor-column">
+    <Setter Property="Background" Value="{DynamicResource DesignBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+  <Style Selector="TextBox.board-query-input">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
+  <Style Selector="Button.board-show-all">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.board-show-all:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.board-show-all:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+
   <Style Selector="Button.board-retry">
     <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
     <Setter Property="Background" Value="Transparent" />
