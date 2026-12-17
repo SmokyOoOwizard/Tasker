@@ -22,6 +22,7 @@ public enum MockupIconKind
     Trash,
     Back,
     ChevronDown,
+    ChevronRight,
     Warn,
     Lock,
     Pen,
@@ -145,6 +146,9 @@ public sealed class MockupIcon : Control
                 break;
             case MockupIconKind.ChevronDown:
                 Polyline(context, (3.5, 6), (8, 10.5), (12.5, 6));
+                break;
+            case MockupIconKind.ChevronRight:
+                Polyline(context, (6, 3.5), (10.5, 8), (6, 12.5));
                 break;
             case MockupIconKind.Warn:
                 context.DrawGeometry(null, _pen, BuildPolygon((8, 2.5), (14, 13), (2, 13)));

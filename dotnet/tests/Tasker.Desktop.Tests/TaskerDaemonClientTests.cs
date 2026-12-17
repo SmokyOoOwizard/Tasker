@@ -176,6 +176,7 @@ public sealed class TaskerDaemonClientTests
         var taskOne = Guid.Parse("55555555-eeee-eeee-eeee-555555555555");
         var taskTwo = Guid.Parse("66666666-ffff-ffff-ffff-666666666666");
         var taskType = Guid.Parse("77777777-1111-1111-1111-777777777777");
+        var fieldId = Guid.Parse("99999999-9999-9999-9999-999999999999");
         var taskRequests = new List<int>();
         var handler = new StubHandler((_, body) =>
         {
@@ -217,12 +218,14 @@ public sealed class TaskerDaemonClientTests
             }
 
             Assert.Contains("query Tasks", query);
+            Assert.Contains("description", query);
+            Assert.Contains("fields { fieldId values }", query);
             taskRequests.Add(offset);
             return offset == 0
                 ? JsonResponse(
                     """
                     {"data":{"project":{"tasks":{"totalCount":2,"offset":0,"limit":100,"data":[
-                      {"id":"55555555-eeee-eeee-eeee-555555555555","title":"First task","statusId":"11111111-aaaa-aaaa-aaaa-111111111111","typeId":"77777777-1111-1111-1111-777777777777","seriesNumbers":[{"seriesId":"44444444-dddd-dddd-dddd-444444444444","number":7}],"updatedAt":"2026-12-17T10:20:30.000000Z"}
+                      {"id":"55555555-eeee-eeee-eeee-555555555555","title":"First task","description":"Searchable description","statusId":"11111111-aaaa-aaaa-aaaa-111111111111","typeId":"77777777-1111-1111-1111-777777777777","seriesNumbers":[{"seriesId":"44444444-dddd-dddd-dddd-444444444444","number":7}],"fields":[{"fieldId":"99999999-9999-9999-9999-999999999999","values":["Alpha","Beta"]}],"updatedAt":"2026-12-17T10:20:30.000000Z"}
                     ]}}}}
                     """)
                 : JsonResponse(
@@ -247,7 +250,13 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal(taskType, taskList.Tasks[0].TypeId);
         Assert.Equal(series, taskList.Tasks[0].SeriesNumbers[0].SeriesId);
         Assert.Equal(7, taskList.Tasks[0].SeriesNumbers[0].Number);
+        Assert.Equal("Searchable description", taskList.Tasks[0].Description);
+        var field = Assert.Single(taskList.Tasks[0].Fields!);
+        Assert.Equal(fieldId, field.FieldId);
+        Assert.Equal(["Alpha", "Beta"], field.Values);
         Assert.Equal(taskTwo, taskList.Tasks[1].Id);
+        Assert.Null(taskList.Tasks[1].Description);
+        Assert.Null(taskList.Tasks[1].Fields);
         Assert.Equal([0, 1], taskRequests);
         Assert.Equal(5, handler.Requests.Count);
         Assert.All(handler.Requests, request => Assert.Equal("/w/TaskerNew/api/graphql", request.Path));
