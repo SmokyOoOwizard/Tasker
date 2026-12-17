@@ -19,6 +19,68 @@
         Icon="/Assets/tasker.png"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="34">
+  <Window.Resources>
+    <ControlTheme x:Key="TaskerCheckBoxTheme" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+      <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Grid ColumnDefinitions="Auto,*">
+              <Border x:Name="TaskerCheckBoxBorder"
+                      Width="16"
+                      Height="16"
+                      CornerRadius="4"
+                      BorderThickness="1"
+                      BorderBrush="{DynamicResource DesignLine2Brush}"
+                      Background="Transparent"
+                      VerticalAlignment="Center">
+                <Path x:Name="TaskerCheckGlyph"
+                      Width="10"
+                      Height="10"
+                      Data="M 1,4 L 3.6,6.6 L 9,1.4"
+                      Stretch="Uniform"
+                      Stroke="{DynamicResource DesignOnAccBrush}"
+                      StrokeThickness="1.8"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      IsVisible="False" />
+              </Border>
+              <ContentPresenter Grid.Column="1"
+                                Margin="7,0,0,0"
+                                VerticalAlignment="Center"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#TaskerCheckBoxBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource DesignMutBrush}" />
+      </Style>
+      <Style Selector="^:checked /template/ Border#TaskerCheckBoxBorder">
+        <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+      </Style>
+      <Style Selector="^:checked:pointerover /template/ Border#TaskerCheckBoxBorder">
+        <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+      </Style>
+      <Style Selector="^:checked /template/ Path#TaskerCheckGlyph">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#TaskerCheckBoxBorder">
+        <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.5" />
+      </Style>
+    </ControlTheme>
+  </Window.Resources>
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource DesignBgBrush}">
     <!-- The 34 px workspace strip is the first row of the macOS window. Padding is 12 px on
          Windows/Linux because there are no traffic lights; macOS uses 80 px for them. -->
@@ -2614,6 +2676,7 @@
                            FontSize="{StaticResource DesignFontSizeSmall}"
                            Foreground="{DynamicResource DesignMutBrush}" />
                 <ComboBox x:Name="OwnFieldTypeComboBox"
+                          Classes="create-task-menu"
                           ItemsSource="{Binding OwnFieldTypeOptions}"
                           SelectedItem="{Binding OwnFieldSelectedTypeOption, Mode=TwoWay}"
                           IsEnabled="{Binding CanSaveOwnField}"
@@ -2632,6 +2695,7 @@
                            FontSize="{StaticResource DesignFontSizeSmall}"
                            Foreground="{DynamicResource DesignMutBrush}" />
                 <ComboBox x:Name="OwnFieldEnumComboBox"
+                          Classes="create-task-menu"
                           ItemsSource="{Binding OwnFieldEnumOptions}"
                           SelectedItem="{Binding OwnFieldSelectedEnumOption, Mode=TwoWay}"
                           IsEnabled="{Binding CanSaveOwnField}"
@@ -2653,11 +2717,13 @@
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="16">
                 <CheckBox x:Name="OwnFieldMultipleCheckBox"
+                          Theme="{StaticResource TaskerCheckBoxTheme}"
                           IsChecked="{Binding OwnFieldMultipleDraft, Mode=TwoWay}"
                           Content="{Binding OwnFieldMultipleLabel}"
                           Foreground="{DynamicResource DesignTxBrush}"
                           IsEnabled="{Binding CanSaveOwnField}" />
                 <CheckBox x:Name="OwnFieldRequiredCheckBox"
+                          Theme="{StaticResource TaskerCheckBoxTheme}"
                           IsChecked="{Binding OwnFieldRequiredDraft, Mode=TwoWay}"
                           Content="{Binding OwnFieldRequiredLabel}"
                           Foreground="{DynamicResource DesignTxBrush}"
@@ -2679,12 +2745,14 @@
                          IsEnabled="{Binding CanSaveOwnField}"
                          AutomationProperties.Name="{Binding OwnFieldValueLabel}" />
                 <CheckBox x:Name="OwnFieldBoolCheckBox"
+                          Theme="{StaticResource TaskerCheckBoxTheme}"
                           IsVisible="{Binding OwnFieldIsBool}"
                           IsChecked="{Binding OwnFieldBoolDraft, Mode=TwoWay}"
                           Content="{Binding OwnFieldBoolDisplay}"
                           Foreground="{DynamicResource DesignTxBrush}"
                           IsEnabled="{Binding CanSaveOwnField}" />
                 <ComboBox x:Name="OwnFieldEnumValueComboBox"
+                          Classes="create-task-menu"
                           IsVisible="{Binding OwnFieldIsSingleEnum}"
                           ItemsSource="{Binding OwnFieldEnumValueOptions}"
                           SelectedItem="{Binding OwnFieldSelectedEnumValueOption, Mode=TwoWay}"
@@ -2703,7 +2771,8 @@
                               ItemsSource="{Binding OwnFieldEnumValueChoices}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="models:TaskFieldEnumChoice">
-                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                      <CheckBox Theme="{StaticResource TaskerCheckBoxTheme}"
+                                IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                 Content="{Binding Name}"
                                 Foreground="{DynamicResource DesignTxBrush}" />
                     </DataTemplate>
