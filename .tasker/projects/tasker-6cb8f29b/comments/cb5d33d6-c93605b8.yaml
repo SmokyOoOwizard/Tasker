@@ -1,0 +1,13 @@
+formatVersion: 13
+id: c93605b8-cd52-4bf1-aec0-d3636dea2425
+taskId: cb5d33d6-0fc1-4f6e-bb76-b6bf075e0c82
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T12:44:40.6101906+00:00
+body: |-
+  TSK-310 готова к проверке. Commit `0bf066b5` (fast-forward в эпик); после merge TSK-289 финальный эпик — 676/676 тестов, 1271 ключ.
+
+  Реализовано: нормализованный кэш `id → TaskerTaskSummary` в VM (синхронизация в ApplySnapshot/LoadMore/патче). Для live-батча из task-событий по уже загруженным задачам: один `GetTaskAsync` на уникальный id, summary пересобирается из Details (fields из FieldViews, version/CreatedAt), строка патчится на месте без RefreshAsync/LoadMore — на 300 задачах 1 detail-запрос вместо Refresh+2 страниц; delete локально уменьшает totalCount/Stats и обновляет пагинатор `SyncLoadedTaskList`, чтобы следующий LoadMore шёл с правильного offset. Fallback (прежний TSK-296) для новых/вне загруженного окна, не-task сущностей, projectId=null/ошибка GetTaskAsync; unknown id — no-op. TSK-298 переиспользует prefetched Details без второго запроса; доска получает incremental refresh по dirty id. +6 тестов (300 задач/поиск/скролл/delete/unknown/new/error/foreign/card draft/load-more connection/headless scroll). README.
+
+  Живой прогон: при активном `.Status == "Бэклог"` и 44/44 изменил title TSK-1 через CLI → строка обновилась до `Миграции БД [live 310]`, query и 44/44 сохранены; затем title возвращён. Скриншот `live-tsk310-live-patch-taskquery.png`. Ограничение: точечно патчатся только task-события по загруженным задачам; остальные сущности/новые задачи — fallback с N запросами страниц (TSK-312); total при delete корректен локально, authoritative после снимка. Задача — Review.
