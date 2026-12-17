@@ -226,7 +226,7 @@ public sealed class AdministrationViewModelTests : IDisposable
         Assert.True(vm.CanRefreshAdmin);
         Assert.Equal("Admin panel", vm.AdminScreenTitle);
         Assert.Equal("Loading the admin panel…", vm.AdminLoadingText);
-        Assert.Equal("Read-only view of users, agents and tokens.", vm.AdminReadOnlyHint);
+        Assert.Equal("Agents, rights, tokens and profile.", vm.AdminHint);
         Assert.Equal(
             ["Profile", "Users", "Agents", "Tokens"],
             vm.AdminSections.Select(section => section.Title));
@@ -377,6 +377,482 @@ public sealed class AdministrationViewModelTests : IDisposable
         Assert.False(source.SettingsCancelled[1].IsCancellationRequested);
     }
 
+    [Fact]
+    public async Task Admin_agent_create_rename_rights_and_delete_roundtrip()
+    {
+        var fixture = new AdministrationFixture();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var agents = new List<TaskerAdminAgent>
+        {
+            new(fixture.AgentCoderId, "Coder", createdAt, "v1", new TaskerUserRights(true, false, false, true), []),
+            new(fixture.AgentReviewerId, "Reviewer", createdAt, "v1", new TaskerUserRights(false, false, false, false), []),
+        };
+        var newAgentId = Guid.NewGuid();
+        var source = new AdministrationTestSource
+        {
+            Snapshot = fixture.Snapshot(),
+            AdminDataHandler = (_, _) => Task.FromResult<TaskerAdminData?>(
+                new TaskerAdminData(null, fixture.Admin().Users, agents.ToArray(), TokensAvailable: false)),
+            CreateAgentHandler = (_, username) =>
+            {
+                var created = new TaskerAdminAgent(newAgentId, username, createdAt, "v1", null, []);
+                agents.Add(created);
+                return Task.FromResult(new TaskerAdminUser(
+                    newAgentId, username, "agent", null, null, false, createdAt, "v1", true));
+            },
+            UpdateAgentHandler = (_, id, username, rights, version) =>
+            {
+                var index = agents.FindIndex(agent => agent.Id == id);
+                var current = agents[index];
+                var updated = current with
+                {
+                    Username = username ?? current.Username,
+                    Rights = rights ?? current.Rights,
+                    Version = version + "-next",
+                };
+                agents[index] = updated;
+                return Task.FromResult(new TaskerAdminUser(
+                    updated.Id,
+                    updated.Username,
+                    "agent",
+                    null,
+                    null,
+                    false,
+                    updated.CreatedAt,
+                    updated.Version,
+                    true,
+                    updated.Rights));
+            },
+            DeleteAgentHandler = (_, id, _) =>
+            {
+                agents.RemoveAll(agent => agent.Id == id);
+                return Task.CompletedTask;
+            },
+        };
+        var profile = new FakeLocalProfileStore { SystemName = "sys-user" };
+        var vm = CreateViewModel(source, AppSection.Admin, profile);
+        await vm.RefreshNowAsync();
+
+        Assert.True(vm.IsAdminReady);
+        Assert.Equal("Agents, rights, tokens and profile.", vm.AdminHint);
+        Assert.True(vm.IsAdminLocalProfileVisible);
+        Assert.Equal("sys-user", vm.AdminProfileName);
+        Assert.False(vm.IsAdminBusy);
+        Assert.False(vm.IsAdminDialogOpen);
+        var agentsSection = vm.AdminSections.Single(section => section.Title == "Agents");
+        var createAgent = Assert.Single(agentsSection.Actions);
+        Assert.Equal("Create agent", createAgent.Label);
+        Assert.True(createAgent.IsEnabled);
+        Assert.Same(vm.BeginCreateAdminAgentCommand, createAgent.Command);
+        var coderRow = agentsSection.Rows.Single(row => row.Title == "Coder");
+        Assert.Equal(["Rights", "Rename", "Delete"], coderRow.Actions.Select(action => action.Label));
+        Assert.Equal("Rights: Coder", coderRow.Actions[0].AutomationName);
+        Assert.True(coderRow.Actions[2].IsDestructive);
+
+        // Create: empty and unchanged names cannot be submitted.
+        vm.BeginCreateAdminAgentCommand.Execute(null);
+        Assert.True(vm.IsAdminDialogOpen);
+        Assert.True(vm.IsAdminAgentEditorOpen);
+        Assert.Equal("Create agent", vm.AdminDialogTitle);
+        Assert.Equal("Create agent", vm.AdminDialogSubmitLabel);
+        Assert.False(vm.CanSubmitAdminDialog);
+        vm.AdminAgentNameDraft = "   ";
+        Assert.False(vm.CanSubmitAdminDialog);
+        vm.AdminAgentNameDraft = "NewBot";
+        Assert.True(vm.CanSubmitAdminDialog);
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsAdminDialogOpen);
+        Assert.Equal(("TaskerNew", "NewBot"), Assert.Single(source.CreateAgentCalls));
+        Assert.Equal("Agent created: NewBot", vm.AdminActionMessage);
+        Assert.False(vm.IsAdminActionError);
+        Assert.Equal(2, source.AdminCalls.Count);
+        Assert.Contains(
+            vm.AdminSections.Single(section => section.Title == "Agents").Rows,
+            row => row.Title == "NewBot");
+
+        // Rename: the original name disables Save until something changes.
+        vm.BeginRenameAdminAgentCommand.Execute(newAgentId);
+        Assert.Equal("Rename", vm.AdminDialogTitle);
+        Assert.Equal("Save", vm.AdminDialogSubmitLabel);
+        Assert.Equal("NewBot", vm.AdminAgentNameDraft);
+        Assert.False(vm.CanSubmitAdminDialog);
+        vm.AdminAgentNameDraft = "RenamedBot";
+        Assert.True(vm.CanSubmitAdminDialog);
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsAdminDialogOpen);
+        var renameCall = source.UpdateAgentCalls[^1];
+        Assert.Equal(("TaskerNew", newAgentId, "RenamedBot", "v1"), (
+            renameCall.WorkspaceKey,
+            renameCall.AgentId,
+            renameCall.Username,
+            renameCall.Version));
+        Assert.Null(renameCall.Rights);
+        Assert.Equal("Agent renamed: RenamedBot", vm.AdminActionMessage);
+        Assert.Contains(
+            vm.AdminSections.Single(section => section.Title == "Agents").Rows,
+            row => row.Title == "RenamedBot");
+
+        // Rights: local folder-wide rights, quick "allow all"/"deny all" and a fresh version.
+        vm.BeginAdminRightsCommand.Execute(fixture.AgentCoderId);
+        Assert.True(vm.IsAdminRightsDialogOpen);
+        Assert.Equal("Rights of the agent “Coder”", vm.AdminDialogTitle);
+        Assert.Equal(
+            "The rights apply to all projects of the folder and are stored in the agent file in .tasker.",
+            vm.AdminRightsScope);
+        Assert.True(vm.AdminRightsEditTasksDraft);
+        Assert.False(vm.AdminRightsDeleteTasksDraft);
+        Assert.False(vm.AdminRightsConfigureProjectDraft);
+        Assert.True(vm.AdminRightsManageSeriesDraft);
+        vm.DenyAllAdminRightsCommand.Execute(null);
+        Assert.False(vm.AdminRightsEditTasksDraft);
+        Assert.False(vm.AdminRightsManageSeriesDraft);
+        vm.AllowAllAdminRightsCommand.Execute(null);
+        Assert.True(vm.AdminRightsEditTasksDraft);
+        Assert.True(vm.AdminRightsDeleteTasksDraft);
+        Assert.True(vm.AdminRightsConfigureProjectDraft);
+        Assert.True(vm.AdminRightsManageSeriesDraft);
+        vm.AllowAllAdminRightsCommand.Execute(null);
+        vm.AllowAllAdminRightsCommand.Execute(null);
+        Assert.True(vm.AdminRightsDeleteTasksDraft);
+        vm.AdminRightsConfigureProjectDraft = false;
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsAdminRightsDialogOpen);
+        var rightsCall = source.UpdateAgentCalls[^1];
+        Assert.Equal(fixture.AgentCoderId, rightsCall.AgentId);
+        Assert.Null(rightsCall.Username);
+        Assert.Equal("v1", rightsCall.Version);
+        Assert.Equal(new TaskerUserRights(true, true, false, true), rightsCall.Rights);
+        Assert.Equal("Agent rights changed: Coder", vm.AdminActionMessage);
+        var updatedCoder = vm.AdminSections.Single(section => section.Title == "Agents")
+            .Rows.Single(row => row.Title == "Coder");
+        Assert.Contains("rights: 3 of 4", updatedCoder.Subtitle);
+
+        // Delete: confirmation shows the agent name and uses the refreshed version.
+        vm.BeginDeleteAdminAgentCommand.Execute(fixture.AgentCoderId);
+        Assert.True(vm.IsAdminDeleteDialogOpen);
+        Assert.Equal("Delete the agent?", vm.AdminDialogTitle);
+        Assert.Equal(
+            "The agent “Coder” will be deleted along with its project memberships. A Claude connected as this agent will stop working.",
+            vm.AdminDeleteBody);
+        Assert.Equal("Delete", vm.AdminDialogSubmitLabel);
+        Assert.True(vm.IsAdminDialogDestructive);
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsAdminDialogOpen);
+        var deleteCall = Assert.Single(source.DeleteAgentCalls);
+        Assert.Equal(("TaskerNew", fixture.AgentCoderId, "v1-next"), deleteCall);
+        Assert.Equal("Agent deleted: Coder", vm.AdminActionMessage);
+        Assert.DoesNotContain(
+            vm.AdminSections.Single(section => section.Title == "Agents").Rows,
+            row => row.Title == "Coder");
+        Assert.Equal(5, source.AdminCalls.Count);
+    }
+
+    [Fact]
+    public async Task Admin_mutations_block_on_busy_and_reload_after_409_before_retry()
+    {
+        var fixture = new AdministrationFixture();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var agents = new List<TaskerAdminAgent>
+        {
+            new(fixture.AgentCoderId, "Coder", createdAt, "v1", new TaskerUserRights(true, false, false, true), []),
+        };
+        var source = new AdministrationTestSource
+        {
+            Snapshot = fixture.Snapshot(),
+            AdminDataHandler = (_, _) => Task.FromResult<TaskerAdminData?>(
+                new TaskerAdminData(null, fixture.Admin().Users, agents.ToArray(), TokensAvailable: false)),
+        };
+        var vm = CreateViewModel(source, AppSection.Admin);
+        await vm.RefreshNowAsync();
+
+        // Busy: dialog cannot be submitted or cancelled and every row action is disabled.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<TaskerAdminUser>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.CreateAgentHandler = (_, username) =>
+        {
+            started.TrySetResult();
+            return gate.Task;
+        };
+        vm.BeginCreateAdminAgentCommand.Execute(null);
+        vm.AdminAgentNameDraft = "SlowBot";
+        var submit = vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(vm.IsAdminBusy);
+        Assert.True(vm.IsAdminDialogOpen);
+        Assert.False(vm.CanSubmitAdminDialog);
+        Assert.False(vm.CanCancelAdminDialog);
+        Assert.False(vm.CanRefreshAdmin);
+        var busyAgents = vm.AdminSections.Single(section => section.Title == "Agents");
+        Assert.All(busyAgents.Actions, action => Assert.False(action.IsEnabled));
+        Assert.All(busyAgents.Rows.SelectMany(row => row.Actions), action => Assert.False(action.IsEnabled));
+        vm.CloseAdminDialogCommand.Execute(null);
+        Assert.True(vm.IsAdminDialogOpen);
+        gate.SetResult(new TaskerAdminUser(
+            Guid.NewGuid(), "SlowBot", "agent", null, null, false, createdAt, "v1", true));
+        await submit.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(vm.IsAdminBusy);
+        Assert.False(vm.IsAdminDialogOpen);
+
+        // 409: reload the agent (new version), keep the dialog and allow a retry.
+        var attempts = 0;
+        source.UpdateAgentHandler = (_, id, username, _, version) =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                agents[0] = agents[0] with { Version = "v2" };
+                return Task.FromException<TaskerAdminUser>(
+                    new TaskerApiException("The agent was changed", "entity.modified", 409));
+            }
+
+            var updated = agents[0] with { Username = username ?? agents[0].Username };
+            agents[0] = updated;
+            return Task.FromResult(new TaskerAdminUser(
+                updated.Id,
+                updated.Username,
+                "agent",
+                null,
+                null,
+                false,
+                updated.CreatedAt,
+                version + "-next",
+                true,
+                updated.Rights));
+        };
+        vm.BeginRenameAdminAgentCommand.Execute(fixture.AgentCoderId);
+        vm.AdminAgentNameDraft = "Coder 2";
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, attempts);
+        Assert.True(vm.IsAdminDialogOpen);
+        Assert.True(vm.HasAdminDialogError);
+        Assert.Equal("The agent was changed", vm.AdminDialogError);
+        Assert.False(vm.IsAdminBusy);
+        Assert.True(vm.CanSubmitAdminDialog);
+        Assert.Equal(3, source.AdminCalls.Count);
+
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, attempts);
+        Assert.False(vm.IsAdminDialogOpen);
+        Assert.False(vm.HasAdminDialogError);
+        Assert.Equal(["v1", "v2"], source.UpdateAgentCalls.Select(call => call.Version));
+        Assert.Equal("Coder 2", agents[0].Username);
+        Assert.Equal("Agent renamed: Coder 2", vm.AdminActionMessage);
+        Assert.False(vm.IsAdminActionError);
+    }
+
+    [Fact]
+    public async Task Local_admin_enables_agents_and_profile_but_marks_tokens_and_account_server_only()
+    {
+        var fixture = new AdministrationFixture();
+        var localSource = new AdministrationTestSource
+        {
+            Snapshot = fixture.Snapshot(),
+            AdminDataHandler = (_, _) => Task.FromResult<TaskerAdminData?>(fixture.LocalAdmin()),
+        };
+        var vm = CreateViewModel(localSource, AppSection.Admin);
+        await vm.RefreshNowAsync();
+
+        Assert.True(vm.IsAdminReady);
+        Assert.True(vm.IsAdminLocalProfileVisible);
+        Assert.Equal(
+            "Account, email and password are available only on the server.",
+            vm.AdminProfileServerOnlyNote);
+        var agents = vm.AdminSections.Single(section => section.Title == "Agents");
+        Assert.Contains(agents.Rows[0].Actions, action => action.Label == "Rights");
+        Assert.DoesNotContain(agents.Rows.SelectMany(row => row.Actions), action => action.Label == "Issue token");
+        var tokens = vm.AdminSections.Single(section => section.Title == "Tokens");
+        Assert.Equal("Tokens are available only on the server.", tokens.EmptyText);
+        vm.BeginIssueAdminTokenCommand.Execute(fixture.AgentCoderId);
+        Assert.False(vm.IsAdminDialogOpen);
+        await vm.DisposeAsync();
+
+        // Server-shaped data (me is present): tokens are listed and manageable, rights are
+        // not edited on the agent record (they belong to project memberships there).
+        var serverSource = new AdministrationTestSource
+        {
+            Snapshot = fixture.Snapshot(),
+            AdminDataHandler = (_, _) => Task.FromResult<TaskerAdminData?>(fixture.Admin()),
+        };
+        var serverVm = CreateViewModel(serverSource, AppSection.Admin);
+        await serverVm.RefreshNowAsync();
+
+        Assert.False(serverVm.IsAdminLocalProfileVisible);
+        Assert.Equal(
+            ["Profile", "Users", "Agents", "Tokens"],
+            serverVm.AdminSections.Select(section => section.Title));
+        var serverAgents = serverVm.AdminSections.Single(section => section.Title == "Agents");
+        Assert.DoesNotContain(serverAgents.Rows.SelectMany(row => row.Actions), action => action.Label == "Rights");
+        Assert.Contains(serverAgents.Rows[0].Actions, action => action.Label == "Issue token");
+        var serverTokens = serverVm.AdminSections.Single(section => section.Title == "Tokens");
+        Assert.Contains(
+            serverTokens.Rows.Single(row => row.Title == "Coder · Claude").Actions,
+            action => action.Label == "Revoke token");
+        Assert.Empty(serverTokens.Rows.Single(row => row.Title == "Coder · Old token").Actions);
+        Assert.Empty(serverTokens.Rows.Single(row => row.Title == "Reviewer · Expired").Actions);
+    }
+
+    [Fact]
+    public async Task Admin_token_issue_shows_secret_once_and_revoke_confirms()
+    {
+        var fixture = new AdministrationFixture();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var agents = fixture.Admin().Agents.ToList();
+        var source = new AdministrationTestSource
+        {
+            Snapshot = fixture.Snapshot(),
+            AdminDataHandler = (_, _) => Task.FromResult<TaskerAdminData?>(
+                fixture.Admin() with { Agents = agents.ToArray() }),
+            CreateAgentTokenHandler = (_, agentId, name, expiresAt) =>
+            {
+                var info = new TaskerAgentToken(
+                    Guid.NewGuid(), agentId, name, "tsk_new", createdAt, expiresAt, null, null);
+                var index = agents.FindIndex(agent => agent.Id == agentId);
+                agents[index] = agents[index] with { Tokens = [.. agents[index].Tokens, info] };
+                return Task.FromResult(new TaskerIssuedAgentToken("tsk_new_secret_value", info));
+            },
+            RevokeAgentTokenHandler = (_, agentId, tokenId) =>
+            {
+                var index = agents.FindIndex(agent => agent.Id == agentId);
+                agents[index] = agents[index] with
+                {
+                    Tokens = agents[index].Tokens
+                        .Select(token => token.Id == tokenId ? token with { RevokedAt = createdAt } : token)
+                        .ToArray(),
+                };
+                return Task.CompletedTask;
+            },
+        };
+        var vm = CreateViewModel(source, AppSection.Admin);
+        await vm.RefreshNowAsync();
+
+        vm.BeginIssueAdminTokenCommand.Execute(fixture.AgentCoderId);
+        Assert.True(vm.IsAdminTokenDialogOpen);
+        Assert.Equal("New token for “Coder”", vm.AdminDialogTitle);
+        Assert.Equal("Issue token", vm.AdminDialogSubmitLabel);
+        Assert.Equal(4, vm.AdminTokenLifetimes.Count);
+        Assert.Equal("No expiry", vm.SelectedAdminTokenLifetime!.Label);
+        Assert.False(vm.CanSubmitAdminDialog);
+        vm.AdminTokenNameDraft = "   ";
+        Assert.False(vm.CanSubmitAdminDialog);
+        vm.AdminTokenNameDraft = "Laptop";
+        Assert.True(vm.CanSubmitAdminDialog);
+        vm.SelectedAdminTokenLifetime = vm.AdminTokenLifetimes.Single(option => option.Days == 30);
+        var before = DateTimeOffset.UtcNow;
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsAdminDialogOpen);
+        var tokenCall = Assert.Single(source.CreateTokenCalls);
+        Assert.Equal(("TaskerNew", fixture.AgentCoderId, "Laptop"), (
+            tokenCall.WorkspaceKey,
+            tokenCall.AgentId,
+            tokenCall.Name));
+        Assert.NotNull(tokenCall.ExpiresAt);
+        Assert.InRange(
+            tokenCall.ExpiresAt!.Value - before,
+            TimeSpan.FromDays(30) - TimeSpan.FromMinutes(1),
+            TimeSpan.FromDays(30) + TimeSpan.FromMinutes(1));
+        Assert.Equal(2, source.AdminCalls.Count);
+        Assert.True(vm.HasAdminIssuedToken);
+        Assert.Equal("tsk_new_secret_value", vm.AdminIssuedTokenValue);
+        Assert.Equal("Token “Laptop” issued.", vm.AdminIssuedTokenTitle);
+        Assert.Equal("Copy it now: it will not be shown again.", vm.AdminIssuedTokenCopyNowHint);
+        Assert.Contains(
+            vm.AdminSections.Single(section => section.Title == "Tokens").Rows,
+            row => row.Title == "Coder · Laptop");
+        string? copied = null;
+        vm.CopyTextRequested += text => copied = text;
+        vm.CopyAdminIssuedTokenCommand.Execute(null);
+        Assert.Equal("tsk_new_secret_value", copied);
+        vm.DismissAdminIssuedTokenCommand.Execute(null);
+        Assert.False(vm.HasAdminIssuedToken);
+        Assert.Equal(string.Empty, vm.AdminIssuedTokenValue);
+
+        // Inactive tokens cannot be revoked again; active ones ask for confirmation.
+        vm.BeginRevokeAdminTokenCommand.Execute(fixture.TokenOldId);
+        Assert.False(vm.IsAdminDialogOpen);
+        vm.BeginRevokeAdminTokenCommand.Execute(fixture.TokenClaudeId);
+        Assert.True(vm.IsAdminRevokeDialogOpen);
+        Assert.Equal("Revoke token", vm.AdminDialogTitle);
+        Assert.Equal(
+            "Revoke token “Claude”? An agent using it will lose access immediately.",
+            vm.AdminRevokeBody);
+        Assert.True(vm.IsAdminDialogDestructive);
+        await vm.SubmitAdminDialogCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsAdminDialogOpen);
+        Assert.Equal(
+            ("TaskerNew", fixture.AgentCoderId, fixture.TokenClaudeId),
+            Assert.Single(source.RevokeTokenCalls));
+        Assert.Equal("Token “Claude” revoked", vm.AdminActionMessage);
+        Assert.Empty(
+            vm.AdminSections.Single(section => section.Title == "Tokens")
+                .Rows.Single(row => row.Title == "Coder · Claude")
+                .Actions);
+        Assert.True(vm.HasAdminIssuedToken == false);
+    }
+
+    [Fact]
+    public async Task Local_admin_profile_saves_resets_and_validates_local_name()
+    {
+        var fixture = new AdministrationFixture();
+        var profile = new FakeLocalProfileStore { SystemName = "sys-user" };
+        var source = new AdministrationTestSource
+        {
+            Snapshot = fixture.Snapshot(),
+            AdminDataHandler = (_, _) => Task.FromResult<TaskerAdminData?>(fixture.LocalAdmin()),
+        };
+        var vm = CreateViewModel(source, AppSection.Admin, profile);
+        await vm.RefreshNowAsync();
+
+        Assert.Equal("Profile", vm.AdminProfileTitle);
+        Assert.Equal("Name", vm.AdminProfileNameLabel);
+        Assert.Equal("sys-user", vm.AdminProfileName);
+        Assert.Equal("Empty means the system user name: sys-user.", vm.AdminProfileHint);
+        Assert.False(vm.CanSaveAdminProfile);
+        Assert.False(vm.CanResetAdminProfile);
+        Assert.False(vm.HasAdminProfileMessage);
+
+        vm.AdminProfileName = "  Ivan  ";
+        Assert.True(vm.CanSaveAdminProfile);
+        vm.SaveAdminProfileCommand.Execute(null);
+        Assert.Equal("Ivan", profile.ConfiguredName);
+        Assert.Equal("Ivan", vm.AdminProfileName);
+        Assert.Equal("Name: Ivan", vm.AdminProfileMessage);
+        Assert.False(vm.IsAdminProfileError);
+        Assert.True(vm.CanResetAdminProfile);
+        Assert.False(vm.CanSaveAdminProfile);
+
+        vm.ResetAdminProfileCommand.Execute(null);
+        Assert.Null(profile.ConfiguredName);
+        Assert.Equal("sys-user", vm.AdminProfileName);
+        Assert.Equal("Name: sys-user", vm.AdminProfileMessage);
+        Assert.False(vm.IsAdminProfileError);
+        Assert.False(vm.CanResetAdminProfile);
+
+        vm.AdminProfileName = new string('x', 101);
+        vm.SaveAdminProfileCommand.Execute(null);
+        Assert.True(vm.IsAdminProfileError);
+        Assert.Equal("The name must be at most 100 characters.", vm.AdminProfileMessage);
+        Assert.Null(profile.ConfiguredName);
+
+        profile.SaveFailure = new IOException("disk full");
+        vm.AdminProfileName = "Bob";
+        vm.SaveAdminProfileCommand.Execute(null);
+        Assert.True(vm.IsAdminProfileError);
+        Assert.Equal("Could not save the name: disk full", vm.AdminProfileMessage);
+        Assert.Equal("Bob", vm.AdminProfileName);
+        Assert.Equal("Empty means the system user name: sys-user.", vm.AdminProfileHint);
+        Assert.True(vm.CanSaveAdminProfile);
+        Assert.Null(profile.ConfiguredName);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 100 && !condition(); attempt++)
@@ -387,7 +863,10 @@ public sealed class AdministrationViewModelTests : IDisposable
         Assert.True(condition());
     }
 
-    private MainWindowViewModel CreateViewModel(AdministrationTestSource source, AppSection section)
+    private MainWindowViewModel CreateViewModel(
+        AdministrationTestSource source,
+        AppSection section,
+        ILocalProfileStore? localProfile = null)
     {
         return new MainWindowViewModel(
             new DesktopSettings { Language = AppLanguage.En, Section = section },
@@ -395,7 +874,40 @@ public sealed class AdministrationViewModelTests : IDisposable
             systemCulture: "en-US",
             workspaceSource: source,
             pollInterval: TimeSpan.FromHours(1),
-            administrationSource: source);
+            administrationSource: source,
+            localProfile: localProfile ?? new FakeLocalProfileStore());
+    }
+
+    private sealed class FakeLocalProfileStore : ILocalProfileStore
+    {
+        private string? _configured;
+
+        public string SystemName { get; init; } = "sys-user";
+
+        public string? ConfiguredName => _configured;
+
+        public string EffectiveName => _configured ?? SystemName;
+
+        public Exception? SaveFailure { get; set; }
+
+        public List<string?> SavedNames { get; } = [];
+
+        public void SetName(string? name)
+        {
+            if (SaveFailure is not null)
+            {
+                throw SaveFailure;
+            }
+
+            SavedNames.Add(name);
+            var value = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            if (value is { Length: > LocalProfileStore.MaxNameLength })
+            {
+                throw new ArgumentException("The name is too long");
+            }
+
+            _configured = value;
+        }
     }
 
     private sealed class AdministrationFixture
@@ -562,6 +1074,16 @@ public sealed class AdministrationViewModelTests : IDisposable
             return new TaskerAdminData(me, [alice, bob, coderAsUser], [coder, reviewer]);
         }
 
+        public TaskerAdminData LocalAdmin(IReadOnlyList<TaskerAdminAgent>? agents = null)
+        {
+            var full = Admin();
+            return new TaskerAdminData(
+                null,
+                full.Users,
+                agents ?? full.Agents.Select(agent => agent with { Tokens = [] }).ToArray(),
+                TokensAvailable: false);
+        }
+
         public TaskerWorkspaceSnapshot Snapshot(
             Guid? projectId = null,
             string workspaceKey = "TaskerNew")
@@ -597,9 +1119,50 @@ public sealed class AdministrationViewModelTests : IDisposable
         public Func<string, CancellationToken, Task<TaskerAdminData?>> AdminDataHandler { get; set; } =
             (_, _) => Task.FromResult<TaskerAdminData?>(null);
 
+        public Func<string, string, Task<TaskerAdminUser>> CreateAgentHandler { get; set; } =
+            (_, _) => throw new TaskerApiException("No create agent handler");
+
+        public Func<string, Guid, string?, TaskerUserRights?, string, Task<TaskerAdminUser>> UpdateAgentHandler
+            { get; set; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update agent handler");
+
+        public Func<string, Guid, string, Task> DeleteAgentHandler { get; set; } =
+            (_, _, _) => throw new TaskerApiException("No delete agent handler");
+
+        public Func<string, Guid, string, DateTimeOffset?, Task<TaskerIssuedAgentToken>> CreateAgentTokenHandler
+            { get; set; } =
+            (_, _, _, _) => throw new TaskerApiException("No create token handler");
+
+        public Func<string, Guid, Guid, Task> RevokeAgentTokenHandler { get; set; } =
+            (_, _, _) => throw new TaskerApiException("No revoke token handler");
+
+        public Func<string, Guid, string?, string?, string, Task<TaskerAdminUser>> UpdateUserHandler { get; set; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update user handler");
+
+        public Func<string, Guid, string?, string, Task> ChangeUserPasswordHandler { get; set; } =
+            (_, _, _, _) => throw new TaskerApiException("No change password handler");
+
         public List<(string WorkspaceKey, Guid ProjectId)> SettingsCalls { get; } = [];
 
         public List<string> AdminCalls { get; } = [];
+
+        public List<(string WorkspaceKey, string Username)> CreateAgentCalls { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, string? Username, TaskerUserRights? Rights, string Version)>
+            UpdateAgentCalls { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, string Version)> DeleteAgentCalls { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, string Name, DateTimeOffset? ExpiresAt)> CreateTokenCalls
+            { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, Guid TokenId)> RevokeTokenCalls { get; } = [];
+
+        public List<(string WorkspaceKey, Guid UserId, string? Username, string? Email, string Version)> UpdateUserCalls
+            { get; } = [];
+
+        public List<(string WorkspaceKey, Guid UserId, string? CurrentPassword, string NewPassword)>
+            ChangePasswordCalls { get; } = [];
 
         public List<CancellationToken> SettingsCancelled { get; } = [];
 
@@ -627,6 +1190,81 @@ public sealed class AdministrationViewModelTests : IDisposable
         {
             AdminCalls.Add(workspaceKey);
             return AdminDataHandler(workspaceKey, cancellationToken);
+        }
+
+        public Task<TaskerAdminUser> CreateAgentAsync(
+            string workspaceKey,
+            string username,
+            CancellationToken cancellationToken = default)
+        {
+            CreateAgentCalls.Add((workspaceKey, username));
+            return CreateAgentHandler(workspaceKey, username);
+        }
+
+        public Task<TaskerAdminUser> UpdateAgentAsync(
+            string workspaceKey,
+            Guid agentId,
+            string? username,
+            TaskerUserRights? rights,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            UpdateAgentCalls.Add((workspaceKey, agentId, username, rights, version));
+            return UpdateAgentHandler(workspaceKey, agentId, username, rights, version);
+        }
+
+        public Task DeleteAgentAsync(
+            string workspaceKey,
+            Guid agentId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            DeleteAgentCalls.Add((workspaceKey, agentId, version));
+            return DeleteAgentHandler(workspaceKey, agentId, version);
+        }
+
+        public Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(
+            string workspaceKey,
+            Guid agentId,
+            string name,
+            DateTimeOffset? expiresAt,
+            CancellationToken cancellationToken = default)
+        {
+            CreateTokenCalls.Add((workspaceKey, agentId, name, expiresAt));
+            return CreateAgentTokenHandler(workspaceKey, agentId, name, expiresAt);
+        }
+
+        public Task RevokeAgentTokenAsync(
+            string workspaceKey,
+            Guid agentId,
+            Guid tokenId,
+            CancellationToken cancellationToken = default)
+        {
+            RevokeTokenCalls.Add((workspaceKey, agentId, tokenId));
+            return RevokeAgentTokenHandler(workspaceKey, agentId, tokenId);
+        }
+
+        public Task<TaskerAdminUser> UpdateUserAsync(
+            string workspaceKey,
+            Guid userId,
+            string? username,
+            string? email,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            UpdateUserCalls.Add((workspaceKey, userId, username, email, version));
+            return UpdateUserHandler(workspaceKey, userId, username, email, version);
+        }
+
+        public Task ChangeUserPasswordAsync(
+            string workspaceKey,
+            Guid userId,
+            string? currentPassword,
+            string newPassword,
+            CancellationToken cancellationToken = default)
+        {
+            ChangePasswordCalls.Add((workspaceKey, userId, currentPassword, newPassword));
+            return ChangeUserPasswordHandler(workspaceKey, userId, currentPassword, newPassword);
         }
     }
 }

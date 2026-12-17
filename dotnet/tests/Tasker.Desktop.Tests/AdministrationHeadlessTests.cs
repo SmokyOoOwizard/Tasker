@@ -1,6 +1,10 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tasker.Desktop.Models;
@@ -125,6 +129,373 @@ public sealed class AdministrationHeadlessTests
             {
                 Directory.Delete(directory, recursive: true);
             }
+        }
+    }
+
+    private static void Click(Window window, Control control)
+    {
+        var point = control.TranslatePoint(
+            new Point(control.Bounds.Width / 2, control.Bounds.Height / 2),
+            window);
+        Assert.NotNull(point);
+        window.MouseDown(point.Value, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point.Value, MouseButton.Left, RawInputModifiers.None);
+    }
+
+    [AvaloniaFact]
+    public async Task Admin_agent_actions_work_from_ui_with_keyboard_and_refresh()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-admin-actions-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var data = new HeadlessAdministrationData();
+            var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+            var agents = new List<TaskerAdminAgent>
+            {
+                new(data.AgentId, "Coder", createdAt, "v1", new TaskerUserRights(true, false, false, true), []),
+            };
+            var newAgentId = Guid.NewGuid();
+            TaskerAdminData CurrentAdmin() => new(null, data.Admin().Users, agents.ToArray(), TokensAvailable: false);
+            var source = new HeadlessAdministrationSource
+            {
+                Snapshot = data.Snapshot(),
+                Admin = CurrentAdmin(),
+            };
+            source.CreateAgentHandler = (_, username) =>
+            {
+                agents.Add(new TaskerAdminAgent(newAgentId, username, createdAt, "v1", null, []));
+                source.Admin = CurrentAdmin();
+                return Task.FromResult(new TaskerAdminUser(
+                    newAgentId, username, "agent", null, null, false, createdAt, "v1", true));
+            };
+            source.UpdateAgentHandler = (_, id, username, rights, version) =>
+            {
+                var index = agents.FindIndex(agent => agent.Id == id);
+                var current = agents[index];
+                var updated = current with
+                {
+                    Username = username ?? current.Username,
+                    Rights = rights ?? current.Rights,
+                    Version = version + "-next",
+                };
+                agents[index] = updated;
+                source.Admin = CurrentAdmin();
+                return Task.FromResult(new TaskerAdminUser(
+                    updated.Id,
+                    updated.Username,
+                    "agent",
+                    null,
+                    null,
+                    false,
+                    createdAt,
+                    updated.Version,
+                    true,
+                    updated.Rights));
+            };
+            source.DeleteAgentHandler = (_, id, _) =>
+            {
+                agents.RemoveAll(agent => agent.Id == id);
+                source.Admin = CurrentAdmin();
+                return Task.CompletedTask;
+            };
+            var profile = new HeadlessLocalProfileStore { SystemName = "sys-user" };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Admin,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                administrationSource: source,
+                localProfile: profile);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm, Width = 1200, Height = 800 };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            Button FindAction(string automationName) => window.GetVisualDescendants()
+                .OfType<Button>()
+                .Single(button => button.Classes.Contains("admin-row-action") &&
+                                  AutomationProperties.GetName(button) == automationName);
+
+            var dialog = window.FindControl<Border>("AdminDialogOverlay")!;
+            Assert.True(vm.IsAdminReady);
+            Assert.False(dialog.IsVisible);
+            Assert.True(window.FindControl<Border>("AdminProfilePanel")!.IsVisible);
+            var profileBox = window.FindControl<TextBox>("AdminProfileNameTextBox")!;
+            Assert.Equal("sys-user", profileBox.Text);
+
+            // Local profile name (the same value as tasker whoami) is editable.
+            profileBox.Text = "Ivan";
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.CanSaveAdminProfile);
+            Click(window, window.FindControl<Button>("SaveAdminProfileButton")!);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Ivan", profile.ConfiguredName);
+            Assert.Equal("Name: Ivan", vm.AdminProfileMessage);
+            Click(window, window.FindControl<Button>("ResetAdminProfileButton")!);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(profile.ConfiguredName);
+            Assert.Equal("sys-user", profileBox.Text);
+
+            // The section action is a regular button: Enter opens the dialog and focuses its field.
+            var createButton = FindAction("Create agent");
+            Assert.Same(vm.BeginCreateAdminAgentCommand, createButton.Command);
+            Assert.True(createButton.Focus());
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(dialog.IsVisible);
+            var nameBox = window.FindControl<TextBox>("AdminAgentNameTextBox")!;
+            await WaitUntilAsync(() => nameBox.IsFocused);
+            Assert.Equal("Create agent", window.FindControl<TextBlock>("AdminDialogTitle")!.Text);
+            nameBox.Text = "NewBot";
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<Button>("PrimaryAdminDialogButton")!.IsEnabled);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await WaitUntilAsync(() =>
+                !vm.IsAdminDialogOpen &&
+                source.CreateAgentCalls.Count == 1 &&
+                vm.AdminSections.Any(section => section.Rows.Any(row => row.Title == "NewBot")));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(dialog.IsVisible);
+            Assert.Equal(("TaskerNew", "NewBot"), Assert.Single(source.CreateAgentCalls));
+            Assert.Equal("Agent created: NewBot", window.FindControl<TextBlock>("AdminActionMessageText")!.Text);
+            await WaitUntilAsync(() => window.FindControl<Button>("RefreshAdminButton")!.IsFocused);
+
+            // Rename through the row action button, Enter submits from the focused text box.
+            Click(window, FindAction("Rename: NewBot"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(dialog.IsVisible);
+            var renameBox = window.FindControl<TextBox>("AdminAgentNameTextBox")!;
+            await WaitUntilAsync(() => renameBox.IsFocused);
+            Assert.Equal("NewBot", renameBox.Text);
+            renameBox.Text = "RenamedBot";
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await WaitUntilAsync(() =>
+                !vm.IsAdminDialogOpen &&
+                agents.Any(agent => agent.Username == "RenamedBot"));
+            Assert.Equal("Agent renamed: RenamedBot", vm.AdminActionMessage);
+            Assert.Equal("RenamedBot", Assert.Single(source.UpdateAgentCalls).Username);
+
+            // Rights: checkboxes are bound two-way; Save refreshes the row summary.
+            Click(window, FindAction("Rights: RenamedBot"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<StackPanel>("AdminRightsPanel")!.IsVisible);
+            var deleteCheckBox = window.FindControl<CheckBox>("AdminRightsDeleteTasksCheckBox")!;
+            var configureCheckBox = window.FindControl<CheckBox>("AdminRightsConfigureProjectCheckBox")!;
+            await WaitUntilAsync(() => window.FindControl<CheckBox>("AdminRightsEditTasksCheckBox")!.IsFocused);
+            // A freshly created agent has no explicit rights record: that means full access.
+            Assert.True(vm.AdminRightsDeleteTasksDraft);
+            Assert.True(vm.AdminRightsConfigureProjectDraft);
+            Assert.True(deleteCheckBox.IsChecked == true);
+            Assert.True(configureCheckBox.IsChecked == true);
+            Click(window, window.FindControl<Button>("AdminRightsDenyAllButton")!);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.AdminRightsDeleteTasksDraft);
+            Assert.False(deleteCheckBox.IsChecked == true);
+            Assert.False(configureCheckBox.IsChecked == true);
+            Click(window, deleteCheckBox);
+            Click(window, configureCheckBox);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.AdminRightsDeleteTasksDraft);
+            Assert.True(vm.AdminRightsConfigureProjectDraft);
+            Assert.False(vm.AdminRightsEditTasksDraft);
+            Assert.False(vm.AdminRightsManageSeriesDraft);
+            Click(window, window.FindControl<Button>("PrimaryAdminDialogButton")!);
+            await WaitUntilAsync(() =>
+                !vm.IsAdminDialogOpen &&
+                source.UpdateAgentCalls.Count == 2 &&
+                vm.AdminSections.Any(section => section.Rows.Any(row => row.Subtitle.Contains("rights: 2 of 4"))));
+            Assert.Equal(new TaskerUserRights(false, true, true, false), source.UpdateAgentCalls[^1].Rights);
+            Assert.Equal("Agent rights changed: RenamedBot", vm.AdminActionMessage);
+
+            // Delete: destructive confirmations focus Cancel, so Enter cancels safely.
+            Click(window, FindAction("Delete: RenamedBot"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<StackPanel>("AdminDeletePanel")!.IsVisible);
+            await WaitUntilAsync(() => window.FindControl<Button>("CancelAdminDialogButton")!.IsFocused);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await WaitUntilAsync(() => !vm.IsAdminDialogOpen);
+            Assert.Empty(source.DeleteAgentCalls);
+
+            // Esc closes any dialog.
+            Click(window, FindAction("Create agent"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsAdminDialogOpen);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, "\u001b");
+            await WaitUntilAsync(() => !vm.IsAdminDialogOpen);
+
+            Click(window, FindAction("Delete: RenamedBot"));
+            Dispatcher.UIThread.RunJobs();
+            Click(window, window.FindControl<Button>("PrimaryAdminDialogButton")!);
+            await WaitUntilAsync(() =>
+                !vm.IsAdminDialogOpen &&
+                source.DeleteAgentCalls.Count == 1 &&
+                !vm.AdminSections.Any(section => section.Rows.Any(row => row.Title == "RenamedBot")));
+            Assert.Equal("Agent deleted: RenamedBot", vm.AdminActionMessage);
+            Assert.Equal("Tokens are available only on the server.", vm.AdminSections.Single(section => section.Title == "Tokens").EmptyText);
+            Assert.DoesNotContain(
+                window.GetVisualDescendants().OfType<Button>(),
+                button => AutomationProperties.GetName(button)?.StartsWith("Issue token", StringComparison.Ordinal) == true);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Admin_token_actions_show_secret_once_and_revoke_from_ui()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-admin-tokens-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var data = new HeadlessAdministrationData();
+            var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+            var agents = data.Admin().Agents.ToList();
+            var source = new HeadlessAdministrationSource
+            {
+                Snapshot = data.Snapshot(),
+                Admin = data.Admin(),
+            };
+            source.CreateAgentTokenHandler = (_, agentId, name, expiresAt) =>
+            {
+                var info = new TaskerAgentToken(
+                    Guid.NewGuid(), agentId, name, "tsk_new", createdAt, expiresAt, null, null);
+                var index = agents.FindIndex(agent => agent.Id == agentId);
+                agents[index] = agents[index] with { Tokens = [.. agents[index].Tokens, info] };
+                source.Admin = data.Admin() with { Agents = agents.ToArray() };
+                return Task.FromResult(new TaskerIssuedAgentToken("tsk_new_secret", info));
+            };
+            source.RevokeAgentTokenHandler = (_, agentId, tokenId) =>
+            {
+                var index = agents.FindIndex(agent => agent.Id == agentId);
+                agents[index] = agents[index] with
+                {
+                    Tokens = agents[index].Tokens
+                        .Select(token => token.Id == tokenId ? token with { RevokedAt = createdAt } : token)
+                        .ToArray(),
+                };
+                source.Admin = data.Admin() with { Agents = agents.ToArray() };
+                return Task.CompletedTask;
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Light,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Admin,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                administrationSource: source,
+                localProfile: new HeadlessLocalProfileStore());
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm, Width = 1200, Height = 800 };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            Button FindAction(string automationName) => window.GetVisualDescendants()
+                .OfType<Button>()
+                .Single(button => button.Classes.Contains("admin-row-action") &&
+                                  AutomationProperties.GetName(button) == automationName);
+
+            Assert.True(vm.IsAdminReady);
+            Assert.False(window.FindControl<Border>("AdminProfilePanel")!.IsVisible);
+
+            Click(window, FindAction("Issue token: Coder"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<Border>("AdminDialogOverlay")!.IsVisible);
+            var nameBox = window.FindControl<TextBox>("AdminTokenNameTextBox")!;
+            await WaitUntilAsync(() => nameBox.IsFocused);
+            nameBox.Text = "Laptop";
+            var lifetimeCombo = window.FindControl<ComboBox>("AdminTokenLifetimeComboBox")!;
+            lifetimeCombo.SelectedItem = vm.AdminTokenLifetimes.Single(option => option.Days == 30);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(30, vm.SelectedAdminTokenLifetime!.Days);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await WaitUntilAsync(() => !vm.IsAdminDialogOpen && vm.HasAdminIssuedToken);
+            Dispatcher.UIThread.RunJobs();
+
+            var issueCall = Assert.Single(source.CreateTokenCalls);
+            Assert.Equal(("TaskerNew", data.AgentId, "Laptop"), (
+                issueCall.WorkspaceKey,
+                issueCall.AgentId,
+                issueCall.Name));
+            Assert.NotNull(issueCall.ExpiresAt);
+            var issuedPanel = window.FindControl<Border>("AdminIssuedTokenPanel")!;
+            Assert.True(issuedPanel.IsVisible);
+            Assert.Equal("tsk_new_secret", window.FindControl<TextBox>("AdminIssuedTokenValueTextBox")!.Text);
+            string? copied = null;
+            vm.CopyTextRequested += text => copied = text;
+            Click(window, window.FindControl<Button>("CopyAdminIssuedTokenButton")!);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("tsk_new_secret", copied);
+            Click(window, window.FindControl<Button>("DismissAdminIssuedTokenButton")!);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(issuedPanel.IsVisible);
+            Assert.False(vm.HasAdminIssuedToken);
+
+            // Revoke asks for confirmation and removes the action from the revoked token row.
+            Click(window, FindAction("Revoke token: Laptop"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<StackPanel>("AdminRevokePanel")!.IsVisible);
+            Assert.Equal(
+                "Revoke token “Laptop”? An agent using it will lose access immediately.",
+                window.FindControl<TextBlock>("AdminRevokeBody")!.Text);
+            Click(window, window.FindControl<Button>("PrimaryAdminDialogButton")!);
+            await WaitUntilAsync(() =>
+                !vm.IsAdminDialogOpen &&
+                source.RevokeTokenCalls.Count == 1 &&
+                !window.GetVisualDescendants().OfType<Button>()
+                    .Any(button => AutomationProperties.GetName(button) == "Revoke token: Laptop"));
+            Assert.Equal("Token “Laptop” revoked", vm.AdminActionMessage);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private sealed class HeadlessLocalProfileStore : ILocalProfileStore
+    {
+        private string? _configured;
+
+        public string SystemName { get; init; } = "sys-user";
+
+        public string? ConfiguredName => _configured;
+
+        public string EffectiveName => _configured ?? SystemName;
+
+        public void SetName(string? name)
+        {
+            _configured = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         }
     }
 
@@ -498,9 +869,44 @@ public sealed class AdministrationHeadlessTests
 
         public Exception? MembersError { get; set; }
 
+        public Func<string, string, Task<TaskerAdminUser>> CreateAgentHandler { get; set; } =
+            (_, _) => throw new TaskerApiException("No create agent handler");
+
+        public Func<string, Guid, string?, TaskerUserRights?, string, Task<TaskerAdminUser>> UpdateAgentHandler
+            { get; set; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update agent handler");
+
+        public Func<string, Guid, string, Task> DeleteAgentHandler { get; set; } =
+            (_, _, _) => throw new TaskerApiException("No delete agent handler");
+
+        public Func<string, Guid, string, DateTimeOffset?, Task<TaskerIssuedAgentToken>> CreateAgentTokenHandler
+            { get; set; } =
+            (_, _, _, _) => throw new TaskerApiException("No create token handler");
+
+        public Func<string, Guid, Guid, Task> RevokeAgentTokenHandler { get; set; } =
+            (_, _, _) => throw new TaskerApiException("No revoke token handler");
+
+        public Func<string, Guid, string?, string?, string, Task<TaskerAdminUser>> UpdateUserHandler { get; set; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update user handler");
+
+        public Func<string, Guid, string?, string, Task> ChangeUserPasswordHandler { get; set; } =
+            (_, _, _, _) => throw new TaskerApiException("No change password handler");
+
         public List<(string WorkspaceKey, Guid ProjectId)> SettingsCalls { get; } = [];
 
         public List<string> AdminCalls { get; } = [];
+
+        public List<(string WorkspaceKey, string Username)> CreateAgentCalls { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, string? Username, TaskerUserRights? Rights, string Version)>
+            UpdateAgentCalls { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, string Version)> DeleteAgentCalls { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, string Name, DateTimeOffset? ExpiresAt)> CreateTokenCalls
+            { get; } = [];
+
+        public List<(string WorkspaceKey, Guid AgentId, Guid TokenId)> RevokeTokenCalls { get; } = [];
 
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
             string? preferredWorkspacePath,
@@ -585,6 +991,79 @@ public sealed class AdministrationHeadlessTests
         {
             Members.RemoveAll(member => member.Id == userId);
             return Task.CompletedTask;
+        }
+
+        public Task<TaskerAdminUser> CreateAgentAsync(
+            string workspaceKey,
+            string username,
+            CancellationToken cancellationToken = default)
+        {
+            CreateAgentCalls.Add((workspaceKey, username));
+            return CreateAgentHandler(workspaceKey, username);
+        }
+
+        public Task<TaskerAdminUser> UpdateAgentAsync(
+            string workspaceKey,
+            Guid agentId,
+            string? username,
+            TaskerUserRights? rights,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            UpdateAgentCalls.Add((workspaceKey, agentId, username, rights, version));
+            return UpdateAgentHandler(workspaceKey, agentId, username, rights, version);
+        }
+
+        public Task DeleteAgentAsync(
+            string workspaceKey,
+            Guid agentId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            DeleteAgentCalls.Add((workspaceKey, agentId, version));
+            return DeleteAgentHandler(workspaceKey, agentId, version);
+        }
+
+        public Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(
+            string workspaceKey,
+            Guid agentId,
+            string name,
+            DateTimeOffset? expiresAt,
+            CancellationToken cancellationToken = default)
+        {
+            CreateTokenCalls.Add((workspaceKey, agentId, name, expiresAt));
+            return CreateAgentTokenHandler(workspaceKey, agentId, name, expiresAt);
+        }
+
+        public Task RevokeAgentTokenAsync(
+            string workspaceKey,
+            Guid agentId,
+            Guid tokenId,
+            CancellationToken cancellationToken = default)
+        {
+            RevokeTokenCalls.Add((workspaceKey, agentId, tokenId));
+            return RevokeAgentTokenHandler(workspaceKey, agentId, tokenId);
+        }
+
+        public Task<TaskerAdminUser> UpdateUserAsync(
+            string workspaceKey,
+            Guid userId,
+            string? username,
+            string? email,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            return UpdateUserHandler(workspaceKey, userId, username, email, version);
+        }
+
+        public Task ChangeUserPasswordAsync(
+            string workspaceKey,
+            Guid userId,
+            string? currentPassword,
+            string newPassword,
+            CancellationToken cancellationToken = default)
+        {
+            return ChangeUserPasswordHandler(workspaceKey, userId, currentPassword, newPassword);
         }
     }
 }

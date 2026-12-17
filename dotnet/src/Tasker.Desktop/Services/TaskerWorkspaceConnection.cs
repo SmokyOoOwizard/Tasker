@@ -195,6 +195,53 @@ public interface ITaskerAdministrationSource
     Task<TaskerAdminData?> GetAdminDataAsync(
         string workspaceKey,
         CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> CreateAgentAsync(
+        string workspaceKey,
+        string username,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> UpdateAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string? username,
+        TaskerUserRights? rights,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        string name,
+        DateTimeOffset? expiresAt,
+        CancellationToken cancellationToken = default);
+
+    Task RevokeAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        Guid tokenId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> UpdateUserAsync(
+        string workspaceKey,
+        Guid userId,
+        string? username,
+        string? email,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task ChangeUserPasswordAsync(
+        string workspaceKey,
+        Guid userId,
+        string? currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default);
 }
 
 public interface ITaskerSettingsCatalogEditor
@@ -777,6 +824,85 @@ public sealed class TaskerWorkspaceConnection :
         return client is null
             ? null
             : await client.GetAdminDataAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerAdminUser> CreateAgentAsync(
+        string workspaceKey,
+        string username,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.CreateAgentAsync(workspaceKey, username, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerAdminUser> UpdateAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string? username,
+        TaskerUserRights? rights,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.UpdateAgentAsync(workspaceKey, agentId, username, rights, version, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task DeleteAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await client.DeleteAgentAsync(workspaceKey, agentId, version, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        string name,
+        DateTimeOffset? expiresAt,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.CreateAgentTokenAsync(workspaceKey, agentId, name, expiresAt, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task RevokeAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        Guid tokenId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await client.RevokeAgentTokenAsync(workspaceKey, agentId, tokenId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerAdminUser> UpdateUserAsync(
+        string workspaceKey,
+        Guid userId,
+        string? username,
+        string? email,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.UpdateUserAsync(workspaceKey, userId, username, email, version, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task ChangeUserPasswordAsync(
+        string workspaceKey,
+        Guid userId,
+        string? currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await client.ChangeUserPasswordAsync(workspaceKey, userId, currentPassword, newPassword, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<TaskerTaskDetails> UpdateTaskStatusAsync(

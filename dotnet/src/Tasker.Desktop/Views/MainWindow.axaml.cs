@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -26,6 +27,7 @@ public partial class MainWindow : Window
     private bool _applyingCommentScrollRestore;
     private Guid? _pendingBoardFocusTaskId;
     private bool _wasSettingsEditorOpen;
+    private Control? _adminFocusBeforeDialog;
 
     public MainWindow()
     {
@@ -46,6 +48,7 @@ public partial class MainWindow : Window
             _viewModel = viewModel;
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
             viewModel.BoardCardFocusRequested += OnBoardCardFocusRequested;
+            viewModel.CopyTextRequested += OnCopyTextRequested;
             viewModel.Start();
             RebuildProjectMenu(viewModel);
             RebuildTypeMenu(viewModel);
@@ -60,7 +63,9 @@ public partial class MainWindow : Window
         {
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             viewModel.BoardCardFocusRequested -= OnBoardCardFocusRequested;
+            viewModel.CopyTextRequested -= OnCopyTextRequested;
             ClearPendingBoardFocus();
+            _adminFocusBeforeDialog = null;
             _viewModel = null;
             _ = viewModel.DisposeAsync();
         }
@@ -187,6 +192,76 @@ public partial class MainWindow : Window
         {
             Dispatcher.UIThread.Post(() => CreateTaskTitleTextBox.Focus());
         }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsAdminDialogOpen) &&
+            _viewModel is { } adminViewModel)
+        {
+            if (adminViewModel.IsAdminDialogOpen)
+            {
+                _adminFocusBeforeDialog = FocusManager?.GetFocusedElement() as Control;
+                Dispatcher.UIThread.Post(FocusAdminDialog, DispatcherPriority.Loaded);
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(RestoreAdminFocus, DispatcherPriority.Loaded);
+            }
+        }
+    }
+
+    private void OnCopyTextRequested(string text)
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null && !string.IsNullOrEmpty(text))
+        {
+            _ = clipboard.SetTextAsync(text);
+        }
+    }
+
+    private void FocusAdminDialog()
+    {
+        if (_viewModel is not { IsAdminDialogOpen: true } viewModel)
+        {
+            return;
+        }
+
+        if (viewModel.IsAdminAgentEditorOpen)
+        {
+            AdminAgentNameTextBox.Focus();
+            AdminAgentNameTextBox.SelectAll();
+        }
+        else if (viewModel.IsAdminTokenDialogOpen)
+        {
+            AdminTokenNameTextBox.Focus();
+        }
+        else if (viewModel.IsAdminRightsDialogOpen)
+        {
+            AdminRightsEditTasksCheckBox.Focus();
+        }
+        else
+        {
+            // Destructive confirmations start on Cancel so a stray Enter cannot delete.
+            CancelAdminDialogButton.Focus();
+        }
+    }
+
+    private void RestoreAdminFocus()
+    {
+        if (_viewModel is not { IsAdminDialogOpen: false })
+        {
+            return;
+        }
+
+        var previous = _adminFocusBeforeDialog;
+        _adminFocusBeforeDialog = null;
+        if (previous is not null && previous.IsAttachedToVisualTree() && previous.IsEffectivelyVisible && previous.Focus())
+        {
+            return;
+        }
+
+        if (RefreshAdminButton.IsEffectivelyVisible)
+        {
+            RefreshAdminButton.Focus();
+        }
     }
 
     private void OnTaskCardReadyChanged(bool ready, bool commentsLoaded)
@@ -305,6 +380,30 @@ public partial class MainWindow : Window
         if (DataContext is not MainWindowViewModel viewModel)
         {
             return;
+        }
+
+        if (viewModel.IsAdminDialogOpen)
+        {
+            if (e.Key == Key.Escape && viewModel.CanCancelAdminDialog)
+            {
+                e.Handled = true;
+                viewModel.CloseAdminDialogCommand.Execute(null);
+                return;
+            }
+
+            if (e.Key == Key.Enter &&
+                e.KeyModifiers == KeyModifiers.None &&
+                e.Source is TextBox { AcceptsReturn: false } adminTextBox &&
+                adminTextBox.GetVisualAncestors().Contains(AdminDialogOverlay))
+            {
+                if (viewModel.SubmitAdminDialogCommand.CanExecute(null))
+                {
+                    e.Handled = true;
+                    viewModel.SubmitAdminDialogCommand.Execute(null);
+                }
+
+                return;
+            }
         }
 
         if (_boardDragInProgress)

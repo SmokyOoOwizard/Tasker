@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "admin.actionsHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents, rights, tokens and profile."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агенты, права, токены и профиль."
+          }
+        }
+      }
+    },
     "admin.agent.copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1625,6 +1642,23 @@
         }
       }
     },
+    "admin.profile.serverOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account, email and password are available only on the server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт, почта и пароль доступны только на сервере."
+          }
+        }
+      }
+    },
     "admin.profile.tooLong" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2084,6 +2118,40 @@
         }
       }
     },
+    "admin.token.issueTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New token for “%@”"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый токен для «%@»"
+          }
+        }
+      }
+    },
+    "admin.token.nameLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название токена"
+          }
+        }
+      }
+    },
     "admin.token.revoked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2097,6 +2165,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отозван"
+          }
+        }
+      }
+    },
+    "admin.token.revokedMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token “%@” revoked"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен «%@» отозван"
           }
         }
       }

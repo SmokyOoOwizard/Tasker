@@ -575,6 +575,89 @@ public sealed class TaskerWorkspaceConnectionTests
     }
 
     [Fact]
+    public async Task Admin_mutations_delegate_through_connection()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var agentId = Guid.NewGuid();
+        var tokenId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var agent = new TaskerAdminUser(
+            agentId,
+            "Agent",
+            "agent",
+            null,
+            null,
+            false,
+            createdAt,
+            "a2",
+            true,
+            new TaskerUserRights(true, false, false, false));
+        var token = new TaskerAgentToken(tokenId, agentId, "Laptop", "tsk_secret", createdAt, null, null, null);
+        var issued = new TaskerIssuedAgentToken("tsk_secret_value", token);
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            CreateAgent = (_, name) => agent with { Username = name },
+            UpdateAgent = (_, _, name, rights, _) => agent with { Username = name ?? agent.Username, Rights = rights ?? agent.Rights },
+            DeleteAgent = (_, _, _) => true,
+            CreateAgentToken = (_, _, _, _) => issued,
+            RevokeAgentToken = (_, _, _) => true,
+            UpdateUser = (_, _, name, email, version) => new TaskerAdminUser(
+                userId,
+                name ?? "Admin",
+                "human",
+                null,
+                email,
+                true,
+                createdAt,
+                version,
+                false),
+            ChangeUserPassword = (_, _, _, _) => true,
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+
+        var created = await connection.CreateAgentAsync("TaskerNew", "NewBot");
+        Assert.Equal("NewBot", created.Username);
+        var rights = new TaskerUserRights(true, false, true, false);
+        var updated = await connection.UpdateAgentAsync("TaskerNew", agentId, null, rights, "a1");
+        Assert.Same(rights, updated.Rights);
+        await connection.DeleteAgentAsync("TaskerNew", agentId, "a2");
+        var issuedToken = await connection.CreateAgentTokenAsync(
+            "TaskerNew",
+            agentId,
+            "Laptop",
+            createdAt.AddDays(30));
+        Assert.Same(issued, issuedToken);
+        await connection.RevokeAgentTokenAsync("TaskerNew", agentId, tokenId);
+        var user = await connection.UpdateUserAsync("TaskerNew", userId, "Admin2", "admin@example.test", "u1");
+        Assert.Equal("Admin2", user.Username);
+        await connection.ChangeUserPasswordAsync("TaskerNew", userId, "old", "new-password");
+
+        Assert.Equal(7, fake.AdminMutationCalls.Count);
+        Assert.All(fake.AdminMutationCalls, call => Assert.Equal("TaskerNew", call.WorkspaceKey));
+        Assert.Equal(("NewBot", (string?)null, (string?)null), (
+            fake.AdminMutationCalls[0].First,
+            fake.AdminMutationCalls[0].Second,
+            fake.AdminMutationCalls[0].Third));
+        Assert.Equal("a1", fake.AdminMutationCalls[1].Second);
+        Assert.Equal("2", fake.AdminMutationCalls[1].Third);
+        Assert.Equal("a2", fake.AdminMutationCalls[2].First);
+        Assert.Equal("Laptop", fake.AdminMutationCalls[3].First);
+        Assert.Equal(tokenId.ToString(), fake.AdminMutationCalls[4].First);
+        Assert.Equal("Admin2", fake.AdminMutationCalls[5].First);
+        Assert.Equal("admin@example.test", fake.AdminMutationCalls[5].Second);
+        Assert.Equal("u1", fake.AdminMutationCalls[5].Third);
+        Assert.Equal("old", fake.AdminMutationCalls[6].First);
+        Assert.Equal("new-password", fake.AdminMutationCalls[6].Second);
+    }
+
+
+    [Fact]
     public async Task Board_move_delegates_and_invalidates_task_list_cache()
     {
         var info = new TaskerDaemonInfo(10, 5719, "token");
@@ -933,6 +1016,30 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, Guid, bool> RemoveMember { get; init; } =
             (_, _, _) => throw new TaskerApiException("No member remove handler");
 
+        public Func<string, string, TaskerAdminUser> CreateAgent { get; init; } =
+            (_, _) => throw new TaskerApiException("No create agent handler");
+
+        public Func<string, Guid, string?, TaskerUserRights?, string, TaskerAdminUser> UpdateAgent { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update agent handler");
+
+        public Func<string, Guid, string, bool> DeleteAgent { get; init; } =
+            (_, _, _) => throw new TaskerApiException("No delete agent handler");
+
+        public Func<string, Guid, string, DateTimeOffset?, TaskerIssuedAgentToken> CreateAgentToken { get; init; } =
+            (_, _, _, _) => throw new TaskerApiException("No create token handler");
+
+        public Func<string, Guid, Guid, bool> RevokeAgentToken { get; init; } =
+            (_, _, _) => throw new TaskerApiException("No revoke token handler");
+
+        public Func<string, Guid, string?, string?, string, TaskerAdminUser> UpdateUser { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update user handler");
+
+        public Func<string, Guid, string?, string, bool> ChangeUserPassword { get; init; } =
+            (_, _, _, _) => throw new TaskerApiException("No change password handler");
+
+        public List<(string WorkspaceKey, Guid Id, string? First, string? Second, string? Third)> AdminMutationCalls
+            { get; } = [];
+
         public Func<string, Guid, Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails> UpdateFields { get; init; } =
             (_, _, _, _, _) => throw new TaskerApiException("No field update handler");
 
@@ -1232,6 +1339,84 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             RemoveMember(workspaceKey, projectId, userId);
+            return Task.CompletedTask;
+        }
+
+        public Task<TaskerAdminUser> CreateAgentAsync(
+            string workspaceKey,
+            string username,
+            CancellationToken cancellationToken = default)
+        {
+            AdminMutationCalls.Add((workspaceKey, Guid.Empty, username, null, null));
+            return Task.FromResult(CreateAgent(workspaceKey, username));
+        }
+
+        public Task<TaskerAdminUser> UpdateAgentAsync(
+            string workspaceKey,
+            Guid agentId,
+            string? username,
+            TaskerUserRights? rights,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            AdminMutationCalls.Add((workspaceKey, agentId, username, version, rights?.Count.ToString()));
+            return Task.FromResult(UpdateAgent(workspaceKey, agentId, username, rights, version));
+        }
+
+        public Task DeleteAgentAsync(
+            string workspaceKey,
+            Guid agentId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            AdminMutationCalls.Add((workspaceKey, agentId, version, null, null));
+            DeleteAgent(workspaceKey, agentId, version);
+            return Task.CompletedTask;
+        }
+
+        public Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(
+            string workspaceKey,
+            Guid agentId,
+            string name,
+            DateTimeOffset? expiresAt,
+            CancellationToken cancellationToken = default)
+        {
+            AdminMutationCalls.Add((workspaceKey, agentId, name, null, null));
+            return Task.FromResult(CreateAgentToken(workspaceKey, agentId, name, expiresAt));
+        }
+
+        public Task RevokeAgentTokenAsync(
+            string workspaceKey,
+            Guid agentId,
+            Guid tokenId,
+            CancellationToken cancellationToken = default)
+        {
+            AdminMutationCalls.Add((workspaceKey, agentId, tokenId.ToString(), null, null));
+            RevokeAgentToken(workspaceKey, agentId, tokenId);
+            return Task.CompletedTask;
+        }
+
+        public Task<TaskerAdminUser> UpdateUserAsync(
+            string workspaceKey,
+            Guid userId,
+            string? username,
+            string? email,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            AdminMutationCalls.Add((workspaceKey, userId, username, email, version));
+            return Task.FromResult(UpdateUser(workspaceKey, userId, username, email, version));
+        }
+
+        public Task ChangeUserPasswordAsync(
+            string workspaceKey,
+            Guid userId,
+            string? currentPassword,
+            string newPassword,
+            CancellationToken cancellationToken = default)
+        {
+            AdminMutationCalls.Add((workspaceKey, userId, currentPassword, newPassword, null));
+            ChangeUserPassword(workspaceKey, userId, currentPassword, newPassword);
             return Task.CompletedTask;
         }
 

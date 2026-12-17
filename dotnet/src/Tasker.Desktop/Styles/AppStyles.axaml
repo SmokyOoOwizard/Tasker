@@ -1116,4 +1116,77 @@
   <Style Selector="TextBlock.settings-members-message.error">
     <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
   </Style>
+
+  <Style Selector="Button.admin-row-action">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.admin-row-action:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.admin-row-action.danger">
+    <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
+  <Style Selector="Button.admin-row-action.danger:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
+  <Style Selector="Button.admin-row-action.primary">
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.admin-row-action.primary:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignAccbgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="Button.admin-row-action:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+
+  <Style Selector="Button.comment-primary.danger">
+    <Setter Property="Background" Value="{DynamicResource DesignRedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+  </Style>
+  <Style Selector="Button.comment-primary.danger:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignRedBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+  </Style>
+
+  <Style Selector="Border.admin-dialog-sheet">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusDialog}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.admin-issued-token">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="TextBlock.admin-action-message">
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="TextBlock.admin-action-message.error">
+    <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
+  <Style Selector="TextBlock.admin-profile-message">
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="TextBlock.admin-profile-message.error">
+    <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
+  <Style Selector="TextBox.admin-token-value">
+    <Setter Property="FontFamily" Value="{StaticResource DesignMonoFont}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeMono}" />
+  </Style>
 </Styles>

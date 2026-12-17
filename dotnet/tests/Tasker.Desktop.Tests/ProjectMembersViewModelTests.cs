@@ -583,6 +583,21 @@ public sealed class ProjectMembersViewModelTests : IDisposable
             return Task.FromResult<TaskerAdminData?>(new TaskerAdminData(null, [], []));
         }
 
+
+        public Task<TaskerAdminUser> CreateAgentAsync(string workspaceKey, string username, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<TaskerAdminUser> UpdateAgentAsync(string workspaceKey, Guid agentId, string? username, TaskerUserRights? rights, string version, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task DeleteAgentAsync(string workspaceKey, Guid agentId, string version, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(string workspaceKey, Guid agentId, string name, DateTimeOffset? expiresAt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task RevokeAgentTokenAsync(string workspaceKey, Guid agentId, Guid tokenId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<TaskerAdminUser> UpdateUserAsync(string workspaceKey, Guid userId, string? username, string? email, string version, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task ChangeUserPasswordAsync(string workspaceKey, Guid userId, string? currentPassword, string newPassword, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
             string workspaceKey,
             Guid projectId,

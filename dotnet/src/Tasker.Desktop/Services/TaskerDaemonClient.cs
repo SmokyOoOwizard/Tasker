@@ -760,8 +760,27 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             }
         }
 
+        // `me` exists only on the server, so it doubles as a reliable probe of the mode:
+        // the local daemon answers with "me is available only on the server". This also
+        // covers the case of a local workspace with no agents, where no token query would
+        // have been attempted and the tokens could have been mistaken for available.
+        TaskerAdminUser? me = null;
+        var tokensAvailable = false;
+        try
+        {
+            var meData = await PostGraphQlAsync<MeEnvelope>(
+                workspaceKey,
+                MeQuery,
+                new { },
+                cancellationToken).ConfigureAwait(false);
+            me = meData.Me is null ? null : MapAdminUser(meData.Me);
+            tokensAvailable = me is not null;
+        }
+        catch (TaskerApiException exception) when (IsServerOnly(exception))
+        {
+        }
+
         var adminAgents = new List<TaskerAdminAgent>();
-        var tokensAvailable = true;
         foreach (var agent in agents)
         {
             var tokens = new List<TaskerAgentToken>();
@@ -779,15 +798,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                             break;
                         }
 
-                        tokens.AddRange(page.Data.Select(item => new TaskerAgentToken(
-                            item.Id,
-                            item.AgentId,
-                            item.Name,
-                            item.Prefix,
-                            item.CreatedAt,
-                            item.ExpiresAt,
-                            item.LastUsedAt,
-                            item.RevokedAt)));
+                        tokens.AddRange(page.Data.Select(MapAgentToken));
                         offset += page.Data.Length;
                         if (page.Data.Length == 0 || offset >= page.TotalCount)
                         {
@@ -796,7 +807,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                     }
                 }
                 catch (TaskerApiException exception) when (
-                    exception.Message.Contains("available only on the server", StringComparison.OrdinalIgnoreCase))
+                    IsServerOnly(exception))
                 {
                     tokensAvailable = false;
                     tokens.Clear();
@@ -812,7 +823,158 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 tokens));
         }
 
-        return new TaskerAdminData(null, users, adminAgents, tokensAvailable);
+        return new TaskerAdminData(me, users, adminAgents, tokensAvailable);
+    }
+
+    private const string MeQuery = """
+        query AdminMe {
+          me {
+            id username kind ownerId email isAdmin createdAt version isAgent
+            rights { editTasks deleteTasks configureProject manageSeries }
+          }
+        }
+        """;
+
+    private static bool IsServerOnly(TaskerApiException exception)
+    {
+        return exception.Message.Contains("available only on the server", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static TaskerAgentToken MapAgentToken(AgentTokenPayload item)
+    {
+        return new TaskerAgentToken(
+            item.Id,
+            item.AgentId,
+            item.Name,
+            item.Prefix,
+            item.CreatedAt,
+            item.ExpiresAt,
+            item.LastUsedAt,
+            item.RevokedAt);
+    }
+
+    public async Task<TaskerAdminUser> CreateAgentAsync(
+        string workspaceKey,
+        string username,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/agents";
+        var user = await SendJsonAsync<AdminUserPayload>(
+            HttpMethod.Post,
+            path,
+            new CreateAgentRequest(username),
+            cancellationToken).ConfigureAwait(false);
+        return MapAdminUser(user);
+    }
+
+    public async Task<TaskerAdminUser> UpdateAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string? username,
+        TaskerUserRights? rights,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/agents/{agentId:D}";
+        var user = await SendJsonAsync<AdminUserPayload>(
+            HttpMethod.Patch,
+            path,
+            new UpdateAgentRequest(
+                username,
+                version,
+                rights is null
+                    ? null
+                    : new AdminRightsRequest(
+                        rights.EditTasks,
+                        rights.DeleteTasks,
+                        rights.ConfigureProject,
+                        rights.ManageSeries)),
+            cancellationToken).ConfigureAwait(false);
+        return MapAdminUser(user);
+    }
+
+    public async Task DeleteAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/agents/{agentId:D}" +
+                   $"?version={Uri.EscapeDataString(version)}";
+        using var response = await _http.DeleteAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
+    }
+
+    public async Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        string name,
+        DateTimeOffset? expiresAt,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/agents/{agentId:D}/tokens";
+        var issued = await SendJsonAsync<AgentTokenIssuedPayload>(
+            HttpMethod.Post,
+            path,
+            new CreateAgentTokenRequest(name, expiresAt),
+            cancellationToken).ConfigureAwait(false);
+        return new TaskerIssuedAgentToken(issued.Token, MapAgentToken(issued.Info));
+    }
+
+    public async Task RevokeAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        Guid tokenId,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/agents/{agentId:D}/tokens/{tokenId:D}";
+        using var response = await _http.DeleteAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
+    }
+
+    public async Task<TaskerAdminUser> UpdateUserAsync(
+        string workspaceKey,
+        Guid userId,
+        string? username,
+        string? email,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/users/{userId:D}";
+        var user = await SendJsonAsync<AdminUserPayload>(
+            HttpMethod.Patch,
+            path,
+            new UpdateUserRequest(username, email, version),
+            cancellationToken).ConfigureAwait(false);
+        return MapAdminUser(user);
+    }
+
+    public async Task ChangeUserPasswordAsync(
+        string workspaceKey,
+        Guid userId,
+        string? currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/users/{userId:D}/password";
+        using var content = new StringContent(
+            JsonSerializer.Serialize(new ChangePasswordRequest(currentPassword, newPassword), JsonOptions),
+            Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PostAsync(path, content, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
     }
 
     public async Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
@@ -2260,6 +2422,42 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return data.AgentTokens;
     }
 
+    private async Task<T> SendJsonAsync<T>(
+        HttpMethod method,
+        string path,
+        object? body,
+        CancellationToken cancellationToken)
+        where T : class
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(body, JsonOptions),
+                Encoding.UTF8);
+            request.Content.Headers.ContentType = JsonMediaType;
+        }
+
+        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        T? result;
+        try
+        {
+            result = JsonSerializer.Deserialize<T>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Tasker API returned invalid JSON: " + exception.Message);
+        }
+
+        return result ?? throw new TaskerApiException("Tasker API returned no data");
+    }
+
     private async Task<T> PostGraphQlAsync<T>(
         string workspaceKey,
         string query,
@@ -2680,6 +2878,34 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         DateTimeOffset? ExpiresAt,
         DateTimeOffset? LastUsedAt,
         DateTimeOffset? RevokedAt);
+
+    private sealed record MeEnvelope(AdminUserPayload? Me);
+
+    private sealed record CreateAgentRequest(string Username);
+
+    private sealed record UpdateAgentRequest(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Username,
+        string Version,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AdminRightsRequest? Rights);
+
+    private sealed record AdminRightsRequest(
+        bool EditTasks,
+        bool DeleteTasks,
+        bool ConfigureProject,
+        bool ManageSeries);
+
+    private sealed record CreateAgentTokenRequest(string Name, DateTimeOffset? ExpiresAt);
+
+    private sealed record AgentTokenIssuedPayload(string Token, AgentTokenPayload Info);
+
+    private sealed record UpdateUserRequest(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Username,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Email,
+        string Version);
+
+    private sealed record ChangePasswordRequest(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CurrentPassword,
+        string NewPassword);
 
     private sealed record AddTaskCommentRequest(string Body, Guid? ParentId);
 
