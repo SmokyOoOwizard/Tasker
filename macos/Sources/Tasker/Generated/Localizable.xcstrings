@@ -9323,6 +9323,23 @@
         }
       }
     },
+    "settings.catalogHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project catalogs are editable; changes apply to all tasks in the project."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталоги проекта редактируются: изменения действуют на все задачи проекта."
+          }
+        }
+      }
+    },
     "settings.changeApply" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9472,6 +9489,23 @@
         }
       }
     },
+    "settings.conflictRetry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone else changed this item. Fresh data loaded — check the draft and try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кто-то уже изменил эту запись. Свежие данные загружены — проверьте черновик и повторите."
+          }
+        }
+      }
+    },
     "settings.delete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9519,6 +9553,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В проекте пока нет настроек для показа."
+          }
+        }
+      }
+    },
+    "settings.enumAdd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add value"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить значение"
           }
         }
       }
@@ -10365,6 +10416,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Входящая сторона (пусто — без направления)"
+          }
+        }
+      }
+    },
+    "settings.linkInwardCannotClear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The inward side of a directed link type cannot be cleared after creation."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Внутреннюю сторону направленной связи нельзя очистить после создания."
           }
         }
       }
@@ -11585,6 +11653,23 @@
         }
       }
     },
+    "settings.seriesDeleteSimpleBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series “%@” will be deleted. Tasks stay; their numbers in this series will disappear."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Серия «%@» будет удалена. Задачи останутся, их номера в этой серии исчезнут."
+          }
+        }
+      }
+    },
     "settings.seriesDeleteTitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11717,6 +11802,40 @@
         }
       }
     },
+    "settings.seriesName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        }
+      }
+    },
+    "settings.seriesNameRequired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите название"
+          }
+        }
+      }
+    },
     "settings.seriesNew" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11768,6 +11887,23 @@
         }
       }
     },
+    "settings.seriesPrefix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefix"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Префикс"
+          }
+        }
+      }
+    },
     "settings.seriesPrefixConflicts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11785,6 +11921,40 @@
         }
       }
     },
+    "settings.seriesPrefixInvalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefix: 1 to 20 Latin letters or digits"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Префикс: от 1 до 20 латинских букв или цифр"
+          }
+        }
+      }
+    },
+    "settings.seriesPrefixTaken" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefix “%@” is already used in the project"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Префикс «%@» уже используется в проекте"
+          }
+        }
+      }
+    },
     "settings.seriesResolve" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11798,6 +11968,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Разрешить конфликты %@"
+          }
+        }
+      }
+    },
+    "settings.seriesSaved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Серия сохранена"
           }
         }
       }

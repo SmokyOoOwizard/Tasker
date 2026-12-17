@@ -17,6 +17,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private readonly ITaskerBoardSource? _boardSource;
     private readonly ITaskerAdministrationSource? _administrationSource;
     private readonly ITaskerProjectMembersSource? _projectMembersSource;
+    private readonly ITaskerSettingsCatalogEditor? _settingsEditorSource;
     private readonly ITaskerLiveSource? _liveSource;
     private readonly ITaskerTaskListPager? _taskListPager;
     private readonly IExternalLinkOpener _externalLinkOpener;
@@ -703,6 +704,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _projectMembersSource = projectMembersSource ??
             _administrationSource as ITaskerProjectMembersSource ??
             workspaceSource as ITaskerProjectMembersSource;
+        _settingsEditorSource = _administrationSource as ITaskerSettingsCatalogEditor;
         _liveSource = liveSource ?? workspaceSource as ITaskerLiveSource;
         _taskListPager = taskListPager ?? workspaceSource as ITaskerTaskListPager;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
@@ -2030,11 +2032,19 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string SettingsProjectName => _settingsData?.Project.Name ?? _snapshot?.SelectedProject?.Name ?? string.Empty;
 
-    public string SettingsReadOnlyHint => T(L10nKeys.SettingsReadOnlyHint);
+    public string SettingsReadOnlyHint => _settingsEditorSource is null
+        ? T(L10nKeys.SettingsReadOnlyHint)
+        : T(L10nKeys.SettingsCatalogHint);
 
     public string RefreshLabel => T(L10nKeys.CommonRefresh);
 
-    public bool CanRefreshSettings => IsSettingsScreenVisible && _settingsPhase != AdministrationPhase.Loading;
+    public bool CanRefreshSettings =>
+        IsSettingsScreenVisible &&
+        _settingsPhase != AdministrationPhase.Loading &&
+        !_isSettingsEditorOpen &&
+        !_settingsDeleteOpen &&
+        !_isSettingsSaving &&
+        !_isSettingsDeleting;
 
     public IReadOnlyList<InfoSectionItem> SettingsSections => _settingsSections;
 
@@ -9072,6 +9082,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         CancelSettingsRequest();
         _settingsWorkspaceKey = workspaceKey;
         _settingsProjectId = projectId;
+        ResetSettingsCrudSession();
         var cts = cancellationToken.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
             : new CancellationTokenSource();
@@ -9105,6 +9116,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 _settingsSections = BuildSettingsSections(data);
                 _settingsError = string.Empty;
                 _settingsPhase = AdministrationPhase.Ready;
+                OnPropertyChanged(nameof(CanEditSettings));
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -9896,6 +9908,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var statusRows = data.Statuses
             .Select(status => new InfoRowItem
             {
+                SettingsKind = "statuses",
+                SettingsId = status.Id,
                 Title = status.Name,
                 Subtitle = status.Description,
                 Meta = status.Color,
@@ -9906,6 +9920,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var statusSetRows = data.StatusSets
             .Select(set => new InfoRowItem
             {
+                SettingsKind = "statusSets",
+                SettingsId = set.Id,
                 Title = set.Name,
                 Subtitle = set.StatusIds.Count == 0
                     ? T(L10nKeys.SettingsStatusSetEmpty)
@@ -9934,6 +9950,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                     : string.Format(T(L10nKeys.SettingsTypeSummary), setName, string.Join(", ", names));
                 return new InfoRowItem
                 {
+                    SettingsKind = "taskTypes",
+                    SettingsId = type.Id,
                     Title = type.Name,
                     Subtitle = summary,
                     Meta = type.Description,
@@ -9943,6 +9961,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var seriesRows = data.Series
             .Select(series => new InfoRowItem
             {
+                SettingsKind = "series",
+                SettingsId = series.Id,
                 Title = series.Prefix,
                 Subtitle = series.Name,
             })
@@ -9958,6 +9978,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
                 return new InfoRowItem
                 {
+                    SettingsKind = "fields",
+                    SettingsId = field.Id,
                     Title = field.Name,
                     Subtitle = subtitle,
                 };
@@ -9972,6 +9994,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                     .ToArray();
                 return new InfoRowItem
                 {
+                    SettingsKind = "enums",
+                    SettingsId = item.Id,
                     Title = item.Name,
                     Subtitle = item.Values.Count == 0
                         ? T(L10nKeys.SettingsEnumEmpty)
@@ -9985,6 +10009,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var linkTypeRows = data.LinkTypes
             .Select(link => new InfoRowItem
             {
+                SettingsKind = "linkTypes",
+                SettingsId = link.Id,
                 Title = link.Name,
                 Subtitle = string.IsNullOrWhiteSpace(link.InwardName)
                     ? string.Format(
@@ -9998,42 +10024,56 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         [
             new InfoSectionItem
             {
+                SettingsKind = "statuses",
+                NewLabel = T(L10nKeys.SettingsStatusNewTitle),
                 Title = T(L10nKeys.SettingsPageStatuses),
                 CountText = data.Statuses.Count.ToString(CultureInfo.InvariantCulture),
                 Rows = statusRows,
             },
             new InfoSectionItem
             {
+                SettingsKind = "statusSets",
+                NewLabel = T(L10nKeys.SettingsStatusSetNewTitle),
                 Title = T(L10nKeys.SettingsPageStatusSets),
                 CountText = data.StatusSets.Count.ToString(CultureInfo.InvariantCulture),
                 Rows = statusSetRows,
             },
             new InfoSectionItem
             {
+                SettingsKind = "taskTypes",
+                NewLabel = T(L10nKeys.SettingsTypeNewTitle),
                 Title = T(L10nKeys.SettingsPageTypes),
                 CountText = data.TaskTypes.Count.ToString(CultureInfo.InvariantCulture),
                 Rows = typeRows,
             },
             new InfoSectionItem
             {
+                SettingsKind = "series",
+                NewLabel = T(L10nKeys.SettingsSeriesNewTitle),
                 Title = T(L10nKeys.SettingsPageSeries),
                 CountText = data.Series.Count.ToString(CultureInfo.InvariantCulture),
                 Rows = seriesRows,
             },
             new InfoSectionItem
             {
+                SettingsKind = "fields",
+                NewLabel = T(L10nKeys.SettingsFieldNewTitle),
                 Title = T(L10nKeys.SettingsPageFields),
                 CountText = data.Fields.Count.ToString(CultureInfo.InvariantCulture),
                 Rows = fieldRows,
             },
             new InfoSectionItem
             {
+                SettingsKind = "enums",
+                NewLabel = T(L10nKeys.SettingsEnumNewTitle),
                 Title = T(L10nKeys.SettingsPageEnums),
                 CountText = data.Enums.Count.ToString(CultureInfo.InvariantCulture),
                 Rows = enumRows,
             },
             new InfoSectionItem
             {
+                SettingsKind = "linkTypes",
+                NewLabel = T(L10nKeys.SettingsLinkTypeNewTitle),
                 Title = T(L10nKeys.SettingsPageLinkTypes),
                 CountText = data.LinkTypes.Count.ToString(CultureInfo.InvariantCulture),
                 Rows = linkTypeRows,

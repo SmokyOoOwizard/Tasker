@@ -2578,6 +2578,220 @@ public sealed class TaskerDaemonClientTests
         return document.RootElement.GetProperty("variables").Clone();
     }
 
+    [Fact]
+    public async Task Settings_catalog_client_sends_rest_crud_payloads_and_maps_responses()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var setId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var fieldId = Guid.NewGuid();
+        var enumId = Guid.NewGuid();
+        var highId = Guid.NewGuid();
+        var lowId = Guid.NewGuid();
+        var linkId = Guid.NewGuid();
+        StubHandler? handler = null;
+        handler = new StubHandler((method, _) =>
+        {
+            var path = handler!.Requests[^1].Path;
+            if (method == "DELETE")
+            {
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            var version = method == "PATCH" ? "v2" : "v1";
+            if (path.EndsWith("/statuses", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{statusId}}","projectId":"{{projectId}}","name":"Review","color":"#E0A23B","description":"Review step","icon":"review","version":"{{version}}"}""");
+            }
+
+            if (path.Contains("/statuses/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{statusId}}","name":"Code review","color":"#E0A23B","description":"Updated","icon":"flag","version":"{{version}}"}""");
+            }
+
+            if (path.EndsWith("/status-sets", StringComparison.Ordinal) || path.Contains("/status-sets/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{setId}}","name":"Flow","statusIds":["{{statusId}}"],"version":"{{version}}"}""");
+            }
+
+            if (path.EndsWith("/task-types", StringComparison.Ordinal) || path.Contains("/task-types/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{typeId}}","name":"Review task","description":"desc","statusSetId":"{{setId}}","fields":[{"fieldId":"{{fieldId}}","required":true}],"version":"{{version}}","affectedTasks":2}""");
+            }
+
+            if (path.EndsWith("/series", StringComparison.Ordinal) || path.Contains("/series/", StringComparison.Ordinal))
+            {
+                return method == "PATCH"
+                    ? JsonResponse($$"""{"id":"{{seriesId}}","name":"Bug reports","prefix":"BR","version":"{{version}}"}""")
+                    : JsonResponse($$"""{"id":"{{seriesId}}","name":"Bugs","prefix":"BUG","version":"{{version}}"}""");
+            }
+
+            if (path.EndsWith("/fields", StringComparison.Ordinal) || path.Contains("/fields/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{fieldId}}","name":"TeamNote","type":"enum","multiple":true,"enumId":"{{enumId}}","version":"{{version}}"}""");
+            }
+
+            if (path.EndsWith("/enums", StringComparison.Ordinal) || path.Contains("/enums/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{enumId}}","name":"Priority","values":[{"id":"{{highId}}","name":"High"},{"id":"{{lowId}}","name":"Low"}],"version":"{{version}}","affectedTasks":1}""");
+            }
+
+            if (path.EndsWith("/link-types", StringComparison.Ordinal) || path.Contains("/link-types/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{linkId}}","name":"Includes","outwardName":"includes","inwardName":"is part of","allowCycles":false,"hierarchical":true,"isSymmetric":false,"version":"{{version}}"}""");
+            }
+
+            throw new Xunit.Sdk.XunitException($"Unexpected settings request {method} {path}");
+        });
+        var client = CreateClient(handler, "control-token");
+        const string workspace = "TaskerNew";
+        JsonElement Body()
+        {
+            var body = handler.Requests[^1].Body;
+            Assert.NotNull(body);
+            using var document = JsonDocument.Parse(body!);
+            return document.RootElement.Clone();
+        }
+
+        var status = await client.CreateStatusAsync(workspace, projectId, new TaskerSettingsStatusEdit("Review", "#E0A23B", "Review step", "review"));
+        Assert.Equal((statusId, "Review", "#E0A23B", "Review step", "review", "v1"), (status.Id, status.Name, status.Color, status.Description, status.Icon, status.Version));
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/statuses", handler.Requests[^1].Path.TrimStart('/'));
+        var body = Body();
+        Assert.Equal("#E0A23B", body.GetProperty("color").GetString());
+        Assert.False(body.TryGetProperty("version", out _));
+
+        status = await client.UpdateStatusAsync(workspace, projectId, statusId, new TaskerSettingsStatusEdit("Code review", "#E0A23B", "Updated", "flag"), "v1");
+        Assert.Equal(("Code review", "Updated", "flag", "v2"), (status.Name, status.Description, status.Icon, status.Version));
+        body = Body();
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+        Assert.Equal("PATCH", handler.Requests[^1].Method);
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/statuses/{statusId}", handler.Requests[^1].Path.TrimStart('/'));
+
+        var set = await client.CreateStatusSetAsync(workspace, projectId, new TaskerSettingsStatusSetEdit("Flow", [statusId]));
+        Assert.Equal((setId, "Flow", "v1"), (set.Id, set.Name, set.Version));
+        Assert.Equal([statusId], set.StatusIds);
+        Assert.Equal(["name", "statusIds"], Body().EnumerateObject().Select(property => property.Name));
+        set = await client.UpdateStatusSetAsync(workspace, projectId, setId, new TaskerSettingsStatusSetEdit("Flow 2", [statusId]), "v1");
+        Assert.Equal("v2", set.Version);
+        Assert.Equal("v1", Body().GetProperty("version").GetString());
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/status-sets/{setId}", handler.Requests[^1].Path.TrimStart('/'));
+
+        var type = await client.CreateTaskTypeAsync(workspace, projectId, new TaskerSettingsTaskTypeEdit("Review task", "desc", setId, [new TaskerSettingsTaskTypeField(fieldId, true)]));
+        Assert.Equal((typeId, "Review task", "desc", setId, "v1"), (type.Id, type.Name, type.Description, type.StatusSetId, type.Version));
+        Assert.Equal([new TaskerTaskTypeField(fieldId, true)], type.Fields);
+        body = Body();
+        Assert.Equal("desc", body.GetProperty("description").GetString());
+        Assert.True(body.GetProperty("fields")[0].GetProperty("required").GetBoolean());
+        Assert.Equal(fieldId, body.GetProperty("fields")[0].GetProperty("fieldId").GetGuid());
+        type = await client.UpdateTaskTypeAsync(workspace, projectId, typeId, new TaskerSettingsTaskTypeEdit("Review task", "desc", setId, []), "v1");
+        Assert.Equal("v2", type.Version);
+        Assert.Equal("v1", Body().GetProperty("version").GetString());
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/task-types/{typeId}", handler.Requests[^1].Path.TrimStart('/'));
+
+        var series = await client.CreateSeriesAsync(workspace, projectId, new TaskerSettingsSeriesEdit("Bugs", "BUG"));
+        Assert.Equal((seriesId, "Bugs", "BUG", "v1"), (series.Id, series.Name, series.Prefix, series.Version));
+        series = await client.UpdateSeriesAsync(workspace, projectId, seriesId, new TaskerSettingsSeriesEdit("Bug reports", "BR"), "v1");
+        Assert.Equal(("Bug reports", "BR", "v2"), (series.Name, series.Prefix, series.Version));
+        body = Body();
+        Assert.Equal("BR", body.GetProperty("prefix").GetString());
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/series/{seriesId}", handler.Requests[^1].Path.TrimStart('/'));
+
+        var field = await client.CreateFieldAsync(workspace, projectId, new TaskerSettingsFieldEdit("TeamNote", "string", true, null));
+        Assert.Equal((fieldId, "TeamNote", "enum", true, enumId, "v1"), (field.Id, field.Name, field.Type, field.Multiple, field.EnumId, field.Version));
+        body = Body();
+        Assert.Equal("string", body.GetProperty("type").GetString());
+        Assert.True(body.GetProperty("multiple").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("enumId").ValueKind);
+        field = await client.UpdateFieldAsync(workspace, projectId, fieldId, new TaskerSettingsFieldEdit("TeamNote", "enum", false, enumId), "v1");
+        Assert.Equal("v2", field.Version);
+        body = Body();
+        Assert.Equal("enum", body.GetProperty("type").GetString());
+        Assert.Equal(enumId, body.GetProperty("enumId").GetGuid());
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/fields/{fieldId}", handler.Requests[^1].Path.TrimStart('/'));
+
+        var enumeration = await client.CreateEnumAsync(workspace, projectId, new TaskerSettingsEnumEdit("Priority", [new TaskerSettingsEnumValueEdit(null, "High"), new TaskerSettingsEnumValueEdit(null, "Low")]));
+        Assert.Equal((enumId, "Priority", "v1"), (enumeration.Id, enumeration.Name, enumeration.Version));
+        Assert.Equal(["High", "Low"], enumeration.Values.Select(value => value.Name));
+        Assert.Equal(["High", "Low"], Body().GetProperty("values").EnumerateArray().Select(value => value.GetString()!).ToArray());
+        var updatedEnum = await client.UpdateEnumAsync(
+            workspace,
+            projectId,
+            enumId,
+            new TaskerSettingsEnumEdit("Priority", [new TaskerSettingsEnumValueEdit(highId, "Highest"), new TaskerSettingsEnumValueEdit(null, "Low")]),
+            "v1");
+        Assert.Equal("v2", updatedEnum.Version);
+        Assert.Equal([highId, lowId], updatedEnum.Values.Select(value => value.Id).ToArray());
+        body = Body();
+        Assert.Equal(highId, body.GetProperty("values")[0].GetProperty("id").GetGuid());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("values")[1].GetProperty("id").ValueKind);
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/enums/{enumId}", handler.Requests[^1].Path.TrimStart('/'));
+
+        var link = await client.CreateLinkTypeAsync(workspace, projectId, new TaskerSettingsLinkTypeEdit("Relates", "relates to", "", true, false));
+        Assert.Equal((linkId, "Includes", "includes", "is part of", false, true, "v1"), (link.Id, link.Name, link.OutwardName, link.InwardName, link.AllowCycles, link.Hierarchical, link.Version));
+        body = Body();
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("inwardName").ValueKind);
+        Assert.True(body.GetProperty("allowCycles").GetBoolean());
+        link = await client.UpdateLinkTypeAsync(workspace, projectId, linkId, new TaskerSettingsLinkTypeEdit("Includes", "includes", "is part of", false, true), "v1");
+        Assert.Equal("v2", link.Version);
+        body = Body();
+        Assert.Equal("is part of", body.GetProperty("inwardName").GetString());
+        Assert.False(body.GetProperty("allowCycles").GetBoolean());
+        Assert.True(body.GetProperty("hierarchical").GetBoolean());
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+        Assert.Equal($"w/{workspace}/api/projects/{projectId}/link-types/{linkId}", handler.Requests[^1].Path.TrimStart('/'));
+
+        await client.DeleteStatusAsync(workspace, projectId, statusId, "v2");
+        await client.DeleteStatusSetAsync(workspace, projectId, setId, "v2");
+        await client.DeleteTaskTypeAsync(workspace, projectId, typeId, "v2");
+        await client.DeleteSeriesAsync(workspace, projectId, seriesId, "v2");
+        await client.DeleteFieldAsync(workspace, projectId, fieldId, "v2");
+        await client.DeleteEnumAsync(workspace, projectId, enumId, "v2");
+        await client.DeleteLinkTypeAsync(workspace, projectId, linkId, "v2");
+        var deleteRequests = handler.Requests.TakeLast(7).ToArray();
+        Assert.All(deleteRequests, request =>
+        {
+            Assert.Equal("DELETE", request.Method);
+            Assert.Equal("?version=v2", request.Query);
+            Assert.Equal("", request.Body ?? string.Empty);
+        });
+        Assert.Equal(
+            ["statuses", "status-sets", "task-types", "series", "fields", "enums", "link-types"],
+            deleteRequests.Select(request => request.Path.Split('/')[^2]).ToArray());
+        Assert.Equal(
+            [statusId, setId, typeId, seriesId, fieldId, enumId, linkId],
+            deleteRequests.Select(request => Guid.Parse(request.Path.Split('/')[^1])).ToArray());
+    }
+
+    [Fact]
+    public async Task Settings_catalog_client_surfaces_409_in_use_errors_without_hiding_details()
+    {
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("DELETE", method);
+            return new HttpResponseMessage(HttpStatusCode.Conflict)
+            {
+                Content = new StringContent(
+                    """{"error":"Status “Todo” is in use: set “Default”.","code":"status.inUse"}""",
+                    Encoding.UTF8,
+                    "application/json"),
+            };
+        });
+        var client = CreateClient(handler, "control-token");
+
+        var error = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.DeleteStatusAsync("TaskerNew", Guid.NewGuid(), Guid.NewGuid(), "v1"));
+
+        Assert.Equal(409, error.StatusCode);
+        Assert.Equal("status.inUse", error.Code);
+        Assert.Contains("in use", error.Message);
+        Assert.Equal("?version=v1", Assert.Single(handler.Requests).Query);
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<string, string?, HttpResponseMessage> _responder;

@@ -190,4 +190,151 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         Guid commentId,
         string version,
         CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsStatus> CreateStatusAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsStatusEdit input,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsStatus> UpdateStatusAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsStatusEdit input,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteStatusAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsStatusSet> CreateStatusSetAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsStatusSetEdit input,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsStatusSet> UpdateStatusSetAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsStatusSetEdit input,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteStatusSetAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsTaskType> CreateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsTaskTypeEdit input,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsTaskType> UpdateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsTaskTypeEdit input,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsSeries> CreateSeriesAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsSeriesEdit input,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsSeries> UpdateSeriesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsSeriesEdit input,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteSeriesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsField> CreateFieldAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsFieldEdit input,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsField> UpdateFieldAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsFieldEdit input,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteFieldAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsEnum> CreateEnumAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsEnumEdit input,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsEnum> UpdateEnumAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsEnumEdit input,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteEnumAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsLinkType> CreateLinkTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsLinkTypeEdit input,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsLinkType> UpdateLinkTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsLinkTypeEdit input,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteLinkTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default);
 }

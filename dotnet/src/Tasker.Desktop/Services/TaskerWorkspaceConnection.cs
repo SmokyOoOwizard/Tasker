@@ -197,6 +197,72 @@ public interface ITaskerAdministrationSource
         CancellationToken cancellationToken = default);
 }
 
+public interface ITaskerSettingsCatalogEditor
+{
+    Task<TaskerSettingsStatus> CreateStatusAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsStatusEdit input, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsStatus> UpdateStatusAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsStatusEdit input, string version, CancellationToken cancellationToken = default);
+
+    Task DeleteStatusAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsStatusSet> CreateStatusSetAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsStatusSetEdit input, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsStatusSet> UpdateStatusSetAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsStatusSetEdit input, string version, CancellationToken cancellationToken = default);
+
+    Task DeleteStatusSetAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsTaskType> CreateTaskTypeAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsTaskTypeEdit input, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsTaskType> UpdateTaskTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsTaskTypeEdit input, string version, CancellationToken cancellationToken = default);
+
+    Task DeleteTaskTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsSeries> CreateSeriesAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsSeriesEdit input, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsSeries> UpdateSeriesAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsSeriesEdit input, string version, CancellationToken cancellationToken = default);
+
+    Task DeleteSeriesAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsField> CreateFieldAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsFieldEdit input, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsField> UpdateFieldAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsFieldEdit input, string version, CancellationToken cancellationToken = default);
+
+    Task DeleteFieldAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsEnum> CreateEnumAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsEnumEdit input, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsEnum> UpdateEnumAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsEnumEdit input, string version, CancellationToken cancellationToken = default);
+
+    Task DeleteEnumAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsLinkType> CreateLinkTypeAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsLinkTypeEdit input, CancellationToken cancellationToken = default);
+
+    Task<TaskerSettingsLinkType> UpdateLinkTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsLinkTypeEdit input, string version, CancellationToken cancellationToken = default);
+
+    Task DeleteLinkTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default);
+}
+
 public interface ITaskerLiveSource
 {
     IAsyncEnumerable<TaskerLiveEvent> WatchAsync(
@@ -254,6 +320,7 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerBoardSource,
     ITaskerAdministrationSource,
     ITaskerProjectMembersSource,
+    ITaskerSettingsCatalogEditor,
     ITaskerLiveSource,
     ITaskerTaskListPager,
     IAsyncDisposable
@@ -599,6 +666,107 @@ public sealed class TaskerWorkspaceConnection :
     {
         var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
         await client.RemoveProjectMemberAsync(workspaceKey, projectId, userId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<TaskerSettingsStatus> CreateStatusAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsStatusEdit input, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.CreateStatusAsync(workspaceKey, projectId, input, cancellationToken));
+
+    public Task<TaskerSettingsStatus> UpdateStatusAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsStatusEdit input, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.UpdateStatusAsync(workspaceKey, projectId, id, input, version, cancellationToken));
+
+    public Task DeleteStatusAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsDeleteAsync(client => client.DeleteStatusAsync(workspaceKey, projectId, id, version, cancellationToken));
+
+    public Task<TaskerSettingsStatusSet> CreateStatusSetAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsStatusSetEdit input, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.CreateStatusSetAsync(workspaceKey, projectId, input, cancellationToken));
+
+    public Task<TaskerSettingsStatusSet> UpdateStatusSetAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsStatusSetEdit input, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.UpdateStatusSetAsync(workspaceKey, projectId, id, input, version, cancellationToken));
+
+    public Task DeleteStatusSetAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsDeleteAsync(client => client.DeleteStatusSetAsync(workspaceKey, projectId, id, version, cancellationToken));
+
+    public Task<TaskerSettingsTaskType> CreateTaskTypeAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsTaskTypeEdit input, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.CreateTaskTypeAsync(workspaceKey, projectId, input, cancellationToken));
+
+    public Task<TaskerSettingsTaskType> UpdateTaskTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsTaskTypeEdit input, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.UpdateTaskTypeAsync(workspaceKey, projectId, id, input, version, cancellationToken));
+
+    public Task DeleteTaskTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsDeleteAsync(client => client.DeleteTaskTypeAsync(workspaceKey, projectId, id, version, cancellationToken));
+
+    public Task<TaskerSettingsSeries> CreateSeriesAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsSeriesEdit input, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.CreateSeriesAsync(workspaceKey, projectId, input, cancellationToken));
+
+    public Task<TaskerSettingsSeries> UpdateSeriesAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsSeriesEdit input, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.UpdateSeriesAsync(workspaceKey, projectId, id, input, version, cancellationToken));
+
+    public Task DeleteSeriesAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsDeleteAsync(client => client.DeleteSeriesAsync(workspaceKey, projectId, id, version, cancellationToken));
+
+    public Task<TaskerSettingsField> CreateFieldAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsFieldEdit input, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.CreateFieldAsync(workspaceKey, projectId, input, cancellationToken));
+
+    public Task<TaskerSettingsField> UpdateFieldAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsFieldEdit input, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.UpdateFieldAsync(workspaceKey, projectId, id, input, version, cancellationToken));
+
+    public Task DeleteFieldAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsDeleteAsync(client => client.DeleteFieldAsync(workspaceKey, projectId, id, version, cancellationToken));
+
+    public Task<TaskerSettingsEnum> CreateEnumAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsEnumEdit input, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.CreateEnumAsync(workspaceKey, projectId, input, cancellationToken));
+
+    public Task<TaskerSettingsEnum> UpdateEnumAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsEnumEdit input, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.UpdateEnumAsync(workspaceKey, projectId, id, input, version, cancellationToken));
+
+    public Task DeleteEnumAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsDeleteAsync(client => client.DeleteEnumAsync(workspaceKey, projectId, id, version, cancellationToken));
+
+    public Task<TaskerSettingsLinkType> CreateLinkTypeAsync(
+        string workspaceKey, Guid projectId, TaskerSettingsLinkTypeEdit input, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.CreateLinkTypeAsync(workspaceKey, projectId, input, cancellationToken));
+
+    public Task<TaskerSettingsLinkType> UpdateLinkTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, TaskerSettingsLinkTypeEdit input, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsMutationAsync(client => client.UpdateLinkTypeAsync(workspaceKey, projectId, id, input, version, cancellationToken));
+
+    public Task DeleteLinkTypeAsync(
+        string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+        RunSettingsDeleteAsync(client => client.DeleteLinkTypeAsync(workspaceKey, projectId, id, version, cancellationToken));
+
+    private async Task<T> RunSettingsMutationAsync<T>(Func<ITaskerDaemonClient, Task<T>> mutation)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        var result = await mutation(client).ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+        return result;
+    }
+
+    private async Task RunSettingsDeleteAsync(Func<ITaskerDaemonClient, Task> mutation)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await mutation(client).ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
     }
 
     public async Task<TaskerAdminData?> GetAdminDataAsync(

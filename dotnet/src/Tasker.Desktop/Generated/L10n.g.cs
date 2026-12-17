@@ -676,6 +676,8 @@ public static class L10nKeys
     public const string SettingsLoading = "settings.loading";
     public const string SettingsEmpty = "settings.empty";
     public const string SettingsReadOnlyHint = "settings.readOnlyHint";
+    public const string SettingsCatalogHint = "settings.catalogHint";
+    public const string SettingsConflictRetry = "settings.conflictRetry";
     public const string SettingsLoadFailed = "settings.loadFailed";
     public const string SettingsFailed = "settings.failed";
     public const string SettingsModified = "settings.modified";
@@ -734,6 +736,7 @@ public static class L10nKeys
     public const string SettingsEnumValueRepeats = "settings.enumValueRepeats";
     public const string SettingsEnumSaved = "settings.enumSaved";
     public const string SettingsEnumDeleted = "settings.enumDeleted";
+    public const string SettingsEnumAdd = "settings.enumAdd";
     public const string SettingsEnumDeleteTitle = "settings.enumDeleteTitle";
     public const string SettingsEnumDeleteBody = "settings.enumDeleteBody";
     public const string SettingsRemovalTitle = "settings.removalTitle";
@@ -760,6 +763,7 @@ public static class L10nKeys
     public const string SettingsLinkNameTaken = "settings.linkNameTaken";
     public const string SettingsLinkTypeSaved = "settings.linkTypeSaved";
     public const string SettingsLinkTypeDeleted = "settings.linkTypeDeleted";
+    public const string SettingsLinkInwardCannotClear = "settings.linkInwardCannotClear";
     public const string SettingsLinkTypeDeleteTitle = "settings.linkTypeDeleteTitle";
     public const string SettingsLinkTypeDeleteBody = "settings.linkTypeDeleteBody";
     public const string SettingsSeriesLead = "settings.seriesLead";
@@ -774,6 +778,13 @@ public static class L10nKeys
     public const string SettingsSeriesInvalidTasks = "settings.seriesInvalidTasks";
     public const string SettingsSeriesUnreadable = "settings.seriesUnreadable";
     public const string SettingsSeriesDeleted = "settings.seriesDeleted";
+    public const string SettingsSeriesSaved = "settings.seriesSaved";
+    public const string SettingsSeriesName = "settings.seriesName";
+    public const string SettingsSeriesPrefix = "settings.seriesPrefix";
+    public const string SettingsSeriesNameRequired = "settings.seriesNameRequired";
+    public const string SettingsSeriesPrefixInvalid = "settings.seriesPrefixInvalid";
+    public const string SettingsSeriesPrefixTaken = "settings.seriesPrefixTaken";
+    public const string SettingsSeriesDeleteSimpleBody = "settings.seriesDeleteSimpleBody";
     public const string SettingsSeriesDeleteTitle = "settings.seriesDeleteTitle";
     public const string SettingsSeriesDeleteBody = "settings.seriesDeleteBody";
     public const string SettingsMembersLead = "settings.membersLead";
@@ -1882,6 +1893,8 @@ internal static class L10nData
         [L10nKeys.SettingsLoading] = "Загружаю настройки…",
         [L10nKeys.SettingsEmpty] = "В проекте пока нет настроек для показа.",
         [L10nKeys.SettingsReadOnlyHint] = "Каталог только для просмотра; участниками проекта можно управлять ниже.",
+        [L10nKeys.SettingsCatalogHint] = "Каталоги проекта редактируются: изменения действуют на все задачи проекта.",
+        [L10nKeys.SettingsConflictRetry] = "Кто-то уже изменил эту запись. Свежие данные загружены — проверьте черновик и повторите.",
         [L10nKeys.SettingsLoadFailed] = "Не удалось загрузить настройки: {0}",
         [L10nKeys.SettingsFailed] = "Не удалось сохранить: {0}",
         [L10nKeys.SettingsModified] = "Пока вы редактировали, это изменил кто-то другой. Закройте окно и откройте заново.",
@@ -1940,6 +1953,7 @@ internal static class L10nData
         [L10nKeys.SettingsEnumValueRepeats] = "Значение «{0}» повторяется",
         [L10nKeys.SettingsEnumSaved] = "Перечисление сохранено",
         [L10nKeys.SettingsEnumDeleted] = "Перечисление удалено",
+        [L10nKeys.SettingsEnumAdd] = "Добавить значение",
         [L10nKeys.SettingsEnumDeleteTitle] = "Удалить перечисление?",
         [L10nKeys.SettingsEnumDeleteBody] = "«{0}» будет удалено.",
         [L10nKeys.SettingsRemovalTitle] = "Удалённые значения используются",
@@ -1966,6 +1980,7 @@ internal static class L10nData
         [L10nKeys.SettingsLinkNameTaken] = "Тип связи с таким названием уже есть",
         [L10nKeys.SettingsLinkTypeSaved] = "Тип связи сохранён",
         [L10nKeys.SettingsLinkTypeDeleted] = "Тип связи удалён",
+        [L10nKeys.SettingsLinkInwardCannotClear] = "Внутреннюю сторону направленной связи нельзя очистить после создания.",
         [L10nKeys.SettingsLinkTypeDeleteTitle] = "Удалить тип связи?",
         [L10nKeys.SettingsLinkTypeDeleteBody] = "«{0}» будет удалён.",
         [L10nKeys.SettingsSeriesLead] = "Серия — префикс и сквозная нумерация. Задача может состоять в нескольких сериях.",
@@ -1980,6 +1995,13 @@ internal static class L10nData
         [L10nKeys.SettingsSeriesInvalidTasks] = "Задач с неверными данными серий: {0}",
         [L10nKeys.SettingsSeriesUnreadable] = "Нечитаемых файлов серий: {0}",
         [L10nKeys.SettingsSeriesDeleted] = "Серия удалена",
+        [L10nKeys.SettingsSeriesSaved] = "Серия сохранена",
+        [L10nKeys.SettingsSeriesName] = "Название",
+        [L10nKeys.SettingsSeriesPrefix] = "Префикс",
+        [L10nKeys.SettingsSeriesNameRequired] = "Введите название",
+        [L10nKeys.SettingsSeriesPrefixInvalid] = "Префикс: от 1 до 20 латинских букв или цифр",
+        [L10nKeys.SettingsSeriesPrefixTaken] = "Префикс «{0}» уже используется в проекте",
+        [L10nKeys.SettingsSeriesDeleteSimpleBody] = "Серия «{0}» будет удалена. Задачи останутся, их номера в этой серии исчезнут.",
         [L10nKeys.SettingsSeriesDeleteTitle] = "Удалить серию?",
         [L10nKeys.SettingsSeriesDeleteBody] = "Серия {0} будет удалена, номера {0}-… у {1} {1#задачи|задач|задач} исчезнут. Сами задачи останутся.",
         [L10nKeys.SettingsMembersLead] = "Люди и агенты проекта. Нельзя удалить последнего человека.",
@@ -3086,6 +3108,8 @@ internal static class L10nData
         [L10nKeys.SettingsLoading] = "Loading settings…",
         [L10nKeys.SettingsEmpty] = "There is nothing to show in the project settings yet.",
         [L10nKeys.SettingsReadOnlyHint] = "Catalog is read-only; project members can be managed below.",
+        [L10nKeys.SettingsCatalogHint] = "Project catalogs are editable; changes apply to all tasks in the project.",
+        [L10nKeys.SettingsConflictRetry] = "Someone else changed this item. Fresh data loaded — check the draft and try again.",
         [L10nKeys.SettingsLoadFailed] = "Could not load the settings: {0}",
         [L10nKeys.SettingsFailed] = "Could not save: {0}",
         [L10nKeys.SettingsModified] = "Someone else changed this while you were editing. Close the window and open it again.",
@@ -3144,6 +3168,7 @@ internal static class L10nData
         [L10nKeys.SettingsEnumValueRepeats] = "Value “{0}” is duplicated",
         [L10nKeys.SettingsEnumSaved] = "Enum saved",
         [L10nKeys.SettingsEnumDeleted] = "Enum deleted",
+        [L10nKeys.SettingsEnumAdd] = "Add value",
         [L10nKeys.SettingsEnumDeleteTitle] = "Delete enum?",
         [L10nKeys.SettingsEnumDeleteBody] = "“{0}” will be deleted.",
         [L10nKeys.SettingsRemovalTitle] = "Removed values are in use",
@@ -3170,6 +3195,7 @@ internal static class L10nData
         [L10nKeys.SettingsLinkNameTaken] = "A link type with this name already exists",
         [L10nKeys.SettingsLinkTypeSaved] = "Link type saved",
         [L10nKeys.SettingsLinkTypeDeleted] = "Link type deleted",
+        [L10nKeys.SettingsLinkInwardCannotClear] = "The inward side of a directed link type cannot be cleared after creation.",
         [L10nKeys.SettingsLinkTypeDeleteTitle] = "Delete link type?",
         [L10nKeys.SettingsLinkTypeDeleteBody] = "“{0}” will be deleted.",
         [L10nKeys.SettingsSeriesLead] = "A series is a prefix with continuous numbering. A task can belong to several series.",
@@ -3184,6 +3210,13 @@ internal static class L10nData
         [L10nKeys.SettingsSeriesInvalidTasks] = "Tasks with invalid series data: {0}",
         [L10nKeys.SettingsSeriesUnreadable] = "Unreadable series files: {0}",
         [L10nKeys.SettingsSeriesDeleted] = "Series deleted",
+        [L10nKeys.SettingsSeriesSaved] = "Series saved",
+        [L10nKeys.SettingsSeriesName] = "Title",
+        [L10nKeys.SettingsSeriesPrefix] = "Prefix",
+        [L10nKeys.SettingsSeriesNameRequired] = "Enter a name",
+        [L10nKeys.SettingsSeriesPrefixInvalid] = "Prefix: 1 to 20 Latin letters or digits",
+        [L10nKeys.SettingsSeriesPrefixTaken] = "Prefix “{0}” is already used in the project",
+        [L10nKeys.SettingsSeriesDeleteSimpleBody] = "Series “{0}” will be deleted. Tasks stay; their numbers in this series will disappear.",
         [L10nKeys.SettingsSeriesDeleteTitle] = "Delete the series?",
         [L10nKeys.SettingsSeriesDeleteBody] = "The series {0} will be deleted and the {0}-… numbers of {1} {1#task|tasks} will disappear. The tasks stay.",
         [L10nKeys.SettingsMembersLead] = "People and agents of the project. The last human cannot be removed.",

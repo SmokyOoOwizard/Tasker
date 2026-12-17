@@ -1482,6 +1482,462 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                     user.Rights.ManageSeries));
     }
 
+    public async Task<TaskerSettingsStatus> CreateStatusAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsStatusEdit input,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestStatusPayload>(
+            HttpMethod.Post,
+            workspaceKey,
+            projectId,
+            "statuses",
+            new { name = input.Name, color = input.Color, description = input.Description, icon = input.Icon },
+            "Status creation",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsStatus(payload);
+    }
+
+    public async Task<TaskerSettingsStatus> UpdateStatusAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsStatusEdit input,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestStatusPayload>(
+            HttpMethod.Patch,
+            workspaceKey,
+            projectId,
+            $"statuses/{id}",
+            new
+            {
+                name = input.Name,
+                color = input.Color,
+                version,
+                description = input.Description,
+                icon = input.Icon,
+            },
+            "Status update",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsStatus(payload);
+    }
+
+    public Task DeleteStatusAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default) =>
+        DeleteSettingsAsync(workspaceKey, projectId, "statuses", id, version, cancellationToken);
+
+    public async Task<TaskerSettingsStatusSet> CreateStatusSetAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsStatusSetEdit input,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestStatusSetPayload>(
+            HttpMethod.Post,
+            workspaceKey,
+            projectId,
+            "status-sets",
+            new { name = input.Name, statusIds = input.StatusIds.ToArray() },
+            "Status set creation",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsStatusSet(payload);
+    }
+
+    public async Task<TaskerSettingsStatusSet> UpdateStatusSetAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsStatusSetEdit input,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestStatusSetPayload>(
+            HttpMethod.Patch,
+            workspaceKey,
+            projectId,
+            $"status-sets/{id}",
+            new { name = input.Name, statusIds = input.StatusIds.ToArray(), version },
+            "Status set update",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsStatusSet(payload);
+    }
+
+    public Task DeleteStatusSetAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default) =>
+        DeleteSettingsAsync(workspaceKey, projectId, "status-sets", id, version, cancellationToken);
+
+    public async Task<TaskerSettingsTaskType> CreateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsTaskTypeEdit input,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestTaskTypePayload>(
+            HttpMethod.Post,
+            workspaceKey,
+            projectId,
+            "task-types",
+            new
+            {
+                name = input.Name,
+                statusSetId = input.StatusSetId,
+                fields = SettingsTypeFields(input),
+                description = input.Description,
+            },
+            "Task type creation",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsTaskType(payload);
+    }
+
+    public async Task<TaskerSettingsTaskType> UpdateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsTaskTypeEdit input,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestTaskTypePayload>(
+            HttpMethod.Patch,
+            workspaceKey,
+            projectId,
+            $"task-types/{id}",
+            new
+            {
+                name = input.Name,
+                description = input.Description,
+                statusSetId = input.StatusSetId,
+                fields = SettingsTypeFields(input),
+                version,
+            },
+            "Task type update",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsTaskType(payload);
+    }
+
+    public Task DeleteTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default) =>
+        DeleteSettingsAsync(workspaceKey, projectId, "task-types", id, version, cancellationToken);
+
+    public async Task<TaskerSettingsSeries> CreateSeriesAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsSeriesEdit input,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestSeriesPayload>(
+            HttpMethod.Post,
+            workspaceKey,
+            projectId,
+            "series",
+            new { name = input.Name, prefix = input.Prefix },
+            "Series creation",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsSeries(payload);
+    }
+
+    public async Task<TaskerSettingsSeries> UpdateSeriesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsSeriesEdit input,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestSeriesPayload>(
+            HttpMethod.Patch,
+            workspaceKey,
+            projectId,
+            $"series/{id}",
+            new { name = input.Name, prefix = input.Prefix, version },
+            "Series update",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsSeries(payload);
+    }
+
+    public Task DeleteSeriesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default) =>
+        DeleteSettingsAsync(workspaceKey, projectId, "series", id, version, cancellationToken);
+
+    public async Task<TaskerSettingsField> CreateFieldAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsFieldEdit input,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestFieldPayload>(
+            HttpMethod.Post,
+            workspaceKey,
+            projectId,
+            "fields",
+            new { name = input.Name, type = input.Type, multiple = input.Multiple, enumId = input.EnumId },
+            "Field creation",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsField(payload);
+    }
+
+    public async Task<TaskerSettingsField> UpdateFieldAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsFieldEdit input,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestFieldPayload>(
+            HttpMethod.Patch,
+            workspaceKey,
+            projectId,
+            $"fields/{id}",
+            new
+            {
+                name = input.Name,
+                type = input.Type,
+                multiple = input.Multiple,
+                enumId = input.EnumId,
+                version,
+            },
+            "Field update",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsField(payload);
+    }
+
+    public Task DeleteFieldAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default) =>
+        DeleteSettingsAsync(workspaceKey, projectId, "fields", id, version, cancellationToken);
+
+    public async Task<TaskerSettingsEnum> CreateEnumAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsEnumEdit input,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestEnumPayload>(
+            HttpMethod.Post,
+            workspaceKey,
+            projectId,
+            "enums",
+            new { name = input.Name, values = input.Values.Select(value => value.Name).ToArray() },
+            "Enum creation",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsEnum(payload);
+    }
+
+    public async Task<TaskerSettingsEnum> UpdateEnumAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsEnumEdit input,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestEnumPayload>(
+            HttpMethod.Patch,
+            workspaceKey,
+            projectId,
+            $"enums/{id}",
+            new
+            {
+                name = input.Name,
+                values = input.Values
+                    .Select(value => new { id = value.Id, name = value.Name })
+                    .ToArray(),
+                version,
+            },
+            "Enum update",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsEnum(payload);
+    }
+
+    public Task DeleteEnumAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default) =>
+        DeleteSettingsAsync(workspaceKey, projectId, "enums", id, version, cancellationToken);
+
+    public async Task<TaskerSettingsLinkType> CreateLinkTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerSettingsLinkTypeEdit input,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestLinkTypePayload>(
+            HttpMethod.Post,
+            workspaceKey,
+            projectId,
+            "link-types",
+            new
+            {
+                name = input.Name,
+                outwardName = input.OutwardName,
+                inwardName = string.IsNullOrEmpty(input.InwardName) ? null : input.InwardName,
+                allowCycles = input.AllowCycles,
+                hierarchical = input.Hierarchical,
+            },
+            "Link type creation",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsLinkType(payload);
+    }
+
+    public async Task<TaskerSettingsLinkType> UpdateLinkTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        TaskerSettingsLinkTypeEdit input,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var payload = await SendSettingsAsync<SettingsRestLinkTypePayload>(
+            HttpMethod.Patch,
+            workspaceKey,
+            projectId,
+            $"link-types/{id}",
+            new
+            {
+                name = input.Name,
+                outwardName = input.OutwardName,
+                inwardName = string.IsNullOrEmpty(input.InwardName) ? null : input.InwardName,
+                version,
+                allowCycles = input.AllowCycles,
+                hierarchical = input.Hierarchical,
+            },
+            "Link type update",
+            cancellationToken).ConfigureAwait(false);
+        return MapSettingsLinkType(payload);
+    }
+
+    public Task DeleteLinkTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken = default) =>
+        DeleteSettingsAsync(workspaceKey, projectId, "link-types", id, version, cancellationToken);
+
+    private static object SettingsTypeFields(TaskerSettingsTaskTypeEdit input) =>
+        input.Fields
+            .Select(field => new { fieldId = field.FieldId, required = field.Required })
+            .ToArray();
+
+    private async Task<T> SendSettingsAsync<T>(
+        HttpMethod method,
+        string workspaceKey,
+        Guid projectId,
+        string suffix,
+        object payload,
+        string action,
+        CancellationToken cancellationToken)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/{suffix}";
+        using var request = new HttpRequestMessage(method, path);
+        var requestJson = JsonSerializer.Serialize(payload, JsonOptions);
+        request.Content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        T? result;
+        try
+        {
+            result = JsonSerializer.Deserialize<T>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException($"{action} returned invalid JSON: {exception.Message}");
+        }
+
+        return result ?? throw new TaskerApiException($"{action} returned no entity");
+    }
+
+    private async Task DeleteSettingsAsync(
+        string workspaceKey,
+        Guid projectId,
+        string segment,
+        Guid id,
+        string version,
+        CancellationToken cancellationToken)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/{segment}/{id}" +
+                   $"?version={Uri.EscapeDataString(version)}";
+        using var response = await _http.DeleteAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
+    }
+
+    private static TaskerSettingsStatus MapSettingsStatus(SettingsRestStatusPayload status) =>
+        new(status.Id, status.Name, status.Color, status.Description ?? "", status.Icon ?? "", status.Version);
+
+    private static TaskerSettingsStatusSet MapSettingsStatusSet(SettingsRestStatusSetPayload set) =>
+        new(set.Id, set.Name, set.StatusIds ?? [], set.Version);
+
+    private static TaskerSettingsTaskType MapSettingsTaskType(SettingsRestTaskTypePayload type) =>
+        new(
+            type.Id,
+            type.Name,
+            type.Description ?? "",
+            type.StatusSetId,
+            (type.Fields ?? [])
+                .Select(field => new TaskerTaskTypeField(field.FieldId, field.Required))
+                .ToArray(),
+            type.Version);
+
+    private static TaskerSettingsSeries MapSettingsSeries(SettingsRestSeriesPayload series) =>
+        new(series.Id, series.Name, series.Prefix, series.Version);
+
+    private static TaskerSettingsField MapSettingsField(SettingsRestFieldPayload field) =>
+        new(field.Id, field.Name, field.Type, field.Multiple, field.EnumId, field.Version);
+
+    private static TaskerSettingsEnum MapSettingsEnum(SettingsRestEnumPayload enumeration) =>
+        new(
+            enumeration.Id,
+            enumeration.Name,
+            (enumeration.Values ?? [])
+                .Select(value => new TaskerFieldEnumValue(value.Id, value.Name))
+                .ToArray(),
+            enumeration.Version);
+
+    private static TaskerSettingsLinkType MapSettingsLinkType(SettingsRestLinkTypePayload linkType) =>
+        new(
+            linkType.Id,
+            linkType.Name,
+            linkType.OutwardName,
+            linkType.InwardName,
+            linkType.AllowCycles,
+            linkType.Hierarchical,
+            string.Equals(linkType.OutwardName, linkType.InwardName, StringComparison.OrdinalIgnoreCase),
+            linkType.Version);
+
     private static TaskerApiException CreateApiException(HttpStatusCode statusCode, string text)
     {
         try
@@ -2253,4 +2709,55 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         string Version);
 
     private sealed record CommentAuthorPayload(Guid Id, string Name, string Kind);
+
+    private sealed record SettingsRestStatusPayload(
+        Guid Id,
+        string Name,
+        string Color,
+        string? Description,
+        string? Icon,
+        string Version);
+
+    private sealed record SettingsRestStatusSetPayload(
+        Guid Id,
+        string Name,
+        Guid[]? StatusIds,
+        string Version);
+
+    private sealed record SettingsRestTypeFieldPayload(Guid FieldId, bool Required);
+
+    private sealed record SettingsRestTaskTypePayload(
+        Guid Id,
+        string Name,
+        string? Description,
+        Guid StatusSetId,
+        SettingsRestTypeFieldPayload[]? Fields,
+        string Version);
+
+    private sealed record SettingsRestSeriesPayload(Guid Id, string Name, string Prefix, string Version);
+
+    private sealed record SettingsRestFieldPayload(
+        Guid Id,
+        string Name,
+        string Type,
+        bool Multiple,
+        Guid? EnumId,
+        string Version);
+
+    private sealed record SettingsRestEnumValuePayload(Guid Id, string Name);
+
+    private sealed record SettingsRestEnumPayload(
+        Guid Id,
+        string Name,
+        SettingsRestEnumValuePayload[]? Values,
+        string Version);
+
+    private sealed record SettingsRestLinkTypePayload(
+        Guid Id,
+        string Name,
+        string OutwardName,
+        string InwardName,
+        bool AllowCycles,
+        bool Hierarchical,
+        string Version);
 }

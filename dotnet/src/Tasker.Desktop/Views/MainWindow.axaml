@@ -969,7 +969,7 @@
                                          Foreground="{DynamicResource DesignTxBrush}"
                                          TextTrimming="CharacterEllipsis"
                                          VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="1"
+                              <TextBlock Grid.Column="2"
                                          Text="{Binding CountText}"
                                          FontSize="{StaticResource DesignFontSizeBase}"
                                          Foreground="{DynamicResource DesignDimBrush}"
@@ -1200,27 +1200,54 @@
                               HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto">
                   <StackPanel Margin="20,10,20,24">
+                    <Border x:Name="SettingsActionMessagePanel"
+                            IsVisible="{Binding HasSettingsActionMessage}"
+                            Background="{DynamicResource DesignPanelBrush}"
+                            BorderBrush="{DynamicResource DesignLine2Brush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource DesignCornerRadiusControl}"
+                            Padding="10,6"
+                            Margin="0,0,0,10">
+                      <TextBlock x:Name="SettingsActionMessage"
+                                 Text="{Binding SettingsActionMessage}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{DynamicResource DesignTxBrush}"
+                                 TextWrapping="Wrap" />
+                    </Border>
                     <ItemsControl x:Name="SettingsSections"
                                   ItemsSource="{Binding SettingsSections}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="models:InfoSectionItem">
                         <Border Classes="info-section" Margin="0,0,0,14">
                           <StackPanel>
-                            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
                               <TextBlock Text="{Binding Title}"
                                          FontSize="{StaticResource DesignFontSizeBase}"
                                          FontWeight="SemiBold"
                                          Foreground="{DynamicResource DesignTxBrush}" />
+                              <Button Grid.Column="1"
+                                      Classes="comment-secondary settings-new-button"
+                                      Command="{Binding $parent[Window].DataContext.BeginCreateSettingsCommand}"
+                                      CommandParameter="{Binding SettingsKind}"
+                                      IsVisible="{Binding HasNewAction}"
+                                      IsEnabled="{Binding $parent[Window].DataContext.CanEditSettings}"
+                                      Content="{Binding NewLabel}"
+                                      AutomationProperties.Name="{Binding NewLabel}"
+                                      Padding="8,3"
+                                      Margin="8,0,0,0"
+                                      VerticalAlignment="Center" />
                               <TextBlock Grid.Column="1"
                                          Text="{Binding CountText}"
                                          FontSize="{StaticResource DesignFontSizeSmall}"
-                                         Foreground="{DynamicResource DesignDimBrush}" />
+                                         Foreground="{DynamicResource DesignDimBrush}"
+                                         Margin="10,0,0,0"
+                                         VerticalAlignment="Center" />
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:InfoRowItem">
                                   <Border Classes="info-row">
-                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                                       <controls:StatusGlyphIcon Grid.Column="0"
                                                                 IsVisible="{Binding HasGlyph}"
                                                                 Glyph="{Binding Glyph}"
@@ -1250,6 +1277,34 @@
                                                  TextAlignment="Right"
                                                  MaxWidth="240"
                                                  Margin="10,0,0,0" />
+                                      <Button Grid.Column="3"
+                                              Classes="comment-icon field-row-action"
+                                              IsVisible="{Binding HasSettingsActions}"
+                                              IsEnabled="{Binding $parent[Window].DataContext.CanEditSettings}"
+                                              Command="{Binding $parent[Window].DataContext.EditSettingsRowCommand}"
+                                              CommandParameter="{Binding}"
+                                              ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEditLabel}"
+                                              AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEditLabel}"
+                                              Margin="8,0,0,0">
+                                        <controls:MockupIcon Kind="Pen"
+                                                             Width="11"
+                                                             Height="11"
+                                                             Foreground="{Binding $parent[Button].Foreground}" />
+                                      </Button>
+                                      <Button Grid.Column="4"
+                                              Classes="comment-icon field-row-action"
+                                              IsVisible="{Binding HasSettingsActions}"
+                                              IsEnabled="{Binding $parent[Window].DataContext.CanEditSettings}"
+                                              Command="{Binding $parent[Window].DataContext.RequestDeleteSettingsRowCommand}"
+                                              CommandParameter="{Binding}"
+                                              ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsDeleteLabel}"
+                                              AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsDeleteLabel}"
+                                              Margin="2,0,0,0">
+                                        <controls:MockupIcon Kind="Trash"
+                                                             Width="11"
+                                                             Height="11"
+                                                             Foreground="{Binding $parent[Button].Foreground}" />
+                                      </Button>
                                     </Grid>
                                   </Border>
                                 </DataTemplate>
@@ -3136,6 +3191,583 @@
             </Grid>
           </Border>
         </Grid>
+      </Border>
+    </Border>
+    <Border x:Name="SettingsEditorOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsSettingsEditorOpen}"
+            ZIndex="20">
+      <Border x:Name="SettingsEditorPanel"
+              Classes="own-field-sheet"
+              IsVisible="{Binding IsSettingsEditorOpen}"
+              Width="580"
+              MaxHeight="620"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              AutomationProperties.Name="{Binding SettingsEditorTitle}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Row="0" Spacing="4" Margin="20,16,20,8">
+            <TextBlock x:Name="SettingsEditorTitleText"
+                       Text="{Binding SettingsEditorTitle}"
+                       FontSize="{StaticResource DesignFontSizeTitle}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DesignTxBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SettingsEditorLead}"
+                       FontSize="{StaticResource DesignFontSizeSmall}"
+                       Foreground="{DynamicResource DesignMutBrush}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <ScrollViewer Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,4,20,14" Spacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding SettingsNameLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <TextBox x:Name="SettingsNameBox"
+                         Classes="field-input"
+                         Text="{Binding SettingsNameDraft, Mode=TwoWay}"
+                         IsEnabled="{Binding CanSaveSettingsEditor}"
+                         AutomationProperties.Name="{Binding SettingsNameLabel}" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEditorStatuses}" Spacing="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsStatusColorLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="SettingsStatusColorBox"
+                           Classes="field-input"
+                           Text="{Binding SettingsColorDraft, Mode=TwoWay}"
+                           IsEnabled="{Binding CanSaveSettingsEditor}"
+                           AutomationProperties.Name="{Binding SettingsStatusColorLabel}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsStatusIconLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <ComboBox x:Name="SettingsStatusIconBox"
+                            Classes="create-task-menu"
+                            ItemsSource="{Binding SettingsStatusIconOptions}"
+                            SelectedItem="{Binding SettingsSelectedIconOption, Mode=TwoWay}"
+                            IsEnabled="{Binding CanSaveSettingsEditor}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="28"
+                            AutomationProperties.Name="{Binding SettingsStatusIconLabel}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="models:SettingsStatusIconOption">
+                        <TextBlock Text="{Binding Name}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="{Binding SettingsStatusIconAutoHelp}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignDimBrush}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsDescriptionLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="SettingsStatusDescriptionBox"
+                           Classes="field-input"
+                           Text="{Binding SettingsDescriptionDraft, Mode=TwoWay}"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           MinHeight="60"
+                           MaxHeight="110"
+                           IsEnabled="{Binding CanSaveSettingsEditor}"
+                           AutomationProperties.Name="{Binding SettingsDescriptionLabel}" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEditorStatusSets}" Spacing="8">
+                <TextBlock Text="{Binding SettingsStatusSetPathLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <TextBlock Text="{Binding SettingsStatusSetEmptyText}"
+                           IsVisible="{Binding SettingsStatusSetSelectedEmpty}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap" />
+                <ItemsControl x:Name="SettingsStatusSetSelectedList"
+                              ItemsSource="{Binding SettingsStatusSetSelected}"
+                              IsVisible="{Binding HasSettingsStatusSetSelected}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:SettingsPickItem">
+                      <Border Classes="info-row" Padding="6,3">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2">
+                          <TextBlock Text="{Binding Name}"
+                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                     Foreground="{DynamicResource DesignTxBrush}"
+                                     VerticalAlignment="Center"
+                                     TextWrapping="Wrap" />
+                          <Button Grid.Column="1"
+                                  Classes="comment-icon field-row-action"
+                                  Command="{Binding $parent[Window].DataContext.MoveSettingsStatusSetStatusUpCommand}"
+                                  CommandParameter="{Binding}"
+                                  IsEnabled="{Binding CanMoveUp}"
+                                  ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEnumValueUpLabel}"
+                                  AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValueUpLabel}">
+                            <controls:MockupIcon Kind="Up"
+                                                 Width="11"
+                                                 Height="11"
+                                                 Foreground="{Binding $parent[Button].Foreground}" />
+                          </Button>
+                          <Button Grid.Column="2"
+                                  Classes="comment-icon field-row-action"
+                                  Command="{Binding $parent[Window].DataContext.MoveSettingsStatusSetStatusDownCommand}"
+                                  CommandParameter="{Binding}"
+                                  IsEnabled="{Binding CanMoveDown}"
+                                  ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEnumValueDownLabel}"
+                                  AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValueDownLabel}">
+                            <controls:MockupIcon Kind="Down"
+                                                 Width="11"
+                                                 Height="11"
+                                                 Foreground="{Binding $parent[Button].Foreground}" />
+                          </Button>
+                          <Button Grid.Column="3"
+                                  Classes="comment-icon field-row-action"
+                                  Command="{Binding $parent[Window].DataContext.RemoveSettingsStatusSetStatusCommand}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsStatusSetRemoveLabel}"
+                                  AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsStatusSetRemoveLabel}">
+                            <controls:MockupIcon Kind="X"
+                                                 Width="11"
+                                                 Height="11"
+                                                 Foreground="{Binding $parent[Button].Foreground}" />
+                          </Button>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding SettingsStatusSetAddLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           Margin="0,4,0,0" />
+                <ItemsControl x:Name="SettingsStatusSetAvailableList"
+                              ItemsSource="{Binding SettingsStatusSetAvailable}"
+                              IsVisible="{Binding HasSettingsStatusSetAvailable}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:SettingsPickItem">
+                      <Border Classes="info-row" Padding="6,3">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Name}"
+                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                     Foreground="{DynamicResource DesignTxBrush}"
+                                     VerticalAlignment="Center" />
+                          <Button Grid.Column="1"
+                                  Classes="comment-icon field-row-action"
+                                  Command="{Binding $parent[Window].DataContext.AddSettingsStatusSetStatusCommand}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsStatusSetAddLabel}"
+                                  AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsStatusSetAddLabel}">
+                            <controls:MockupIcon Kind="Plus"
+                                                 Width="11"
+                                                 Height="11"
+                                                 Foreground="{Binding $parent[Button].Foreground}" />
+                          </Button>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEditorTaskTypes}" Spacing="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsTypeStatusSetLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <ComboBox x:Name="SettingsTypeStatusSetBox"
+                            Classes="create-task-menu"
+                            ItemsSource="{Binding SettingsStatusSetOptions}"
+                            SelectedItem="{Binding SettingsSelectedStatusSetOption, Mode=TwoWay}"
+                            IsEnabled="{Binding CanSaveSettingsEditor}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="28"
+                            AutomationProperties.Name="{Binding SettingsTypeStatusSetLabel}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="models:SettingsOptionItem">
+                        <TextBlock Text="{Binding Name}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="{Binding SettingsTypeNoStatusSetsText}"
+                             IsVisible="{Binding ShowSettingsTypeNoStatusSets}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignRedBrush}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsDescriptionLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="SettingsTypeDescriptionBox"
+                           Classes="field-input"
+                           Text="{Binding SettingsDescriptionDraft, Mode=TwoWay}"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           MinHeight="60"
+                           MaxHeight="110"
+                           IsEnabled="{Binding CanSaveSettingsEditor}"
+                           AutomationProperties.Name="{Binding SettingsDescriptionLabel}" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding SettingsTypeFieldsLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBlock Text="{Binding SettingsTypeNoFieldsText}"
+                             IsVisible="{Binding SettingsTypeFieldsEmpty}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignDimBrush}"
+                             TextWrapping="Wrap" />
+                  <ItemsControl x:Name="SettingsTypeFieldsSelectedList"
+                                ItemsSource="{Binding SettingsTypeFieldSelected}"
+                                IsVisible="{Binding HasSettingsTypeFieldSelected}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="models:SettingsTypeFieldDraftItem">
+                        <Border Classes="info-row" Padding="6,3">
+                          <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="2">
+                            <TextBlock Text="{Binding Name}"
+                                       ToolTip.Tip="{Binding TypeLabel}"
+                                       FontSize="{StaticResource DesignFontSizeBase}"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <CheckBox Grid.Column="1"
+                                      IsChecked="{Binding Required, Mode=TwoWay}"
+                                      Content="{Binding $parent[Window].DataContext.SettingsTypeRequiredLabel}"
+                                      Foreground="{DynamicResource DesignTxBrush}"
+                                      IsEnabled="{Binding $parent[Window].DataContext.CanSaveSettingsEditor}"
+                                      Margin="6,0,2,0" />
+                            <Button Grid.Column="2"
+                                    Classes="comment-icon field-row-action"
+                                    Command="{Binding $parent[Window].DataContext.MoveSettingsTypeFieldUpCommand}"
+                                    CommandParameter="{Binding}"
+                                    IsEnabled="{Binding CanMoveUp}"
+                                    ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEnumValueUpLabel}"
+                                    AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValueUpLabel}">
+                              <controls:MockupIcon Kind="Up"
+                                                   Width="11"
+                                                   Height="11"
+                                                   Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                            <Button Grid.Column="3"
+                                    Classes="comment-icon field-row-action"
+                                    Command="{Binding $parent[Window].DataContext.MoveSettingsTypeFieldDownCommand}"
+                                    CommandParameter="{Binding}"
+                                    IsEnabled="{Binding CanMoveDown}"
+                                    ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEnumValueDownLabel}"
+                                    AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValueDownLabel}">
+                              <controls:MockupIcon Kind="Down"
+                                                   Width="11"
+                                                   Height="11"
+                                                   Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                            <Button Grid.Column="4"
+                                    Classes="comment-icon field-row-action"
+                                    Command="{Binding $parent[Window].DataContext.RemoveSettingsTypeFieldCommand}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsTypeRemoveLabel}"
+                                    AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsTypeRemoveLabel}">
+                              <controls:MockupIcon Kind="X"
+                                                   Width="11"
+                                                   Height="11"
+                                                   Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{Binding SettingsTypeAddFieldLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             Margin="0,4,0,0" />
+                  <TextBlock Text="{Binding SettingsTypeFieldAvailableEmptyText}"
+                             IsVisible="{Binding SettingsTypeFieldAvailableEmpty}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignDimBrush}" />
+                  <ItemsControl x:Name="SettingsTypeFieldsAvailableList"
+                                ItemsSource="{Binding SettingsTypeFieldAvailable}"
+                                IsVisible="{Binding HasSettingsTypeFieldAvailable}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="models:SettingsTypeAvailableFieldItem">
+                        <Border Classes="info-row" Padding="6,3">
+                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                            <TextBlock Text="{Binding Name}"
+                                       FontSize="{StaticResource DesignFontSizeBase}"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding TypeLabel}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignDimBrush}"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="2"
+                                    Classes="comment-icon field-row-action"
+                                    Command="{Binding $parent[Window].DataContext.AddSettingsTypeFieldCommand}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsTypeAddFieldLabel}"
+                                    AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsTypeAddFieldLabel}">
+                              <controls:MockupIcon Kind="Plus"
+                                                   Width="11"
+                                                   Height="11"
+                                                   Foreground="{Binding $parent[Button].Foreground}" />
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEditorSeries}" Spacing="4">
+                <TextBlock Text="{Binding SettingsSeriesPrefixLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <TextBox x:Name="SettingsSeriesPrefixBox"
+                         Classes="field-input"
+                         Text="{Binding SettingsPrefixDraft, Mode=TwoWay}"
+                         IsEnabled="{Binding CanSaveSettingsEditor}"
+                         AutomationProperties.Name="{Binding SettingsSeriesPrefixLabel}" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEditorFields}" Spacing="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsFieldTypeLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <ComboBox x:Name="SettingsFieldTypeBox"
+                            Classes="create-task-menu"
+                            ItemsSource="{Binding SettingsFieldTypeOptions}"
+                            SelectedItem="{Binding SettingsSelectedFieldTypeOption, Mode=TwoWay}"
+                            IsEnabled="{Binding CanSaveSettingsEditor}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="28"
+                            AutomationProperties.Name="{Binding SettingsFieldTypeLabel}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="models:TaskFieldTypeOption">
+                        <TextBlock Text="{Binding Name}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsSettingsFieldEnum}" Spacing="4">
+                  <TextBlock Text="{Binding SettingsFieldEnumLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <ComboBox x:Name="SettingsFieldEnumBox"
+                            Classes="create-task-menu"
+                            ItemsSource="{Binding SettingsFieldEnumOptions}"
+                            SelectedItem="{Binding SettingsSelectedFieldEnumOption, Mode=TwoWay}"
+                            IsEnabled="{Binding CanSaveSettingsEditor}"
+                            HorizontalAlignment="Stretch"
+                            MinHeight="28"
+                            AutomationProperties.Name="{Binding SettingsFieldEnumLabel}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="models:TaskFieldEnumOption">
+                        <TextBlock Text="{Binding Name}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="{Binding SettingsFieldEnumRequiredText}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignDimBrush}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+                <CheckBox x:Name="SettingsFieldMultipleCheckBox"
+                          IsChecked="{Binding SettingsFieldMultipleDraft, Mode=TwoWay}"
+                          Content="{Binding SettingsFieldMultipleLabel}"
+                          Foreground="{DynamicResource DesignTxBrush}"
+                          IsEnabled="{Binding CanSaveSettingsEditor}" />
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEditorEnums}" Spacing="8">
+                <TextBlock Text="{Binding SettingsEnumValuesLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <TextBlock Text="{Binding SettingsEnumEmptyText}"
+                           IsVisible="{Binding SettingsEnumValuesEmpty}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}" />
+                <ItemsControl x:Name="SettingsEnumValuesList"
+                              ItemsSource="{Binding SettingsEnumValues}"
+                              IsVisible="{Binding HasSettingsEnumValues}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:SettingsEnumValueDraft">
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2" Margin="0,0,0,4">
+                        <TextBox Text="{Binding Name, Mode=TwoWay}"
+                                 Classes="field-input"
+                                 MinHeight="28"
+                                 IsEnabled="{Binding $parent[Window].DataContext.CanSaveSettingsEditor}"
+                                 AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValuesLabel}" />
+                        <Button Grid.Column="1"
+                                Classes="comment-icon field-row-action"
+                                Command="{Binding $parent[Window].DataContext.MoveSettingsEnumValueUpCommand}"
+                                CommandParameter="{Binding}"
+                                IsEnabled="{Binding CanMoveUp}"
+                                ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEnumValueUpLabel}"
+                                AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValueUpLabel}">
+                          <controls:MockupIcon Kind="Up"
+                                               Width="11"
+                                               Height="11"
+                                               Foreground="{Binding $parent[Button].Foreground}" />
+                        </Button>
+                        <Button Grid.Column="2"
+                                Classes="comment-icon field-row-action"
+                                Command="{Binding $parent[Window].DataContext.MoveSettingsEnumValueDownCommand}"
+                                CommandParameter="{Binding}"
+                                IsEnabled="{Binding CanMoveDown}"
+                                ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEnumValueDownLabel}"
+                                AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValueDownLabel}">
+                          <controls:MockupIcon Kind="Down"
+                                               Width="11"
+                                               Height="11"
+                                               Foreground="{Binding $parent[Button].Foreground}" />
+                        </Button>
+                        <Button Grid.Column="3"
+                                Classes="comment-icon field-row-action"
+                                Command="{Binding $parent[Window].DataContext.RemoveSettingsEnumValueCommand}"
+                                CommandParameter="{Binding}"
+                                ToolTip.Tip="{Binding $parent[Window].DataContext.SettingsEnumValueRemoveLabel}"
+                                AutomationProperties.Name="{Binding $parent[Window].DataContext.SettingsEnumValueRemoveLabel}">
+                          <controls:MockupIcon Kind="X"
+                                               Width="11"
+                                               Height="11"
+                                               Foreground="{Binding $parent[Button].Foreground}" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBox x:Name="SettingsEnumNewValueBox"
+                           Classes="field-input"
+                           Text="{Binding SettingsEnumNewValueDraft, Mode=TwoWay}"
+                           PlaceholderText="{Binding SettingsEnumNewValuePlaceholder}"
+                           IsEnabled="{Binding CanSaveSettingsEditor}"
+                           MinHeight="28" />
+                  <Button Grid.Column="1"
+                          x:Name="SettingsEnumAddValueButton"
+                          Classes="comment-secondary"
+                          Command="{Binding AddSettingsEnumValueCommand}"
+                          IsEnabled="{Binding CanSaveSettingsEditor}"
+                          Content="{Binding SettingsEnumAddLabel}" />
+                </Grid>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEditorLinkTypes}" Spacing="10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsLinkOutwardLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="SettingsLinkOutwardBox"
+                           Classes="field-input"
+                           Text="{Binding SettingsLinkOutwardDraft, Mode=TwoWay}"
+                           PlaceholderText="{Binding SettingsLinkOutwardPlaceholder}"
+                           IsEnabled="{Binding CanSaveSettingsEditor}"
+                           AutomationProperties.Name="{Binding SettingsLinkOutwardLabel}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding SettingsLinkInwardLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="SettingsLinkInwardBox"
+                           Classes="field-input"
+                           Text="{Binding SettingsLinkInwardDraft, Mode=TwoWay}"
+                           PlaceholderText="{Binding SettingsLinkInwardPlaceholder}"
+                           IsEnabled="{Binding CanSaveSettingsEditor}"
+                           AutomationProperties.Name="{Binding SettingsLinkInwardLabel}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <CheckBox x:Name="SettingsLinkAllowCyclesCheckBox"
+                            IsChecked="{Binding SettingsLinkAllowCyclesDraft, Mode=TwoWay}"
+                            IsEnabled="{Binding SettingsLinkAllowCyclesEnabled}"
+                            Content="{Binding SettingsLinkAllowCyclesLabel}"
+                            Foreground="{DynamicResource DesignTxBrush}" />
+                  <CheckBox x:Name="SettingsLinkHierarchicalCheckBox"
+                            IsChecked="{Binding SettingsLinkHierarchicalDraft, Mode=TwoWay}"
+                            IsEnabled="{Binding CanSaveSettingsEditor}"
+                            Content="{Binding SettingsLinkHierarchicalLabel}"
+                            Foreground="{DynamicResource DesignTxBrush}" />
+                </StackPanel>
+              </StackPanel>
+              <TextBlock x:Name="SettingsEditorErrorText"
+                         IsVisible="{Binding HasSettingsEditorError}"
+                         Text="{Binding SettingsEditorError}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         Foreground="{DynamicResource DesignRedBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0"
+                  Padding="16,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+              <Button x:Name="CancelSettingsEditorButton"
+                      Classes="comment-secondary"
+                      Command="{Binding CloseSettingsEditorCommand}"
+                      IsEnabled="{Binding CanCancelSettingsEditor}"
+                      Content="{Binding SettingsEditorCancelLabel}" />
+              <Button x:Name="SaveSettingsEditorButton"
+                      Classes="comment-primary"
+                      Command="{Binding SaveSettingsEditorCommand}"
+                      IsEnabled="{Binding CanSaveSettingsEditor}"
+                      Content="{Binding SettingsEditorSaveLabel}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+    <Border x:Name="SettingsDeleteOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsSettingsDeleteOpen}"
+            ZIndex="30">
+      <Border x:Name="SettingsDeletePanel"
+              Classes="own-field-sheet"
+              IsVisible="{Binding IsSettingsDeleteOpen}"
+              Width="400"
+              MaxHeight="320"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              AutomationProperties.Name="{Binding SettingsDeleteTitle}">
+        <StackPanel Margin="20,18,20,14" Spacing="10">
+          <TextBlock x:Name="SettingsDeleteTitleText"
+                     Text="{Binding SettingsDeleteTitle}"
+                     FontSize="{StaticResource DesignFontSizeTitle}"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource DesignTxBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock x:Name="SettingsDeleteMessageText"
+                     Text="{Binding SettingsDeleteMessage}"
+                     FontSize="{StaticResource DesignFontSizeBase}"
+                     Foreground="{DynamicResource DesignMutBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock x:Name="SettingsDeleteErrorText"
+                     IsVisible="{Binding HasSettingsDeleteError}"
+                     Text="{Binding SettingsDeleteError}"
+                     FontSize="{StaticResource DesignFontSizeSmall}"
+                     Foreground="{DynamicResource DesignRedBrush}"
+                     TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+            <Button x:Name="CancelSettingsDeleteButton"
+                    Classes="comment-secondary"
+                    Command="{Binding CancelSettingsDeleteCommand}"
+                    IsEnabled="{Binding CanCancelSettingsDelete}"
+                    Content="{Binding SettingsDeleteCancelLabel}" />
+            <Button x:Name="ConfirmSettingsDeleteButton"
+                    Classes="comment-primary"
+                    Command="{Binding ConfirmSettingsDeleteCommand}"
+                    IsEnabled="{Binding CanConfirmSettingsDelete}"
+                    Content="{Binding SettingsDeleteConfirmLabel}" />
+          </StackPanel>
+        </StackPanel>
       </Border>
     </Border>
   </Grid>

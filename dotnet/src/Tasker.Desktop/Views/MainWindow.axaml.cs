@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private bool _cardWasReady;
     private bool _applyingCommentScrollRestore;
     private Guid? _pendingBoardFocusTaskId;
+    private bool _wasSettingsEditorOpen;
 
     public MainWindow()
     {
@@ -137,6 +138,23 @@ public partial class MainWindow : Window
             _viewModel?.IsEditingOwnField == true)
         {
             Dispatcher.UIThread.Post(() => OwnFieldNameTextBox.Focus());
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsSettingsEditorOpen) && _viewModel is not null)
+        {
+            var isOpen = _viewModel.IsSettingsEditorOpen;
+            if (isOpen && !_wasSettingsEditorOpen)
+            {
+                Dispatcher.UIThread.Post(() => SettingsNameBox.Focus());
+            }
+
+            _wasSettingsEditorOpen = isOpen;
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsSettingsDeleteOpen) &&
+            _viewModel?.IsSettingsDeleteOpen == true)
+        {
+            Dispatcher.UIThread.Post(() => CancelSettingsDeleteButton.Focus());
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingTaskCard) &&
@@ -317,6 +335,54 @@ public partial class MainWindow : Window
 
         var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
             e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (viewModel.IsSettingsDeleteOpen)
+        {
+            if (e.Key == Key.Escape && viewModel.CanCancelSettingsDelete)
+            {
+                e.Handled = true;
+                viewModel.CancelSettingsDeleteCommand.Execute(null);
+            }
+
+            return;
+        }
+
+        if (viewModel.IsSettingsEditorOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (viewModel.CanCancelSettingsEditor)
+                {
+                    e.Handled = true;
+                    viewModel.CloseSettingsEditorCommand.Execute(null);
+                }
+
+                return;
+            }
+
+            if (e.Key == Key.Enter && primary)
+            {
+                if (viewModel.CanSaveSettingsEditor)
+                {
+                    e.Handled = true;
+                    viewModel.SaveSettingsEditorCommand.Execute(null);
+                }
+
+                return;
+            }
+
+            if (e.Key == Key.Enter &&
+                e.Source is TextBox enumValueBox &&
+                ReferenceEquals(enumValueBox, SettingsEnumNewValueBox) &&
+                viewModel.CanSaveSettingsEditor)
+            {
+                e.Handled = true;
+                viewModel.AddSettingsEnumValueCommand.Execute(null);
+                return;
+            }
+
+            return;
+        }
+
         if (e.Source is TextBox commentEditor &&
             commentEditor.Tag is "comment-edit" or "comment-reply" &&
             commentEditor.GetVisualAncestors().Contains(TaskCommentsList))
