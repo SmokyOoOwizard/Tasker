@@ -516,6 +516,65 @@ public sealed class TaskerWorkspaceConnectionTests
     }
 
     [Fact]
+    public async Task Project_member_source_delegates_all_operations()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var projectId = TaskerProjectId;
+        var userId = Guid.NewGuid();
+        var rights = new TaskerUserRights(true, false, true, false);
+        var member = new TaskerAdminUser(
+            userId, "Coder", "agent", Guid.NewGuid(), null, false, DateTimeOffset.UtcNow, "u1", true, rights);
+        var candidate = new TaskerAdminUser(
+            Guid.NewGuid(), "Alice", "human", null, "alice@example.test", false, DateTimeOffset.UtcNow, "u1", false);
+        var addCalls = 0;
+        var updateCalls = 0;
+        var removeCalls = 0;
+        IReadOnlyList<TaskerAdminUser> members = [member];
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            Project = (_, _) => Details(projectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            ProjectMembers = (_, _) => members,
+            MemberCandidates = _ => [candidate],
+            AddMember = (_, _, id, sentRights) =>
+            {
+                addCalls++;
+                Assert.Equal(userId, id);
+                Assert.Equal(rights, sentRights);
+                return member;
+            },
+            UpdateMember = (_, _, id, sentRights) =>
+            {
+                updateCalls++;
+                Assert.Equal(userId, id);
+                Assert.Equal(rights, sentRights);
+                return member;
+            },
+            RemoveMember = (_, _, id) =>
+            {
+                removeCalls++;
+                Assert.Equal(userId, id);
+                members = [];
+                return true;
+            },
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+
+        Assert.Equal([member], await connection.GetProjectMembersAsync("TaskerNew", projectId));
+        Assert.Equal([candidate], await connection.GetProjectMemberCandidatesAsync("TaskerNew"));
+        Assert.Same(member, await connection.AddProjectMemberAsync("TaskerNew", projectId, userId, rights));
+        Assert.Same(member, await connection.UpdateProjectMemberAsync("TaskerNew", projectId, userId, rights));
+        await connection.RemoveProjectMemberAsync("TaskerNew", projectId, userId);
+        Assert.Empty(await connection.GetProjectMembersAsync("TaskerNew", projectId));
+        Assert.Equal(1, addCalls);
+        Assert.Equal(1, updateCalls);
+        Assert.Equal(1, removeCalls);
+    }
+
+    [Fact]
     public async Task Board_move_delegates_and_invalidates_task_list_cache()
     {
         var info = new TaskerDaemonInfo(10, 5719, "token");
@@ -822,6 +881,19 @@ public sealed class TaskerWorkspaceConnectionTests
 
         public Func<string, TaskerAdminData?> AdminData { get; init; } = _ => null;
 
+        public Func<string, Guid, IReadOnlyList<TaskerAdminUser>> ProjectMembers { get; init; } = (_, _) => [];
+
+        public Func<string, IReadOnlyList<TaskerAdminUser>> MemberCandidates { get; init; } = _ => [];
+
+        public Func<string, Guid, Guid, TaskerUserRights?, TaskerAdminUser> AddMember { get; init; } =
+            (_, _, _, _) => throw new TaskerApiException("No member add handler");
+
+        public Func<string, Guid, Guid, TaskerUserRights, TaskerAdminUser> UpdateMember { get; init; } =
+            (_, _, _, _) => throw new TaskerApiException("No member update handler");
+
+        public Func<string, Guid, Guid, bool> RemoveMember { get; init; } =
+            (_, _, _) => throw new TaskerApiException("No member remove handler");
+
         public Func<string, Guid, Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails> UpdateFields { get; init; } =
             (_, _, _, _, _) => throw new TaskerApiException("No field update handler");
 
@@ -1077,6 +1149,51 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(AdminData(workspaceKey));
+        }
+
+        public Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(ProjectMembers(workspaceKey, projectId));
+        }
+
+        public Task<IReadOnlyList<TaskerAdminUser>> GetProjectMemberCandidatesAsync(
+            string workspaceKey,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(MemberCandidates(workspaceKey));
+        }
+
+        public Task<TaskerAdminUser> AddProjectMemberAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid userId,
+            TaskerUserRights? rights,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(AddMember(workspaceKey, projectId, userId, rights));
+        }
+
+        public Task<TaskerAdminUser> UpdateProjectMemberAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid userId,
+            TaskerUserRights rights,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(UpdateMember(workspaceKey, projectId, userId, rights));
+        }
+
+        public Task RemoveProjectMemberAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
+        {
+            RemoveMember(workspaceKey, projectId, userId);
+            return Task.CompletedTask;
         }
 
         public Task<TaskerTaskDetails> UpdateTaskFieldsAsync(

@@ -2254,6 +2254,224 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal(2, handler.Requests.Count);
     }
 
+    [Fact]
+    public async Task Project_members_query_paginates_and_maps_rights()
+    {
+        var projectId = Guid.NewGuid();
+        var humanId = Guid.NewGuid();
+        var agentId = Guid.NewGuid();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+        object Member(Guid id, string name, bool agent, bool admin, object? rights) => new
+        {
+            id,
+            username = name,
+            kind = agent ? "agent" : "human",
+            ownerId = agent ? (Guid?)humanId : null,
+            email = agent ? null : $"{name}@example.test",
+            isAdmin = admin,
+            createdAt,
+            version = "u1",
+            isAgent = agent,
+            rights,
+        };
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString();
+            Assert.Contains("members(offset: $offset, limit: $limit)", query);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
+            Assert.Equal(200, variables.GetProperty("limit").GetInt32());
+            var offset = variables.GetProperty("offset").GetInt32();
+            var data = offset == 0
+                ? new object[]
+                {
+                    Member(humanId, "Alice", false, true, null),
+                    Member(agentId, "Coder", true, false, new { editTasks = true, deleteTasks = false, configureProject = true, manageSeries = false }),
+                }
+                : [Member(Guid.NewGuid(), "Bob", false, false, null)];
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                data = new
+                {
+                    project = new
+                    {
+                        members = new { totalCount = 3, data },
+                    },
+                },
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var members = await client.GetProjectMembersAsync("TaskerNew", projectId);
+
+        Assert.Equal(3, members.Count);
+        Assert.Equal(["Alice", "Coder", "Bob"], members.Select(member => member.Username));
+        var alice = members[0];
+        Assert.Equal(humanId, alice.Id);
+        Assert.False(alice.IsAgent);
+        Assert.True(alice.IsAdmin);
+        Assert.Equal("Alice@example.test", alice.Email);
+        Assert.Null(alice.Rights);
+        var coder = members[1];
+        Assert.True(coder.IsAgent);
+        Assert.Equal(humanId, coder.OwnerId);
+        Assert.Null(coder.Email);
+        Assert.Equal(new TaskerUserRights(true, false, true, false), coder.Rights);
+        Assert.Equal("Bob", members[2].Username);
+        Assert.False(members[2].IsAdmin);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(
+            [0, 2],
+            handler.Requests.Select(request => Variables(request.Body).GetProperty("offset").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Project_member_candidates_paginate_global_users()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            Assert.Contains("users(offset: $offset, limit: $limit)", document.RootElement.GetProperty("query").GetString());
+            var offset = document.RootElement.GetProperty("variables").GetProperty("offset").GetInt32();
+            var item = offset == 0
+                ? new { id = firstId, username = "Alice", kind = "human", ownerId = (Guid?)null, email = (string?)"alice@example.test", isAdmin = false, createdAt, version = "u1", isAgent = false, rights = (object?)null }
+                : new { id = secondId, username = "Coder", kind = "agent", ownerId = (Guid?)firstId, email = (string?)null, isAdmin = false, createdAt, version = "u1", isAgent = true, rights = (object?)new { editTasks = true, deleteTasks = true, configureProject = false, manageSeries = false } };
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                data = new { users = new { totalCount = 2, data = new[] { item } } },
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var candidates = await client.GetProjectMemberCandidatesAsync("TaskerNew");
+
+        Assert.Equal(["Alice", "Coder"], candidates.Select(user => user.Username));
+        Assert.False(candidates[0].IsAgent);
+        Assert.True(candidates[1].IsAgent);
+        Assert.Equal(new TaskerUserRights(true, true, false, false), candidates[1].Rights);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal([0, 1], handler.Requests.Select(request => Variables(request.Body).GetProperty("offset").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Project_member_mutations_send_user_rights_and_map_updated_user()
+    {
+        var projectId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var rights = new TaskerUserRights(true, false, true, false);
+        var handler = new StubHandler((method, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var root = document.RootElement;
+            if (method == "POST")
+            {
+                Assert.Equal(userId, root.GetProperty("userId").GetGuid());
+                var sent = root.GetProperty("rights");
+                Assert.True(sent.GetProperty("editTasks").GetBoolean());
+                Assert.False(sent.GetProperty("deleteTasks").GetBoolean());
+                Assert.True(sent.GetProperty("configureProject").GetBoolean());
+                Assert.False(sent.GetProperty("manageSeries").GetBoolean());
+                return new HttpResponseMessage(HttpStatusCode.Created)
+                {
+                    Content = new StringContent(MemberJson(userId, rights), Encoding.UTF8, "application/json"),
+                };
+            }
+
+            Assert.Equal("PATCH", method);
+            var updated = root.GetProperty("rights");
+            Assert.False(updated.GetProperty("editTasks").GetBoolean());
+            Assert.True(updated.GetProperty("deleteTasks").GetBoolean());
+            Assert.False(updated.GetProperty("configureProject").GetBoolean());
+            Assert.True(updated.GetProperty("manageSeries").GetBoolean());
+            return JsonResponse(MemberJson(userId, new TaskerUserRights(false, true, false, true)));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var added = await client.AddProjectMemberAsync("TaskerNew", projectId, userId, rights);
+
+        Assert.Equal(userId, added.Id);
+        Assert.True(added.IsAgent);
+        Assert.Equal(rights, added.Rights);
+
+        var patched = await client.UpdateProjectMemberAsync(
+            "TaskerNew",
+            projectId,
+            userId,
+            new TaskerUserRights(false, true, false, true));
+
+        Assert.Equal(userId, patched.Id);
+        Assert.Equal(new TaskerUserRights(false, true, false, true), patched.Rights);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal("POST", handler.Requests[0].Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/members", handler.Requests[0].Path);
+        Assert.Equal("PATCH", handler.Requests[1].Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/members/{userId}", handler.Requests[1].Path);
+    }
+
+    [Fact]
+    public async Task Remove_project_member_deletes_and_surfaces_last_person_conflict()
+    {
+        var projectId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var calls = 0;
+        var handler = new StubHandler((method, _) =>
+        {
+            calls++;
+            Assert.Equal("DELETE", method);
+            if (calls == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.Conflict)
+            {
+                Content = new StringContent(
+                    """{"error":"The last person cannot be removed from the project","code":"project.lastPerson","params":[],"usages":[]}""",
+                    Encoding.UTF8,
+                    "application/json"),
+            };
+        });
+        await using var client = CreateClient(handler, "token");
+
+        await client.RemoveProjectMemberAsync("TaskerNew", projectId, userId);
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.RemoveProjectMemberAsync("TaskerNew", projectId, userId));
+
+        Assert.Equal("project.lastPerson", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.Requests, request =>
+            Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/members/{userId}", request.Path));
+        Assert.Null(handler.Requests[0].Body);
+    }
+
+    private static string MemberJson(Guid userId, TaskerUserRights rights)
+    {
+        return JsonSerializer.Serialize(new
+        {
+            id = userId,
+            username = "Coder",
+            kind = "agent",
+            ownerId = (Guid?)Guid.NewGuid(),
+            email = (string?)null,
+            isAdmin = false,
+            createdAt = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero),
+            version = "u1",
+            isAgent = true,
+            rights = new
+            {
+                editTasks = rights.EditTasks,
+                deleteTasks = rights.DeleteTasks,
+                configureProject = rights.ConfigureProject,
+                manageSeries = rights.ManageSeries,
+            },
+        });
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

@@ -10896,6 +10896,91 @@
         }
       }
     },
+    "settings.membersAgentHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agents are added with full access; their rights can be changed after adding."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент добавляется с полным доступом; права можно изменить после добавления."
+          }
+        }
+      }
+    },
+    "settings.membersBusy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранение…"
+          }
+        }
+      }
+    },
+    "settings.membersCandidatesFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load users: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить пользователей: %@"
+          }
+        }
+      }
+    },
+    "settings.membersEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The project has no members yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В проекте пока нет участников."
+          }
+        }
+      }
+    },
+    "settings.membersFilterPlaceholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search users by name or email"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск пользователя по имени или email"
+          }
+        }
+      }
+    },
     "settings.membersLead" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10909,6 +10994,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Люди и агенты проекта. Нельзя удалить последнего человека."
+          }
+        }
+      }
+    },
+    "settings.membersLoadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load the members: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить участников: %@"
+          }
+        }
+      }
+    },
+    "settings.membersLoading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading members…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка участников…"
+          }
+        }
+      }
+    },
+    "settings.membersServerOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Project members are available only on the server. The local daemon works without accounts."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Участники проекта доступны только на сервере. Локальный демон работает без учётных записей."
           }
         }
       }
@@ -11259,13 +11395,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read-only lists; editing is not connected yet."
+            "value" : "Catalog is read-only; project members can be managed below."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Просмотр списков без редактирования."
+            "value" : "Каталог только для просмотра; участниками проекта можно управлять ниже."
           }
         }
       }

@@ -45,7 +45,7 @@ public sealed class AdministrationViewModelTests : IDisposable
         Assert.Equal("Tasker", vm.SettingsProjectName);
         Assert.Equal("Settings", vm.SettingsScreenTitle);
         Assert.Equal("Refresh", vm.RefreshLabel);
-        Assert.Equal("Read-only lists; editing is not connected yet.", vm.SettingsReadOnlyHint);
+        Assert.Equal("Catalog is read-only; project members can be managed below.", vm.SettingsReadOnlyHint);
         Assert.Equal("Loading settings…", vm.SettingsLoadingText);
         Assert.Equal("There is nothing to show in the project settings yet.", vm.SettingsEmptyText);
 

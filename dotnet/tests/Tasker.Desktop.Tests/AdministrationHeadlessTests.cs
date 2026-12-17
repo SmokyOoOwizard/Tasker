@@ -78,7 +78,7 @@ public sealed class AdministrationHeadlessTests
             var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Settings", texts);
             Assert.Contains("Tasker", texts);
-            Assert.Contains("Read-only lists; editing is not connected yet.", texts);
+            Assert.Contains("Catalog is read-only; project members can be managed below.", texts);
             Assert.Contains("Refresh", texts);
             Assert.Contains("Statuses", texts);
             Assert.Contains("Status sets", texts);
@@ -138,6 +138,228 @@ public sealed class AdministrationHeadlessTests
 
         Dispatcher.UIThread.RunJobs();
         Assert.True(condition());
+    }
+
+    [AvaloniaFact]
+    public async Task Project_members_section_lists_adds_edits_and_removes_members()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-members-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var data = new HeadlessAdministrationData();
+            var createdAt = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+            var aliceId = Guid.NewGuid();
+            var coderId = Guid.NewGuid();
+            var doraId = Guid.NewGuid();
+            TaskerAdminUser User(Guid id, string name, bool agent, Guid? ownerId, TaskerUserRights? rights) =>
+                new(id, name, agent ? "agent" : "human", ownerId, $"{name}@example.test", false, createdAt, "u1", agent, rights);
+            var alice = User(aliceId, "Alice", false, null, null);
+            var coder = User(coderId, "Coder", true, aliceId, new TaskerUserRights(true, false, true, false));
+            var dora = User(doraId, "Dora", false, null, null);
+            var source = new HeadlessAdministrationSource
+            {
+                Snapshot = data.Snapshot(),
+                Settings = data.Settings(),
+                Admin = data.Admin(),
+                Members = [alice, coder],
+                Candidates = [dora, alice],
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Settings,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                administrationSource: source,
+                projectMembersSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm, Width = 1100, Height = 800 };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => vm.IsMembersReady);
+            Dispatcher.UIThread.RunJobs();
+
+            var section = window.FindControl<Border>("SettingsMembersSection")!;
+            var list = window.FindControl<ItemsControl>("SettingsMembersList")!;
+            var addButton = window.FindControl<Button>("AddProjectMemberButton")!;
+            var refreshButton = window.FindControl<Button>("RefreshMembersButton")!;
+            Assert.True(section.IsVisible);
+            Assert.True(list.IsVisible);
+            Assert.True(addButton.IsEnabled);
+            Assert.True(refreshButton.IsEnabled);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Members", texts);
+            Assert.Contains("Alice", texts);
+            Assert.Contains("Coder", texts);
+            Assert.Contains("rights: 2 of 4", texts);
+            Assert.Contains("agent · owner Alice", texts);
+
+            await vm.OpenAddProjectMemberCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            var addPanel = window.FindControl<Border>("SettingsMembersAddPanel")!;
+            var searchBox = window.FindControl<TextBox>("MemberSearchTextBox")!;
+            var candidatesList = window.FindControl<ItemsControl>("MemberCandidatesList")!;
+            var noCandidates = window.FindControl<TextBlock>("MemberNoCandidatesText")!;
+            Assert.True(addPanel.IsVisible);
+            Assert.True(searchBox.IsVisible);
+            Assert.True(candidatesList.IsVisible);
+            Assert.Equal(["Dora"], vm.VisibleMemberCandidates.Select(candidate => candidate.Name));
+            var addCandidateButton = candidatesList.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Command == vm.AddProjectMemberCommand);
+            Assert.True(addCandidateButton.IsVisible);
+            Assert.True(addCandidateButton.IsEnabled);
+
+            searchBox.Text = "zzz";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(vm.VisibleMemberCandidates);
+            Assert.True(noCandidates.IsVisible);
+            Assert.False(candidatesList.IsVisible);
+            searchBox.Text = "Dora";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Dora"], vm.VisibleMemberCandidates.Select(candidate => candidate.Name));
+            Assert.True(candidatesList.IsVisible);
+            Assert.False(noCandidates.IsVisible);
+
+            await vm.AddProjectMemberCommand.ExecuteAsync(vm.VisibleMemberCandidates[0]);
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => vm.SettingsMembers.Any(member => member.Name == "Dora") && !vm.IsMembersBusy);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(addPanel.IsVisible);
+            Assert.Equal(3, vm.SettingsMembers.Count);
+            var message = window.FindControl<TextBlock>("SettingsMembersMessageText")!;
+            Assert.True(message.IsVisible);
+            Assert.Equal("Member added", message.Text);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Dora", texts);
+
+            var coderItem = vm.SettingsMembers.Single(member => member.Name == "Coder");
+            vm.EditProjectMemberRightsCommand.Execute(coderItem);
+            Dispatcher.UIThread.RunJobs();
+            var rightsPanel = window.FindControl<Border>("MemberRightsPanel")!;
+            var editTasks = window.FindControl<CheckBox>("MemberRightsEditTasksCheckBox")!;
+            var deleteTasks = window.FindControl<CheckBox>("MemberRightsDeleteTasksCheckBox")!;
+            var configureProject = window.FindControl<CheckBox>("MemberRightsConfigureProjectCheckBox")!;
+            var manageSeries = window.FindControl<CheckBox>("MemberRightsManageSeriesCheckBox")!;
+            var saveRights = window.FindControl<Button>("SaveMemberRightsButton")!;
+            Assert.True(rightsPanel.IsVisible);
+            Assert.Equal(true, editTasks.IsChecked);
+            Assert.Equal(false, deleteTasks.IsChecked);
+            Assert.Equal(true, configureProject.IsChecked);
+            Assert.Equal(false, manageSeries.IsChecked);
+            Assert.True(saveRights.IsEnabled);
+
+            deleteTasks.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.MemberRightsDeleteTasks);
+            await vm.SaveMemberRightsCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => !vm.IsMembersBusy && !vm.IsMemberRightsOpen);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(rightsPanel.IsVisible);
+            Assert.Equal("Agent rights in the project changed", window.FindControl<TextBlock>("SettingsMembersMessageText")!.Text);
+            Assert.Equal("rights: 3 of 4", vm.SettingsMembers.Single(member => member.Name == "Coder").RightsText);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("rights: 3 of 4", texts);
+
+            var doraItem = vm.SettingsMembers.Single(member => member.Name == "Dora");
+            vm.RequestRemoveProjectMemberCommand.Execute(doraItem);
+            Dispatcher.UIThread.RunJobs();
+            var confirmPanel = window.FindControl<Border>("MemberRemoveConfirmPanel")!;
+            var confirmText = window.GetVisualDescendants().OfType<TextBlock>()
+                .Select(TextOf)
+                .Single(text => text == "Dora will lose access to the project.");
+            Assert.True(confirmPanel.IsVisible);
+            Assert.NotNull(confirmText);
+            Assert.True(window.FindControl<Button>("ConfirmRemoveMemberButton")!.IsEnabled);
+            await vm.ConfirmRemoveProjectMemberCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => !vm.IsMembersBusy && vm.SettingsMembers.All(member => member.Name != "Dora"));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(confirmPanel.IsVisible);
+            Assert.False(vm.IsMembersMessageError);
+            Assert.Equal("Member removed", window.FindControl<TextBlock>("SettingsMembersMessageText")!.Text);
+            Assert.Equal(["Alice", "Coder"], vm.SettingsMembers.Select(member => member.Name));
+            Assert.True(list.IsVisible);
+            Assert.False(addPanel.IsVisible);
+            Assert.False(rightsPanel.IsVisible);
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Project_members_section_explains_server_only_on_local_daemon()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-members-server-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var data = new HeadlessAdministrationData();
+            var source = new HeadlessAdministrationSource
+            {
+                Snapshot = data.Snapshot(),
+                Settings = data.Settings(),
+                Admin = data.Admin(),
+                MembersError = new TaskerApiException("members is available only on the server"),
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Settings,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                administrationSource: source,
+                projectMembersSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => vm.IsMembersServerOnly);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(window.FindControl<Border>("SettingsMembersSection")!.IsVisible);
+            var hint = window.FindControl<TextBlock>("SettingsMembersServerOnlyText")!;
+            Assert.True(hint.IsVisible);
+            Assert.Contains("only on the server", hint.Text);
+            Assert.False(window.FindControl<Button>("AddProjectMemberButton")!.IsEnabled);
+            Assert.False(window.FindControl<StackPanel>("SettingsMembersErrorPanel")!.IsVisible);
+            Assert.False(window.FindControl<ItemsControl>("SettingsMembersList")!.IsVisible);
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
     }
 
     private sealed class HeadlessAdministrationData
@@ -259,13 +481,22 @@ public sealed class AdministrationHeadlessTests
         }
     }
 
-    private sealed class HeadlessAdministrationSource : ITaskerWorkspaceSource, ITaskerAdministrationSource
+    private sealed class HeadlessAdministrationSource :
+        ITaskerWorkspaceSource,
+        ITaskerAdministrationSource,
+        ITaskerProjectMembersSource
     {
         public TaskerWorkspaceSnapshot Snapshot { get; set; } = TaskerWorkspaceSnapshot.Stopped();
 
         public TaskerProjectSettings? Settings { get; set; }
 
         public TaskerAdminData? Admin { get; set; }
+
+        public List<TaskerAdminUser> Members { get; set; } = [];
+
+        public List<TaskerAdminUser> Candidates { get; set; } = [];
+
+        public Exception? MembersError { get; set; }
 
         public List<(string WorkspaceKey, Guid ProjectId)> SettingsCalls { get; } = [];
 
@@ -294,6 +525,66 @@ public sealed class AdministrationHeadlessTests
         {
             AdminCalls.Add(workspaceKey);
             return Task.FromResult(Admin);
+        }
+
+        public Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            if (MembersError is not null)
+            {
+                return Task.FromException<IReadOnlyList<TaskerAdminUser>>(MembersError);
+            }
+
+            return Task.FromResult<IReadOnlyList<TaskerAdminUser>>(Members.ToArray());
+        }
+
+        public Task<IReadOnlyList<TaskerAdminUser>> GetProjectMemberCandidatesAsync(
+            string workspaceKey,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<TaskerAdminUser>>(Candidates.ToArray());
+        }
+
+        public Task<TaskerAdminUser> AddProjectMemberAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid userId,
+            TaskerUserRights? rights,
+            CancellationToken cancellationToken = default)
+        {
+            var user = Candidates.Single(candidate => candidate.Id == userId);
+            var added = new TaskerAdminUser(
+                user.Id, user.Username, user.Kind, user.OwnerId, user.Email, user.IsAdmin,
+                user.CreatedAt, user.Version, user.IsAgent,
+                user.IsAgent ? rights ?? new TaskerUserRights(true, true, true, true) : null);
+            Members.Add(added);
+            return Task.FromResult(added);
+        }
+
+        public Task<TaskerAdminUser> UpdateProjectMemberAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid userId,
+            TaskerUserRights rights,
+            CancellationToken cancellationToken = default)
+        {
+            var index = Members.FindIndex(member => member.Id == userId);
+            var existing = Members[index];
+            var updated = existing with { Rights = rights };
+            Members[index] = updated;
+            return Task.FromResult(updated);
+        }
+
+        public Task RemoveProjectMemberAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid userId,
+            CancellationToken cancellationToken = default)
+        {
+            Members.RemoveAll(member => member.Id == userId);
+            return Task.CompletedTask;
         }
     }
 }

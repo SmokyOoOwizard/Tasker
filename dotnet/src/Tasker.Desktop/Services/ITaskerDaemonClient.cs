@@ -125,6 +125,35 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         string workspaceKey,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<TaskerAdminUser>> GetProjectMemberCandidatesAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> AddProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights? rights,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> UpdateProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights rights,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
         string workspaceKey,
         Guid projectId,
