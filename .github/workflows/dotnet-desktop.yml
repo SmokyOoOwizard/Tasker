@@ -76,9 +76,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $env:TASKER_DESKTOP_SETTINGS = Join-Path $PWD 'artifacts/desktop/smoke-windows.json'
-          & 'artifacts/desktop/win-x64/Tasker.Desktop.exe' --smoke-test --workspace $PWD
-          if ($LASTEXITCODE -ne 0) { throw "Tasker.Desktop smoke test failed: $LASTEXITCODE" }
+          $workspace = (Get-Location).Path
+          $env:TASKER_DESKTOP_SETTINGS = Join-Path $workspace 'artifacts/desktop/smoke-windows.json'
+          $exe = Join-Path $workspace 'artifacts/desktop/win-x64/Tasker.Desktop.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList @('--smoke-test', '--workspace', $workspace) -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Tasker.Desktop smoke test failed: $($process.ExitCode)" }
       - name: Install Linux runtime libraries
         if: runner.os == 'Linux'
         run: |
