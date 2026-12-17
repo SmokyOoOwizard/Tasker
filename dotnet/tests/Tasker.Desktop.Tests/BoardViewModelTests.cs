@@ -1,6 +1,7 @@
 using Tasker.Desktop.Models;
 using Tasker.Desktop.Services;
 using Tasker.Desktop.ViewModels;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
@@ -704,9 +705,17 @@ public sealed class BoardViewModelTests : IDisposable
             Assert.False(vm.IsBoardDragActive);
             Assert.False(card.IsDragging);
             Assert.All(vm.BoardColumns, column => Assert.False(column.IsDropTarget));
-            await WaitUntilAsync(() => source.BoardCalls.Count >= 2);
+            await WaitUntilAsync(() => source.ColumnPageCalls.Count >= 1);
             await WaitUntilAsync(() => vm.IsBoardReady);
-            Assert.Equal(2, source.BoardCalls.Count);
+            // The live change touched one task: only its column is re-read, the board page
+            // and the other columns stay cached.
+            Assert.Single(source.BoardCalls);
+            Assert.Single(source.BoardInfoCalls);
+            var pageCall = Assert.Single(source.ColumnPageCalls);
+            Assert.Equal(fixture.TodoColumn, pageCall.ColumnId);
+            Assert.Null(pageCall.Query);
+            Assert.Equal(0, pageCall.Offset);
+            Assert.Equal(["Task A", "Task B"], vm.BoardColumns[0].Cards.Select(card => card.Title));
             Assert.False(vm.IsBoardDragActive);
         }
         finally
@@ -1054,6 +1063,198 @@ public sealed class BoardViewModelTests : IDisposable
         Assert.Equal([fixture.TaskA, fixture.TaskA, fixture.TaskA], focusRequests);
     }
 
+    [Fact]
+    public async Task Board_loads_first_page_and_show_all_loads_the_remaining_cards()
+    {
+        var fixture = new DragBoardFixture();
+        var baseBoard = fixture.Board();
+        var start = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
+        var manyTasks = Enumerable.Range(0, 120)
+            .Select(index => new TaskerTaskSummary(
+                Guid.NewGuid(),
+                $"Card {index:D3}",
+                fixture.ATodo,
+                fixture.TypeA,
+                [new TaskerSeriesNumber(fixture.SeriesId, 100 + index)],
+                start.AddMinutes(index),
+                Version: "v1",
+                CreatedAt: start.AddMinutes(index)))
+            .ToArray();
+        var columns = baseBoard.Columns.ToArray();
+        columns[0] = columns[0] with { Tasks = manyTasks, TotalCount = 120 };
+        var board = baseBoard with { Columns = columns, Version = "v7" };
+        var source = fixture.CreateSource(board);
+        source.ColumnTasksHandler = (_, _, _, columnId, query, offset, limit, _) =>
+        {
+            var tasks = columnId == fixture.TodoColumn ? manyTasks.Skip(offset).Take(limit).ToArray() : [];
+            var total = columnId == fixture.TodoColumn ? manyTasks.Length : 0;
+            return Task.FromResult(new TaskerBoardColumnPage(tasks, total, offset, limit));
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        var todo = vm.BoardColumns[0];
+        Assert.Equal(50, todo.Cards.Count);
+        Assert.Equal(120, todo.TotalCount);
+        Assert.Equal("120", todo.CountText);
+        Assert.Equal(70, todo.HiddenCount);
+        Assert.True(todo.HasMoreCards);
+        Assert.True(todo.CanLoadMoreCards);
+        Assert.Equal("show all 120", todo.ShowAllLabel);
+        Assert.Same(vm.LoadMoreBoardColumnCommand, todo.LoadMoreCommand);
+        Assert.Equal("Card 000", todo.Cards[0].Title);
+        Assert.Equal("Card 049", todo.Cards[^1].Title);
+        Assert.Equal("Cards 50", vm.BoardCardsCountText);
+        var pageCall = Assert.Single(source.BoardPageCalls);
+        Assert.Equal((board.Id, 50, (string?)null), (pageCall.BoardId, pageCall.Limit, pageCall.Query));
+        Assert.Single(source.BoardCalls);
+        Assert.Empty(source.ColumnPageCalls);
+
+        await vm.LoadMoreBoardColumnCommand.ExecuteAsync(fixture.TodoColumn);
+
+        todo = vm.BoardColumns[0];
+        Assert.Equal(120, todo.Cards.Count);
+        Assert.Equal(120, todo.TotalCount);
+        Assert.Equal(0, todo.HiddenCount);
+        Assert.False(todo.HasMoreCards);
+        Assert.Equal("Card 119", todo.Cards[^1].Title);
+        Assert.Equal("Cards 120", vm.BoardCardsCountText);
+        var loadedPage = Assert.Single(source.ColumnPageCalls);
+        Assert.Equal(
+            (fixture.TodoColumn, (string?)null, 50, 200),
+            (loadedPage.ColumnId, loadedPage.Query, loadedPage.Offset, loadedPage.Limit));
+
+        // A column without hidden cards never asks the server again.
+        await vm.LoadMoreBoardColumnCommand.ExecuteAsync(fixture.DoneColumn);
+        Assert.Single(source.ColumnPageCalls);
+    }
+
+    [Fact]
+    public async Task Board_cache_survives_section_switch_and_poll_refreshes_only_first_pages()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        Assert.Single(source.BoardCalls);
+        Assert.Single(source.BoardPageCalls);
+        Assert.Empty(source.BoardInfoCalls);
+        var columns = vm.BoardColumns;
+
+        vm.SelectSectionCommand.Execute(AppSection.Tasks);
+        Assert.False(vm.IsBoardScreenVisible);
+        Assert.True(vm.IsBoardReady);
+        Assert.Equal(3, vm.BoardColumns.Count); // the board screen is hidden; the cache is VM-side
+
+        vm.SelectSectionCommand.Execute(AppSection.Boards);
+        Assert.True(vm.IsBoardReady);
+        Assert.False(vm.IsBoardLoading);
+        Assert.Same(columns, vm.BoardColumns);
+        Assert.Single(source.BoardCalls);
+        Assert.Single(source.BoardPageCalls);
+        Assert.Empty(source.BoardInfoCalls);
+        Assert.Equal(3, vm.BoardColumns.Count);
+
+        // After the TTL the same section entry quietly reloads first pages without a Loading flash.
+        BackdateBoardFetch(vm, 11);
+        vm.SelectSectionCommand.Execute(AppSection.Tasks);
+        vm.SelectSectionCommand.Execute(AppSection.Boards);
+        await WaitUntilAsync(() => source.BoardPageCalls.Count == 2 && vm.IsBoardReady);
+        Assert.True(vm.IsBoardReady);
+        Assert.Equal(2, source.BoardCalls.Count);
+        Assert.Equal(2, source.BoardPageCalls.Count);
+
+        // Poll fallback (no live stream): metadata + first page of every column, never the full board.
+        BackdateBoardFetch(vm, 11);
+        await vm.RefreshNowAsync();
+        await WaitUntilAsync(() => source.BoardInfoCalls.Count == 1 && vm.IsBoardReady);
+        Assert.Equal(2, source.BoardCalls.Count);
+        Assert.Equal(2, source.BoardPageCalls.Count);
+        Assert.Equal(3, source.ColumnPageCalls.Count);
+        Assert.All(source.ColumnPageCalls, call =>
+        {
+            Assert.Equal(0, call.Offset);
+            Assert.Equal(50, call.Limit);
+            Assert.Null(call.Query);
+        });
+        Assert.Equal(
+            [fixture.TodoColumn, fixture.DoneColumn, fixture.OnlyAColumn],
+            source.ColumnPageCalls.Select(call => call.ColumnId));
+
+        // The next poll within the interval uses the cache and makes no board requests.
+        var infoCalls = source.BoardInfoCalls.Count;
+        var columnCalls = source.ColumnPageCalls.Count;
+        await vm.RefreshNowAsync();
+        Assert.Equal(infoCalls, source.BoardInfoCalls.Count);
+        Assert.Equal(columnCalls, source.ColumnPageCalls.Count);
+        Assert.Equal(2, source.BoardPageCalls.Count);
+    }
+
+    [Fact]
+    public async Task Board_live_task_change_refreshes_only_the_changed_column()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        source.EnableLive = true;
+        var liveTasks = fixture.Board().Columns[0].Tasks
+            .Select(task => task.Id == fixture.TaskA ? task with { Title = "Task A live" } : task)
+            .ToArray();
+        source.ColumnTasksHandler = (_, _, _, columnId, query, offset, limit, _) =>
+        {
+            var column = fixture.Board().Columns.Single(item => item.Id == columnId);
+            var tasks = columnId == fixture.TodoColumn ? liveTasks : column.Tasks;
+            return Task.FromResult(new TaskerBoardColumnPage(
+                tasks.Skip(offset).Take(limit).ToArray(),
+                tasks.Count,
+                offset,
+                limit));
+        };
+        var vm = CreateViewModel(source, liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            Assert.Single(source.BoardCalls);
+
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", fixture.ProjectId, fixture.TaskA, null)));
+            await WaitUntilAsync(() => vm.BoardColumns[0].Cards.Any(card => card.Title == "Task A live"));
+
+            Assert.Single(source.BoardCalls);
+            Assert.Single(source.BoardInfoCalls);
+            var pageCall = Assert.Single(source.ColumnPageCalls);
+            Assert.Equal(fixture.TodoColumn, pageCall.ColumnId);
+            Assert.Equal(0, pageCall.Offset);
+            Assert.Equal(50, pageCall.Limit);
+            Assert.Null(pageCall.Query);
+            Assert.Equal(2, vm.BoardColumns[0].Cards.Count);
+
+            // A task that is not on a visible card cannot be mapped to one column: every
+            // column's first page is refreshed instead (still no full-board reload).
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", fixture.ProjectId, Guid.NewGuid(), null)));
+            await WaitUntilAsync(() => source.ColumnPageCalls.Count == 4);
+            Assert.Equal(2, source.BoardInfoCalls.Count);
+            Assert.Single(source.BoardCalls);
+            Assert.Equal(
+                [fixture.TodoColumn, fixture.DoneColumn, fixture.OnlyAColumn],
+                source.ColumnPageCalls.Skip(1).Select(call => call.ColumnId));
+            Assert.True(vm.IsBoardReady);
+            Assert.False(vm.IsBoardMoveInProgress);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    private static void BackdateBoardFetch(MainWindowViewModel vm, int seconds)
+    {
+        typeof(MainWindowViewModel)
+            .GetField("_boardFetchedAt", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(vm, DateTimeOffset.UtcNow.AddSeconds(-seconds));
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200 && !condition(); attempt++)
@@ -1396,11 +1597,34 @@ public sealed class BoardViewModelTests : IDisposable
         public Func<string, Guid, Guid, CancellationToken, Task<TaskerBoardData?>> BoardHandler { get; set; } =
             (_, _, _, _) => Task.FromResult<TaskerBoardData?>(null);
 
+        public Func<string, Guid, Guid, int, string?, CancellationToken, Task<TaskerBoardData?>>? BoardPageHandler
+            { get; set; }
+
+        public Func<string, Guid, Guid, CancellationToken, Task<TaskerBoardData?>>? BoardInfoHandler { get; set; }
+
+        public Func<string, Guid, Guid, Guid, string?, int, int, CancellationToken, Task<TaskerBoardColumnPage>>?
+            ColumnTasksHandler { get; set; }
+
+        public Func<string, Guid, IReadOnlyList<Guid>, CancellationToken, Task<int>>? TaskCountHandler { get; set; }
+
+        public Func<string, Guid, IReadOnlyList<Guid>, int, int, CancellationToken, Task<TaskerBoardColumnPage>>?
+            TasksByTypesHandler { get; set; }
+
+        public Func<string, Guid, TaskerBoardDraft, CancellationToken, Task<TaskerBoardSummary>>? CreateBoardHandler
+            { get; set; }
+
+        public Func<string, Guid, Guid, TaskerBoardDraft, string, CancellationToken, Task<TaskerBoardSummary>>?
+            UpdateBoardHandler { get; set; }
+
+        public Func<string, Guid, Guid, string, CancellationToken, Task>? DeleteBoardHandler { get; set; }
+
         public Func<Guid, Guid, Guid, string?, Task<TaskerBoardMoveResult>>? MoveHandler { get; set; }
 
         public Func<TaskerTaskVocabulary?>? VocabularyHandler { get; set; }
 
         public bool EnableLive { get; set; }
+
+        private TaskerBoardData? _lastBoard;
 
         public Channel<TaskerLiveEvent> LiveChannel { get; } = Channel.CreateUnbounded<TaskerLiveEvent>();
 
@@ -1419,6 +1643,22 @@ public sealed class BoardViewModelTests : IDisposable
 
         public List<(Guid BoardId, Guid ColumnId, Guid TaskId, string? Version)> BoardMoves { get; } = [];
 
+        public List<(Guid BoardId, int Limit, string? Query)> BoardPageCalls { get; } = [];
+
+        public List<Guid> BoardInfoCalls { get; } = [];
+
+        public List<(Guid BoardId, Guid ColumnId, string? Query, int Offset, int Limit)> ColumnPageCalls { get; } = [];
+
+        public List<(IReadOnlyList<Guid> TypeIds, int Offset, int Limit)> TasksByTypesCalls { get; } = [];
+
+        public List<IReadOnlyList<Guid>> TaskCountCalls { get; } = [];
+
+        public List<TaskerBoardDraft> CreatedBoards { get; } = [];
+
+        public List<(Guid BoardId, TaskerBoardDraft Draft, string Version)> UpdatedBoards { get; } = [];
+
+        public List<(Guid BoardId, string Version)> DeletedBoards { get; } = [];
+
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
             string? preferredWorkspacePath,
             Guid? preferredProjectId,
@@ -1427,14 +1667,179 @@ public sealed class BoardViewModelTests : IDisposable
             return Task.FromResult(RefreshHandler(preferredWorkspacePath, preferredProjectId));
         }
 
-        public Task<TaskerBoardData?> GetBoardAsync(
+        public async Task<TaskerBoardData?> GetBoardAsync(
             string workspaceKey,
             Guid projectId,
             Guid boardId,
             CancellationToken cancellationToken = default)
         {
             BoardCalls.Add((workspaceKey, projectId, boardId, cancellationToken));
-            return BoardHandler(workspaceKey, projectId, boardId, cancellationToken);
+            var data = await BoardHandler(workspaceKey, projectId, boardId, cancellationToken);
+            _lastBoard = data;
+            return data;
+        }
+
+        public async Task<TaskerBoardData?> GetBoardPageAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            int columnLimit,
+            string? query,
+            CancellationToken cancellationToken = default)
+        {
+            BoardPageCalls.Add((boardId, columnLimit, query));
+            if (BoardPageHandler is not null)
+            {
+                return await BoardPageHandler(workspaceKey, projectId, boardId, columnLimit, query, cancellationToken);
+            }
+
+            BoardCalls.Add((workspaceKey, projectId, boardId, cancellationToken));
+            var data = await BoardHandler(workspaceKey, projectId, boardId, cancellationToken);
+            _lastBoard = data;
+            if (data is null)
+            {
+                return null;
+            }
+
+            return data with
+            {
+                Columns = data.Columns.Select(column =>
+                {
+                    var total = column.TotalCount > 0 ? column.TotalCount : column.Tasks.Count;
+                    return column with
+                    {
+                        TotalCount = total,
+                        Tasks = column.Tasks.Take(columnLimit).ToArray(),
+                    };
+                }).ToArray(),
+            };
+        }
+
+        public async Task<TaskerBoardData?> GetBoardInfoAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            CancellationToken cancellationToken = default)
+        {
+            BoardInfoCalls.Add(boardId);
+            if (BoardInfoHandler is not null)
+            {
+                return await BoardInfoHandler(workspaceKey, projectId, boardId, cancellationToken);
+            }
+
+            var data = _lastBoard ?? await BoardHandler(workspaceKey, projectId, boardId, cancellationToken);
+            _lastBoard ??= data;
+            if (data is null)
+            {
+                return null;
+            }
+
+            return data with
+            {
+                Columns = data.Columns.Select(column => column with
+                {
+                    TotalCount = column.TotalCount > 0 ? column.TotalCount : column.Tasks.Count,
+                    Tasks = [],
+                }).ToArray(),
+            };
+        }
+
+        public async Task<TaskerBoardColumnPage> GetBoardColumnTasksAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            Guid columnId,
+            string? query,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default)
+        {
+            ColumnPageCalls.Add((boardId, columnId, query, offset, limit));
+            if (ColumnTasksHandler is not null)
+            {
+                return await ColumnTasksHandler(
+                    workspaceKey,
+                    projectId,
+                    boardId,
+                    columnId,
+                    query,
+                    offset,
+                    limit,
+                    cancellationToken);
+            }
+
+            var data = _lastBoard ?? await BoardHandler(workspaceKey, projectId, boardId, cancellationToken)
+                ?? throw new TaskerApiException("The board was not found");
+            var column = data.Columns.FirstOrDefault(item => item.Id == columnId)
+                ?? throw new TaskerApiException("The column was not found");
+            var tasks = column.Tasks.Skip(offset).Take(limit).ToArray();
+            return new TaskerBoardColumnPage(
+                tasks,
+                column.TotalCount > 0 ? column.TotalCount : column.Tasks.Count,
+                offset,
+                limit);
+        }
+
+        public Task<int> GetProjectTaskCountAsync(
+            string workspaceKey,
+            Guid projectId,
+            IReadOnlyList<Guid> typeIds,
+            CancellationToken cancellationToken = default)
+        {
+            TaskCountCalls.Add(typeIds.ToArray());
+            return TaskCountHandler is null
+                ? Task.FromResult(0)
+                : TaskCountHandler(workspaceKey, projectId, typeIds, cancellationToken);
+        }
+
+        public Task<TaskerBoardColumnPage> GetProjectTasksByTypesAsync(
+            string workspaceKey,
+            Guid projectId,
+            IReadOnlyList<Guid> typeIds,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default)
+        {
+            TasksByTypesCalls.Add((typeIds.ToArray(), offset, limit));
+            return TasksByTypesHandler is null
+                ? Task.FromResult(new TaskerBoardColumnPage([], 0, offset, limit))
+                : TasksByTypesHandler(workspaceKey, projectId, typeIds, offset, limit, cancellationToken);
+        }
+
+        public Task<TaskerBoardSummary> CreateBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerBoardDraft draft,
+            CancellationToken cancellationToken = default)
+        {
+            CreatedBoards.Add(draft);
+            var handler = CreateBoardHandler ?? throw new TaskerApiException("No create board handler");
+            return handler(workspaceKey, projectId, draft, cancellationToken);
+        }
+
+        public Task<TaskerBoardSummary> UpdateBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            TaskerBoardDraft draft,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            UpdatedBoards.Add((boardId, draft, version));
+            var handler = UpdateBoardHandler ?? throw new TaskerApiException("No update board handler");
+            return handler(workspaceKey, projectId, boardId, draft, version, cancellationToken);
+        }
+
+        public Task DeleteBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            DeletedBoards.Add((boardId, version));
+            var handler = DeleteBoardHandler ?? throw new TaskerApiException("No delete board handler");
+            return handler(workspaceKey, projectId, boardId, version, cancellationToken);
         }
 
         public Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(

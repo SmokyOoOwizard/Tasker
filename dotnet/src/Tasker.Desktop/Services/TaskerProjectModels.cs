@@ -34,14 +34,36 @@ public sealed record TaskerBoardColumnData(
     IReadOnlyList<Guid> StatusIds,
     string? Query,
     IReadOnlyList<TaskerTaskSummary> Tasks,
-    IReadOnlyList<TaskerBoardDropStatus>? DropStatuses = null);
+    IReadOnlyList<TaskerBoardDropStatus>? DropStatuses = null,
+    int TotalCount = 0);
 
 public sealed record TaskerBoardData(
     Guid Id,
     Guid ProjectId,
     string Name,
     IReadOnlyList<Guid> StatusSetIds,
-    IReadOnlyList<TaskerBoardColumnData> Columns);
+    IReadOnlyList<TaskerBoardColumnData> Columns,
+    string Version = "");
+
+/// <summary>One page of column tasks plus the total number of cards in the column.</summary>
+public sealed record TaskerBoardColumnPage(
+    IReadOnlyList<TaskerTaskSummary> Tasks,
+    int TotalCount,
+    int Offset,
+    int Limit);
+
+/// <summary>A column as the board editor sends it to POST/PATCH boards.</summary>
+public sealed record TaskerBoardColumnDraft(
+    Guid? Id,
+    string Name,
+    IReadOnlyList<Guid> StatusIds,
+    IReadOnlyDictionary<Guid, Guid> DropStatuses,
+    string? Query);
+
+public sealed record TaskerBoardDraft(
+    string Name,
+    IReadOnlyList<Guid> StatusSetIds,
+    IReadOnlyList<TaskerBoardColumnDraft> Columns);
 
 public sealed record TaskerBoardMoveResult(
     Guid TaskId,

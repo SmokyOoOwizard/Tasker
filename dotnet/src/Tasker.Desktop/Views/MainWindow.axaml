@@ -1097,6 +1097,14 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <Button Classes="board-show-all"
+                                    IsVisible="{Binding HasMoreCards}"
+                                    IsEnabled="{Binding CanLoadMoreCards}"
+                                    Command="{Binding LoadMoreCommand}"
+                                    CommandParameter="{Binding Id}"
+                                    Content="{Binding ShowAllLabel}"
+                                    HorizontalAlignment="Left"
+                                    Margin="4,0,8,6" />
                             <TextBlock Text="—"
                                        IsVisible="{Binding IsEmpty}"
                                        Foreground="{DynamicResource DesignDimBrush}"

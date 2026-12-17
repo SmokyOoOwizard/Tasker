@@ -355,6 +355,231 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid boardId,
         CancellationToken cancellationToken = default)
     {
+        return await LoadBoardAsync(
+            workspaceKey,
+            projectId,
+            boardId,
+            columnLimit: null,
+            query: null,
+            fetchAllTasks: true,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<TaskerBoardData?> GetBoardPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        int columnLimit,
+        string? query,
+        CancellationToken cancellationToken = default)
+    {
+        return LoadBoardAsync(
+            workspaceKey,
+            projectId,
+            boardId,
+            Math.Max(1, columnLimit),
+            NormalizeBoardQuery(query),
+            fetchAllTasks: false,
+            cancellationToken);
+    }
+
+    public Task<TaskerBoardData?> GetBoardInfoAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        CancellationToken cancellationToken = default)
+    {
+        return LoadBoardAsync(
+            workspaceKey,
+            projectId,
+            boardId,
+            columnLimit: null,
+            query: null,
+            fetchAllTasks: false,
+            cancellationToken);
+    }
+
+    public async Task<TaskerBoardColumnPage> GetBoardColumnTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        string? query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var page = await QueryBoardColumnTasksPageAsync(
+            workspaceKey,
+            projectId,
+            boardId,
+            columnId,
+            NormalizeBoardQuery(query),
+            offset,
+            Math.Max(1, limit),
+            cancellationToken).ConfigureAwait(false);
+        if (page is null)
+        {
+            throw new TaskerApiException(
+                $"The board column {columnId} was not found in the project response");
+        }
+
+        return new TaskerBoardColumnPage(
+            page.Data.Select(MapBoardTask).ToArray(),
+            page.TotalCount,
+            offset,
+            limit);
+    }
+
+    public async Task<int> GetProjectTaskCountAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query ProjectTaskCount($projectId: UUID!, $typeIds: [UUID!]) {
+              project(id: $projectId) {
+                tasks(typeIds: $typeIds, offset: 0, limit: 1) {
+                  totalCount
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TaskCountEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, typeIds = typeIds.ToArray() },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.Tasks?.TotalCount ?? 0;
+    }
+
+    public async Task<TaskerBoardColumnPage> GetProjectTasksByTypesAsync(
+        string workspaceKey,
+        Guid projectId,
+        IReadOnlyList<Guid> typeIds,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query ProjectTasksByTypes($projectId: UUID!, $typeIds: [UUID!], $offset: Int!, $limit: Int!) {
+              project(id: $projectId) {
+                tasks(typeIds: $typeIds, offset: $offset, limit: $limit, descriptionLength: 0) {
+                  totalCount
+                  offset
+                  limit
+                  data {
+                    id
+                    title
+                    statusId
+                    typeId
+                    seriesNumbers { seriesId number }
+                    createdAt
+                    updatedAt
+                    version
+                  }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TasksEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, typeIds = typeIds.ToArray(), offset, limit },
+            cancellationToken).ConfigureAwait(false);
+        var page = data.Project?.Tasks
+            ?? throw new TaskerApiException("The project was not found in the workspace response");
+        return new TaskerBoardColumnPage(
+            page.Data.Select(MapBoardTask).ToArray(),
+            page.TotalCount,
+            offset,
+            limit);
+    }
+
+    public async Task<TaskerBoardSummary> CreateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerBoardDraft draft,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId:D}/boards";
+        var saved = await SendJsonAsync<BoardSavedPayload>(
+            HttpMethod.Post,
+            path,
+            new CreateBoardRequest(
+                draft.Name,
+                draft.StatusSetIds.ToArray(),
+                draft.Columns.Select(BuildBoardColumnInput).ToArray()),
+            cancellationToken).ConfigureAwait(false);
+        return new TaskerBoardSummary(saved.Id, saved.Name);
+    }
+
+    public async Task<TaskerBoardSummary> UpdateBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        TaskerBoardDraft draft,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId:D}/boards/{boardId:D}";
+        var saved = await SendJsonAsync<BoardSavedPayload>(
+            HttpMethod.Patch,
+            path,
+            new UpdateBoardRequest(
+                draft.Name,
+                draft.StatusSetIds.ToArray(),
+                draft.Columns.Select(BuildBoardColumnInput).ToArray(),
+                version),
+            cancellationToken).ConfigureAwait(false);
+        return new TaskerBoardSummary(saved.Id, saved.Name);
+    }
+
+    public async Task DeleteBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId:D}/boards/{boardId:D}" +
+                   $"?version={Uri.EscapeDataString(version)}";
+        using var response = await _http.DeleteAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
+    }
+
+    private static BoardColumnInputRequest BuildBoardColumnInput(TaskerBoardColumnDraft column)
+    {
+        return new BoardColumnInputRequest(
+            column.Id,
+            column.Name,
+            column.StatusIds.ToArray(),
+            column.DropStatuses.ToDictionary(
+                pair => pair.Key.ToString("D"),
+                pair => pair.Value.ToString("D")),
+            NormalizeBoardQuery(column.Query));
+    }
+
+    private static string? NormalizeBoardQuery(string? query)
+    {
+        var trimmed = query?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    private async Task<TaskerBoardData?> LoadBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        int? columnLimit,
+        string? query,
+        bool fetchAllTasks,
+        CancellationToken cancellationToken)
+    {
         var board = await QueryBoardAsync(workspaceKey, projectId, boardId, cancellationToken)
             .ConfigureAwait(false);
         if (board is null)
@@ -366,36 +591,33 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         foreach (var column in board.Columns)
         {
             var tasks = new List<TaskerTaskSummary>();
-            while (true)
+            var total = 0;
+            if (fetchAllTasks || columnLimit is int)
             {
-                var page = await QueryBoardColumnTasksPageAsync(
-                    workspaceKey,
-                    projectId,
-                    boardId,
-                    column.Id,
-                    tasks.Count,
-                    PageSize,
-                    cancellationToken).ConfigureAwait(false);
-                if (page is null)
+                var pageLimit = fetchAllTasks ? PageSize : columnLimit!.Value;
+                while (true)
                 {
-                    throw new TaskerApiException(
-                        $"The board column {column.Id} was not found in the project response");
-                }
+                    var page = await QueryBoardColumnTasksPageAsync(
+                        workspaceKey,
+                        projectId,
+                        boardId,
+                        column.Id,
+                        query,
+                        tasks.Count,
+                        pageLimit,
+                        cancellationToken).ConfigureAwait(false);
+                    if (page is null)
+                    {
+                        throw new TaskerApiException(
+                            $"The board column {column.Id} was not found in the project response");
+                    }
 
-                tasks.AddRange(page.Data.Select(item => new TaskerTaskSummary(
-                    item.Id,
-                    item.Title,
-                    item.StatusId,
-                    item.TypeId,
-                    item.SeriesNumbers
-                        .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
-                        .ToArray(),
-                    item.UpdatedAt,
-                    Version: item.Version,
-                    CreatedAt: item.CreatedAt)));
-                if (tasks.Count >= page.TotalCount || page.Data.Length == 0)
-                {
-                    break;
+                    total = page.TotalCount;
+                    tasks.AddRange(page.Data.Select(MapBoardTask));
+                    if (!fetchAllTasks || tasks.Count >= page.TotalCount || page.Data.Length == 0)
+                    {
+                        break;
+                    }
                 }
             }
 
@@ -407,7 +629,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 tasks,
                 column.DropStatuses?
                     .Select(drop => new TaskerBoardDropStatus(drop.StatusSetId, drop.StatusId))
-                    .ToArray() ?? []));
+                    .ToArray() ?? [],
+                total));
         }
 
         return new TaskerBoardData(
@@ -415,7 +638,23 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             board.ProjectId,
             board.Name,
             board.StatusSetIds,
-            columns);
+            columns,
+            board.Version ?? string.Empty);
+    }
+
+    private static TaskerTaskSummary MapBoardTask(TaskPayload item)
+    {
+        return new TaskerTaskSummary(
+            item.Id,
+            item.Title,
+            item.StatusId,
+            item.TypeId,
+            item.SeriesNumbers
+                .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
+                .ToArray(),
+            item.UpdatedAt,
+            Version: item.Version,
+            CreatedAt: item.CreatedAt);
     }
 
     public async Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
@@ -2306,6 +2545,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                   projectId
                   name
                   statusSetIds
+                  version
                   columns { id name statusIds query dropStatuses { statusSetId statusId } }
                 }
               }
@@ -2324,14 +2564,15 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid projectId,
         Guid boardId,
         Guid columnId,
+        string? queryText,
         int offset,
         int limit,
         CancellationToken cancellationToken)
     {
         const string query = """
-            query BoardColumnTasks($projectId: UUID!, $boardId: UUID!, $columnId: UUID!, $offset: Int!, $limit: Int!) {
+            query BoardColumnTasks($projectId: UUID!, $boardId: UUID!, $columnId: UUID!, $query: String, $offset: Int!, $limit: Int!) {
               project(id: $projectId) {
-                columnTasks(boardId: $boardId, columnId: $columnId, offset: $offset, limit: $limit, descriptionLength: 0) {
+                columnTasks(boardId: $boardId, columnId: $columnId, query: $query, offset: $offset, limit: $limit, descriptionLength: 0) {
                   totalCount
                   offset
                   limit
@@ -2352,7 +2593,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var data = await PostGraphQlAsync<BoardColumnTasksEnvelope>(
             workspaceKey,
             query,
-            new { projectId, boardId, columnId, offset, limit },
+            new { projectId, boardId, columnId, query = queryText, offset, limit },
             cancellationToken).ConfigureAwait(false);
         return data.Project?.ColumnTasks;
     }
@@ -2554,7 +2795,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid ProjectId,
         string Name,
         Guid[] StatusSetIds,
-        BoardColumnPayload[] Columns);
+        BoardColumnPayload[] Columns,
+        string? Version = null);
 
     private sealed record BoardColumnPayload(
         Guid Id,
@@ -2568,6 +2810,32 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record MoveTaskRequest(Guid TaskId, string? Version);
 
     private sealed record BoardMovePayload(Guid Id, Guid StatusId, string Version, Guid TypeId);
+
+    private sealed record BoardSavedPayload(Guid Id, string Name, string? Version);
+
+    private sealed record BoardColumnInputRequest(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? Id,
+        string Name,
+        Guid[] StatusIds,
+        Dictionary<string, string> DropStatuses,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Query);
+
+    private sealed record CreateBoardRequest(
+        string Name,
+        Guid[] StatusSetIds,
+        BoardColumnInputRequest[] Columns);
+
+    private sealed record UpdateBoardRequest(
+        string Name,
+        Guid[] StatusSetIds,
+        BoardColumnInputRequest[] Columns,
+        string Version);
+
+    private sealed record TaskCountEnvelope(TaskCountProjectPayload? Project);
+
+    private sealed record TaskCountProjectPayload(TaskCountPagePayload? Tasks);
+
+    private sealed record TaskCountPagePayload(int TotalCount);
 
     private sealed record BoardColumnTasksEnvelope(BoardColumnTasksProjectPayload? Project);
 

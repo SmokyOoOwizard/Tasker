@@ -827,6 +827,273 @@ public sealed class TaskerDaemonClientTests
     }
 
     [Fact]
+    public async Task Board_page_reads_metadata_and_only_the_first_column_pages()
+    {
+        var projectId = Guid.NewGuid();
+        var boardId = Guid.NewGuid();
+        var setId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var doneId = Guid.NewGuid();
+        var todoStatusId = Guid.NewGuid();
+        var doneStatusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var updatedAt = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+
+        object TaskPayload(Guid id, string title, Guid statusId) => new
+        {
+            id,
+            title,
+            statusId,
+            typeId,
+            seriesNumbers = new[] { new { seriesId, number = 7 } },
+            createdAt = updatedAt,
+            updatedAt,
+            version = "v1",
+        };
+
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString()!;
+            var variables = document.RootElement.GetProperty("variables");
+            if (query.Contains("query Board(", StringComparison.Ordinal))
+            {
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        project = new
+                        {
+                            board = new
+                            {
+                                id = boardId,
+                                projectId,
+                                name = "Main",
+                                statusSetIds = new[] { setId },
+                                version = "v7",
+                                columns = new[]
+                                {
+                                    new
+                                    {
+                                        id = todoId,
+                                        name = "Todo",
+                                        statusIds = new[] { todoStatusId },
+                                        query = (string?)null,
+                                        dropStatuses = new object[] { new { statusSetId = setId, statusId = todoStatusId } },
+                                    },
+                                    new
+                                    {
+                                        id = doneId,
+                                        name = "Done",
+                                        statusIds = new[] { doneStatusId },
+                                        query = (string?)"label:done",
+                                        dropStatuses = Array.Empty<object>(),
+                                    },
+                                },
+                            },
+                        },
+                    },
+                }));
+            }
+
+            if (query.Contains("query ProjectTaskCount", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { typeId }, variables.GetProperty("typeIds").EnumerateArray().Select(item => item.GetGuid()));
+                return JsonResponse("""{"data":{"project":{"tasks":{"totalCount":135}}}}""");
+            }
+
+            if (query.Contains("query ProjectTasksByTypes", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { typeId }, variables.GetProperty("typeIds").EnumerateArray().Select(item => item.GetGuid()));
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        project = new
+                        {
+                            tasks = new
+                            {
+                                totalCount = 135,
+                                offset = 0,
+                                limit = 100,
+                                data = new[] { TaskPayload(secondId, "Outside", doneStatusId) },
+                            },
+                        },
+                    },
+                }));
+            }
+
+            Assert.Contains("query BoardColumnTasks", query, StringComparison.Ordinal);
+            var columnId = variables.GetProperty("columnId").GetGuid();
+            if (columnId == todoId)
+            {
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        project = new
+                        {
+                            columnTasks = new
+                            {
+                                totalCount = 120,
+                                offset = variables.GetProperty("offset").GetInt32(),
+                                limit = variables.GetProperty("limit").GetInt32(),
+                                data = new[] { TaskPayload(firstId, "First", todoStatusId) },
+                            },
+                        },
+                    },
+                }));
+            }
+
+            return JsonResponse("""
+                {"data":{"project":{"columnTasks":{"totalCount":0,"offset":0,"limit":50,"data":[]}}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var board = await client.GetBoardPageAsync("TaskerNew", projectId, boardId, 50, null);
+
+        Assert.NotNull(board);
+        Assert.Equal("v7", board!.Version);
+        Assert.Equal(2, board.Columns.Count);
+        var todo = board.Columns[0];
+        Assert.Equal(120, todo.TotalCount);
+        var first = Assert.Single(todo.Tasks);
+        Assert.Equal(firstId, first.Id);
+        Assert.Equal("v1", first.Version);
+        Assert.Equal(updatedAt, first.CreatedAt);
+        var done = board.Columns[1];
+        Assert.Equal(0, done.TotalCount);
+        Assert.Empty(done.Tasks);
+        Assert.Equal(3, handler.Requests.Count);
+        var columnRequests = handler.Requests
+            .Where(request => request.Body!.Contains("query BoardColumnTasks", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(2, columnRequests.Length);
+        foreach (var request in columnRequests)
+        {
+            using var document = JsonDocument.Parse(request.Body!);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(50, variables.GetProperty("limit").GetInt32());
+            Assert.Equal(0, variables.GetProperty("offset").GetInt32());
+            Assert.Equal(JsonValueKind.Null, variables.GetProperty("query").ValueKind);
+        }
+
+        // Metadata only: one board request, no columnTasks request at all.
+        var info = await client.GetBoardInfoAsync("TaskerNew", projectId, boardId);
+        Assert.NotNull(info);
+        Assert.Equal("v7", info!.Version);
+        Assert.Equal(2, info.Columns.Count);
+        Assert.All(info.Columns, column => Assert.Empty(column.Tasks));
+        Assert.Equal(4, handler.Requests.Count);
+
+        var page = await client.GetBoardColumnTasksAsync("TaskerNew", projectId, boardId, todoId, "label:bug", 50, 200);
+        Assert.Equal(120, page.TotalCount);
+        Assert.Equal(50, page.Offset);
+        Assert.Equal(200, page.Limit);
+        Assert.Equal(firstId, Assert.Single(page.Tasks).Id);
+        using (var document = JsonDocument.Parse(handler.Requests[^1].Body!))
+        {
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal("label:bug", variables.GetProperty("query").GetString());
+            Assert.Equal(50, variables.GetProperty("offset").GetInt32());
+            Assert.Equal(200, variables.GetProperty("limit").GetInt32());
+            Assert.Equal(todoId, variables.GetProperty("columnId").GetGuid());
+        }
+
+        Assert.Equal(135, await client.GetProjectTaskCountAsync("TaskerNew", projectId, [typeId]));
+        var outside = await client.GetProjectTasksByTypesAsync("TaskerNew", projectId, [typeId], 0, 100);
+        Assert.Equal(135, outside.TotalCount);
+        var outsideTask = Assert.Single(outside.Tasks);
+        Assert.Equal(secondId, outsideTask.Id);
+        Assert.Equal("v1", outsideTask.Version);
+    }
+
+    [Fact]
+    public async Task Board_mutations_post_columns_with_drop_rules_query_and_version()
+    {
+        var projectId = Guid.NewGuid();
+        var boardId = Guid.NewGuid();
+        var existingColumnId = Guid.NewGuid();
+        var setId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var call = 0;
+        var handler = new StubHandler((method, _) =>
+        {
+            call++;
+            return call switch
+            {
+                1 => JsonResponse(JsonSerializer.Serialize(new
+                {
+                    id = boardId,
+                    projectId,
+                    name = "Board",
+                    statusSetIds = new[] { setId },
+                    columns = Array.Empty<object>(),
+                    version = "v1",
+                })),
+                2 => JsonResponse(JsonSerializer.Serialize(new
+                {
+                    id = boardId,
+                    projectId,
+                    name = "Renamed",
+                    statusSetIds = new[] { setId },
+                    columns = Array.Empty<object>(),
+                    version = "v2",
+                })),
+                3 => new HttpResponseMessage(HttpStatusCode.NoContent),
+                _ => throw new InvalidOperationException("Unexpected request " + call + " " + method),
+            };
+        });
+        await using var client = CreateClient(handler, "token");
+        var draft = new TaskerBoardDraft(
+            "Board",
+            [setId],
+            [
+                new TaskerBoardColumnDraft(
+                    existingColumnId,
+                    "Todo",
+                    [statusId],
+                    new Dictionary<Guid, Guid> { [setId] = statusId },
+                    "label:bug"),
+                new TaskerBoardColumnDraft(null, "Done", [statusId], new Dictionary<Guid, Guid>(), null),
+            ]);
+
+        var created = await client.CreateBoardAsync("TaskerNew", projectId, draft);
+        Assert.Equal(boardId, created.Id);
+        Assert.Equal("Board", created.Name);
+        var updated = await client.UpdateBoardAsync("TaskerNew", projectId, boardId, draft with { Name = "Renamed" }, "v1");
+        Assert.Equal("Renamed", updated.Name);
+        await client.DeleteBoardAsync("TaskerNew", projectId, boardId, "v2");
+
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal("POST", handler.Requests[0].Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/boards", handler.Requests[0].Path);
+        Assert.Contains("\"name\":\"Board\"", handler.Requests[0].Body);
+        Assert.Contains($"\"statusSetIds\":[\"{setId}\"]", handler.Requests[0].Body);
+        Assert.Contains($"\"id\":\"{existingColumnId}\"", handler.Requests[0].Body);
+        Assert.Contains($"\"dropStatuses\":{{\"{setId}\":\"{statusId}\"}}", handler.Requests[0].Body);
+        Assert.Contains("\"query\":\"label:bug\"", handler.Requests[0].Body);
+        // The new column has no id; the empty drop map is still sent explicitly.
+        Assert.Contains("\"name\":\"Done\"", handler.Requests[0].Body);
+        Assert.Contains("\"dropStatuses\":{}", handler.Requests[0].Body);
+        Assert.DoesNotContain("null,\"name\":\"Done\"", handler.Requests[0].Body);
+
+        Assert.Equal("PATCH", handler.Requests[1].Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/boards/{boardId}", handler.Requests[1].Path);
+        Assert.Contains("\"name\":\"Renamed\"", handler.Requests[1].Body);
+        Assert.Contains("\"version\":\"v1\"", handler.Requests[1].Body);
+
+        Assert.Equal("DELETE", handler.Requests[2].Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/boards/{boardId}", handler.Requests[2].Path);
+        Assert.Equal("?version=v2", handler.Requests[2].Query);
+    }
+
+    [Fact]
     public async Task Move_task_to_board_column_posts_task_version_and_returns_result()
     {
         var projectId = Guid.NewGuid();
