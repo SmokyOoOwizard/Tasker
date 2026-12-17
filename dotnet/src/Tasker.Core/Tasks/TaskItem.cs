@@ -10,6 +10,10 @@ public record TaskItem
     public required string Title { get; init; }
     public string? Description { get; init; }
 
+    /// <summary>Необязательный ключ импорта, уникальный в проекте.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExternalId { get; init; }
+
     /// <summary>Ссылка на <see cref="TaskType"/>.</summary>
     public required Guid TypeId { get; init; }
 

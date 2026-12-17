@@ -266,4 +266,4 @@ table task_field_values (path, project_id, field_id, value, number, own_name, ow
 'projects/golden-11111111/tasks/feature-with-values-00000036.yaml','11111111-1111-4111-8111-111111111111','0000001f-0000-4000-8000-00000000001f','3',3.0,NULL,NULL
 'projects/golden-11111111/tasks/feature-with-values-00000036.yaml','11111111-1111-4111-8111-111111111111','0000001c-0000-4000-8000-00000000001c','2026-01-01',NULL,NULL,NULL
 'projects/golden-11111111/tasks/feature-with-values-00000036.yaml','11111111-1111-4111-8111-111111111111','0000001c-0000-4000-8000-00000000001c','2025-12-31',NULL,NULL,NULL
-cache index.db index.lock
+cache index.db index.lock write.lock

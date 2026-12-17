@@ -105,7 +105,7 @@ public class BoardColumnQueryTests
     }
 
     [Fact]
-    public async Task A_board_file_keeps_the_query_in_the_current_format_and_old_field_conditions_are_skipped_without_failing()
+    public async Task A_board_file_keeps_the_query_in_current_format_and_old_field_conditions_are_skipped_without_failing()
     {
         var root = Path.Combine(Path.GetTempPath(), "tasker-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -119,7 +119,7 @@ public class BoardColumnQueryTests
             var folder = Path.Combine(ProjectPaths.Folder(root, project), "boards");
             var path = Directory.GetFiles(folder).Single();
             var text = (await File.ReadAllTextAsync(path)).ReplaceLineEndings("\n");
-            Assert.StartsWith("formatVersion: 14\n", text);
+            Assert.StartsWith($"formatVersion: {Tasker.Storage.Files.Storages.FormatVersions.Current}\n", text);
             Assert.Contains("  query: .Field.Estimate >= 3 | sort -.Updated\n", text);
             Assert.DoesNotContain("query", text[text.IndexOf("name: Rest", StringComparison.Ordinal)..]);
 
@@ -136,14 +136,14 @@ public class BoardColumnQueryTests
             Assert.Equal(old, await File.ReadAllTextAsync(path));
 
             var report = await fresh.Resolve<IFileMigration>().Run(new MigrationOptions());
-            Assert.Equal(14, report.CurrentFormat);
+            Assert.Equal(Tasker.Storage.Files.Storages.FormatVersions.Current, report.CurrentFormat);
             Assert.Single(report.Migrated);
 
             var updated = oldRead with { Name = "Renamed" };
             Assert.NotNull(await fresh.Resolve<IBoardStorage>().Update(updated, (await fresh.Resolve<IBoardStorage>().GetById(project, board.Id))!.Version));
             var rewritten = (await File.ReadAllTextAsync(Directory.GetFiles(folder).Single())).ReplaceLineEndings("\n");
             Assert.DoesNotContain("fieldFilters", rewritten);
-            Assert.StartsWith("formatVersion: 14\n", rewritten);
+            Assert.StartsWith($"formatVersion: {Tasker.Storage.Files.Storages.FormatVersions.Current}\n", rewritten);
         }
         finally
         {

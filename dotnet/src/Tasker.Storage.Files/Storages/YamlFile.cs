@@ -96,6 +96,10 @@ internal static partial class YamlFile
     public static Task<string> Write<T>(string path, T model, CancellationToken ct) where T : class =>
         WithLock(path, ct, () => WriteUnlocked(path, model, ct));
 
+    /// <summary>Записывает новый YAML с принудительным сбросом данных на диск до возврата.</summary>
+    public static Task<string> WriteDurable<T>(string path, T model, CancellationToken ct) where T : class =>
+        WithLock(path, ct, () => WriteUnlocked(path, model, ct, durable: true));
+
     /// <summary>
     /// Перезапись, только если файл не изменился с версии <paramref name="expectedVersion"/>.
     /// Возвращает новую версию или null, если файл изменён или удалён.
@@ -187,19 +191,19 @@ internal static partial class YamlFile
     /// Атомарная запись: сначала во временный файл рядом, затем переименование —
     /// при сбое посреди записи на диске не останется обрезанного файла.
     /// </summary>
-    private static async Task<string> WriteUnlocked<T>(string path, T model, CancellationToken ct) where T : class
+    private static async Task<string> WriteUnlocked<T>(string path, T model, CancellationToken ct, bool durable = false) where T : class
     {
         // Любая запись — в текущем формате: файл получает formatVersion первой строкой.
         if (model is FileModel stamped)
             stamped.FormatVersion = FormatVersions.Current;
 
         var bytes = Utf8.GetBytes(Serializer.Serialize(model));
-        await WriteBytes(path, bytes, ct);
+        await WriteBytes(path, bytes, ct, durable);
         return Hash(bytes);
     }
 
     // Временный файл рядом и переименование поверх; на Windows занятый файл (антивирус, чужой читатель) ждётся короткими повторами.
-    private static Task WriteBytes(string path, byte[] bytes, CancellationToken ct) => AtomicFile.WriteAllBytes(path, bytes, ct);
+    private static Task WriteBytes(string path, byte[] bytes, CancellationToken ct, bool durable = false) => AtomicFile.WriteAllBytes(path, bytes, ct, durable);
 
     /// <summary>
     /// Переписывает файл в текущий формат на диске, не меняя в нём ничего другого (текст приводится шагами <see cref="FormatVersions"/>),

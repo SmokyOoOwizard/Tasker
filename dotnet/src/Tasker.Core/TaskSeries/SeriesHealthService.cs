@@ -14,9 +14,12 @@ public record SeriesHealth(
 }
 
 /// <summary>Только чтение: ничего не меняет. Им пользуются сверка (<c>tasker sync</c>) и <c>cleanup --check</c>.</summary>
-public class SeriesHealthService(Tasks.ITaskStorage tasks, ISeriesStorage series)
+public class SeriesHealthService(Tasks.ITaskStorage tasks, ISeriesStorage series, IWriteScope writes)
 {
-    public async Task<SeriesHealth> Check(Guid projectId, CancellationToken ct = default)
+    public Task<SeriesHealth> Check(Guid projectId, CancellationToken ct = default) =>
+        writes.Read(projectId, () => CheckCore(projectId, ct), ct);
+
+    private async Task<SeriesHealth> CheckCore(Guid projectId, CancellationToken ct)
     {
         var numberConflicts = await tasks.GetNumberConflicts(projectId, ct);
         var all = await series.GetAll(projectId, ct);

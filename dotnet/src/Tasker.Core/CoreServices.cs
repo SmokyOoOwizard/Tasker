@@ -112,7 +112,7 @@ public sealed class CoreServices(
 
     public TaskCommentService TaskComments => One(() => new TaskCommentService(storage.Comments, storage.Tasks, storage.Users, currentUser, Time, Guard, localHuman));
 
-    public LinkHealthService LinkHealth => One(() => new LinkHealthService(storage.Tasks, storage.LinkTypes));
+    public LinkHealthService LinkHealth => One(() => new LinkHealthService(storage.Tasks, storage.LinkTypes, storage.Writes));
 
     public FieldService Fields => One(() => new FieldService(storage.Fields, storage.FieldEnums, storage.TaskTypes, storage.Tasks,
         storage.Writes, Time, EditLocks, storage.Series, Guard, storage.Users, members));
@@ -121,7 +121,7 @@ public sealed class CoreServices(
         storage.Writes, Time, EditLocks, Guard));
 
     public SeriesService Series => One(() => new SeriesService(storage.Tasks, storage.Series, storage.Writes, Time, EditLocks, Guard));
-    public SeriesHealthService SeriesHealth => One(() => new SeriesHealthService(storage.Tasks, storage.Series));
+    public SeriesHealthService SeriesHealth => One(() => new SeriesHealthService(storage.Tasks, storage.Series, storage.Writes));
 
     public SeriesConflictService SeriesConflicts => One(() => new SeriesConflictService(storage.Tasks, storage.Series, storage.Writes, EditLocks, Time, Guard));
 

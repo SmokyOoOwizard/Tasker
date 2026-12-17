@@ -29,7 +29,7 @@ public sealed class FileWorkspaceStorage : IDisposable
             new UserStorage(directory, index),
             new EditLockStorage(directory),
             new TaskCommentStorage(directory, index));
-        Lifecycle = new IndexOnlyLifecycle(index);
+        Lifecycle = new IndexOnlyLifecycle(directory, index);
         Migration = new FileMigration(directory, index);
     }
 

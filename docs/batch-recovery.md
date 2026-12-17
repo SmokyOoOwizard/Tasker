@@ -1,0 +1,7 @@
+# Conflicting task batch journals
+
+A committed batch is a forward-only instruction. Recovery runs under the workspace write lock and intentionally stops the **whole workspace** on a conflict or unreadable journal; project-level isolation is not safe with the current workspace-wide index and recovery paths. Do not delete, edit, or move a committed journal merely to unblock another project: some of its tasks may already have been published.
+
+For manual resolution, stop all Tasker processes using this workspace, back up the entire workspace including `.tasker` service/cache and transaction directories, and inspect the reported journal's manifest, staged files and destination/original task files. Preserve external edits. Determine which destinations match the manifest hashes and which staged originals or destinations conflict; reconcile the affected files deliberately with a knowledgeable operator, retaining the backup. Resume only when the journal can finish without overwriting unrelated edits; restart Tasker and verify all tasks and links. If provenance or intent is uncertain, keep the journal and backup and seek assistance rather than guessing. Legacy journals without hashes cannot safely verify an already-published file and may require manual reconstruction from backup.
+
+Recovery and index scanning do not provide full logical read isolation: reads outside the protected index-scan path can still race publication, including reads spanning multiple operations.

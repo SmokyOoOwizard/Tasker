@@ -57,6 +57,10 @@ internal static class TaskFile
     public static Task<string> Write(string path, TaskItem task, CancellationToken ct) =>
         YamlFile.Write(path, ToFile(task), ct);
 
+    /// <summary>Подготовка файла для durable-публикации пакета задач.</summary>
+    public static Task<string> WriteDurable(string path, TaskItem task, CancellationToken ct) =>
+        YamlFile.WriteDurable(path, ToFile(task), ct);
+
     /// <summary>Перезапись; <paramref name="newPath"/> другой — файл переименовывается (заголовок изменился или имя старого формата).</summary>
     public static Task<string?> Update(string path, string newPath, TaskItem task, string expectedVersion, CancellationToken ct) =>
         YamlFile.WriteIfMatch(path, newPath, ToFile(task), expectedVersion, ct);
@@ -110,6 +114,7 @@ internal static class TaskFile
     {
         Id = task.Id,
         Title = task.Title,
+        ExternalId = task.ExternalId,
         TypeId = task.TypeId,
         StatusId = task.StatusId,
         CreatedBy = task.CreatedBy,
@@ -141,6 +146,7 @@ internal static class TaskFile
         Id = file.Model.Id,
         ProjectId = projectId,
         Title = file.Model.Title ?? "",
+        ExternalId = file.Model.ExternalId,
         Description = file.Model.Description,
         TypeId = file.Model.TypeId,
         StatusId = file.Model.StatusId,
@@ -173,6 +179,7 @@ internal static class TaskFile
     {
         public Guid Id { get; set; }
         public string? Title { get; set; }
+        public string? ExternalId { get; set; }
         public Guid TypeId { get; set; }
         public Guid StatusId { get; set; }
         public Guid? CreatedBy { get; set; }
