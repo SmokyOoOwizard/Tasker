@@ -1,0 +1,14 @@
+formatVersion: 13
+id: 9bb74934-3cea-4380-a6b1-13a329353619
+taskId: a790e12a-5abb-4715-9d8d-04c11334c418
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T08:32:22.9496842+00:00
+body: |-
+  TSK-280 готова к проверке. Commit `6a849db7`; merge `76c9e7fb`. Влита поверх TSK-304/293; финальный эпик — 540 тестов.
+
+  Реализовано: новый `Models/MarkdownInlineParser.cs` — emphasis/strong по delimiter-run правилам CommonMark (Unicode flanking, rule of three, stack/вложенность); code spans opaque; ссылки/изображения как субъекты (emphasis не пересекает ссылку); ASCII escapes + 2125 HTML5 entities (сгенерированный `HtmlEntities.cs`); корректные soft/hard breaks, entities/escapes в destination; `~~strike~~` сохранён как Tasker/GFM-расширение. `MarkdownBlocks.ParseInline` делегирует в новый парсер; `SplitTaskReferences` и Tasker-политики (TSK-ссылки, http/https/mailto autolinks, сырой LinkUrl → ExternalLinkPolicy) сохранены.
+  Корпус: `Corpus/commonmark-inline-corpus.json` — 274 примера (244 CommonMark 0.31.2 single-paragraph + 30 Tasker); 88 были регрессиями старого парсера. Тесты: 274 Theory + metadata + 2 Avalonia headless `MarkdownView`. Проверки: 509 на ветке (230+279), в объединённом эпике 540/540; build 0 errors; generators (1184 ключа), git diff check.
+
+  Ограничения: macOS Foundation на Windows не запускался — эталоны из HTML spec и macOS-кода; Foundation для raw HTML/reference links/`~~strike~~` не подтверждён. Reference links не поддерживаются (block parser не собирает определения), raw inline HTML остаётся текстом (Foundation-поведение не проверено), image alt = Link-сегмент без URL; task ref, разорванный разметкой (TSK-**1**), не распознаётся. `~~strike~~` — не CommonMark. Живой GUI не запускался; Avalonia headless `MarkdownView` проверен.
