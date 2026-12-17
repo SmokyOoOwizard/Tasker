@@ -39,7 +39,8 @@ public partial class TaskService
             {
                 var c = commands[i];
                 string? error = null;
-                if (c.ExternalId != null && (string.IsNullOrWhiteSpace(c.ExternalId) || c.ExternalId.Length > 500)) error = "ExternalId: expected 1–500 non-blank characters";
+                if (c.Links is { Length: > MaxNewLinks }) error = $"Links: at most {MaxNewLinks} links at creation";
+                else if (c.ExternalId != null && (string.IsNullOrWhiteSpace(c.ExternalId) || c.ExternalId.Length > 500)) error = "ExternalId: expected 1–500 non-blank characters";
                 else if (c.ExternalId != null && !external.Add(c.ExternalId)) error = "ExternalId: duplicate in batch";
                 else if (c.Ref != null && (string.IsNullOrWhiteSpace(c.Ref) || !refs.Add(c.Ref))) error = "Ref: empty or duplicate";
                 else if (c.ExternalId != null && existing.TryGetValue(c.ExternalId, out var matches))
@@ -90,14 +91,6 @@ public partial class TaskService
                     }
                 }
             }
-            // A failed existing declaration must also reject each new target in its component.
-            for (var i = 0; i < commands.Count; i++)
-                if (results[i]?.Status == BatchItemStatus.Error)
-                    foreach (var link in commands[i].Links ?? [])
-                        for (var j = 0; j < commands.Count; j++)
-                            if (link.Ref != null && commands[j].Ref == link.Ref && results[j] == null)
-                                results[j] = new(j, commands[j].Ref, commands[j].ExternalId, BatchItemStatus.Error,
-                                    Error: $"Component not created: row {i} failed: {results[i]!.Error}");
             if (mode == BatchMode.Atomic && results.Any(x => x?.Status == BatchItemStatus.Error))
                 return Finish();
 
@@ -138,41 +131,16 @@ public partial class TaskService
                     .Where(x => !string.IsNullOrWhiteSpace(x.Ref))
                     .GroupBy(x => x.Ref!, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => g.First().Index, StringComparer.Ordinal);
-                var newRows = Enumerable.Range(0, commands.Count)
-                    .Where(i => results[i]?.Status != BatchItemStatus.Existing).ToHashSet();
-                var neighbours = newRows.ToDictionary(i => i, _ => new HashSet<int>());
-                foreach (var i in newRows)
+                // Include failed and existing declarations as graph vertices. Otherwise an
+                // error on an existing row disconnects its neighbours depending on row order.
+                var neighbours = Enumerable.Range(0, commands.Count).ToDictionary(i => i, _ => new HashSet<int>());
+                for (var i = 0; i < commands.Count; i++)
                     foreach (var link in commands[i].Links ?? [])
-                        if (link.Ref != null && byRef.TryGetValue(link.Ref, out var target) && newRows.Contains(target))
+                        if (link.Ref != null && byRef.TryGetValue(link.Ref, out var target))
                         {
                             neighbours[i].Add(target);
                             neighbours[target].Add(i);
                         }
-                // Components touching the same existing task must share one snapshot/write,
-                // including dry-run; otherwise later components can overwrite earlier edges.
-                var touching = new Dictionary<int, List<int>>();
-                foreach (var i in newRows)
-                    foreach (var link in commands[i].Links ?? [])
-                        if (link.Ref != null && byRef.TryGetValue(link.Ref, out var target)
-                            && results[target]?.Status == BatchItemStatus.Existing)
-                        {
-                            if (!touching.TryGetValue(target, out var rows)) touching[target] = rows = [];
-                            rows.Add(i);
-                        }
-                for (var i = 0; i < commands.Count; i++)
-                    if (results[i]?.Status == BatchItemStatus.Existing)
-                        foreach (var link in commands[i].Links ?? [])
-                            if (link.Ref != null && byRef.TryGetValue(link.Ref, out var target) && newRows.Contains(target))
-                            {
-                                if (!touching.TryGetValue(i, out var rows)) touching[i] = rows = [];
-                                rows.Add(target);
-                            }
-                foreach (var rows in touching.Values)
-                    foreach (var i in rows.Skip(1))
-                    {
-                        neighbours[rows[0]].Add(i);
-                        neighbours[i].Add(rows[0]);
-                    }
                 void FailExistingSources(IEnumerable<int> component, string error)
                 {
                     var refsInComponent = component.Select(i => commands[i].Ref).Where(x => x != null).ToHashSet(StringComparer.Ordinal);
@@ -204,15 +172,16 @@ public partial class TaskService
                                     Error: $"Component not created: row {failed} failed: {results[failed]!.Error}");
                             continue;
                         }
-                        var (batch, resolved) = BuildBatch(component);
+                        var newComponent = component.Where(i => results[i] == null).ToList();
+                        var (batch, resolved) = BuildBatch(newComponent);
                         var map = batch.Select((c, i) => (c.Ref, i)).Where(x => x.Ref != null)
                             .ToDictionary(x => x.Ref!, x => x.i, StringComparer.Ordinal);
                         var made = await CreateBatchCore(projectId, batch.Select(x => x.Task).ToArray(),
-                            p => ApplyBatchLinks(projectId, batch, map, p, ct, dryRun, resolved),
+                            async p => { var updates = await ApplyBatchLinks(projectId, batch, map, p, ct, dryRun, resolved, true); if (dryRun) ApplyVirtualUpdates(updates); return updates; },
                             ct, dryRun, batch.Select(x => x.ExternalId).ToArray(), true);
-                        for (var j = 0; j < component.Count; j++)
+                        for (var j = 0; j < newComponent.Count; j++)
                         {
-                            var i = component[j];
+                            var i = newComponent[j];
                             results[i] = new(i, commands[i].Ref, commands[i].ExternalId,
                                 dryRun ? BatchItemStatus.Validated : BatchItemStatus.Created, made[j]);
                         }
@@ -220,7 +189,7 @@ public partial class TaskService
                     catch (TaskerException e)
                     {
                         FailExistingSources(component, $"Component not created: {e.Message}");
-                        foreach (var i in component)
+                        foreach (var i in component.Where(i => results[i] == null))
                             results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error,
                                 Error: $"Component not created: {e.Message}");
                     }
@@ -233,7 +202,7 @@ public partial class TaskService
                     var (batch, resolved) = BuildBatch(pending);
                     var map = batch.Select((c, i) => (c.Ref, i)).Where(x => x.Ref != null).ToDictionary(x => x.Ref!, x => x.i, StringComparer.Ordinal);
                     var made = await CreateBatchCore(projectId, batch.Select(x => x.Task).ToArray(),
-                        p => ApplyBatchLinks(projectId, batch, map, p, ct, dryRun, resolved), ct, dryRun, batch.Select(x => x.ExternalId).ToArray(), true);
+                        async p => { var updates = await ApplyBatchLinks(projectId, batch, map, p, ct, dryRun, resolved, true); if (dryRun) ApplyVirtualUpdates(updates); return updates; }, ct, dryRun, batch.Select(x => x.ExternalId).ToArray(), true);
                     for (var j = 0; j < pending.Count; j++)
                     {
                         var i = pending[j];
@@ -248,6 +217,13 @@ public partial class TaskService
                             results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error, Error: e.Message);
                     foreach (var i in pending) results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error, Error: e.Message);
                 }
+            }
+            void ApplyVirtualUpdates(IEnumerable<VersionedTaskUpdate> updates)
+            {
+                foreach (var update in updates)
+                    for (var i = 0; i < results.Length; i++)
+                        if (results[i]?.Status == BatchItemStatus.Existing && results[i]!.Task?.Id == update.Task.Id)
+                            results[i] = results[i]! with { Task = update.Task };
             }
             if (!dryRun)
                 for (var i = 0; i < results.Length; i++)

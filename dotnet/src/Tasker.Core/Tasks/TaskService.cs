@@ -191,7 +191,7 @@ public partial class TaskService(
 
     private async Task<List<VersionedTaskUpdate>> ApplyBatchLinks(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
         IReadOnlyDictionary<string, int> refs, List<TaskItem> prepared, CancellationToken ct, bool dryRun = false,
-        IReadOnlyDictionary<string, TaskItem>? resolved = null)
+        IReadOnlyDictionary<string, TaskItem>? resolved = null, bool linksAlreadyValidated = false)
     {
         if (commands.All(x => x.Links is not { Length: > 0 }))
             return [];
@@ -208,7 +208,7 @@ public partial class TaskService(
             var requested = commands[itemIndex].Links;
             if (requested == null)
                 continue;
-            if (requested.Length > MaxNewLinks)
+            if (!linksAlreadyValidated && requested.Length > MaxNewLinks)
                 throw TaskerErrors.Invalid($"Links: at most {MaxNewLinks} links at creation");
 
             foreach (var link in requested)
@@ -245,7 +245,7 @@ public partial class TaskService(
         var allEdges = stored.SelectMany(task => task.Links
             .Where(link => types.ContainsKey(link.TypeId))
             .Select(link => new BatchLinkEdge(types[link.TypeId], task.Id, link.TargetId))).Concat(edges).ToArray();
-        EnsureNoBatchCycles(allEdges, prepared.Concat(stored).ToArray());
+        EnsureNoBatchCycles(allEdges, edges, prepared.Concat(stored).ToArray());
 
         // SQLite enforces task_links.type_id as a FK. This is after all validation and remains
         // inside the write scope/transaction; Files follows the existing link-write convention.
@@ -274,24 +274,44 @@ public partial class TaskService(
         return updates;
     }
 
-    private static void EnsureNoBatchCycles(IReadOnlyList<BatchLinkEdge> edges, IReadOnlyList<TaskItem> prepared)
+    private static void EnsureNoBatchCycles(IReadOnlyList<BatchLinkEdge> all, IReadOnlyList<BatchLinkEdge> added, IReadOnlyList<TaskItem> tasks)
     {
-        foreach (var group in edges.Where(x => !x.Type.AllowCycles && !x.Type.IsSymmetric).GroupBy(x => x.Type.Id))
-            ThrowForCycle(group.First().Type.Name, group.Select(x => new Links.LinkEdge(x.SourceId, x.TargetId)), prepared);
-
-        // Hierarchical types form one graph: a cycle may use more than one type.
-        var hierarchy = edges.Where(x => x.Type.Hierarchical && !x.Type.IsSymmetric).ToArray();
+        foreach (var group in added.Where(x => !x.Type.AllowCycles && !x.Type.IsSymmetric).GroupBy(x => x.Type.Id))
+            ThrowForNewCycles(group.First().Type.Name, all.Where(x => x.Type.Id == group.Key), group, tasks);
+        var hierarchy = added.Where(x => x.Type.Hierarchical && !x.Type.IsSymmetric).ToArray();
         if (hierarchy.Length > 0)
-            ThrowForCycle("hierarchical links", hierarchy.Select(x => new Links.LinkEdge(x.SourceId, x.TargetId)), prepared);
+            ThrowForNewCycles("hierarchical links", all.Where(x => x.Type.Hierarchical && !x.Type.IsSymmetric), hierarchy, tasks);
     }
 
-    private static void ThrowForCycle(string typeName, IEnumerable<Links.LinkEdge> edges, IReadOnlyList<TaskItem> prepared)
+    private static void ThrowForNewCycles(string typeName, IEnumerable<BatchLinkEdge> all, IEnumerable<BatchLinkEdge> added, IReadOnlyList<TaskItem> tasks)
     {
-        var cycle = Links.LinkCycles.CyclesOf(edges).FirstOrDefault();
-        if (cycle == null)
-            return;
-        var titles = prepared.ToDictionary(x => x.Id, x => x.Title);
-        throw TaskerErrors.LinkCycle(typeName, cycle.Select(x => titles.GetValueOrDefault(x, ShortId.Of(x))).ToArray());
+        var graph = all.GroupBy(x => x.SourceId).ToDictionary(x => x.Key, x => x.Select(e => e.TargetId).ToArray());
+        var titles = tasks.ToDictionary(x => x.Id, x => x.Title);
+        foreach (var edge in added)
+        {
+            var parent = new Dictionary<Guid, Guid> { [edge.TargetId] = edge.TargetId };
+            var queue = new Queue<Guid>();
+            queue.Enqueue(edge.TargetId);
+            while (queue.TryDequeue(out var current))
+            {
+                if (!graph.TryGetValue(current, out var targets)) continue;
+                foreach (var target in targets)
+                {
+                    if (!parent.TryAdd(target, current)) continue;
+                    if (parent.Count > Links.LinkCycles.MaxVisited)
+                        throw TaskerErrors.Invalid($"Cycle check: more than {Links.LinkCycles.MaxVisited} tasks are reachable, cannot verify the link");
+                    if (target == edge.SourceId)
+                    {
+                        var path = new List<Guid> { target };
+                        while (path[^1] != edge.TargetId) path.Add(parent[path[^1]]);
+                        path.Reverse();
+                        path.Insert(0, edge.SourceId);
+                        throw TaskerErrors.LinkCycle(typeName, path.Select(x => titles.GetValueOrDefault(x, ShortId.Of(x))).ToArray());
+                    }
+                    queue.Enqueue(target);
+                }
+            }
+        }
     }
 
     private sealed record BatchLinkEdge(Links.LinkType Type, Guid SourceId, Guid TargetId);

@@ -207,4 +207,86 @@ public class BatchReferenceCoreTests
         Assert.Equal(BatchItemStatus.Created, result.Items[2].Status);
         Assert.Single(env.Tasks.All());
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_existing_connects_all_neighbours_independent_of_order(bool reverse)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")]);
+        var rows = new CreateBatchTask[] {
+            new("old", new("Old", null, env.TypeId, null), [new(type.Id, "a"), new(type.Id, "missing")], "old"),
+            new("a", new("A", null, env.TypeId, null)),
+            new("b", new("B", null, env.TypeId, null), [new(type.Id, "old")]),
+            new("ind", new("Independent", null, env.TypeId, null))
+        };
+        var result = await env.TaskSvc.ImportBatch(env.Project, reverse ? rows.Reverse().ToArray() : rows, BatchMode.Continue);
+        Assert.All(result.Items.Where(x => x.Ref != "ind"), x => Assert.Equal(BatchItemStatus.Error, x.Status));
+        Assert.Equal(BatchItemStatus.Created, result.Items.Single(x => x.Ref == "ind").Status);
+    }
+
+    [Theory]
+    [InlineData(BatchMode.Atomic)]
+    [InlineData(BatchMode.Continue)]
+    public async Task Old_cycle_does_not_reject_independent_edge(BatchMode mode)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var old = await env.TaskSvc.ImportBatch(env.Project, [new("x", new("X", null, env.TypeId, null)), new("y", new("Y", null, env.TypeId, null))]);
+        var x = old.Items[0].Task!; var y = old.Items[1].Task!;
+        env.Tasks.Touch(x.Id, t => t with { Links = [new(type.Id, y.Id)] });
+        env.Tasks.Touch(y.Id, t => t with { Links = [new(type.Id, x.Id)] });
+        var result = await env.TaskSvc.ImportBatch(env.Project, [new("a", new("A", null, env.TypeId, null), [new(type.Id, "b")]), new("b", new("B", null, env.TypeId, null))], mode);
+        Assert.All(result.Items, r => Assert.Equal(BatchItemStatus.Created, r.Status));
+    }
+
+    [Theory]
+    [InlineData(BatchMode.Atomic)]
+    [InlineData(BatchMode.Continue)]
+    public async Task Dry_run_returns_virtual_existing_links_without_writing(BatchMode mode)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var old = (await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")])).Items[0].Task!;
+        var result = await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), [new(type.Id, "new")], "old"), new("new", new("New", null, env.TypeId, null))], mode, true);
+        Assert.Equal(result.Items[1].Task!.Id, Assert.Single(result.Items[0].Task!.Links).TargetId);
+        Assert.Empty(env.Get(old.Id).Links);
+    }
+
+    [Theory]
+    [InlineData(BatchMode.Atomic)]
+    [InlineData(BatchMode.Continue)]
+    public async Task Link_limit_applies_to_original_rows_not_translated_links(BatchMode mode)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var olds = Enumerable.Range(0, 101).Select(i => new CreateBatchTask($"o{i}", new($"Old {i}", null, env.TypeId, null), ExternalId: $"id{i}")).ToArray();
+        await env.TaskSvc.ImportBatch(env.Project, olds);
+        var rows = olds.Select(x => x with { Links = [new(type.Id, "new")] }).Append(new CreateBatchTask("new", new("New", null, env.TypeId, null))).ToArray();
+        var result = await env.TaskSvc.ImportBatch(env.Project, rows, mode);
+        Assert.Equal(BatchItemStatus.Created, result.Items[^1].Status);
+        Assert.All(result.Items.Take(101), x => Assert.Equal(BatchItemStatus.Existing, x.Status));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failure_crosses_existing_declaration_chain(bool reverse)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        await env.TaskSvc.ImportBatch(env.Project, [
+            new("a", new("A", null, env.TypeId, null), ExternalId: "a"),
+            new("b", new("B", null, env.TypeId, null), [new(type.Id, "c")], "b"),
+            new("c", new("C", null, env.TypeId, null), ExternalId: "c")]);
+        var rows = new CreateBatchTask[] {
+            new("a", new("A", null, env.TypeId, null), [new(type.Id, "b"), new(type.Id, "missing")], "a"),
+            new("b", new("B", null, env.TypeId, null), [new(type.Id, "c"), new(type.Id, "n1")], "b"),
+            new("c", new("C", null, env.TypeId, null), [new(type.Id, "n2")], "c"),
+            new("n1", new("N1", null, env.TypeId, null)),
+            new("n2", new("N2", null, env.TypeId, null)),
+            new("ind", new("Independent", null, env.TypeId, null))
+        };
+        var result = await env.TaskSvc.ImportBatch(env.Project, reverse ? rows.Reverse().ToArray() : rows, BatchMode.Continue);
+        Assert.Equal(BatchItemStatus.Error, result.Items.Single(x => x.Ref == "n1").Status);
+        Assert.Equal(BatchItemStatus.Error, result.Items.Single(x => x.Ref == "n2").Status);
+        Assert.Equal(BatchItemStatus.Created, result.Items.Single(x => x.Ref == "ind").Status);
+    }
 }
