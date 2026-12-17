@@ -7745,6 +7745,77 @@
         ]
       }
     },
+    "/daemon/formats": {
+      "get": {
+        "tags": [
+          "daemon"
+        ],
+        "operationId": "getDaemonWorkspaceFormats",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFormatCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "daemonControl": []
+          }
+        ],
+        "x-tasker-modes": [
+          "daemon"
+        ]
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:{port}",
+          "description": "Tasker daemon (control interface, no workspace prefix)",
+          "variables": {
+            "port": {
+              "default": "5719"
+            }
+          }
+        }
+      ]
+    },
     "/daemon/search": {
       "post": {
         "tags": [
@@ -11130,6 +11201,27 @@
           "human",
           "agent"
         ]
+      },
+      "WorkspaceFormatCounts": {
+        "required": [
+          "path",
+          "oldFormatCount",
+          "newerFormatCount"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "oldFormatCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newerFormatCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "WorkspaceKind": {
         "type": "string",

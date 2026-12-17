@@ -4202,6 +4202,35 @@ extension Components {
             case human = "human"
             case agent = "agent"
         }
+        /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts`.
+        public struct WorkspaceFormatCounts: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts/path`.
+            public var path: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts/oldFormatCount`.
+            public var oldFormatCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts/newerFormatCount`.
+            public var newerFormatCount: Swift.Int32
+            /// Creates a new `WorkspaceFormatCounts`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - oldFormatCount:
+            ///   - newerFormatCount:
+            public init(
+                path: Swift.String,
+                oldFormatCount: Swift.Int32,
+                newerFormatCount: Swift.Int32
+            ) {
+                self.path = path
+                self.oldFormatCount = oldFormatCount
+                self.newerFormatCount = newerFormatCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case path
+                case oldFormatCount
+                case newerFormatCount
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/WorkspaceKind`.
         @frozen public enum WorkspaceKind: String, Codable, Hashable, Sendable, CaseIterable {
             case files = "files"
