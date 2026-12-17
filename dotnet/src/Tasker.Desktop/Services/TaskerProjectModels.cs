@@ -26,6 +26,20 @@ public sealed record TaskerProjectStats(
 
 public sealed record TaskerBoardSummary(Guid Id, string Name);
 
+public sealed record TaskerBoardColumnData(
+    Guid Id,
+    string Name,
+    IReadOnlyList<Guid> StatusIds,
+    string? Query,
+    IReadOnlyList<TaskerTaskSummary> Tasks);
+
+public sealed record TaskerBoardData(
+    Guid Id,
+    Guid ProjectId,
+    string Name,
+    IReadOnlyList<Guid> StatusSetIds,
+    IReadOnlyList<TaskerBoardColumnData> Columns);
+
 public sealed record TaskerProjectDetails(
     Guid Id,
     string Name,

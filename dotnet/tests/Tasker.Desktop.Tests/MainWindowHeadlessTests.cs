@@ -613,7 +613,161 @@ public sealed class MainWindowHeadlessTests
         window.Close();
     }
 
-    private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource
+    [AvaloniaFact]
+    public async Task Boards_section_renders_columns_and_cards_and_returns_to_board_after_card_closes()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-board-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var boardId = Guid.NewGuid();
+            var todoStatus = Guid.NewGuid();
+            var doneStatus = Guid.NewGuid();
+            var todoColumn = Guid.NewGuid();
+            var doneColumn = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var firstTaskId = Guid.NewGuid();
+            var secondTaskId = Guid.NewGuid();
+            var statuses = new[]
+            {
+                new TaskerStatusSummary(todoStatus, "Todo", "#2684FF", "dashed"),
+                new TaskerStatusSummary(doneStatus, "Done", "#36B37E", "done"),
+            };
+            var taskList = new TaskerTaskListData(
+                statuses,
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todoStatus, doneStatus])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                []);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(2, 1, 2, 1, 1, 1, 6),
+                    [new TaskerBoardSummary(boardId, "Main board")]),
+                null,
+                taskList);
+            var details = new TaskerTaskDetails(
+                firstTaskId,
+                projectId,
+                "Board card task",
+                "Board card description",
+                Guid.NewGuid(),
+                todoStatus,
+                [new TaskerSeriesNumber(seriesId, 7)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            var boardData = new TaskerBoardData(
+                boardId,
+                projectId,
+                "Main board",
+                [Guid.NewGuid()],
+                [
+                    new TaskerBoardColumnData(
+                        todoColumn,
+                        "Todo",
+                        [todoStatus],
+                        null,
+                        [
+                            new TaskerTaskSummary(
+                                firstTaskId,
+                                "First visible board card",
+                                todoStatus,
+                                Guid.NewGuid(),
+                                [new TaskerSeriesNumber(seriesId, 7)],
+                                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)),
+                            new TaskerTaskSummary(
+                                secondTaskId,
+                                "Second visible board card",
+                                todoStatus,
+                                Guid.NewGuid(),
+                                [new TaskerSeriesNumber(seriesId, 8)],
+                                new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero)),
+                        ]),
+                    new TaskerBoardColumnData(doneColumn, "Done", [doneStatus], "label:done", []),
+                ]);
+            var source = new FixedWorkspaceSource(snapshot, details)
+            {
+                BoardHandler = (_, _, id) => id == boardId ? boardData : null,
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Boards,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                boardSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsBoardReady);
+            Assert.True(vm.IsBoardScreenVisible);
+            var boardScreen = window.FindControl<Grid>("BoardScreen")!;
+            Assert.True(boardScreen.IsVisible);
+            Assert.False(window.FindControl<ListBox>("TaskListBox")!.IsVisible);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Main board", texts);
+            Assert.Contains("Todo", texts);
+            Assert.Contains("Done", texts);
+            Assert.Contains("First visible board card", texts);
+            Assert.Contains("Second visible board card", texts);
+            Assert.Contains("TSK-7", texts);
+            Assert.Contains("label:done", texts);
+            Assert.Contains("Cards 2", texts);
+
+            await vm.OpenBoardTaskCommand.ExecuteAsync(firstTaskId);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsTaskCardVisible);
+            Assert.False(boardScreen.IsVisible);
+            Assert.Equal("Board card task", vm.TaskCardTitle);
+            Assert.Equal("TSK-7", window.FindControl<TextBlock>("TaskCardReferenceText")!.Text);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Board card description", texts);
+
+            await vm.CloseTaskCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(boardScreen.IsVisible);
+            Assert.False(vm.IsTaskCardOpen);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("First visible board card", texts);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource, ITaskerBoardSource
     {
         private readonly TaskerWorkspaceSnapshot _snapshot;
         private readonly TaskerTaskDetails? _details;
@@ -631,6 +785,8 @@ public sealed class MainWindowHeadlessTests
         public Func<string, Guid, Guid, Guid, string, string, Task<TaskerTaskComment>>? OnUpdateComment { get; set; }
 
         public Func<string, Guid, Guid, Guid, string, Task>? OnDeleteComment { get; set; }
+
+        public Func<string, Guid, Guid, TaskerBoardData?>? BoardHandler { get; set; }
 
         public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
@@ -653,6 +809,15 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(_details);
+        }
+
+        public Task<TaskerBoardData?> GetBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(BoardHandler?.Invoke(workspaceKey, projectId, boardId));
         }
 
         public Task<TaskerTaskDetails> UpdateTaskStatusAsync(

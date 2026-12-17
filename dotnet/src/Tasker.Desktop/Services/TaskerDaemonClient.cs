@@ -177,6 +177,65 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return new TaskerTaskListData(statuses, statusSets, series, tasks);
     }
 
+    public async Task<TaskerBoardData?> GetBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        CancellationToken cancellationToken = default)
+    {
+        var board = await QueryBoardAsync(workspaceKey, projectId, boardId, cancellationToken)
+            .ConfigureAwait(false);
+        if (board is null)
+        {
+            return null;
+        }
+
+        var columns = new List<TaskerBoardColumnData>();
+        foreach (var column in board.Columns)
+        {
+            var tasks = new List<TaskerTaskSummary>();
+            while (true)
+            {
+                var page = await QueryBoardColumnTasksPageAsync(
+                    workspaceKey,
+                    projectId,
+                    boardId,
+                    column.Id,
+                    tasks.Count,
+                    PageSize,
+                    cancellationToken).ConfigureAwait(false);
+                if (page is null)
+                {
+                    throw new TaskerApiException(
+                        $"The board column {column.Id} was not found in the project response");
+                }
+
+                tasks.AddRange(page.Data.Select(item => new TaskerTaskSummary(
+                    item.Id,
+                    item.Title,
+                    item.StatusId,
+                    item.TypeId,
+                    item.SeriesNumbers
+                        .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
+                        .ToArray(),
+                    item.UpdatedAt)));
+                if (tasks.Count >= page.TotalCount || page.Data.Length == 0)
+                {
+                    break;
+                }
+            }
+
+            columns.Add(new TaskerBoardColumnData(column.Id, column.Name, column.StatusIds, column.Query, tasks));
+        }
+
+        return new TaskerBoardData(
+            board.Id,
+            board.ProjectId,
+            board.Name,
+            board.StatusSetIds,
+            columns);
+    }
+
     public async Task<TaskerTaskDetails?> GetTaskAsync(
         string workspaceKey,
         Guid projectId,
@@ -673,6 +732,69 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return data.Project?.Tasks ?? throw new TaskerApiException("The project was not found in the workspace response");
     }
 
+    private async Task<BoardDataPayload?> QueryBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query Board($projectId: UUID!, $boardId: UUID!) {
+              project(id: $projectId) {
+                board(id: $boardId) {
+                  id
+                  projectId
+                  name
+                  statusSetIds
+                  columns { id name statusIds query }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<BoardEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, boardId },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.Board;
+    }
+
+    private async Task<TasksPagePayload?> QueryBoardColumnTasksPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query BoardColumnTasks($projectId: UUID!, $boardId: UUID!, $columnId: UUID!, $offset: Int!, $limit: Int!) {
+              project(id: $projectId) {
+                columnTasks(boardId: $boardId, columnId: $columnId, offset: $offset, limit: $limit, descriptionLength: 0) {
+                  totalCount
+                  offset
+                  limit
+                  data {
+                    id
+                    title
+                    statusId
+                    typeId
+                    seriesNumbers { seriesId number }
+                    updatedAt
+                  }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<BoardColumnTasksEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, boardId, columnId, offset, limit },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.ColumnTasks;
+    }
+
     private async Task<TaskDetailsPayload?> QueryTaskAsync(
         string workspaceKey,
         Guid projectId,
@@ -794,6 +916,27 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record BoardsPagePayload(int TotalCount, int Offset, int Limit, BoardPayload[] Data);
 
     private sealed record BoardPayload(Guid Id, string Name);
+
+    private sealed record BoardEnvelope(BoardProjectPayload? Project);
+
+    private sealed record BoardProjectPayload(BoardDataPayload? Board);
+
+    private sealed record BoardDataPayload(
+        Guid Id,
+        Guid ProjectId,
+        string Name,
+        Guid[] StatusSetIds,
+        BoardColumnPayload[] Columns);
+
+    private sealed record BoardColumnPayload(
+        Guid Id,
+        string Name,
+        Guid[] StatusIds,
+        string? Query);
+
+    private sealed record BoardColumnTasksEnvelope(BoardColumnTasksProjectPayload? Project);
+
+    private sealed record BoardColumnTasksProjectPayload(TasksPagePayload? ColumnTasks);
 
     private sealed record StatusesEnvelope(StatusesProjectPayload? Project);
 
