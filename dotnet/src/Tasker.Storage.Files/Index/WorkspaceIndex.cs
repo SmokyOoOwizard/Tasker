@@ -104,7 +104,14 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     }
 
     /// <summary>Открывает индекс и сверяет его с файлами. Повторные вызовы ждут ту же первую сверку.</summary>
-    public Task EnsureReady() => ready.Value;
+    // Захватываем write.lock до обращения к Lazy: иначе поток, ожидающий чужую Initialize
+    // под write.lock, может заблокировать саму Initialize, ожидающую ту же блокировку.
+    public Task EnsureReady() => FileLock.Run(directory.WriteLock, async () =>
+    {
+        if (!ready.IsValueCreated)
+            await TaskBatchJournal.Recover(directory, CancellationToken.None);
+        await ready.Value;
+    });
 
     public async Task<T[]> All<T>(IndexQuery query, CancellationToken ct = default)
     {
@@ -220,8 +227,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 
     public async Task Rescan(CancellationToken ct = default)
     {
-        await EnsureReady();
-        await Sync([directory.Root], ct);
+        await SyncWithRecovery([directory.Root], ct);
     }
 
     /// <summary>
@@ -230,15 +236,13 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     /// </summary>
     internal async Task RescanExternal(CancellationToken ct = default)
     {
-        await EnsureReady();
-        await Sync([directory.Root], ct, external: true);
+        await SyncWithRecovery([directory.Root], ct, external: true);
     }
 
     /// <summary>То же для отдельных путей: файлы, которые менял не этот процесс.</summary>
     internal async Task RefreshExternal(IReadOnlyCollection<string> paths, CancellationToken ct = default)
     {
-        await EnsureReady();
-        await Sync(paths, ct, external: true);
+        await SyncWithRecovery(paths, ct, external: true);
     }
 
     /// <summary>
@@ -247,15 +251,24 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     /// </summary>
     public async Task Refresh(IReadOnlyCollection<string> paths, CancellationToken ct = default)
     {
-        await EnsureReady();
         var now = DateTime.UtcNow;
         foreach (var stale in ownWrites.Where(x => now - x.Value > OwnWriteWindow).Select(x => x.Key))
             ownWrites.TryRemove(stale, out _);
         foreach (var path in paths)
             ownWrites[Relative(path)] = now;
 
-        await Sync(paths, ct);
+        await SyncWithRecovery(paths, ct);
     }
+
+    // Recovery может допубликовать файлы за пределами запрошенных путей. В этом случае
+    // сверяем всю область, прежде чем отпустить write.lock и открыть индекс для читателей.
+    private Task SyncWithRecovery(IReadOnlyCollection<string> paths, CancellationToken ct, bool external = false) =>
+        FileLock.Run(directory.WriteLock, async () =>
+        {
+            await EnsureReady();
+            var recovered = await TaskBatchJournal.Recover(directory, ct);
+            await Sync(recovered.Length == 0 ? paths : [directory.Root], ct, external);
+        }, ct);
 
     public Task Refresh(string path, CancellationToken ct = default) => Refresh([path], ct);
 
