@@ -906,6 +906,8 @@ public sealed class TaskerDaemonClientTests
         var fieldId = Guid.Parse("55555555-5555-5555-5555-555555555555");
         var highId = Guid.Parse("66666666-6666-6666-6666-666666666666");
         var lowId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+        var blocksLinkId = Guid.Parse("88888888-8888-8888-8888-888888888888");
+        var parentLinkId = Guid.Parse("99999999-9999-9999-9999-999999999999");
         var handler = new StubHandler((_, body) =>
         {
             using var document = JsonDocument.Parse(body!);
@@ -913,18 +915,24 @@ public sealed class TaskerDaemonClientTests
             Assert.Contains("query TaskVocabulary", query);
             Assert.Contains("taskTypes(offset: $typesOffset, limit: $limit, descriptionLength: 0)", query);
             Assert.Contains("fields { fieldId required }", query);
+            Assert.Contains("linkTypes(offset: $linkTypesOffset, limit: $limit)", query);
             var variables = document.RootElement.GetProperty("variables");
             Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
             Assert.Equal(0, variables.GetProperty("typesOffset").GetInt32());
             Assert.Equal(0, variables.GetProperty("fieldsOffset").GetInt32());
             Assert.Equal(0, variables.GetProperty("enumsOffset").GetInt32());
+            Assert.Equal(0, variables.GetProperty("linkTypesOffset").GetInt32());
             Assert.Equal(200, variables.GetProperty("limit").GetInt32());
             return JsonResponse(
                 """
                 {"data":{"project":{
                   "taskTypes":{"totalCount":1,"data":[{"id":"22222222-2222-2222-2222-222222222222","name":"Bug","statusSetId":"33333333-3333-3333-3333-333333333333","fields":[{"fieldId":"55555555-5555-5555-5555-555555555555","required":true}]}]},
                   "fields":{"totalCount":1,"data":[{"id":"55555555-5555-5555-5555-555555555555","name":"Priority","type":"enum","multiple":false,"enumId":"44444444-4444-4444-4444-444444444444"}]},
-                  "enums":{"totalCount":1,"data":[{"id":"44444444-4444-4444-4444-444444444444","name":"Priority","values":[{"id":"66666666-6666-6666-6666-666666666666","name":"High"},{"id":"77777777-7777-7777-7777-777777777777","name":"Low"}]}]}
+                  "enums":{"totalCount":1,"data":[{"id":"44444444-4444-4444-4444-444444444444","name":"Priority","values":[{"id":"66666666-6666-6666-6666-666666666666","name":"High"},{"id":"77777777-7777-7777-7777-777777777777","name":"Low"}]}]},
+                  "linkTypes":{"totalCount":2,"data":[
+                    {"id":"88888888-8888-8888-8888-888888888888","name":"Blocks","outwardName":"blocks","inwardName":"is blocked by","allowCycles":true,"hierarchical":false,"isSymmetric":false},
+                    {"id":"99999999-9999-9999-9999-999999999999","name":"Parent/Child","outwardName":"includes","inwardName":"is part of","allowCycles":false,"hierarchical":true,"isSymmetric":false}
+                  ]}
                 }}}
                 """);
         });
@@ -951,8 +959,70 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Priority", enumeration.Name);
         Assert.Equal([highId, lowId], enumeration.Values.Select(value => value.Id));
         Assert.Equal(["High", "Low"], enumeration.Values.Select(value => value.Name));
+        Assert.NotNull(vocabulary.LinkTypes);
+        Assert.Equal(2, vocabulary.LinkTypes!.Count);
+        var blocks = vocabulary.LinkTypes[0];
+        Assert.Equal(blocksLinkId, blocks.Id);
+        Assert.Equal("Blocks", blocks.Name);
+        Assert.Equal("blocks", blocks.OutwardName);
+        Assert.Equal("is blocked by", blocks.InwardName);
+        Assert.True(blocks.AllowCycles);
+        Assert.False(blocks.Hierarchical);
+        Assert.False(blocks.IsSymmetric);
+        var hierarchy = vocabulary.LinkTypes[1];
+        Assert.Equal(parentLinkId, hierarchy.Id);
+        Assert.Equal("includes", hierarchy.OutwardName);
+        Assert.Equal("is part of", hierarchy.InwardName);
+        Assert.False(hierarchy.AllowCycles);
+        Assert.True(hierarchy.Hierarchical);
+        Assert.False(hierarchy.IsSymmetric);
         Assert.Single(handler.Requests);
         Assert.Equal("/w/TaskerNew/api/graphql", handler.Requests[0].Path);
+    }
+
+    [Fact]
+    public async Task Vocabulary_link_types_paginate_until_total_count()
+    {
+        var projectId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString();
+            Assert.Contains("linkTypes(offset: $linkTypesOffset, limit: $limit)", query);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
+            var offset = variables.GetProperty("linkTypesOffset").GetInt32();
+            var item = offset == 0
+                ? new { id = firstId, name = "Blocks", outwardName = "blocks", inwardName = "is blocked by", allowCycles = true, hierarchical = false, isSymmetric = false }
+                : new { id = secondId, name = "Parent/Child", outwardName = "includes", inwardName = "is part of", allowCycles = false, hierarchical = true, isSymmetric = false };
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                data = new
+                {
+                    project = new
+                    {
+                        taskTypes = new { totalCount = 0, data = Array.Empty<object>() },
+                        fields = new { totalCount = 0, data = Array.Empty<object>() },
+                        enums = new { totalCount = 0, data = Array.Empty<object>() },
+                        linkTypes = new { totalCount = 2, data = new[] { item } },
+                    },
+                },
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var vocabulary = await client.GetTaskVocabularyAsync("TaskerNew", projectId);
+
+        Assert.NotNull(vocabulary);
+        Assert.Equal(["Blocks", "Parent/Child"], vocabulary!.LinkTypes!.Select(type => type.Name));
+        Assert.Equal([firstId, secondId], vocabulary.LinkTypes!.Select(type => type.Id));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(
+            [0, 1],
+            handler.Requests.Select(request =>
+                Variables(request.Body).GetProperty("linkTypesOffset").GetInt32()));
     }
 
     [Fact]
@@ -1343,6 +1413,7 @@ public sealed class TaskerDaemonClientTests
             Assert.Equal(JsonValueKind.Null, root.GetProperty("statusId").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("seriesIds").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("fields").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("links").ValueKind);
             return JsonResponse(JsonSerializer.Serialize(new
             {
                 id = Guid.NewGuid(),
@@ -1370,6 +1441,112 @@ public sealed class TaskerDaemonClientTests
         Assert.Null(details.Description);
         Assert.Empty(details.FieldViews);
         Assert.Empty(details.LinkViews);
+    }
+
+    [Fact]
+    public async Task Create_task_sends_parent_and_link_directions_and_maps_link_views()
+    {
+        var projectId = Guid.NewGuid();
+        var createdId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var parentTypeId = Guid.NewGuid();
+        var parentTaskId = Guid.NewGuid();
+        var blocksTypeId = Guid.NewGuid();
+        var blockerTaskId = Guid.NewGuid();
+        var parentStatusId = Guid.NewGuid();
+        var blockerStatusId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var handler = new StubHandler((method, body) =>
+        {
+            Assert.Equal("POST", method);
+            using var document = JsonDocument.Parse(body!);
+            var links = document.RootElement.GetProperty("links").EnumerateArray().ToArray();
+            Assert.Equal(2, links.Length);
+            Assert.Equal(parentTypeId, links[0].GetProperty("typeId").GetGuid());
+            Assert.Equal(parentTaskId, links[0].GetProperty("taskId").GetGuid());
+            Assert.Equal("inward", links[0].GetProperty("direction").GetString());
+            Assert.Equal(blocksTypeId, links[1].GetProperty("typeId").GetGuid());
+            Assert.Equal(blockerTaskId, links[1].GetProperty("taskId").GetGuid());
+            Assert.Equal("outward", links[1].GetProperty("direction").GetString());
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                id = createdId,
+                projectId,
+                title = "Linked child",
+                description = (string?)null,
+                typeId,
+                statusId,
+                seriesNumbers = Array.Empty<object>(),
+                createdAt = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                updatedAt = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                version = "v1",
+                fieldViews = Array.Empty<object>(),
+                linkViews = new[]
+                {
+                    new
+                    {
+                        typeId = parentTypeId,
+                        typeName = "Parent/Child",
+                        direction = "inward",
+                        name = "is part of",
+                        task = new
+                        {
+                            id = parentTaskId,
+                            title = "Parent task",
+                            statusId = parentStatusId,
+                            seriesNumbers = new[] { new { seriesId, number = 12 } },
+                        },
+                    },
+                    new
+                    {
+                        typeId = blocksTypeId,
+                        typeName = "Blocks",
+                        direction = "outward",
+                        name = "blocks",
+                        task = new
+                        {
+                            id = blockerTaskId,
+                            title = "Blocker task",
+                            statusId = blockerStatusId,
+                            seriesNumbers = new[] { new { seriesId, number = 13 } },
+                        },
+                    },
+                },
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.CreateTaskAsync(
+            "TaskerNew",
+            projectId,
+            new TaskerCreateTaskRequest(
+                "Linked child",
+                null,
+                typeId,
+                statusId,
+                Links:
+                [
+                    new TaskerNewTaskLink(parentTypeId, parentTaskId, Outward: false),
+                    new TaskerNewTaskLink(blocksTypeId, blockerTaskId, Outward: true),
+                ]));
+
+        Assert.Equal(createdId, details.Id);
+        Assert.Equal(2, details.LinkViews.Count);
+        var parent = details.LinkViews[0];
+        Assert.Equal(parentTypeId, parent.TypeId);
+        Assert.Equal("inward", parent.Direction);
+        Assert.Equal("is part of", parent.Name);
+        Assert.Equal(parentTaskId, parent.Task.Id);
+        Assert.Equal("Parent task", parent.Task.Title);
+        Assert.Equal([new TaskerSeriesNumber(seriesId, 12)], parent.Task.SeriesNumbers);
+        var blocker = details.LinkViews[1];
+        Assert.Equal(blocksTypeId, blocker.TypeId);
+        Assert.Equal("outward", blocker.Direction);
+        Assert.Equal("blocks", blocker.Name);
+        Assert.Equal(blockerTaskId, blocker.Task.Id);
+        Assert.Single(handler.Requests);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks", handler.Requests[0].Path);
     }
 
     [Fact]

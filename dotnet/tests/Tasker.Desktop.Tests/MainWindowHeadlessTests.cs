@@ -2289,6 +2289,213 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Create_task_sheet_shows_parent_and_link_controls_and_submits_selected_links()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-create-links-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var todoId = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var blocksTypeId = Guid.NewGuid();
+            var parentTypeId = Guid.NewGuid();
+            var parentId = Guid.NewGuid();
+            var blockerId = Guid.NewGuid();
+            var createdId = Guid.NewGuid();
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(0, 0, 1, 1, 1, 1, 6),
+                    []),
+                null,
+                new TaskerTaskListData(
+                    [new TaskerStatusSummary(todoId, "Todo", "#2684FF", "dashed")],
+                    [new TaskerStatusSetSummary(statusSetId, "Default", [todoId])],
+                    [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                    []));
+            var vocabulary = new TaskerTaskVocabulary(
+                [new TaskerTaskTypeSummary(typeId, "Task", statusSetId, [])],
+                [],
+                [],
+                [
+                    new TaskerLinkTypeSummary(
+                        blocksTypeId, "Blocks", "blocks", "is blocked by", true, false, false),
+                    new TaskerLinkTypeSummary(
+                        parentTypeId, "Parent/Child", "includes", "is part of", false, true, false),
+                ]);
+            var createdAt = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+            var parentTask = new TaskerTaskSummary(
+                parentId, "Parent task", todoId, typeId,
+                [new TaskerSeriesNumber(seriesId, 12)], createdAt);
+            var blocker = new TaskerTaskSummary(
+                blockerId, "Blocker task", todoId, typeId,
+                [new TaskerSeriesNumber(seriesId, 20)], createdAt);
+            var created = new TaskerTaskDetails(
+                createdId,
+                projectId,
+                "Headless linked",
+                null,
+                typeId,
+                todoId,
+                [new TaskerSeriesNumber(seriesId, 30)],
+                createdAt,
+                createdAt,
+                "v1",
+                [],
+                [
+                    new TaskerTaskLinkView(
+                        parentTypeId, "Parent/Child", "inward", "is part of",
+                        new TaskerLinkedTask(parentId, "Parent task", todoId, [new TaskerSeriesNumber(seriesId, 12)])),
+                    new TaskerTaskLinkView(
+                        blocksTypeId, "Blocks", "outward", "blocks",
+                        new TaskerLinkedTask(blockerId, "Blocker task", todoId, [new TaskerSeriesNumber(seriesId, 20)])),
+                ]);
+            var source = new FixedWorkspaceSource(snapshot)
+            {
+                Vocabulary = vocabulary,
+                Details = created,
+                OnResolveReference = (_, _, reference) => reference switch
+                {
+                    "TSK-12" => parentTask,
+                    "TSK-20" => blocker,
+                    _ => null,
+                },
+                OnCreateTask = (_, _, _) => created,
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Tasks,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsCreateTaskReady);
+            var parentBox = window.FindControl<TextBox>("CreateTaskParentTextBox")!;
+            var parentSection = window.FindControl<StackPanel>("CreateTaskParentSection")!;
+            var parentSelected = window.FindControl<Border>("CreateTaskParentSelected")!;
+            var noHierarchy = window.FindControl<TextBlock>("CreateTaskNoHierarchyText")!;
+            var parentAdd = window.FindControl<Button>("AddCreateTaskParentButton")!;
+            var linkTypeCombo = window.FindControl<ComboBox>("CreateTaskLinkTypeComboBox")!;
+            var linkTargetBox = window.FindControl<TextBox>("CreateTaskLinkTargetTextBox")!;
+            var linkAdd = window.FindControl<Button>("AddCreateTaskLinkButton")!;
+            var linkList = window.FindControl<ItemsControl>("CreateTaskLinksList")!;
+            var noLinkTypes = window.FindControl<TextBlock>("CreateTaskNoLinkTypesText")!;
+            Assert.True(parentSection.IsVisible);
+            Assert.False(parentSelected.IsVisible);
+            Assert.False(noHierarchy.IsVisible);
+            Assert.True(parentBox.IsVisible);
+            Assert.Same(vm.AddCreateTaskParentCommand, parentAdd.Command);
+            Assert.True(linkTypeCombo.IsVisible);
+            Assert.Equal(["blocks →", "← is blocked by"], vm.CreateTaskLinkOptions.Select(option => option.Label));
+            Assert.Same(vm.CreateTaskLinkOptions[0], linkTypeCombo.SelectedItem);
+            Assert.True(linkTargetBox.IsVisible);
+            Assert.Same(vm.AddCreateTaskLinkCommand, linkAdd.Command);
+            Assert.False(linkList.IsVisible);
+            Assert.False(noLinkTypes.IsVisible);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Parent", texts);
+            Assert.Contains("Links", texts);
+            Assert.Contains("Link type", texts);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBox>(),
+                box => box.PlaceholderText == "Task key (for example, TSK-5)");
+
+            parentBox.Text = "TSK-12";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("TSK-12", vm.CreateTaskParentQuery);
+            Assert.True(parentAdd.IsEnabled);
+            await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(parentSelected.IsVisible);
+            Assert.Equal(
+                "TSK-12 — Parent task",
+                window.FindControl<TextBlock>("CreateTaskParentText")!.Text);
+            Assert.True(window.FindControl<Button>("RemoveCreateTaskParentButton")!.IsVisible);
+            Assert.Equal(string.Empty, parentBox.Text);
+
+            linkTargetBox.Text = "TSK-20";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("TSK-20", vm.CreateTaskLinkQuery);
+            Assert.True(linkAdd.IsEnabled);
+            await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(linkList.IsVisible);
+            Assert.Same(vm.CreateTaskLinks, linkList.ItemsSource);
+            Assert.Equal("blocks: TSK-20 — Blocker task", Assert.Single(vm.CreateTaskLinks).DisplayText);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("blocks: TSK-20 — Blocker task", texts);
+            var removeLinkButton = window.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Command == vm.RemoveCreateTaskLinkCommand);
+            Assert.True(removeLinkButton.IsVisible);
+            Assert.Equal(string.Empty, linkTargetBox.Text);
+            Assert.True(window.FindControl<Button>("SubmitCreateTaskButton")!.IsEnabled);
+
+            window.FindControl<TextBox>("CreateTaskTitleTextBox")!.Text = "Headless linked";
+            Dispatcher.UIThread.RunJobs();
+            await vm.SubmitCreateTaskCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => !vm.IsCreateTaskOpen && vm.IsTaskCardOpen);
+
+            var request = Assert.Single(source.CreateRequests);
+            Assert.Equal("Headless linked", request.Title);
+            Assert.NotNull(request.Links);
+            Assert.Equal(2, request.Links!.Count);
+            Assert.Equal(parentTypeId, request.Links[0].TypeId);
+            Assert.Equal(parentId, request.Links[0].TaskId);
+            Assert.False(request.Links[0].Outward);
+            Assert.Equal(blocksTypeId, request.Links[1].TypeId);
+            Assert.Equal(blockerId, request.Links[1].TaskId);
+            Assert.True(request.Links[1].Outward);
+            Assert.False(window.FindControl<Border>("CreateTaskOverlay")!.IsVisible);
+            Assert.True(vm.IsTaskCardOpen);
+            Assert.Equal("Headless linked", vm.TaskCardTitle);
+            Assert.Equal(["is part of", "blocks"], vm.TaskCardLinks.Select(link => link.Name));
+            Assert.Equal(["TSK-12", "TSK-20"], vm.TaskCardLinks.Select(link => link.Reference));
+            Assert.Null(vm.CreateTaskParent);
+            Assert.Empty(vm.CreateTaskLinks);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Board_card_click_opens_and_pointer_drag_between_columns_moves_card()
     {
         var directory = Path.Combine(

@@ -13672,6 +13672,23 @@
         }
       }
     },
+    "taskCreate.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить"
+          }
+        }
+      }
+    },
     "taskCreate.created" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13774,6 +13791,57 @@
         }
       }
     },
+    "taskCreate.linkExists" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link is already added."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Такая связь уже добавлена."
+          }
+        }
+      }
+    },
+    "taskCreate.linkNeedsTarget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a task to link."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Укажите задачу для связи."
+          }
+        }
+      }
+    },
+    "taskCreate.linkSelectType" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a link type."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите тип связи."
+          }
+        }
+      }
+    },
     "taskCreate.missingFields" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13804,6 +13872,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Создать новую подзадачу…"
+          }
+        }
+      }
+    },
+    "taskCreate.noHierarchicalType" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The project has no hierarchical link type — a parent cannot be selected."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В проекте нет иерархического типа связи — родитель недоступен."
+          }
+        }
+      }
+    },
+    "taskCreate.noLinkTypes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The project has no link types to add."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В проекте нет типов связей для добавления."
           }
         }
       }
@@ -13842,6 +13944,40 @@
         }
       }
     },
+    "taskCreate.referencePlaceholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task key (for example, TSK-5)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ задачи (например, TSK-5)"
+          }
+        }
+      }
+    },
+    "taskCreate.resolveFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not resolve the task: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось проверить задачу: %@"
+          }
+        }
+      }
+    },
     "taskCreate.splitter" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13855,6 +13991,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Потяните, чтобы изменить высоту связей"
+          }
+        }
+      }
+    },
+    "taskCreate.taskNotFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task not found: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача не найдена: %@"
           }
         }
       }

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows.Input;
 
 namespace Tasker.Desktop.Models;
 
@@ -15,6 +16,38 @@ public sealed record TaskCreateStatusOption(
     TaskStatusGlyph Glyph)
 {
     public override string ToString() => Name;
+}
+
+public sealed record TaskCreateTaskReference(
+    Guid TaskId,
+    string Reference,
+    string Title)
+{
+    public string DisplayText => $"{Reference} — {Title}";
+
+    public override string ToString() => DisplayText;
+}
+
+public sealed record TaskCreateLinkOption(
+    Guid LinkTypeId,
+    string LinkName,
+    bool Outward)
+{
+    public string Label => Outward ? $"{LinkName} →" : $"← {LinkName}";
+
+    public override string ToString() => Label;
+}
+
+public sealed record TaskCreateLinkItem(
+    Guid LinkTypeId,
+    string LinkName,
+    bool Outward,
+    TaskCreateTaskReference Target,
+    ICommand? RemoveCommand = null)
+{
+    public string DirectionGlyph => Outward ? "→" : "←";
+
+    public string DisplayText => $"{LinkName}: {Target.Reference} — {Target.Title}";
 }
 
 public sealed class TaskCreateSeriesItem : INotifyPropertyChanged

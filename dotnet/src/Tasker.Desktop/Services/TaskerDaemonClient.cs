@@ -446,7 +446,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         CancellationToken cancellationToken = default)
     {
         const string query = """
-            query TaskVocabulary($projectId: UUID!, $typesOffset: Int!, $fieldsOffset: Int!, $enumsOffset: Int!, $limit: Int!) {
+            query TaskVocabulary($projectId: UUID!, $typesOffset: Int!, $fieldsOffset: Int!, $enumsOffset: Int!, $linkTypesOffset: Int!, $limit: Int!) {
               project(id: $projectId) {
                 taskTypes(offset: $typesOffset, limit: $limit, descriptionLength: 0) {
                   totalCount
@@ -460,6 +460,10 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                   totalCount
                   data { id name values { id name } }
                 }
+                linkTypes(offset: $linkTypesOffset, limit: $limit) {
+                  totalCount
+                  data { id name outwardName inwardName allowCycles hierarchical isSymmetric }
+                }
               }
             }
             """;
@@ -467,15 +471,17 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var taskTypes = new List<TaskerTaskTypeSummary>();
         var fields = new List<TaskerFieldDefinition>();
         var enums = new List<TaskerFieldEnum>();
+        var linkTypes = new List<TaskerLinkTypeSummary>();
         var typesOffset = 0;
         var fieldsOffset = 0;
         var enumsOffset = 0;
+        var linkTypesOffset = 0;
         while (true)
         {
             var data = await PostGraphQlAsync<TaskVocabularyEnvelope>(
                 workspaceKey,
                 query,
-                new { projectId, typesOffset, fieldsOffset, enumsOffset, limit },
+                new { projectId, typesOffset, fieldsOffset, enumsOffset, linkTypesOffset, limit },
                 cancellationToken).ConfigureAwait(false);
             var project = data.Project;
             if (project is null)
@@ -499,6 +505,18 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 item.Id,
                 item.Name,
                 item.Values.Select(value => new TaskerFieldEnumValue(value.Id, value.Name)).ToArray())));
+            if (project.LinkTypes is { } linkTypePage)
+            {
+                linkTypes.AddRange(linkTypePage.Data.Select(item => new TaskerLinkTypeSummary(
+                    item.Id,
+                    item.Name,
+                    item.OutwardName,
+                    item.InwardName,
+                    item.AllowCycles,
+                    item.Hierarchical,
+                    item.IsSymmetric)));
+                linkTypesOffset += linkTypePage.Data.Length;
+            }
 
             typesOffset += project.TaskTypes.Data.Length;
             fieldsOffset += project.Fields.Data.Length;
@@ -506,13 +524,15 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             var moreTypes = project.TaskTypes.Data.Length > 0 && typesOffset < project.TaskTypes.TotalCount;
             var moreFields = project.Fields.Data.Length > 0 && fieldsOffset < project.Fields.TotalCount;
             var moreEnums = project.Enums.Data.Length > 0 && enumsOffset < project.Enums.TotalCount;
-            if (!moreTypes && !moreFields && !moreEnums)
+            var moreLinkTypes = project.LinkTypes is { Data.Length: > 0 } linkPage &&
+                linkTypesOffset < linkPage.TotalCount;
+            if (!moreTypes && !moreFields && !moreEnums && !moreLinkTypes)
             {
                 break;
             }
         }
 
-        return new TaskerTaskVocabulary(taskTypes, fields, enums);
+        return new TaskerTaskVocabulary(taskTypes, fields, enums, linkTypes);
     }
 
     public async Task<TaskerProjectSettings?> GetProjectSettingsAsync(
@@ -810,7 +830,15 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             request.TypeId,
             request.StatusId,
             request.SeriesIds is { Count: > 0 } ? request.SeriesIds.ToArray() : null,
-            fields);
+            fields,
+            request.Links is { Count: > 0 }
+                ? request.Links
+                    .Select(link => new NewTaskLinkRequest(
+                        link.TypeId,
+                        link.TaskId,
+                        link.Outward ? "outward" : "inward"))
+                    .ToArray()
+                : null);
         var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/tasks";
         var requestJson = JsonSerializer.Serialize(payload, JsonOptions);
         using var content = new StringContent(requestJson, Encoding.UTF8);
@@ -1770,7 +1798,10 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid TypeId,
         Guid? StatusId,
         Guid[]? SeriesIds,
-        TaskFieldChangesRequest? Fields);
+        TaskFieldChangesRequest? Fields,
+        NewTaskLinkRequest[]? Links = null);
+
+    private sealed record NewTaskLinkRequest(Guid TypeId, Guid TaskId, string Direction);
 
     private sealed record UpdateTaskContentRequest(string Title, string Description, string Version);
 
@@ -1787,7 +1818,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record TaskVocabularyProjectPayload(
         TaskTypePagePayload TaskTypes,
         FieldDefinitionPagePayload Fields,
-        FieldEnumPagePayload Enums);
+        FieldEnumPagePayload Enums,
+        LinkTypePagePayload? LinkTypes = null);
 
     private sealed record TaskTypePagePayload(int TotalCount, TaskTypeItemPayload[] Data);
 
@@ -1802,6 +1834,17 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record FieldDefinitionPagePayload(int TotalCount, FieldDefinitionPayload[] Data);
 
     private sealed record FieldDefinitionPayload(Guid Id, string Name, string Type, bool Multiple, Guid? EnumId);
+
+    private sealed record LinkTypePagePayload(int TotalCount, LinkTypeItemPayload[] Data);
+
+    private sealed record LinkTypeItemPayload(
+        Guid Id,
+        string Name,
+        string OutwardName,
+        string InwardName,
+        bool AllowCycles,
+        bool Hierarchical,
+        bool IsSymmetric);
 
     private sealed record FieldEnumPagePayload(int TotalCount, FieldEnumPayload[] Data);
 

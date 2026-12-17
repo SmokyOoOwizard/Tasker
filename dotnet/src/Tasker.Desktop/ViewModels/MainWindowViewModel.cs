@@ -143,9 +143,21 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private IReadOnlyList<TaskCreateSeriesItem> _createTaskSeriesOptions = [];
     private string _createTaskTitle = string.Empty;
     private string _createTaskDescription = string.Empty;
+    private TaskerLinkTypeSummary? _createTaskParentLinkType;
+    private TaskCreateTaskReference? _createTaskParent;
+    private string _createTaskParentQuery = string.Empty;
+    private string _createTaskParentError = string.Empty;
+    private bool _createTaskParentResolving;
+    private IReadOnlyList<TaskCreateLinkOption> _createTaskLinkOptions = [];
+    private TaskCreateLinkOption? _selectedCreateTaskLinkOption;
+    private string _createTaskLinkQuery = string.Empty;
+    private string _createTaskLinkError = string.Empty;
+    private bool _createTaskLinkResolving;
+    private IReadOnlyList<TaskCreateLinkItem> _createTaskLinks = [];
     private Guid? _createTaskTypeId;
     private Guid? _createTaskStatusId;
     private CancellationTokenSource? _createTaskCts;
+    private CancellationTokenSource? _createTaskReferenceCts;
     private string? _createTaskWorkspaceKey;
     private Guid? _createTaskProjectId;
     private CancellationTokenSource? _settingsCts;
@@ -376,6 +388,14 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(CreateTaskDescriptionPlaceholder),
         nameof(CreateTaskStatusLabel),
         nameof(CreateTaskTypeLabel),
+        nameof(CreateTaskParentTitle),
+        nameof(CreateTaskReferencePlaceholder),
+        nameof(CreateTaskAddLabel),
+        nameof(CreateTaskRemoveLabel),
+        nameof(CreateTaskLinksTitle),
+        nameof(CreateTaskLinkTypeLabel),
+        nameof(CreateTaskNoHierarchicalTypeText),
+        nameof(CreateTaskNoLinkTypesText),
         nameof(CreateTaskSeriesTitle),
         nameof(CreateTaskFieldsTitle),
         nameof(CreateTaskNoSeriesText),
@@ -388,6 +408,27 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(CreateTaskSeriesOptions),
         nameof(HasCreateTaskSeriesOptions),
         nameof(ShowCreateTaskNoSeries),
+        nameof(CreateTaskLinkOptions),
+        nameof(HasCreateTaskLinkOptions),
+        nameof(ShowCreateTaskNoLinkTypes),
+        nameof(SelectedCreateTaskLinkOption),
+        nameof(CreateTaskLinkQuery),
+        nameof(CreateTaskLinks),
+        nameof(HasCreateTaskLinks),
+        nameof(CreateTaskParent),
+        nameof(HasCreateTaskParent),
+        nameof(CreateTaskParentText),
+        nameof(CreateTaskParentQuery),
+        nameof(CreateTaskParentError),
+        nameof(HasCreateTaskParentError),
+        nameof(CreateTaskLinkError),
+        nameof(HasCreateTaskLinkError),
+        nameof(IsCreateTaskParentResolving),
+        nameof(IsCreateTaskLinkResolving),
+        nameof(CanAddCreateTaskParent),
+        nameof(CanAddCreateTaskLink),
+        nameof(HasCreateTaskHierarchy),
+        nameof(ShowCreateTaskNoHierarchy),
         nameof(CreateTaskTitle),
         nameof(CreateTaskDescription),
         nameof(CreateTaskTypeId),
@@ -1252,6 +1293,22 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string CreateTaskNoSeriesText => T(L10nKeys.TaskCreateNoSeries);
 
+    public string CreateTaskParentTitle => T(L10nKeys.TaskDetailParent);
+
+    public string CreateTaskReferencePlaceholder => T(L10nKeys.TaskCreateReferencePlaceholder);
+
+    public string CreateTaskAddLabel => T(L10nKeys.TaskCreateAdd);
+
+    public string CreateTaskRemoveLabel => T(L10nKeys.TaskDetailRemove);
+
+    public string CreateTaskLinksTitle => T(L10nKeys.TaskDetailLinks);
+
+    public string CreateTaskLinkTypeLabel => T(L10nKeys.TaskDetailLinkType);
+
+    public string CreateTaskNoHierarchicalTypeText => T(L10nKeys.TaskCreateNoHierarchicalType);
+
+    public string CreateTaskNoLinkTypesText => T(L10nKeys.TaskCreateNoLinkTypes);
+
     public IReadOnlyList<TaskCreateTypeOption> CreateTaskTypes => _createTaskTypes;
 
     public TaskCreateTypeOption? SelectedCreateTaskType
@@ -1302,6 +1359,110 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public bool ShowCreateTaskNoSeries => !HasCreateTaskSeriesOptions;
 
+    public bool HasCreateTaskHierarchy => _createTaskParentLinkType is not null;
+
+    public bool ShowCreateTaskNoHierarchy => !HasCreateTaskHierarchy;
+
+    public IReadOnlyList<TaskCreateLinkOption> CreateTaskLinkOptions => _createTaskLinkOptions;
+
+    public bool HasCreateTaskLinkOptions => _createTaskLinkOptions.Count > 0;
+
+    public bool ShowCreateTaskNoLinkTypes => !HasCreateTaskLinkOptions;
+
+    public TaskCreateLinkOption? SelectedCreateTaskLinkOption
+    {
+        get => _selectedCreateTaskLinkOption;
+        set
+        {
+            if (value is null || ReferenceEquals(_selectedCreateTaskLinkOption, value))
+            {
+                return;
+            }
+
+            _selectedCreateTaskLinkOption = value;
+            _createTaskLinkError = string.Empty;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CreateTaskLinkError));
+            OnPropertyChanged(nameof(HasCreateTaskLinkError));
+            OnPropertyChanged(nameof(CanAddCreateTaskLink));
+            NotifyCreateTaskMessageChanged();
+        }
+    }
+
+    public string CreateTaskLinkQuery
+    {
+        get => _createTaskLinkQuery;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (!SetProperty(ref _createTaskLinkQuery, text))
+            {
+                return;
+            }
+
+            _createTaskLinkError = string.Empty;
+            OnPropertyChanged(nameof(CreateTaskLinkError));
+            OnPropertyChanged(nameof(HasCreateTaskLinkError));
+            OnPropertyChanged(nameof(CanAddCreateTaskLink));
+        }
+    }
+
+    public IReadOnlyList<TaskCreateLinkItem> CreateTaskLinks => _createTaskLinks;
+
+    public bool HasCreateTaskLinks => _createTaskLinks.Count > 0;
+
+    public TaskCreateTaskReference? CreateTaskParent => _createTaskParent;
+
+    public bool HasCreateTaskParent => _createTaskParent is not null;
+
+    public string CreateTaskParentText => _createTaskParent?.DisplayText ?? string.Empty;
+
+    public string CreateTaskParentQuery
+    {
+        get => _createTaskParentQuery;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (!SetProperty(ref _createTaskParentQuery, text))
+            {
+                return;
+            }
+
+            _createTaskParentError = string.Empty;
+            OnPropertyChanged(nameof(CreateTaskParentError));
+            OnPropertyChanged(nameof(HasCreateTaskParentError));
+            OnPropertyChanged(nameof(CanAddCreateTaskParent));
+        }
+    }
+
+    public string CreateTaskParentError => _createTaskParentError;
+
+    public bool HasCreateTaskParentError => _createTaskParentError.Length > 0;
+
+    public string CreateTaskLinkError => _createTaskLinkError;
+
+    public bool HasCreateTaskLinkError => _createTaskLinkError.Length > 0;
+
+    public bool IsCreateTaskParentResolving => _createTaskParentResolving;
+
+    public bool IsCreateTaskLinkResolving => _createTaskLinkResolving;
+
+    public bool CanAddCreateTaskParent =>
+        IsCreateTaskReady &&
+        !_isCreateTaskSubmitting &&
+        !_createTaskParentResolving &&
+        !_createTaskLinkResolving &&
+        _createTaskParentLinkType is not null &&
+        !string.IsNullOrWhiteSpace(_createTaskParentQuery);
+
+    public bool CanAddCreateTaskLink =>
+        IsCreateTaskReady &&
+        !_isCreateTaskSubmitting &&
+        !_createTaskParentResolving &&
+        !_createTaskLinkResolving &&
+        _selectedCreateTaskLinkOption is not null &&
+        !string.IsNullOrWhiteSpace(_createTaskLinkQuery);
+
     public string CreateTaskTitle
     {
         get => _createTaskTitle;
@@ -1329,9 +1490,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public bool IsCreateTaskSubmitting => _isCreateTaskSubmitting;
 
-    public bool CanSubmitCreateTask => IsCreateTaskReady && !_isCreateTaskSubmitting;
+    public bool CanSubmitCreateTask =>
+        IsCreateTaskReady && !_isCreateTaskSubmitting && !_createTaskParentResolving && !_createTaskLinkResolving;
 
-    public bool CanEditCreateTask => IsCreateTaskReady && !_isCreateTaskSubmitting;
+    public bool CanEditCreateTask =>
+        IsCreateTaskReady && !_isCreateTaskSubmitting && !_createTaskParentResolving && !_createTaskLinkResolving;
 
     public bool CanCloseCreateTask => _isCreateTaskOpen && !_isCreateTaskSubmitting;
 
@@ -1611,6 +1774,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         CancelTaskCardRequest();
         CancelBoardRequest();
         CancelCreateTaskRequest();
+        CancelCreateTaskReferenceRequest();
         UnsubscribeCreateTaskFields();
         CancelSettingsRequest();
         CancelAdminRequest();
@@ -1749,6 +1913,211 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     }
 
     [RelayCommand]
+    private async Task AddCreateTaskParentAsync()
+    {
+        if (!IsCreateTaskReady || _isCreateTaskSubmitting ||
+            _createTaskParentResolving || _createTaskLinkResolving)
+        {
+            return;
+        }
+
+        if (_createTaskParentLinkType is not { } parentLinkType)
+        {
+            _createTaskParentError = T(L10nKeys.TaskCreateNoHierarchicalType);
+            NotifyCreateTaskChanged();
+            return;
+        }
+
+        var query = _createTaskParentQuery.Trim();
+        if (query.Length == 0)
+        {
+            return;
+        }
+
+        if (_snapshot is not { } snapshot ||
+            snapshot.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject is not { } project ||
+            _taskDetailSource is not { } source ||
+            _createTaskProjectId != project.Id ||
+            !string.Equals(_createTaskWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _createTaskReferenceCts = cts;
+        _createTaskParentResolving = true;
+        _createTaskParentError = string.Empty;
+        NotifyCreateTaskChanged();
+        try
+        {
+            var task = await source.ResolveTaskReferenceAsync(workspaceKey, project.Id, query, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskReferenceCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            if (task is null)
+            {
+                _createTaskParentError = string.Format(T(L10nKeys.TaskCreateTaskNotFound), query);
+            }
+            else
+            {
+                _createTaskParent = CreateTaskReference(task);
+                _createTaskParentQuery = string.Empty;
+                _createTaskParentError = string.Empty;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskReferenceCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            _createTaskParentError = string.Format(T(L10nKeys.TaskCreateResolveFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_createTaskReferenceCts, cts))
+            {
+                _createTaskReferenceCts = null;
+                _createTaskParentResolving = false;
+                cts.Dispose();
+                NotifyCreateTaskChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveCreateTaskParent()
+    {
+        if (_isCreateTaskSubmitting || _createTaskParentResolving)
+        {
+            return;
+        }
+
+        _createTaskParent = null;
+        _createTaskParentError = string.Empty;
+        NotifyCreateTaskChanged();
+    }
+
+    [RelayCommand]
+    private async Task AddCreateTaskLinkAsync()
+    {
+        if (!IsCreateTaskReady || _isCreateTaskSubmitting ||
+            _createTaskParentResolving || _createTaskLinkResolving)
+        {
+            return;
+        }
+
+        if (_selectedCreateTaskLinkOption is not { } option)
+        {
+            _createTaskLinkError = T(L10nKeys.TaskCreateLinkSelectType);
+            NotifyCreateTaskChanged();
+            return;
+        }
+
+        var query = _createTaskLinkQuery.Trim();
+        if (query.Length == 0)
+        {
+            _createTaskLinkError = T(L10nKeys.TaskCreateLinkNeedsTarget);
+            NotifyCreateTaskChanged();
+            return;
+        }
+
+        if (_snapshot is not { } snapshot ||
+            snapshot.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject is not { } project ||
+            _taskDetailSource is not { } source ||
+            _createTaskProjectId != project.Id ||
+            !string.Equals(_createTaskWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _createTaskReferenceCts = cts;
+        _createTaskLinkResolving = true;
+        _createTaskLinkError = string.Empty;
+        NotifyCreateTaskChanged();
+        try
+        {
+            var task = await source.ResolveTaskReferenceAsync(workspaceKey, project.Id, query, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskReferenceCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            if (task is null)
+            {
+                _createTaskLinkError = string.Format(T(L10nKeys.TaskCreateTaskNotFound), query);
+            }
+            else if (_createTaskLinks.Any(link =>
+                         link.LinkTypeId == option.LinkTypeId &&
+                         link.Outward == option.Outward &&
+                         link.Target.TaskId == task.Id))
+            {
+                _createTaskLinkError = T(L10nKeys.TaskCreateLinkExists);
+            }
+            else
+            {
+                var item = new TaskCreateLinkItem(
+                    option.LinkTypeId,
+                    option.LinkName,
+                    option.Outward,
+                    CreateTaskReference(task),
+                    RemoveCreateTaskLinkCommand);
+                _createTaskLinks = [.. _createTaskLinks, item];
+                _createTaskLinkQuery = string.Empty;
+                _createTaskLinkError = string.Empty;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskReferenceCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            _createTaskLinkError = string.Format(T(L10nKeys.TaskCreateResolveFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_createTaskReferenceCts, cts))
+            {
+                _createTaskReferenceCts = null;
+                _createTaskLinkResolving = false;
+                cts.Dispose();
+                NotifyCreateTaskChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveCreateTaskLink(TaskCreateLinkItem? item)
+    {
+        if (item is null || _isCreateTaskSubmitting || _createTaskLinkResolving)
+        {
+            return;
+        }
+
+        _createTaskLinks = _createTaskLinks
+            .Where(candidate => !ReferenceEquals(candidate, item))
+            .ToArray();
+        _createTaskLinkError = string.Empty;
+        NotifyCreateTaskChanged();
+    }
+
+    [RelayCommand]
     private async Task RetryCreateTaskLoadAsync()
     {
         if (!_isCreateTaskOpen || _isCreateTaskLoading || _isCreateTaskSubmitting ||
@@ -1780,7 +2149,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     [RelayCommand]
     private async Task SubmitCreateTaskAsync()
     {
-        if (!IsCreateTaskReady || _isCreateTaskSubmitting || _createTaskTypeId is not Guid typeId)
+        if (!IsCreateTaskReady || _isCreateTaskSubmitting ||
+            _createTaskParentResolving || _createTaskLinkResolving ||
+            _createTaskTypeId is not Guid typeId)
         {
             return;
         }
@@ -6428,9 +6799,40 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 IsSelected = index == 0,
             })
             .ToArray();
+        var linkTypes = _createTaskVocabulary.AllLinkTypes;
+        _createTaskParentLinkType = linkTypes.FirstOrDefault(type => type.Hierarchical && !type.IsSymmetric);
+        var linkOptions = new List<TaskCreateLinkOption>();
+        foreach (var linkType in linkTypes.Where(type => !type.Hierarchical))
+        {
+            var outwardName = string.IsNullOrWhiteSpace(linkType.OutwardName)
+                ? linkType.Name
+                : linkType.OutwardName;
+            linkOptions.Add(new TaskCreateLinkOption(linkType.Id, outwardName, true));
+            var sameSides = linkType.IsSymmetric ||
+                string.Equals(linkType.OutwardName, linkType.InwardName, StringComparison.Ordinal);
+            if (!sameSides && !string.IsNullOrWhiteSpace(linkType.InwardName))
+            {
+                linkOptions.Add(new TaskCreateLinkOption(linkType.Id, linkType.InwardName, false));
+            }
+        }
+
+        _createTaskLinkOptions = linkOptions;
+        _selectedCreateTaskLinkOption = linkOptions.FirstOrDefault();
+        _createTaskLinks = [];
+        _createTaskParent = null;
+        _createTaskParentQuery = string.Empty;
+        _createTaskParentError = string.Empty;
+        _createTaskLinkQuery = string.Empty;
+        _createTaskLinkError = string.Empty;
+        _createTaskParentResolving = false;
+        _createTaskLinkResolving = false;
         if (_createTaskTypes.Count > 0)
         {
             ApplyCreateTaskType(_createTaskTypes[0].Id, preserveStatus: false);
+        }
+        else
+        {
+            NotifyCreateTaskChanged();
         }
     }
 
@@ -6723,6 +7125,20 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         return true;
     }
 
+    private TaskCreateTaskReference CreateTaskReference(TaskerTaskSummary task)
+    {
+        var prefixes = new Dictionary<Guid, string>();
+        if (_snapshot?.TaskList is { } list)
+        {
+            foreach (var series in list.Series)
+            {
+                prefixes[series.Id] = series.Prefix;
+            }
+        }
+
+        return new TaskCreateTaskReference(task.Id, FormatReference(task, prefixes), task.Title);
+    }
+
     private bool TryBuildCreateTaskRequest(Guid typeId, out TaskerCreateTaskRequest request)
     {
         request = null!;
@@ -6751,13 +7167,24 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             .Where(series => series.IsSelected)
             .Select(series => series.Id)
             .ToArray();
+        var links = new List<TaskerNewTaskLink>();
+        if (_createTaskParent is { } parent && _createTaskParentLinkType is { } parentLinkType)
+        {
+            // Like macOS TaskCreateModel: the existing task is the outward side of the
+            // hierarchical link, so the newly created task is its child (inward).
+            links.Add(new TaskerNewTaskLink(parentLinkType.Id, parent.TaskId, Outward: false));
+        }
+
+        links.AddRange(_createTaskLinks.Select(link =>
+            new TaskerNewTaskLink(link.LinkTypeId, link.Target.TaskId, link.Outward)));
         request = new TaskerCreateTaskRequest(
             _createTaskTitle.Trim(),
             string.IsNullOrEmpty(_createTaskDescription) ? null : _createTaskDescription,
             typeId,
             _createTaskStatusId,
             seriesIds.Length > 0 ? seriesIds : null,
-            changes.Count > 0 ? changes : null);
+            changes.Count > 0 ? changes : null,
+            links.Count > 0 ? links : null);
         return true;
     }
 
@@ -6782,6 +7209,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     private void ResetCreateTaskDraft()
     {
+        CancelCreateTaskReferenceRequest();
         UnsubscribeCreateTaskFields();
         _createTaskTitle = string.Empty;
         _createTaskDescription = string.Empty;
@@ -6796,12 +7224,36 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _createTaskSeriesOptions = [];
         _createTaskTypeId = null;
         _createTaskStatusId = null;
+        _createTaskParentLinkType = null;
+        _createTaskParent = null;
+        _createTaskParentQuery = string.Empty;
+        _createTaskParentError = string.Empty;
+        _createTaskParentResolving = false;
+        _createTaskLinkOptions = [];
+        _selectedCreateTaskLinkOption = null;
+        _createTaskLinkQuery = string.Empty;
+        _createTaskLinkError = string.Empty;
+        _createTaskLinkResolving = false;
+        _createTaskLinks = [];
     }
 
     private void CancelCreateTaskRequest()
     {
         var cts = _createTaskCts;
         _createTaskCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void CancelCreateTaskReferenceRequest()
+    {
+        var cts = _createTaskReferenceCts;
+        _createTaskReferenceCts = null;
+        _createTaskParentResolving = false;
+        _createTaskLinkResolving = false;
         if (cts is not null)
         {
             cts.Cancel();
