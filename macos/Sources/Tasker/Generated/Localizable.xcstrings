@@ -9557,6 +9557,57 @@
         }
       }
     },
+    "settings.changeMapHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a new value for each old enum value; “by name” keeps a matching name, otherwise the value is cleared."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для старых значений enum выберите новое значение; «по названию» оставит совпадение по имени, иначе значение очистится."
+          }
+        }
+      }
+    },
+    "settings.changePrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks have values that need a conversion decision. Nothing changes until you choose."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У задач есть значения, для которых нужно выбрать преобразование. Без выбора операция не изменит поле."
+          }
+        }
+      }
+    },
+    "settings.changeSeveralClear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For “several → one”: clear all values"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для «несколько → одно»: очистить все значения"
+          }
+        }
+      }
+    },
     "settings.changeTitle" : {
       "extractionState" : "manual",
       "localizations" : {

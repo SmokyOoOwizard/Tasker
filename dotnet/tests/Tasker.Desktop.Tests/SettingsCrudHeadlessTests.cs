@@ -8,6 +8,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using System.ComponentModel;
 using Tasker.Desktop.Models;
 using Tasker.Desktop.Services;
 using Tasker.Desktop.ViewModels;
@@ -45,12 +46,14 @@ public sealed class SettingsCrudHeadlessTests
         window.GetVisualDescendants().OfType<Button>().Single(button =>
             ReferenceEquals(button.Command, command) && Equals(button.CommandParameter, parameter));
 
-    private async Task<(MainWindow Window, MainWindowViewModel Vm, SettingsCrudStore Store)> OpenSettingsAsync()
+    private async Task<(MainWindow Window, MainWindowViewModel Vm, SettingsCrudStore Store)> OpenSettingsAsync(
+        Action<SettingsCrudStore>? configure = null)
     {
         var directory = Path.Combine(
             Path.GetTempPath(),
             "tasker-desktop-settings-ui-" + Guid.NewGuid().ToString("N"));
         var store = new SettingsCrudStore();
+        configure?.Invoke(store);
         var source = new SettingsCrudTestSource(store);
         var vm = new MainWindowViewModel(
             new DesktopSettings
@@ -309,6 +312,93 @@ public sealed class SettingsCrudHeadlessTests
             Assert.False(overlay.IsVisible);
             Assert.False(panel.IsVisible);
             Assert.Empty(store.Calls);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Settings_cascade_dialog_maps_old_enum_values_and_returns_to_editor_on_escape()
+    {
+        var stageId = Guid.NewGuid();
+        var openId = Guid.NewGuid();
+        var closedId = Guid.NewGuid();
+        var (window, vm, store) = await OpenSettingsAsync(store => store.Configure(settings => settings with
+        {
+            Enums =
+            [
+                .. settings.Enums,
+                new TaskerSettingsEnum(
+                    stageId,
+                    "Stage",
+                    [new TaskerFieldEnumValue(openId, "Open"), new TaskerFieldEnumValue(closedId, "Closed")],
+                    "e2"),
+            ],
+        }));
+        try
+        {
+            store.BeforeMutationDetailed = (operation, _, input, _) =>
+                operation == "UpdateField" &&
+                input is TaskerSettingsFieldEdit { Choice: null }
+                    ? new TaskerApiException(
+                        "Field “Priority” cannot be changed: 1 task has values that do not fit the new definition",
+                        "field.conversionBlocked",
+                        409)
+                    : null;
+
+            vm.EditSettingsRowCommand.Execute(vm.SettingsSections[4].Rows.Single(row => row.Title == "Priority"));
+            Dispatcher.UIThread.RunJobs();
+            var editorOverlay = window.FindControl<Border>("SettingsEditorOverlay")!;
+            var enumBox = window.FindControl<ComboBox>("SettingsFieldEnumBox")!;
+            vm.SettingsSelectedFieldEnumOption = vm.SettingsFieldEnumOptions.Single(option => option.Id == stageId);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(stageId, Assert.IsType<TaskFieldEnumOption>(enumBox.SelectedItem).Id);
+            await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            var cascadeOverlay = window.FindControl<Border>("SettingsCascadeOverlay")!;
+            var cascadePanel = window.FindControl<Border>("SettingsCascadePanel")!;
+            var cascadeMode = window.FindControl<ComboBox>("SettingsCascadeModeBox")!;
+            Assert.True(cascadeOverlay.IsVisible);
+            Assert.True(cascadePanel.IsVisible);
+            Assert.Contains(cascadePanel, cascadeOverlay.GetVisualDescendants());
+            Assert.True(cascadeMode.IsFocused);
+            Assert.Equal("Changing the type of field “Priority”", AutomationProperties.GetName(cascadePanel));
+            Assert.Equal("Changing the type of field “Priority”", window.FindControl<TextBlock>("SettingsCascadeTitleText")!.Text);
+            Assert.Equal("clear", Assert.IsType<SettingsCascadeModeOption>(cascadeMode.SelectedItem).Value);
+            Assert.False(window.FindControl<ItemsControl>("SettingsFieldMappingList")!.IsEffectivelyVisible);
+            Assert.True(editorOverlay.IsVisible);
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(cascadeOverlay.IsVisible);
+            Assert.True(editorOverlay.IsVisible);
+            Assert.True(vm.IsSettingsEditorOpen);
+            Assert.Equal(stageId, vm.SettingsSelectedFieldEnumOption?.Id);
+
+            await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(cascadeOverlay.IsVisible);
+            vm.SettingsCascadeSelectedMode = vm.SettingsCascadeModeOptions.Single(option => option.Value == "map");
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<ItemsControl>("SettingsFieldMappingList")!.IsEffectivelyVisible);
+            Assert.Equal(["High", "Low"], vm.SettingsFieldMappingDrafts.Select(row => row.FromText));
+            vm.SettingsFieldMappingDrafts[0].SelectedTarget =
+                vm.SettingsFieldMappingDrafts[0].TargetOptions.Single(option => option.Name == "Open");
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() => !vm.IsSettingsEditorOpen && !vm.IsSettingsCascadeOpen);
+
+            Assert.False(cascadeOverlay.IsVisible);
+            Assert.False(editorOverlay.IsVisible);
+            Assert.Equal(stageId, store.Settings.Fields.Single(field => field.Id == store.FieldPriority).EnumId);
+            var appliedInput = Assert.IsType<TaskerSettingsFieldEdit>(
+                store.Calls.Where(call => call.Operation == "UpdateField").Last().Input);
+            Assert.NotNull(appliedInput.Choice);
+            Assert.Equal(openId.ToString("D"), Assert.Single(appliedInput.Choice!.Mapping!).To);
+            Assert.Equal("Field saved", vm.SettingsActionMessage);
         }
         finally
         {

@@ -48,7 +48,7 @@ public sealed class LocalizationServiceTests
         var ru = new LocalizationService(AppLanguage.Ru);
         var en = new LocalizationService(AppLanguage.En);
 
-        Assert.Equal(1216, keys.Length);
+        Assert.Equal(1219, keys.Length);
         Assert.Equal(keys.Length, keys.Distinct().Count());
         Assert.All(keys, key =>
         {

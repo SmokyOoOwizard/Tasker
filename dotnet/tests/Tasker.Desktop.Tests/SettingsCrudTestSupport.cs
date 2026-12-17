@@ -35,6 +35,11 @@ internal sealed class SettingsCrudStore
 
     public Func<string, TaskerApiException?>? BeforeMutation { get; set; }
 
+    public Func<string, Guid?, object?, string?, TaskerApiException?>? BeforeMutationDetailed { get; set; }
+
+    public void Configure(Func<TaskerProjectSettings, TaskerProjectSettings> change) =>
+        Settings = change(Settings);
+
     public int LoadCalls { get; private set; }
 
     public SettingsCrudStore()
@@ -94,6 +99,11 @@ internal sealed class SettingsCrudStore
     private void Enter(string operation, Guid? id, object? input, string? version)
     {
         Calls.Add((operation, id, input, version));
+        if (BeforeMutationDetailed?.Invoke(operation, id, input, version) is { } detailedException)
+        {
+            throw detailedException;
+        }
+
         if (BeforeMutation?.Invoke(operation) is { } exception)
         {
             throw exception;

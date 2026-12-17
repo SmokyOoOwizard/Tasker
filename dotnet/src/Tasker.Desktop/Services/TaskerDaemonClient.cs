@@ -1781,6 +1781,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 description = input.Description,
                 statusSetId = input.StatusSetId,
                 fields = SettingsTypeFields(input),
+                removedFields = input.RemovedFields,
                 version,
             },
             "Task type update",
@@ -1876,6 +1877,18 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 type = input.Type,
                 multiple = input.Multiple,
                 enumId = input.EnumId,
+                choice = input.Choice is null
+                    ? null
+                    : new
+                    {
+                        clearUnconvertible = input.Choice.ClearUnconvertible,
+                        several = input.Choice.Several,
+                        mapping = input.Choice.Mapping is null
+                            ? null
+                            : input.Choice.Mapping
+                                .Select(mapping => new { from = mapping.From, to = mapping.To })
+                                .ToArray(),
+                    },
                 version,
             },
             "Field update",
@@ -1927,6 +1940,9 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 values = input.Values
                     .Select(value => new { id = value.Id, name = value.Name })
                     .ToArray(),
+                removed = input.Removed is null
+                    ? null
+                    : new { clear = input.Removed.Clear, reassignTo = input.Removed.ReassignTo },
                 version,
             },
             "Enum update",
@@ -1983,7 +1999,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             {
                 name = input.Name,
                 outwardName = input.OutwardName,
-                inwardName = string.IsNullOrEmpty(input.InwardName) ? null : input.InwardName,
+                inwardName = string.IsNullOrEmpty(input.InwardName) ? input.OutwardName : input.InwardName,
                 version,
                 allowCycles = input.AllowCycles,
                 hierarchical = input.Hierarchical,
