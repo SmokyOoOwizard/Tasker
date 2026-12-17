@@ -207,6 +207,19 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         string reference,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Full-text task search (<c>project.taskSearch</c>). The default implementation returns
+    /// null ("not supported") so test clients written before the palette keep working and the
+    /// palette can fall back to searching the loaded task rows.
+    /// </summary>
+    Task<IReadOnlyList<TaskerTaskSearchHit>?> SearchTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        string query,
+        int limit,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<TaskerTaskSearchHit>?>(null);
+
     Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
         string workspaceKey,
         Guid projectId,

@@ -130,6 +130,7 @@
         <Button Grid.Column="1"
                 x:Name="OpenFolderButton"
                 Classes="chrome tab-action"
+                Command="{Binding OpenFolderCommand}"
                 ToolTip.Tip="{Binding WorkspaceOpenLabel}"
                 AutomationProperties.Name="{Binding WorkspaceOpenLabel}">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -143,6 +144,16 @@
                        VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+
+        <TextBlock Grid.Column="2"
+                   x:Name="WorkspaceOpenMessageText"
+                   Text="{Binding WorkspaceOpenMessage}"
+                   IsVisible="{Binding HasWorkspaceOpenMessage}"
+                   FontSize="{StaticResource DesignFontSizeCaption}"
+                   Foreground="{DynamicResource DesignRedBrush}"
+                   TextTrimming="CharacterEllipsis"
+                   Margin="10,0"
+                   VerticalAlignment="Center" />
 
         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" />
       </Grid>
@@ -393,6 +404,26 @@
               </Grid>
             </Button>
 
+            <Button x:Name="AppSettingsButton"
+                    Classes="chrome sidebar-row"
+                    Command="{Binding OpenAppSettingsCommand}"
+                    ToolTip.Tip="{Binding AppSettingsLabel}"
+                    AutomationProperties.Name="{Binding AppSettingsLabel}">
+              <Grid ColumnDefinitions="Auto,*">
+                <controls:MockupIcon Grid.Column="0"
+                                     Kind="Gear"
+                                     Width="14"
+                                     Height="14"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     Margin="0,0,9,0"
+                                     VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding AppSettingsLabel}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
             <Button x:Name="LanguageThemeButton"
                     Classes="chrome locale-chip"
                     ToolTip.Tip="{Binding SidebarLanguageTooltip}"
@@ -473,6 +504,17 @@
                         Orientation="Horizontal"
                         Spacing="10"
                         VerticalAlignment="Center">
+              <Button x:Name="PaletteOpenButton"
+                      Classes="chrome icon-button"
+                      Command="{Binding OpenPaletteCommand}"
+                      ToolTip.Tip="{Binding PaletteOpenHelp}"
+                      AutomationProperties.Name="{Binding PaletteOpenHelp}"
+                      VerticalAlignment="Center">
+                <controls:MockupIcon Kind="Search"
+                                     Width="14"
+                                     Height="14"
+                                     Foreground="{Binding $parent[Button].Foreground}" />
+              </Button>
               <Border x:Name="LiveStatusIndicator"
                       Classes="live-status"
                       Classes.connected="{Binding IsLiveConnected}"
@@ -4119,6 +4161,265 @@
             </Grid>
           </Border>
         </Grid>
+      </Border>
+    </Border>
+
+    <!-- Command palette (Ctrl/Cmd+K): centered near the top, like the macOS panel. -->
+    <Border x:Name="PaletteOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsPaletteOpen}"
+            ZIndex="30">
+      <Border x:Name="PalettePanel"
+              Width="680"
+              MaxWidth="900"
+              MaxHeight="500"
+              Margin="24,86,24,24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Background="{DynamicResource DesignPanelBrush}"
+              BorderBrush="{DynamicResource DesignLine2Brush}"
+              BorderThickness="1"
+              CornerRadius="{StaticResource DesignCornerRadiusDialog}"
+              ClipToBounds="True"
+              AutomationProperties.Name="{Binding PaletteTitleText}">
+        <Grid RowDefinitions="Auto,Auto,Auto,*">
+          <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Height="48" Margin="16,0">
+            <controls:MockupIcon Grid.Column="0"
+                                 Kind="Search"
+                                 Width="15"
+                                 Height="15"
+                                 Foreground="{DynamicResource DesignMutBrush}"
+                                 VerticalAlignment="Center" />
+            <TextBox x:Name="PaletteSearchBox"
+                     Grid.Column="1"
+                     Classes="palette-input"
+                     Text="{Binding PaletteQuery, Mode=TwoWay}"
+                     PlaceholderText="{Binding PalettePlaceholder}"
+                     ToolTip.Tip="{Binding PaletteTitleText}"
+                     AutomationProperties.Name="{Binding PalettePlaceholder}"
+                     AcceptsReturn="False"
+                     Margin="10,0,0,0"
+                     VerticalAlignment="Center" />
+          </Grid>
+          <Border Grid.Row="1" Height="1" Background="{DynamicResource DesignLineBrush}" />
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Height="28" Margin="16,0">
+            <TextBlock x:Name="PaletteHintText"
+                       Grid.Column="0"
+                       Text="{Binding PaletteHint}"
+                       FontSize="{StaticResource DesignFontSizeCaption}"
+                       Foreground="{DynamicResource DesignDimBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="PaletteHeaderText"
+                       Grid.Column="1"
+                       Text="{Binding PaletteHeader}"
+                       FontSize="{StaticResource DesignFontSizeCaption}"
+                       Foreground="{DynamicResource DesignDimBrush}"
+                       Margin="10,0,0,0"
+                       VerticalAlignment="Center" />
+          </Grid>
+          <Border Grid.Row="3"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0">
+            <Grid>
+              <ScrollViewer x:Name="PaletteScrollViewer"
+                            MaxHeight="360"
+                            VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="PaletteItems"
+                              ItemsSource="{Binding PaletteEntries}"
+                              Margin="6,6">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:PaletteEntry">
+                      <Button Classes="palette-row"
+                              Classes.selected="{Binding IsSelected}"
+                              Command="{Binding $parent[Window].DataContext.RunPaletteEntryCommand}"
+                              CommandParameter="{Binding}"
+                              IsEnabled="{Binding IsEnabled}"
+                              ToolTip.Tip="{Binding Title}"
+                              AutomationProperties.Name="{Binding Title}">
+                        <Grid ColumnDefinitions="26,Auto,*,Auto,Auto" VerticalAlignment="Center">
+                          <controls:MockupIcon Grid.Column="0"
+                                               Kind="{Binding Icon}"
+                                               Width="13"
+                                               Height="13"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               HorizontalAlignment="Left"
+                                               VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1"
+                                     Text="{Binding Reference}"
+                                     IsVisible="{Binding HasReference}"
+                                     FontFamily="{StaticResource DesignMonoFont}"
+                                     FontSize="{StaticResource DesignFontSizeMono}"
+                                     Foreground="{DynamicResource DesignDimBrush}"
+                                     Margin="0,0,8,0"
+                                     VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Snippet}"
+                                       IsVisible="{Binding HasSnippet}"
+                                       FontSize="{StaticResource DesignFontSizeCaption}"
+                                       Foreground="{DynamicResource DesignDimBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="3"
+                                     Text="{Binding Detail}"
+                                     IsVisible="{Binding HasDetail}"
+                                     FontSize="{StaticResource DesignFontSizeCaption}"
+                                     Foreground="{DynamicResource DesignDimBrush}"
+                                     Margin="8,0,0,0"
+                                     VerticalAlignment="Center" />
+                          <Border Grid.Column="4"
+                                  IsVisible="{Binding HasShortcut}"
+                                  BorderBrush="{DynamicResource DesignLine2Brush}"
+                                  BorderThickness="1"
+                                  CornerRadius="{StaticResource DesignCornerRadiusChip}"
+                                  Padding="5,1"
+                                  Margin="8,0,0,0"
+                                  VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Shortcut}"
+                                       FontFamily="{StaticResource DesignMonoFont}"
+                                       FontSize="{StaticResource DesignFontSizeCaption}"
+                                       Foreground="{DynamicResource DesignMutBrush}" />
+                          </Border>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <TextBlock x:Name="PaletteEmptyText"
+                         Text="{Binding PaletteEmptyText}"
+                         IsVisible="{Binding IsPaletteEmpty}"
+                         Foreground="{DynamicResource DesignMutBrush}"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         Margin="16,28" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- Application settings: autostart, background notifications, tray availability. -->
+    <Border x:Name="AppSettingsOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsAppSettingsOpen}"
+            ZIndex="25">
+      <Border x:Name="AppSettingsPanel"
+              Classes="own-field-sheet"
+              Width="460"
+              MaxHeight="560"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              AutomationProperties.Name="{Binding AppSettingsTitle}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <TextBlock Grid.Row="0"
+                     Text="{Binding AppSettingsTitle}"
+                     FontSize="{StaticResource DesignFontSizeTitle}"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource DesignTxBrush}"
+                     Margin="20,18,20,10" />
+          <ScrollViewer Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,0,20,14" Spacing="12">
+              <Border Background="{DynamicResource DesignBgBrush}"
+                      CornerRadius="{StaticResource DesignCornerRadiusControl}"
+                      Padding="12,10">
+                <StackPanel Spacing="6">
+                  <CheckBox x:Name="AutostartCheckBox"
+                            Theme="{StaticResource TaskerCheckBoxTheme}"
+                            IsChecked="{Binding AutostartEnabled, Mode=TwoWay}"
+                            IsEnabled="{Binding CanChangeAutostart}"
+                            Content="{Binding AppSettingsAutostartLabel}"
+                            AutomationProperties.Name="{Binding AppSettingsAutostartLabel}" />
+                  <TextBlock Text="{Binding AppSettingsAutostartHint}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             TextWrapping="Wrap" />
+                  <TextBlock x:Name="AutostartMessageText"
+                             Text="{Binding AutostartMessage}"
+                             IsVisible="{Binding HasAutostartMessage}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignRedBrush}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource DesignBgBrush}"
+                      CornerRadius="{StaticResource DesignCornerRadiusControl}"
+                      Padding="12,10">
+                <StackPanel Spacing="6">
+                  <CheckBox x:Name="NotificationsCheckBox"
+                            Theme="{StaticResource TaskerCheckBoxTheme}"
+                            IsChecked="{Binding NotificationsEnabled, Mode=TwoWay}"
+                            Content="{Binding AppSettingsNotificationsLabel}"
+                            AutomationProperties.Name="{Binding AppSettingsNotificationsLabel}" />
+                  <TextBlock Text="{Binding AppSettingsNotificationsHint}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource DesignBgBrush}"
+                      CornerRadius="{StaticResource DesignCornerRadiusControl}"
+                      Padding="12,10">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding AppSettingsTrayLabel}"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource DesignTxBrush}" />
+                  <TextBlock x:Name="TrayStatusTextBlock"
+                             Text="{Binding TrayStatusText}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0"
+                  Padding="16,10">
+            <Button x:Name="CloseAppSettingsButton"
+                    Classes="comment-primary"
+                    Command="{Binding CloseAppSettingsCommand}"
+                    Content="{Binding AppSettingsCloseLabel}"
+                    HorizontalAlignment="Right" />
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <!-- In-app fallback toast for platforms without a usable OS notification service. -->
+    <Border x:Name="ToastOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            IsVisible="{Binding HasToastMessage}"
+            IsHitTestVisible="False"
+            Background="Transparent"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="0,0,0,24"
+            ZIndex="40">
+      <Border Background="{DynamicResource DesignPanelBrush}"
+              BorderBrush="{DynamicResource DesignLine2Brush}"
+              BorderThickness="1"
+              CornerRadius="{StaticResource DesignCornerRadiusControl}"
+              Padding="12,8"
+              MaxWidth="520">
+        <TextBlock x:Name="ToastMessageText"
+                   Text="{Binding ToastMessage}"
+                   Foreground="{DynamicResource DesignTxBrush}"
+                   FontSize="{StaticResource DesignFontSizeSmall}"
+                   TextWrapping="Wrap" />
       </Border>
     </Border>
   </Grid>

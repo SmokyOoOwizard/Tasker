@@ -1189,4 +1189,33 @@
     <Setter Property="FontFamily" Value="{StaticResource DesignMonoFont}" />
     <Setter Property="FontSize" Value="{StaticResource DesignFontSizeMono}" />
   </Style>
+
+  <!-- Command palette: a plain search input and a flat, keyboard-selected list of rows. -->
+  <Style Selector="TextBox.palette-input">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeTitle}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.palette-row">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.palette-row:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
+  <Style Selector="Button.palette-row.selected">
+    <Setter Property="Background" Value="{DynamicResource DesignSelBrush}" />
+  </Style>
+  <Style Selector="Button.palette-row:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
 </Styles>

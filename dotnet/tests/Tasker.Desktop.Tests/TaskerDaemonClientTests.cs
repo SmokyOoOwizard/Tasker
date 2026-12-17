@@ -2686,6 +2686,53 @@ public sealed class TaskerDaemonClientTests
         Assert.Contains("available only on the server", serverOnly.Message);
     }
 
+    [Fact]
+    public async Task Task_search_query_maps_hits_and_snippet()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb");
+        var statusId = Guid.Parse("cccccccc-1111-2222-3333-dddddddddddd");
+        var typeId = Guid.Parse("eeeeeeee-1111-2222-3333-ffffffffffff");
+        var seriesId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var handler = new StubHandler((method, body) =>
+        {
+            Assert.Equal("POST", method);
+            Assert.NotNull(body);
+            Assert.Contains("taskSearch(query:", body);
+            var variables = Variables(body);
+            Assert.Equal("alpha", variables.GetProperty("query").GetString());
+            Assert.Equal(30, variables.GetProperty("limit").GetInt32());
+            const string template = """
+                {"data":{"project":{"taskSearch":[{
+                  "score":0.93,"field":"TITLE","match":"PREFIX",
+                  "snippet":{"text":"Alpha bug fix"},
+                  "task":{"id":"__TASK__","title":"Alpha bug","statusId":"__STATUS__","typeId":"__TYPE__",
+                    "seriesNumbers":[{"seriesId":"__SERIES__","number":7}],
+                    "updatedAt":"2026-12-17T04:00:00+00:00"}
+                }]}}}
+                """;
+            return JsonResponse(template
+                .Replace("__TASK__", taskId.ToString())
+                .Replace("__STATUS__", statusId.ToString())
+                .Replace("__TYPE__", typeId.ToString())
+                .Replace("__SERIES__", seriesId.ToString()));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var hits = await client.SearchTasksAsync("TaskerNew", projectId, "alpha", 30);
+
+        var hit = Assert.Single(hits!);
+        Assert.Equal(taskId, hit.Task.Id);
+        Assert.Equal("Alpha bug", hit.Task.Title);
+        Assert.Equal(7, Assert.Single(hit.Task.SeriesNumbers).Number);
+        Assert.Equal(0.93, hit.Score);
+        Assert.Equal("TITLE", hit.Field);
+        Assert.Equal("PREFIX", hit.Match);
+        Assert.Equal("Alpha bug fix", hit.SnippetText);
+        Assert.Equal("/w/TaskerNew/api/graphql", Assert.Single(handler.Requests).Path);
+        Assert.Equal(projectId, Variables(handler.Requests[0].Body).GetProperty("projectId").GetGuid());
+    }
+
 
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {

@@ -1443,6 +1443,55 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 task.UpdatedAt);
     }
 
+    public async Task<IReadOnlyList<TaskerTaskSearchHit>?> SearchTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        string query,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        const string document = """
+            query TaskPaletteSearch($projectId: UUID!, $query: String!, $limit: Int) {
+              project(id: $projectId) {
+                taskSearch(query: $query, limit: $limit) {
+                  score
+                  field
+                  match
+                  snippet { text }
+                  task {
+                    id
+                    title
+                    statusId
+                    typeId
+                    seriesNumbers { seriesId number }
+                    updatedAt
+                  }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TaskSearchEnvelope>(
+            workspaceKey,
+            document,
+            new { projectId, query, limit },
+            cancellationToken).ConfigureAwait(false);
+        var hits = data.Project?.TaskSearch;
+        if (hits is null)
+        {
+            return null;
+        }
+
+        return hits
+            .Where(hit => hit.Task is not null)
+            .Select(hit => new TaskerTaskSearchHit(
+                MapTaskSummary(hit.Task!),
+                hit.Score,
+                hit.Field ?? string.Empty,
+                hit.Match ?? string.Empty,
+                hit.Snippet?.Text))
+            .ToArray();
+    }
+
     public async Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
         string workspaceKey,
         Guid projectId,
@@ -2916,6 +2965,19 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record ResolveTaskEnvelope(ResolveTaskProjectPayload? Project);
 
     private sealed record ResolveTaskProjectPayload(TaskPayload[] ResolveTasks);
+
+    private sealed record TaskSearchEnvelope(TaskSearchProjectPayload? Project);
+
+    private sealed record TaskSearchProjectPayload(TaskSearchHitPayload[]? TaskSearch);
+
+    private sealed record TaskSearchHitPayload(
+        double Score,
+        string? Field,
+        string? Match,
+        TaskSearchSnippetPayload? Snippet,
+        TaskPayload? Task);
+
+    private sealed record TaskSearchSnippetPayload(string Text);
 
     private sealed record TaskCommentsEnvelope(TaskCommentsProjectPayload? Project);
 

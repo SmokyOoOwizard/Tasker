@@ -13,4 +13,6 @@ public sealed record DesktopSettings
     public string? WorkspacePath { get; init; }
 
     public Guid? ProjectId { get; init; }
+
+    public bool NotificationsEnabled { get; init; } = true;
 }

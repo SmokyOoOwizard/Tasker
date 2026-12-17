@@ -409,6 +409,14 @@ public sealed record TaskerTaskComment(
     bool Mine,
     string Version);
 
+/// <summary>One hit of <c>project.taskSearch</c>: full-text search with a match snippet.</summary>
+public sealed record TaskerTaskSearchHit(
+    TaskerTaskSummary Task,
+    double Score,
+    string Field,
+    string Match,
+    string? SnippetText);
+
 public sealed class TaskerApiException : Exception
 {
     public TaskerApiException(string message, string? code = null, int? statusCode = null)
