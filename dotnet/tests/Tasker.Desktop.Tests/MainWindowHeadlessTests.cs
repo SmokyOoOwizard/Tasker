@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -13,6 +14,18 @@ namespace Tasker.Desktop.Tests;
 
 public sealed class MainWindowHeadlessTests
 {
+    private static string? TextOf(TextBlock text)
+    {
+        if (text.Text is not null)
+        {
+            return text.Text;
+        }
+
+        return text.Inlines is null
+            ? null
+            : string.Concat(text.Inlines.OfType<Run>().Select(run => run.Text));
+    }
+
     [AvaloniaFact]
     public void Main_window_renders_macOS_shell_tokens_and_follows_view_model()
     {
@@ -50,7 +63,7 @@ public sealed class MainWindowHeadlessTests
             Assert.Equal(Color.Parse("#0C0D10"), Assert.IsType<SolidColorBrush>(sidebar.Background).Color);
             Assert.Equal(Color.Parse("#0F1013"), Assert.IsType<SolidColorBrush>(window.Background).Color);
 
-            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Tasker", texts);
             Assert.Contains("Задачи", texts);
             Assert.Contains("Все задачи", texts);
@@ -81,7 +94,7 @@ public sealed class MainWindowHeadlessTests
 
             vm.SetLanguageCommand.Execute(AppLanguage.En);
             Dispatcher.UIThread.RunJobs();
-            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Tasks", texts);
             Assert.Contains("Boards", texts);
             Assert.Contains("No open workspace", texts);
@@ -149,7 +162,7 @@ public sealed class MainWindowHeadlessTests
             await vm.RefreshNowAsync();
             Dispatcher.UIThread.RunJobs();
 
-            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Tasker", texts);
             Assert.Contains("263", texts);
             Assert.Contains("Roadmap", texts);
@@ -232,7 +245,7 @@ public sealed class MainWindowHeadlessTests
             var list = window.FindControl<ListBox>("TaskListBox")!;
             Assert.True(list.IsVisible);
             Assert.Equal(4, vm.TaskListRows.Count);
-            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Todo", texts);
             Assert.Contains("Review", texts);
             Assert.Contains("TSK-7", texts);
@@ -335,7 +348,7 @@ public sealed class MainWindowHeadlessTests
             var titleBox = window.FindControl<TextBox>("TaskTitleEditBox")!;
             Assert.Equal("Card task title", titleBox.Text);
             Assert.Equal("TSK-265", window.FindControl<TextBlock>("TaskCardReferenceText")!.Text);
-            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("First description line.\nSecond description line.", texts);
             Assert.Contains("Priority", texts);
             Assert.Contains("High", texts);
@@ -353,7 +366,7 @@ public sealed class MainWindowHeadlessTests
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("Done", vm.TaskCardStatusName);
             Assert.True(vm.TaskStatusOptions.Single(option => option.Id == done).IsCurrent);
-            Assert.Contains("Done", window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
+            Assert.Contains("Done", window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf));
 
             vm.TaskTitleDraft = "Edited card title";
             await vm.CommitTaskTitleCommand.ExecuteAsync(null);
@@ -369,7 +382,7 @@ public sealed class MainWindowHeadlessTests
             await vm.CommitTaskDescriptionCommand.ExecuteAsync(null);
             Dispatcher.UIThread.RunJobs();
             Assert.False(vm.IsEditingTaskCard);
-            Assert.Contains("Edited description", window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
+            Assert.Contains("Edited description", window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf));
 
             vm.CloseTaskCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
@@ -391,6 +404,52 @@ public sealed class MainWindowHeadlessTests
                 Directory.Delete(directory, recursive: true);
             }
         }
+    }
+
+    [AvaloniaFact]
+    public void Markdown_view_renders_blocks_and_inline_runs_as_controls()
+    {
+        var view = new MarkdownView
+        {
+            Text = string.Join("\n", [
+                "## Heading",
+                "",
+                "Paragraph with **bold** and `code` and TSK-12.",
+                "",
+                "- item",
+                "> quote",
+                "```",
+                "var x = 1;",
+                "```",
+                "---",
+                "| A | B |",
+                "|---|---|",
+                "| one | two |",
+            ]),
+            Prefixes = ["TSK"],
+        };
+        var window = new Window { Content = view, Width = 600, Height = 500 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+        Assert.Contains("Heading", texts);
+        Assert.Contains("Paragraph with bold and code and TSK-12.", texts);
+        Assert.Contains("•", texts);
+        Assert.Contains("item", texts);
+        Assert.Contains("quote", texts);
+        Assert.Contains("var x = 1;", texts);
+        Assert.Contains("A", texts);
+        Assert.Contains("one", texts);
+        Assert.DoesNotContain("## Heading", texts);
+        Assert.DoesNotContain("Paragraph with **bold**", texts);
+        var runs = window.GetVisualDescendants().OfType<TextBlock>()
+            .SelectMany(text => text.Inlines?.OfType<Run>() ?? Enumerable.Empty<Run>())
+            .ToArray();
+        Assert.Contains(runs, run => run.FontWeight == FontWeight.Bold && run.Text == "bold");
+        Assert.Contains(runs, run => run.Text == "code" && run.FontFamily?.Name.Contains("mono", StringComparison.OrdinalIgnoreCase) == true);
+
+        window.Close();
     }
 
     private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource

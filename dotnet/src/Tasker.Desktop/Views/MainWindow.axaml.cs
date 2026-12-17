@@ -105,6 +105,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnTaskDescriptionPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ||
+            DataContext is not MainWindowViewModel viewModel ||
+            !viewModel.IsTaskCardViewMode)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        viewModel.BeginEditTaskCommand.Execute(null);
+    }
+
     private void OnTaskDescriptionKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape && DataContext is MainWindowViewModel viewModel)

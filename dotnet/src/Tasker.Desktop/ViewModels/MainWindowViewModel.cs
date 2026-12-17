@@ -94,6 +94,7 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(IsTaskTitleEditable),
         nameof(IsTaskDescriptionPlaceholderVisible),
         nameof(TaskDescriptionPlaceholder),
+        nameof(TaskCardSeriesPrefixes),
         nameof(CanBeginEditingTask),
         nameof(CanSaveTaskContent),
         nameof(CanCancelTaskEdit),
@@ -278,6 +279,9 @@ public partial class MainWindowViewModel : ObservableObject
     public IReadOnlyList<string> TaskCardSeries => _taskCardSeries;
 
     public bool HasTaskCardSeries => _taskCardSeries.Count > 0;
+
+    public IReadOnlyList<string> TaskCardSeriesPrefixes =>
+        _snapshot?.TaskList?.Series.Select(series => series.Prefix).ToArray() ?? [];
 
     public string TaskCardReference => _taskCardReference;
 
@@ -1038,6 +1042,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(Boards));
         OnPropertyChanged(nameof(HasBoards));
         OnPropertyChanged(nameof(HasProjects));
+        OnPropertyChanged(nameof(TaskCardSeriesPrefixes));
         if (taskRowsChanged)
         {
             OnPropertyChanged(nameof(TaskListRows));

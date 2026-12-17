@@ -600,29 +600,23 @@
                                  AcceptsReturn="False"
                                  LostFocus="OnTaskTitleLostFocus"
                                  KeyDown="OnTaskTitleKeyDown" />
-                        <Button x:Name="TaskDescriptionPreviewButton"
-                                Classes="chrome task-description-preview"
+                        <Border x:Name="TaskDescriptionPreview"
                                 IsVisible="{Binding IsTaskCardViewMode}"
-                                Command="{Binding BeginEditTaskCommand}"
-                                Focusable="False"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
+                                Background="Transparent"
+                                PointerPressed="OnTaskDescriptionPreviewPointerPressed"
                                 Margin="0,12,0,0">
                           <StackPanel>
-                            <TextBlock x:Name="TaskCardDescriptionText"
-                                       Text="{Binding TaskCardDescription}"
-                                       IsVisible="{Binding HasTaskCardDescription}"
-                                       FontSize="{StaticResource DesignFontSizeBase}"
-                                       Foreground="{DynamicResource DesignTxBrush}"
-                                       TextWrapping="Wrap"
-                                       LineHeight="20" />
+                            <controls:MarkdownView x:Name="TaskCardDescriptionMarkdown"
+                                                   Text="{Binding TaskCardDescription}"
+                                                   Prefixes="{Binding TaskCardSeriesPrefixes}"
+                                                   IsVisible="{Binding HasTaskCardDescription}" />
                             <TextBlock x:Name="TaskDescriptionPlaceholderText"
                                        Text="{Binding TaskDescriptionPlaceholder}"
                                        IsVisible="{Binding IsTaskDescriptionPlaceholderVisible}"
                                        FontSize="{StaticResource DesignFontSizeBase}"
                                        Foreground="{DynamicResource DesignDimBrush}" />
                           </StackPanel>
-                        </Button>
+                        </Border>
                         <TextBox x:Name="TaskDescriptionEditBox"
                                  Text="{Binding TaskDescriptionDraft, Mode=TwoWay}"
                                  IsVisible="{Binding IsEditingTaskCard}"

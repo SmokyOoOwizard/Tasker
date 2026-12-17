@@ -155,6 +155,41 @@
   <Style Selector="Button.task-description-preview:pressed">
     <Setter Property="Background" Value="Transparent" />
   </Style>
+  <Style Selector="Button.task-description-preview:focus">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="TextBlock.md-text">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="TextBlock.md-muted">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+  </Style>
+  <Style Selector="TextBlock.md-code-text">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Border.md-code">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
+  </Style>
+  <Style Selector="Border.md-quote-bar">
+    <Setter Property="Background" Value="{DynamicResource DesignLine2Brush}" />
+  </Style>
+  <Style Selector="Border.md-rule">
+    <Setter Property="Background" Value="{DynamicResource DesignLineBrush}" />
+  </Style>
+  <Style Selector="Border.md-table">
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.md-table-cell">
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+  <Style Selector="Border.md-table-header">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
 
   <Style Selector="Button.locale-chip">
     <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
