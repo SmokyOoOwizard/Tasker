@@ -1,0 +1,308 @@
+using System.Net.Sockets;
+using System.Text.Json;
+
+namespace Tasker.Desktop.Services;
+
+public enum TaskerDaemonState
+{
+    Starting,
+    Running,
+    Error,
+    Stopped,
+}
+
+public sealed record TaskerWorkspaceSnapshot(
+    TaskerDaemonState State,
+    string? DaemonVersion,
+    string? DaemonBuild,
+    string? WorkspaceKey,
+    string? WorkspacePath,
+    string? WorkspaceState,
+    string? WorkspaceError,
+    IReadOnlyList<TaskerProjectSummary> Projects,
+    TaskerProjectDetails? SelectedProject,
+    string? ErrorMessage)
+{
+    public static TaskerWorkspaceSnapshot Starting { get; } = new(
+        TaskerDaemonState.Starting,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        [],
+        null,
+        null);
+
+    public static TaskerWorkspaceSnapshot Stopped(string? errorMessage = null)
+    {
+        return new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Stopped,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            null,
+            errorMessage);
+    }
+}
+
+public interface ITaskerWorkspaceSource
+{
+    Task<TaskerWorkspaceSnapshot> RefreshAsync(
+        string? preferredWorkspacePath,
+        Guid? preferredProjectId,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Owns the local daemon connection. Every refresh re-reads daemon.json so a restarted daemon
+/// (new port/token/pid) is picked up without restarting the Avalonia app.
+/// </summary>
+public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, IAsyncDisposable
+{
+    private readonly Func<TaskerDaemonInfo?> _infoProvider;
+    private readonly Func<TaskerDaemonInfo, ITaskerDaemonClient> _clientFactory;
+    private ITaskerDaemonClient? _client;
+    private TaskerDaemonInfo? _clientInfo;
+
+    public TaskerWorkspaceConnection()
+        : this(TaskerDaemonInfoReader.Read, TaskerDaemonClient.Create)
+    {
+    }
+
+    public TaskerWorkspaceConnection(
+        Func<TaskerDaemonInfo?> infoProvider,
+        Func<TaskerDaemonInfo, ITaskerDaemonClient> clientFactory)
+    {
+        _infoProvider = infoProvider;
+        _clientFactory = clientFactory;
+    }
+
+    public async Task<TaskerWorkspaceSnapshot> RefreshAsync(
+        string? preferredWorkspacePath,
+        Guid? preferredProjectId,
+        CancellationToken cancellationToken = default)
+    {
+        var info = _infoProvider();
+        if (info is null)
+        {
+            await ResetClientAsync().ConfigureAwait(false);
+            return TaskerWorkspaceSnapshot.Stopped();
+        }
+
+        if (_client is null || !Equals(_clientInfo, info))
+        {
+            await ResetClientAsync().ConfigureAwait(false);
+            _clientInfo = info;
+            _client = _clientFactory(info);
+        }
+
+        TaskerDaemonStatus? status;
+        try
+        {
+            status = await _client.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsConnectionFailure(exception))
+        {
+            await ResetClientAsync().ConfigureAwait(false);
+            return TaskerWorkspaceSnapshot.Stopped(exception.Message);
+        }
+
+        if (status is null)
+        {
+            await ResetClientAsync().ConfigureAwait(false);
+            return TaskerWorkspaceSnapshot.Stopped();
+        }
+
+        var workspace = SelectWorkspace(status.Workspaces, preferredWorkspacePath);
+        if (workspace is null)
+        {
+            return new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                status.Version,
+                status.Build,
+                null,
+                null,
+                null,
+                null,
+                [],
+                null,
+                null);
+        }
+
+        if (!string.Equals(workspace.State, "open", StringComparison.OrdinalIgnoreCase))
+        {
+            return new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                status.Version,
+                status.Build,
+                workspace.Key,
+                workspace.Path,
+                workspace.State,
+                workspace.Error,
+                [],
+                null,
+                null);
+        }
+
+        var key = workspace.Key;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Error,
+                status.Version,
+                status.Build,
+                null,
+                workspace.Path,
+                workspace.State,
+                workspace.Error,
+                [],
+                null,
+                "The daemon did not return a workspace key");
+        }
+
+        try
+        {
+            var projects = await _client.GetProjectsAsync(key, cancellationToken).ConfigureAwait(false);
+            if (projects.Count == 0)
+            {
+                return new TaskerWorkspaceSnapshot(
+                    TaskerDaemonState.Running,
+                    status.Version,
+                    status.Build,
+                    key,
+                    workspace.Path,
+                    workspace.State,
+                    workspace.Error,
+                    projects,
+                    null,
+                    null);
+            }
+
+            var selected = projects.FirstOrDefault(project => project.Id == preferredProjectId) ?? projects[0];
+            var details = await _client.GetProjectAsync(key, selected.Id, cancellationToken).ConfigureAwait(false);
+            if (details is null)
+            {
+                return new TaskerWorkspaceSnapshot(
+                    TaskerDaemonState.Error,
+                    status.Version,
+                    status.Build,
+                    key,
+                    workspace.Path,
+                    workspace.State,
+                    workspace.Error,
+                    projects,
+                    null,
+                    "The project was not found in the workspace response");
+            }
+
+            return new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                status.Version,
+                status.Build,
+                key,
+                workspace.Path,
+                workspace.State,
+                workspace.Error,
+                projects,
+                details,
+                null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsConnectionFailure(exception))
+        {
+            return new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Error,
+                status.Version,
+                status.Build,
+                key,
+                workspace.Path,
+                workspace.State,
+                workspace.Error,
+                [],
+                null,
+                exception.Message);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await ResetClientAsync().ConfigureAwait(false);
+    }
+
+    private async ValueTask ResetClientAsync()
+    {
+        var client = _client;
+        _client = null;
+        _clientInfo = null;
+        if (client is not null)
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static TaskerDaemonWorkspace? SelectWorkspace(
+        IReadOnlyList<TaskerDaemonWorkspace> workspaces,
+        string? preferredPath)
+    {
+        if (workspaces.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(preferredPath))
+        {
+            var normalized = NormalizePath(preferredPath);
+            if (normalized is not null)
+            {
+                var comparison = OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+                var match = workspaces.FirstOrDefault(
+                    workspace => string.Equals(NormalizePath(workspace.Path), normalized, comparison));
+                if (match is not null)
+                {
+                    return match;
+                }
+            }
+        }
+
+        return workspaces.FirstOrDefault(
+                   workspace => string.Equals(workspace.State, "open", StringComparison.OrdinalIgnoreCase)) ??
+               workspaces[0];
+    }
+
+    private static string? NormalizePath(string path)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsConnectionFailure(Exception exception)
+    {
+        return exception is HttpRequestException
+            or TaskerApiException
+            or JsonException
+            or IOException
+            or SocketException
+            or TaskCanceledException;
+    }
+}

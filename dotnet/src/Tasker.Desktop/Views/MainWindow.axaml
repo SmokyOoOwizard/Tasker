@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:Tasker.Desktop.Controls"
         xmlns:models="using:Tasker.Desktop.Models"
+        xmlns:services="using:Tasker.Desktop.Services"
         xmlns:vm="using:Tasker.Desktop.ViewModels"
         x:Class="Tasker.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
@@ -125,6 +126,9 @@
                                      Foreground="{DynamicResource DesignMutBrush}"
                                      VerticalAlignment="Center" />
               </Grid>
+              <Button.Flyout>
+                <MenuFlyout />
+              </Button.Flyout>
             </Button>
 
             <Button Classes="chrome sidebar-search"
@@ -185,6 +189,13 @@
                            Text="{Binding SectionTasks}"
                            Foreground="{Binding $parent[Button].Foreground}"
                            VerticalAlignment="Center" />
+                <TextBlock x:Name="TaskCountText"
+                           Grid.Column="2"
+                           Text="{Binding TaskCountText}"
+                           FontSize="{StaticResource DesignFontSizeCaption}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           VerticalAlignment="Center"
+                           Margin="8,0,0,0" />
               </Grid>
             </Button>
 
@@ -208,6 +219,30 @@
                            VerticalAlignment="Center" />
               </Grid>
             </Button>
+
+            <ItemsControl x:Name="BoardItems"
+                          ItemsSource="{Binding Boards}"
+                          IsVisible="{Binding HasBoards}"
+                          Margin="26,0,0,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="services:TaskerBoardSummary">
+                  <Border Padding="8,3"
+                          CornerRadius="{StaticResource DesignCornerRadiusControl}"
+                          Background="Transparent">
+                    <TextBlock Text="{Binding Name}"
+                               FontSize="{StaticResource DesignFontSizeSidebarSub}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
 
           <StackPanel Grid.Row="2" Spacing="2">
@@ -255,11 +290,17 @@
 
             <Border Height="1" Margin="0,6" Background="{DynamicResource DesignLineBrush}" />
 
-            <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,5">
+            <Grid x:Name="DaemonStatusRow"
+                  Classes="daemon-status"
+                  Classes.running="{Binding IsDaemonRunning}"
+                  Classes.starting="{Binding IsDaemonStarting}"
+                  Classes.stopped="{Binding IsDaemonStopped}"
+                  ColumnDefinitions="Auto,*,Auto"
+                  Margin="8,5">
               <Ellipse Grid.Column="0"
+                       Classes="daemon-dot"
                        Width="{StaticResource DesignLayoutStatusDot}"
                        Height="{StaticResource DesignLayoutStatusDot}"
-                       Fill="{DynamicResource DesignAmberBrush}"
                        VerticalAlignment="Center"
                        Margin="0,0,8,0" />
               <TextBlock Grid.Column="1"
@@ -268,9 +309,9 @@
                          Foreground="{DynamicResource DesignMutBrush}"
                          VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
+                         Classes="daemon-status-label"
                          Text="{Binding DaemonStatusText}"
                          FontSize="{StaticResource DesignFontSizeCaption}"
-                         Foreground="{DynamicResource DesignAmberBrush}"
                          VerticalAlignment="Center" />
             </Grid>
 
@@ -375,6 +416,7 @@
 
         <Border Grid.Row="1" Background="{DynamicResource DesignBgBrush}">
           <TextBlock x:Name="ContentMessage"
+                     IsVisible="{Binding HasContentMessage}"
                      Text="{Binding ContentMessage}"
                      Foreground="{DynamicResource DesignMutBrush}"
                      FontSize="{StaticResource DesignFontSizeBase}"

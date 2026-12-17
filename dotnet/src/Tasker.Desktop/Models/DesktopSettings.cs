@@ -9,4 +9,8 @@ public sealed record DesktopSettings
     public AppSection Section { get; init; } = AppSection.Tasks;
 
     public bool SidebarVisible { get; init; } = true;
+
+    public string? WorkspacePath { get; init; }
+
+    public Guid? ProjectId { get; init; }
 }

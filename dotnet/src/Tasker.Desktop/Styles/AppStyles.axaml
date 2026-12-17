@@ -144,4 +144,23 @@
   <Style Selector="TextBlock.dim">
     <Setter Property="Foreground" Value="{DynamicResource DesignDimBrush}" />
   </Style>
+
+  <Style Selector="Grid.daemon-status Ellipse.daemon-dot">
+    <Setter Property="Fill" Value="{DynamicResource DesignAmberBrush}" />
+  </Style>
+  <Style Selector="Grid.daemon-status TextBlock.daemon-status-label">
+    <Setter Property="Foreground" Value="{DynamicResource DesignAmberBrush}" />
+  </Style>
+  <Style Selector="Grid.daemon-status.running Ellipse.daemon-dot">
+    <Setter Property="Fill" Value="{DynamicResource DesignGreenBrush}" />
+  </Style>
+  <Style Selector="Grid.daemon-status.running TextBlock.daemon-status-label">
+    <Setter Property="Foreground" Value="{DynamicResource DesignGreenBrush}" />
+  </Style>
+  <Style Selector="Grid.daemon-status.stopped Ellipse.daemon-dot">
+    <Setter Property="Fill" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
+  <Style Selector="Grid.daemon-status.stopped TextBlock.daemon-status-label">
+    <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
 </Styles>

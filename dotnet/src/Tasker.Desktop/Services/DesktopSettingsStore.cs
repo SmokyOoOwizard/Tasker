@@ -29,22 +29,7 @@ public sealed class DesktopSettingsStore
                 return Path.GetFullPath(explicitPath);
             }
 
-            var home = Environment.GetEnvironmentVariable("TASKER_HOME");
-            if (string.IsNullOrWhiteSpace(home))
-            {
-                var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                if (string.IsNullOrWhiteSpace(local))
-                {
-                    local = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                        ".local",
-                        "share");
-                }
-
-                home = Path.Combine(local, "Tasker");
-            }
-
-            return Path.Combine(home, "desktop.json");
+            return TaskerDataPaths.DesktopSettingsFile;
         }
     }
 

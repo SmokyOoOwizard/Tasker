@@ -1,0 +1,26 @@
+formatVersion: 13
+id: ca010e5d-eeb6-4331-b43a-a22f3a1347e8
+taskId: 9c545dab-3e73-43ef-807e-35fb3d0c3796
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T04:21:15.1577612+00:00
+body: |-
+  TSK-263 готово к проверке (2026-12-17).
+
+  **Что добавлено**
+  - `TaskerDataPaths`, `TaskerDaemonInfoReader`: читают `mcp/daemon.json` из `TASKER_HOME`, `%LOCALAPPDATA%\Tasker` на Windows или `~/.local/share/Tasker` на Linux; проверяют port/token, ошибки файла дают «демон не найден».
+  - `TaskerDaemonClient` (`ITaskerDaemonClient`): `GET /daemon/status` с `X-Tasker-Control`; GraphQL `POST /w/{key}/api/graphql` — `projects` с пагинацией до `totalCount`, `project.stats` и `boards` с пагинацией. Таймаут 5 с, GraphQL-ошибки → `TaskerApiException`. Записывающих запросов нет.
+  - `TaskerWorkspaceConnection`: на каждом опросе перечитывает `daemon.json`; при смене pid/порта/токена пересоздаёт HTTP-клиент, при пропаже демона возвращает `Stopped`, затем восстанавливается. Выбирает область по `--workspace`/сохранённому пути/первой открытой; проект — по сохранённому id или первый.
+  - `MainWindowViewModel`: опрос раз в 2 с, отмена и освобождение ресурсов при закрытии окна. Состояния «запускается», «работает», «не работает», «область открывается», «нет области», «нет проектов», «ошибка загрузки». Сохранение `workspacePath`/`projectId` в `desktop.json`.
+  - UI: реальные имя и логотип проекта, число задач у «Задачи», список досок, цветовой статус демона (зелёный/жёлтый/красный), меню выбора проекта, сообщение о недоступности демона.
+
+  **Проверка**
+  - `dotnet test ...Tasker.Desktop.Tests -c Release` — **45/45** (новые: парсер daemon.json, HTTP-клиент с поддельным обработчиком, пагинация, GraphQL-ошибки, переподключение, выбор области/проекта, опрос с отменой, headless-рендер с реальными данными).
+  - `dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false` — 0 ошибок; проверки `gen-design-tokens.py --check` и `gen-strings.py --check` проходят.
+  - Живой демон, TaskerNew: проект **Tasker**, **263 задачи**, статус «работает»; DentaCRM: проект **DentaCRM**, **1076 задач**, доска **«Работа»**; меню проекта открывается и содержит проект. Скриншоты: `artifacts/desktop/screenshots/live-tasker-dark-ru.png`, `live-dentacrm-boards-dark-ru.png`.
+  - Офлайн-запуск с изолированным `TASKER_HOME`: статус «не работает» красным, в центре «not running» — `artifacts/desktop/screenshots/offline-daemon-dark-en.png`.
+  - Публикация self-contained: win-x64 106,30 МБ, linux-x64 103,65 МБ; Windows smoke опубликованного exe — код 0. Полный Linux smoke в этом этапе не перезапускался (код платформенно-нейтральный, публикация linux-x64 прошла).
+
+  **Осталось на следующие задачи**
+  Списки задач/досок в основной области ещё не отрисовываются, строки досок в сайдбаре только для чтения; создание и изменение сущностей, remote Server, палитра команд, открытие папок, трей и уведомления не подключены. Опрос 2 с — временный, до live-подписок SSE. Базовые замеры памяти/CPU нужно повторить после стабилизации функционала.

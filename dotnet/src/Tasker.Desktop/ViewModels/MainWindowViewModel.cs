@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tasker.Desktop.Localization;
@@ -10,8 +11,17 @@ public partial class MainWindowViewModel : ObservableObject
 {
     private readonly DesktopSettingsStore _store;
     private readonly LocalizationService _localization;
-    private string? _workspaceName;
+    private readonly ITaskerWorkspaceSource? _workspaceSource;
     private readonly string? _systemCulture;
+    private readonly TimeSpan _pollInterval;
+    private readonly string? _fixedRequestedWorkspacePath;
+    private string? _selectedWorkspacePath;
+    private string? _workspaceName;
+    private string? _dismissedWorkspacePath;
+    private Guid? _preferredProjectId;
+    private TaskerWorkspaceSnapshot? _snapshot;
+    private CancellationTokenSource? _pollCts;
+    private Task? _pollTask;
 
     [ObservableProperty]
     private AppSection _selectedSection;
@@ -29,11 +39,21 @@ public partial class MainWindowViewModel : ObservableObject
         DesktopSettings settings,
         DesktopSettingsStore store,
         string? workspaceName = null,
-        string? systemCulture = null)
+        string? systemCulture = null,
+        ITaskerWorkspaceSource? workspaceSource = null,
+        string? requestedWorkspacePath = null,
+        TimeSpan? pollInterval = null)
     {
         _store = store;
         _workspaceName = workspaceName;
         _systemCulture = systemCulture;
+        _workspaceSource = workspaceSource;
+        _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
+            ? null
+            : requestedWorkspacePath;
+        _selectedWorkspacePath = settings.WorkspacePath;
+        _preferredProjectId = settings.ProjectId;
+        _pollInterval = pollInterval ?? TimeSpan.FromSeconds(2);
         _localization = new LocalizationService(settings.Language, systemCulture);
         _selectedSection = settings.Section;
         _selectedTheme = settings.Theme;
@@ -55,9 +75,29 @@ public partial class MainWindowViewModel : ObservableObject
 
     public string AppName => T(L10nKeys.AppName);
 
-    public string ProjectName => T(L10nKeys.ProjectNone);
+    public IReadOnlyList<TaskerProjectSummary> Projects => _snapshot?.Projects ?? [];
 
-    public string LogoLetter => T(L10nKeys.AppLogoLetter).ToUpperInvariant();
+    public IReadOnlyList<TaskerBoardSummary> Boards => _snapshot?.SelectedProject?.Boards ?? [];
+
+    public bool HasBoards => Boards.Count > 0;
+
+    public bool HasProjects => Projects.Count > 0;
+
+    public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
+
+    public string LogoLetter
+    {
+        get
+        {
+            var name = _snapshot?.SelectedProject?.Name;
+            return string.IsNullOrWhiteSpace(name)
+                ? T(L10nKeys.AppLogoLetter).ToUpperInvariant()
+                : name[..1].ToUpperInvariant();
+        }
+    }
+
+    public string TaskCountText =>
+        _snapshot?.SelectedProject?.Stats.Tasks.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 
     public string SidebarProjectTooltip => T(L10nKeys.SidebarProject);
 
@@ -89,9 +129,53 @@ public partial class MainWindowViewModel : ObservableObject
 
     public string DaemonTitle => T(L10nKeys.DaemonTitle);
 
-    public string DaemonStatusText => T(L10nKeys.DaemonStarting);
+    public TaskerDaemonState DaemonState => _snapshot?.State ?? TaskerDaemonState.Starting;
 
-    public string ContentMessage => T(L10nKeys.OverviewNoWorkspace);
+    public string DaemonStatusText => DaemonState switch
+    {
+        TaskerDaemonState.Running => T(L10nKeys.DaemonRunning),
+        TaskerDaemonState.Starting => T(L10nKeys.DaemonStarting),
+        _ => T(L10nKeys.DaemonStopped),
+    };
+
+    public bool IsDaemonRunning => DaemonState == TaskerDaemonState.Running;
+
+    public bool IsDaemonStarting => DaemonState == TaskerDaemonState.Starting;
+
+    public bool IsDaemonStopped => DaemonState is TaskerDaemonState.Stopped or TaskerDaemonState.Error;
+
+    public string ContentMessage
+    {
+        get
+        {
+            if (_workspaceSource is null)
+            {
+                return T(L10nKeys.OverviewNoWorkspace);
+            }
+
+            var snapshot = _snapshot;
+            if (snapshot is null)
+            {
+                return T(L10nKeys.LiveConnecting);
+            }
+
+            return snapshot.State switch
+            {
+                TaskerDaemonState.Starting => T(L10nKeys.LiveConnecting),
+                TaskerDaemonState.Stopped => T(L10nKeys.DaemonStopped),
+                TaskerDaemonState.Error => T(L10nKeys.OverviewLoadFailed),
+                _ when snapshot.WorkspacePath is null => T(L10nKeys.OverviewNoWorkspace),
+                _ when !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase) =>
+                    string.Equals(snapshot.WorkspaceState, "opening", StringComparison.OrdinalIgnoreCase)
+                        ? T(L10nKeys.WorkspaceOpening)
+                        : T(L10nKeys.WorkspaceFailed),
+                _ when snapshot.SelectedProject is null => T(L10nKeys.OverviewNoProjects),
+                _ => string.Empty,
+            };
+        }
+    }
+
+    public bool HasContentMessage => ContentMessage.Length > 0;
 
     public string BreadcrumbSeparator => T(L10nKeys.BreadcrumbSeparator);
 
@@ -140,6 +224,81 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool IsLanguageEn => SelectedLanguage == AppLanguage.En;
 
+    public void Start()
+    {
+        if (_workspaceSource is null || _pollTask is not null)
+        {
+            return;
+        }
+
+        _pollCts = new CancellationTokenSource();
+        _pollTask = PollAsync(_pollCts.Token);
+    }
+
+    public async Task RefreshNowAsync(CancellationToken cancellationToken = default)
+    {
+        if (_workspaceSource is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var snapshot = await _workspaceSource.RefreshAsync(
+                _fixedRequestedWorkspacePath ?? _selectedWorkspacePath,
+                _preferredProjectId,
+                cancellationToken);
+            ApplySnapshot(snapshot);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            ApplySnapshot(new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Error,
+                null,
+                null,
+                _snapshot?.WorkspaceKey,
+                _snapshot?.WorkspacePath,
+                _snapshot?.WorkspaceState,
+                _snapshot?.WorkspaceError,
+                _snapshot?.Projects ?? [],
+                null,
+                exception.Message));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var cts = _pollCts;
+        var poll = _pollTask;
+        _pollCts = null;
+        _pollTask = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+        }
+
+        if (poll is not null)
+        {
+            try
+            {
+                await poll;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        cts?.Dispose();
+        if (_workspaceSource is IAsyncDisposable disposable)
+        {
+            await disposable.DisposeAsync();
+        }
+    }
+
     [RelayCommand]
     private void SelectSection(AppSection section)
     {
@@ -167,10 +326,24 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void CloseWorkspaceTab()
     {
+        _dismissedWorkspacePath = _selectedWorkspacePath;
         _workspaceName = null;
         OnPropertyChanged(nameof(HasWorkspace));
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(WorkspaceTabTitle));
+    }
+
+    [RelayCommand]
+    private async Task SelectProjectAsync(TaskerProjectSummary project)
+    {
+        if (_preferredProjectId == project.Id)
+        {
+            return;
+        }
+
+        _preferredProjectId = project.Id;
+        SaveSettings();
+        await RefreshNowAsync();
     }
 
     partial void OnSelectedSectionChanged(AppSection value)
@@ -206,6 +379,113 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(SidebarToggleHelp));
     }
 
+    private async Task PollAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await RefreshNowAsync(cancellationToken);
+            using var timer = new PeriodicTimer(_pollInterval);
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await RefreshNowAsync(cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void ApplySnapshot(TaskerWorkspaceSnapshot snapshot)
+    {
+        var previousWorkspacePath = _selectedWorkspacePath;
+        var previousProjectId = _preferredProjectId;
+        var previousWorkspaceName = _workspaceName;
+
+        _snapshot = snapshot;
+        var settingsChanged = false;
+        if (snapshot.WorkspacePath is not null && !PathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
+        {
+            _selectedWorkspacePath = snapshot.WorkspacePath;
+            settingsChanged = true;
+        }
+
+        if (snapshot.SelectedProject is not null && _preferredProjectId != snapshot.SelectedProject.Id)
+        {
+            _preferredProjectId = snapshot.SelectedProject.Id;
+            settingsChanged = true;
+        }
+
+        if (snapshot.WorkspacePath is not null &&
+            !PathEquals(snapshot.WorkspacePath, _dismissedWorkspacePath))
+        {
+            _dismissedWorkspacePath = null;
+            _workspaceName = WorkspaceNameFromPath(snapshot.WorkspacePath);
+        }
+
+        if (settingsChanged ||
+            !PathEquals(previousWorkspacePath, _selectedWorkspacePath) ||
+            previousProjectId != _preferredProjectId)
+        {
+            SaveSettings();
+        }
+
+        OnPropertyChanged(nameof(Projects));
+        OnPropertyChanged(nameof(Boards));
+        OnPropertyChanged(nameof(HasBoards));
+        OnPropertyChanged(nameof(HasProjects));
+        OnPropertyChanged(nameof(ProjectName));
+        OnPropertyChanged(nameof(LogoLetter));
+        OnPropertyChanged(nameof(TaskCountText));
+        OnPropertyChanged(nameof(DaemonState));
+        OnPropertyChanged(nameof(DaemonStatusText));
+        OnPropertyChanged(nameof(IsDaemonRunning));
+        OnPropertyChanged(nameof(IsDaemonStarting));
+        OnPropertyChanged(nameof(IsDaemonStopped));
+        OnPropertyChanged(nameof(ContentMessage));
+        OnPropertyChanged(nameof(HasContentMessage));
+        if (previousWorkspaceName != _workspaceName || !PathEquals(previousWorkspacePath, _selectedWorkspacePath))
+        {
+            OnPropertyChanged(nameof(HasWorkspace));
+            OnPropertyChanged(nameof(WindowTitle));
+            OnPropertyChanged(nameof(WorkspaceTabTitle));
+        }
+    }
+
+    private static bool PathEquals(string? first, string? second)
+    {
+        if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
+        {
+            return string.IsNullOrWhiteSpace(first) && string.IsNullOrWhiteSpace(second);
+        }
+
+        try
+        {
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)),
+                comparison);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    private static string WorkspaceNameFromPath(string path)
+    {
+        var trimmed = Path.TrimEndingDirectorySeparator(path);
+        var name = Path.GetFileName(trimmed);
+        if (string.Equals(name, ".tasker", StringComparison.OrdinalIgnoreCase))
+        {
+            name = Path.GetFileName(Path.GetDirectoryName(trimmed));
+        }
+
+        return string.IsNullOrWhiteSpace(name) ? trimmed : name;
+    }
+
     private string T(string key) => _localization.Get(key);
 
     private void SaveSettings()
@@ -216,6 +496,8 @@ public partial class MainWindowViewModel : ObservableObject
             Language = SelectedLanguage,
             Section = SelectedSection,
             SidebarVisible = SidebarVisible,
+            WorkspacePath = _selectedWorkspacePath,
+            ProjectId = _preferredProjectId,
         });
     }
 
@@ -244,6 +526,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(DaemonTitle));
         OnPropertyChanged(nameof(DaemonStatusText));
         OnPropertyChanged(nameof(ContentMessage));
+        OnPropertyChanged(nameof(HasContentMessage));
         OnPropertyChanged(nameof(BreadcrumbSeparator));
         OnPropertyChanged(nameof(LanguageSystemLabel));
         OnPropertyChanged(nameof(LanguageRuLabel));

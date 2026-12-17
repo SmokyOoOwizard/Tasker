@@ -109,6 +109,155 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal(string.Empty, vm.WorkspaceTabTitle);
     }
 
+    [Fact]
+    public async Task Snapshot_populates_sidebar_and_persists_workspace_and_project()
+    {
+        var store = NewStore();
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var board = new TaskerBoardSummary(Guid.NewGuid(), "Roadmap");
+        var project = new TaskerProjectDetails(
+            projectId,
+            "Tasker",
+            "v1",
+            new TaskerProjectStats(263, 1, 6, 1, 3, 1, 6),
+            [board]);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            project,
+            null);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En },
+            store,
+            systemCulture: "en-US",
+            workspaceSource: source);
+
+        await vm.RefreshNowAsync();
+
+        Assert.Equal("Tasker", vm.ProjectName);
+        Assert.Equal("T", vm.LogoLetter);
+        Assert.Equal("263", vm.TaskCountText);
+        Assert.Equal("Roadmap", Assert.Single(vm.Boards).Name);
+        Assert.True(vm.HasBoards);
+        Assert.True(vm.HasProjects);
+        Assert.Equal("running", vm.DaemonStatusText);
+        Assert.True(vm.IsDaemonRunning);
+        Assert.False(vm.IsDaemonStopped);
+        Assert.Equal(string.Empty, vm.ContentMessage);
+        Assert.False(vm.HasContentMessage);
+        Assert.True(vm.HasWorkspace);
+        Assert.Equal("TaskerNew", vm.WindowTitle);
+        Assert.Equal("TaskerNew", vm.WorkspaceTabTitle);
+        var saved = store.Load();
+        Assert.Equal(@"D:\work\TaskerNew", saved.WorkspacePath);
+        Assert.Equal(projectId, saved.ProjectId);
+    }
+
+    [Fact]
+    public async Task Stopped_daemon_shows_error_state_and_message()
+    {
+        var store = NewStore();
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(TaskerWorkspaceSnapshot.Stopped("offline")));
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En },
+            store,
+            systemCulture: "en-US",
+            workspaceSource: source);
+
+        await vm.RefreshNowAsync();
+
+        Assert.Equal(TaskerDaemonState.Stopped, vm.DaemonState);
+        Assert.Equal("not running", vm.DaemonStatusText);
+        Assert.True(vm.IsDaemonStopped);
+        Assert.Equal("not running", vm.ContentMessage);
+        Assert.True(vm.HasContentMessage);
+        Assert.Equal("No projects", vm.ProjectName);
+        Assert.Equal(string.Empty, vm.TaskCountText);
+    }
+
+    [Fact]
+    public async Task Project_selection_refreshes_stats_and_persists_project_id()
+    {
+        var store = NewStore();
+        var first = new TaskerProjectSummary(Guid.NewGuid(), "Tasker", "v1");
+        var second = new TaskerProjectSummary(Guid.NewGuid(), "Demo", "v2");
+        var source = new DelegateWorkspaceSource((_, preferredId) =>
+        {
+            var selected = preferredId == second.Id ? second : first;
+            var details = new TaskerProjectDetails(
+                selected.Id,
+                selected.Name,
+                selected.Version,
+                new TaskerProjectStats(selected.Id == first.Id ? 263 : 7, 0, 6, 1, 3, 1, 6),
+                []);
+            return Task.FromResult(new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [first, second],
+                details,
+                null));
+        });
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En },
+            store,
+            systemCulture: "en-US",
+            workspaceSource: source);
+        await vm.RefreshNowAsync();
+        Assert.Equal("Tasker", vm.ProjectName);
+        Assert.Equal("263", vm.TaskCountText);
+
+        await vm.SelectProjectCommand.ExecuteAsync(second);
+
+        Assert.Equal(second.Id, source.Calls.Last().PreferredProjectId);
+        Assert.Equal("Demo", vm.ProjectName);
+        Assert.Equal("D", vm.LogoLetter);
+        Assert.Equal("7", vm.TaskCountText);
+        Assert.Equal(second.Id, store.Load().ProjectId);
+    }
+
+    [Fact]
+    public async Task Polling_refreshes_and_stops_on_dispose()
+    {
+        var calls = 0;
+        var reachedTwo = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            if (Interlocked.Increment(ref calls) >= 2)
+            {
+                reachedTwo.TrySetResult();
+            }
+
+            return Task.FromResult(TaskerWorkspaceSnapshot.Stopped());
+        });
+        var vm = new MainWindowViewModel(
+            new DesktopSettings(),
+            NewStore(),
+            workspaceSource: source,
+            pollInterval: TimeSpan.FromMilliseconds(20));
+
+        vm.Start();
+        var completed = await Task.WhenAny(reachedTwo.Task, Task.Delay(2000));
+        Assert.Same(reachedTwo.Task, completed);
+        await vm.DisposeAsync();
+        var afterDispose = Volatile.Read(ref calls);
+        await Task.Delay(100);
+
+        Assert.Equal(afterDispose, Volatile.Read(ref calls));
+        Assert.True(source.Disposed);
+    }
+
     [Theory]
     [InlineData(new[] { "--workspace", @"C:\work\TaskerNew\.tasker" }, "TaskerNew", false)]
     [InlineData(new[] { "--smoke-test" }, null, true)]
@@ -126,6 +275,35 @@ public sealed class MainWindowViewModelTests : IDisposable
         if (Directory.Exists(_directory))
         {
             Directory.Delete(_directory, recursive: true);
+        }
+    }
+
+    private sealed class DelegateWorkspaceSource : ITaskerWorkspaceSource, IAsyncDisposable
+    {
+        private readonly Func<string?, Guid?, Task<TaskerWorkspaceSnapshot>> _refresh;
+
+        public DelegateWorkspaceSource(Func<string?, Guid?, Task<TaskerWorkspaceSnapshot>> refresh)
+        {
+            _refresh = refresh;
+        }
+
+        public List<(string? WorkspacePath, Guid? PreferredProjectId)> Calls { get; } = [];
+
+        public bool Disposed { get; private set; }
+
+        public Task<TaskerWorkspaceSnapshot> RefreshAsync(
+            string? preferredWorkspacePath,
+            Guid? preferredProjectId,
+            CancellationToken cancellationToken = default)
+        {
+            Calls.Add((preferredWorkspacePath, preferredProjectId));
+            return _refresh(preferredWorkspacePath, preferredProjectId);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
         }
     }
 }

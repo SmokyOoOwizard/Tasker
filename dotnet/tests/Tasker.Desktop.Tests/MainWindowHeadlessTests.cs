@@ -107,4 +107,91 @@ public sealed class MainWindowHeadlessTests
             }
         }
     }
+
+    [AvaloniaFact]
+    public async Task Sidebar_shows_real_project_task_count_and_boards_from_source()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-live-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(263, 2, 6, 1, 3, 1, 6),
+                    [
+                        new TaskerBoardSummary(Guid.NewGuid(), "Roadmap"),
+                        new TaskerBoardSummary(Guid.NewGuid(), "Sprint"),
+                    ]),
+                null);
+            var source = new FixedWorkspaceSource(snapshot);
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1));
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("Tasker", texts);
+            Assert.Contains("263", texts);
+            Assert.Contains("Roadmap", texts);
+            Assert.Contains("Sprint", texts);
+            Assert.DoesNotContain("No projects", texts);
+            Assert.DoesNotContain("No open workspace", texts);
+            Assert.Equal("TaskerNew", window.Title);
+            Assert.Contains("running", window.FindControl<Grid>("DaemonStatusRow")!.Classes);
+            Assert.True(window.FindControl<ItemsControl>("BoardItems")!.IsVisible);
+            Assert.Equal("263", window.FindControl<TextBlock>("TaskCountText")!.Text);
+            Assert.Equal(projectId, store.Load().ProjectId);
+            var projectMenu = Assert.IsType<MenuFlyout>(
+                window.FindControl<Button>("ProjectSwitcherButton")!.Flyout);
+            var projectItem = Assert.IsType<MenuItem>(Assert.Single(projectMenu.Items));
+            Assert.Equal("Tasker", projectItem.Header);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource
+    {
+        private readonly TaskerWorkspaceSnapshot _snapshot;
+
+        public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot)
+        {
+            _snapshot = snapshot;
+        }
+
+        public Task<TaskerWorkspaceSnapshot> RefreshAsync(
+            string? preferredWorkspacePath,
+            Guid? preferredProjectId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(_snapshot);
+        }
+    }
 }

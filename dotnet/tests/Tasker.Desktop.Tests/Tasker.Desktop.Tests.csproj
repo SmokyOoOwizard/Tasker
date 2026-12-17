@@ -8,6 +8,9 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <RootNamespace>Tasker.Desktop.Tests</RootNamespace>
+    <!-- xUnit1051 asks to pass TestContext.Current.CancellationToken to every async call.
+         These desktop tests are short and deliberately use their own timeouts. -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

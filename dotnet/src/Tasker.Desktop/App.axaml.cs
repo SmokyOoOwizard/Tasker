@@ -24,7 +24,13 @@ public partial class App : Application
         {
             var options = DesktopLaunchOptions.Parse(desktop.Args ?? []);
             var store = new DesktopSettingsStore();
-            var viewModel = new MainWindowViewModel(store.Load(), store, options.WorkspaceName);
+            var workspaceSource = new TaskerWorkspaceConnection();
+            var viewModel = new MainWindowViewModel(
+                store.Load(),
+                store,
+                workspaceName: options.WorkspaceName,
+                workspaceSource: workspaceSource,
+                requestedWorkspacePath: options.WorkspacePath);
 
             ThemeManager.Apply(viewModel.SelectedTheme);
             viewModel.ThemeChanged += (_, theme) => ThemeManager.Apply(theme);
