@@ -1,0 +1,13 @@
+formatVersion: 13
+id: f633b580-2d79-4ebb-88bb-e4eaae7a056e
+taskId: 24179112-5b5a-4774-b981-c577dd5cfb08
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T09:57:58.2426378+00:00
+body: |-
+  TSK-302 готова к проверке. Commit `fca5baaa`; merge `5c80d7ee`; финальный эпик — 585/585 тестов, 1216 ключей.
+
+  Реализовано: REST-методы агентов/токенов/пользователей — CreateAgentAsync (`POST /api/agents`), UpdateAgentAsync (`PATCH /api/agents/{id}` username/rights/version), DeleteAgentAsync (`DELETE ?version=`), CreateAgentTokenAsync (`POST .../tokens {name,expiresAt}`), RevokeAgentTokenAsync, UpdateUserAsync, ChangeUserPasswordAsync; `GetAdminDataAsync` читает GraphQL `me` (server-only → Me=null, TokensAvailable=false). Админ-панель: action-кнопки/секции, Tasker-диалог `AdminDialogOverlay` (create/rename/rights/delete/issue-token/revoke), TaskerCheckBoxTheme, busy, ошибки/409 с перечитыванием/повтором, одинразовый секрет токена + Copy/Dismiss, revoke подтверждение; локальный профиль — редактирование `userName` в settings.json (LocalProfileStore, атомарная запись, битый JSON не перезаписывает). UI покрыт headless (create/rename/rights/delete/Esc/Enter/tokenes/profile), 14 новых тестов (2 client,1 connection,5 VM,4 LocalProfileStore,2 headless) → 554 на ветке.
+
+  Локально доступны/живые: админ-панель показывает действия «Права/Переименовать/Удалить/Создать агента» и локальный профиль; открыл «Создать агента» — Tasker-диалог с фокусом/полем/кнопками, отменил; полный live create/delete не выполнял (данные не мутировал, headless покрывает). Server-only: `me`, agentTokens, смена пароля; секция токенов показывает «Токены доступны только на сервере», профиль — note «Аккаунт, почта и пароль доступны только на сервере»; серверный UI профиля (username/email/пароль) ограничен отсутствием remote-подключения (TSK-303), клиентский слой готов. Не перенесены MCP-команда подключения агента, страницы проблем/демона. LocalProfileStore без межпроцессной блокировки (read-modify-write). Задача — Review.

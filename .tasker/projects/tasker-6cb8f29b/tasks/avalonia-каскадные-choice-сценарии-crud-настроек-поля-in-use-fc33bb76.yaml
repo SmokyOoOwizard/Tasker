@@ -1,0 +1,11 @@
+formatVersion: 13
+id: fc33bb76-586d-4c00-bc7a-2c95e9132533
+title: 'Avalonia: каскадные choice-сценарии CRUD настроек (поля, in-use, link types)'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-17T09:57:31.1522676+00:00
+updatedAt: 2026-12-17T09:57:31.1522676+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 308
+description: 'Родитель: TSK-261. Ограничения TSK-300: API при смене типа/multiple/enum поля может требовать clearUnconvertible/several: keepFirst|clear и mapping старых enum-значений; удаление поля типа с значениями требует keep as extra/clear; удаление используемых status/enum/values/field/link-type требует reassign/clear; направленный link type нельзя превратить в undirected. Реализовать эти choice-шаги в UI/клиенте с тестами и live-проверкой.'

@@ -2,9 +2,9 @@ formatVersion: 13
 id: 38c598fc-9c8d-490d-a938-959da1e55e10
 title: 'Avalonia: индикатор live-соединения и отключение polling при активном SSE'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
 createdAt: 2026-12-17T06:55:03.2393348+00:00
-updatedAt: 2026-12-17T09:05:50.7691904+00:00
+updatedAt: 2026-12-17T09:58:05.9774003+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 299
