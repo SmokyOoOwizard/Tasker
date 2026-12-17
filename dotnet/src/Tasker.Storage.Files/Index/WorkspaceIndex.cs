@@ -99,6 +99,8 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     // Тестовый крючок для проверки, что между транзакциями большой сверки другой процесс получает index.lock.
     // В production не устанавливается.
     internal static Func<int, CancellationToken, Task>? AfterRescanBatchForTests;
+    /// <summary>Число обходов файлов на диске для регрессионных тестов.</summary>
+    internal int DiskScans { get; private set; }
 
     public event Action<IReadOnlyList<WorkspaceFileChange>>? Changed;
 
@@ -280,6 +282,13 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     {
         await EnsureReady();
         await Sync(paths, ct, external: true);
+    }
+
+    /// <summary>Сверка перед записью всегда сообщает клиентам о проверенной папке.</summary>
+    internal async Task RefreshForExclusive(IReadOnlyCollection<string> paths, CancellationToken ct = default)
+    {
+        await EnsureReady();
+        await Sync(paths, ct, external: true, notifyOwnScopes: true);
     }
 
     /// <summary>
@@ -533,7 +542,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     /// Сверяет индекс с диском внутри указанных путей: удаляет записи о пропавших файлах
     /// и перечитывает новые и изменившиеся (по размеру и времени изменения). Одна транзакция.
     /// </summary>
-    private Task<(int Updated, int Removed)> Sync(IReadOnlyCollection<string> paths, CancellationToken ct, bool external = false) =>
+    private Task<(int Updated, int Removed)> Sync(IReadOnlyCollection<string> paths, CancellationToken ct, bool external = false, bool notifyOwnScopes = false) =>
         FileLock.Run(directory.IndexLock, async () =>
         {
             var scopes = paths.Select(Relative).Distinct().ToArray();
@@ -591,7 +600,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
                 var now = DateTime.UtcNow;
                 foreach (var scope in scopes)
                 {
-                    if (!(ownWrites.TryGetValue(scope, out var written) && now - written < OwnWriteWindow) && changed.All(x => x.Path != scope))
+                    if ((notifyOwnScopes || !(ownWrites.TryGetValue(scope, out var written) && now - written < OwnWriteWindow)) && changed.All(x => x.Path != scope))
                     {
                         var id = indexed.TryGetValue(scope, out var file) ? IdOf(file.Id) : null;
                         changed.Add(new WorkspaceFileChange(scope, id, ProjectOf(scope, folders)));
@@ -649,6 +658,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 
     private Dictionary<string, DiskFile> ScanDisk(string[] scopes, ProjectFolders folders)
     {
+        DiskScans++;
         var result = new Dictionary<string, DiskFile>();
         foreach (var scope in scopes)
         {

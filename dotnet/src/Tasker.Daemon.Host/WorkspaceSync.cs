@@ -23,11 +23,24 @@ internal sealed class WorkspaceSync : IAsyncDisposable
     private readonly WorkspaceRegistry registry;
     private readonly DaemonRuntimeState state;
     private readonly int port;
+    internal Func<string, Task>? TestHook { get; set; }
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, (WorkspaceLease Lease, WorkspaceEntry Entry)> _open = new();
     private readonly Dictionary<string, string> _failed = new();
     // Последнее сообщенное состояние серий по областям: в лог пишем, только когда оно изменилось.
     private readonly Dictionary<string, string> _reported = new();
+    // Последнее сообщенное состояние форматов файлов по областям: в лог пишем, только когда оно изменилось.
+    private readonly Dictionary<string, (int Old, int Newer)> _formatsReported = new();
+    // Проверка форматов запускается при открытии области ровно раз. Read-only endpoint только ждёт эту task,
+    // не повторяя тяжёлую сверку файлов, серий и dry-run миграцию из /daemon/sync.
+    private readonly object _formatChecksGate = new();
+    private sealed class FormatState(Task<(int Old, int Newer)> check)
+    {
+        public Task<(int Old, int Newer)> Check = check;
+        public readonly SemaphoreSlim SyncGate = new(1, 1);
+        public bool Active = true;
+    }
+    private readonly Dictionary<string, FormatState> _formatChecks = new();
     private readonly HashSet<string> _unsupportedReported = new();
     private readonly Dictionary<string, DateTimeOffset> _lastCacheReconciles = new();
     private readonly Dictionary<string, IWorkspaceWatchStatus> _watchStatuses = new();
@@ -77,22 +90,77 @@ internal sealed class WorkspaceSync : IAsyncDisposable
     public async Task<SyncResult?> Sync(WorkspaceLocation location, CancellationToken ct)
     {
         WorkspaceLease lease;
+        FormatState generation;
         await _gate.WaitAsync(ct);
         try
         {
             if (_disposed || !_open.TryGetValue(location.Id, out var open))
                 return null;
-            lease = open.Lease;
+            lease = await registry.Open(location, ct);
+            lock (_formatChecksGate)
+                generation = _formatChecks[location.Id];
         }
         finally
         {
             _gate.Release();
         }
 
-        var problems = await lease.Sync(SyncResult.ProblemsShown, ct);
-        var series = await ComputeSeries(lease, ct);
-        Report(location.Id, location.Path, series);
-        return new SyncResult(location.Path, problems?.TotalCount ?? 0, problems?.Data ?? []) { Series = series };
+        await using var heldLease = lease;
+        await generation.SyncGate.WaitAsync(ct);
+        try
+        {
+            lock (_formatChecksGate)
+                if (!generation.Active) return null;
+            var problems = await lease.Sync(SyncResult.ProblemsShown, ct);
+            var series = await ComputeSeries(lease, ct);
+            var formats = await CheckFormats(lease, ct);
+            if (TestHook is { } syncHook) await syncHook("sync");
+            lock (_formatChecksGate)
+            {
+                if (!generation.Active) return null;
+                generation.Check = Task.FromResult(formats);
+                Report(location.Id, location.Path, series);
+                ReportFormats(location.Id, location.Path, formats);
+            }
+            return new SyncResult(location.Path, problems?.TotalCount ?? 0, problems?.Data ?? [])
+            {
+                Series = series,
+                OldFormatCount = formats.Old,
+                NewerFormatCount = formats.Newer
+            };
+        }
+        finally { generation.SyncGate.Release(); }
+    }
+
+    /// <summary>
+    /// Возвращает результат проверки форматов, начатой при открытии области. Ожидание не запускает новую проверку:
+    /// клиент может безопасно вызвать метод одновременно с открытием области.
+    /// </summary>
+    public async Task<WorkspaceFormatCounts?> GetFormats(WorkspaceLocation location, CancellationToken ct)
+    {
+        FormatState? generation;
+        Task<(int Old, int Newer)> check;
+        lock (_formatChecksGate)
+        {
+            if (!_formatChecks.TryGetValue(location.Id, out generation)) return null;
+            check = generation.Check;
+        }
+        try
+        {
+            var formats = await check.WaitAsync(ct);
+            if (TestHook is { } readHook) await readHook("get");
+            lock (_formatChecksGate)
+            {
+                if (!generation.Active) return null;
+                // A sync may have replaced the initial task while this reader was waiting.
+                if (generation.Check != check) return null;
+                return new WorkspaceFormatCounts(location.Path, formats.Old, formats.Newer);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     public async Task<SearchResult?> Search(WorkspaceLocation location, SearchRequest request, CancellationToken ct)
@@ -126,6 +194,27 @@ internal sealed class WorkspaceSync : IAsyncDisposable
         {
             return [new ProjectSeriesHealth(Guid.Empty, "(workspace)", [], [], 0, 0, $"cannot check the series: {e.Message}")];
         }
+    }
+
+    private static async Task<(int Old, int Newer)> CheckFormats(WorkspaceLease lease, CancellationToken ct)
+    {
+        var report = await lease.Resolve<IFileMigration>().Run(new MigrationOptions(DryRun: true), ct);
+        return (report.Migrated.Length, report.Newer.Length);
+    }
+
+    private void ReportFormats(string id, string path, (int Old, int Newer) formats)
+    {
+        lock (_formatsReported)
+        {
+            if (_formatsReported.TryGetValue(id, out var reported) && reported == formats)
+                return;
+            _formatsReported[id] = formats;
+        }
+
+        if (formats.Old > 0)
+            Log.Warning("Workspace {Path}: {Count} file(s) are in an old format: run 'tasker migrate'", path, formats.Old);
+        if (formats.Newer > 0)
+            Log.Warning("Workspace {Path}: {Count} file(s) use a newer format: update Tasker", path, formats.Newer);
     }
 
     /// <summary>
@@ -251,6 +340,11 @@ internal sealed class WorkspaceSync : IAsyncDisposable
             _disposed = true;
             foreach (var id in _watchStatuses.Keys.ToArray())
                 UnsubscribeWatchStatus(id);
+            lock (_formatChecksGate)
+            {
+                foreach (var generation in _formatChecks.Values) generation.Active = false;
+                _formatChecks.Clear();
+            }
             foreach (var (lease, _) in _open.Values)
                 await lease.DisposeAsync();
             _open.Clear();
@@ -273,18 +367,24 @@ internal sealed class WorkspaceSync : IAsyncDisposable
         {
             Log.Information("Workspace removed from MCP: {Path}", _open[id].Entry.Path);
             UnsubscribeWatchStatus(id);
+            lock (_formatChecksGate)
+            {
+                if (_formatChecks.Remove(id, out var generation)) generation.Active = false;
+            }
             await _open[id].Lease.DisposeAsync();
             _open.Remove(id);
             _lastCacheReconciles.Remove(id);
             lock (_reported)
                 _reported.Remove(id);
+            lock (_formatsReported)
+                _formatsReported.Remove(id);
         }
         foreach (var id in _failed.Keys.Where(x => !ids.Contains(x)).ToArray())
             _failed.Remove(id);
 
         Publish(opening: wanted.Where(x => !_open.ContainsKey(x.Location.Id)).Select(x => x.Location.Id).ToHashSet());
 
-        var opened = new List<WorkspaceLocation>();
+        var opened = new List<(WorkspaceLocation Location, Task<(int Old, int Newer)> FormatCheck)>();
         foreach (var (entry, location) in wanted.Where(x => !_open.ContainsKey(x.Location.Id)))
         {
             try
@@ -303,7 +403,11 @@ internal sealed class WorkspaceSync : IAsyncDisposable
                 // Lifecycle выполнил первую полную сверку до успешного открытия области.
                 _lastCacheReconciles[location.Id] = DateTimeOffset.UtcNow;
                 _failed.Remove(location.Id);
-                opened.Add(location);
+                // Начинаем сразу, до публикации Open. GET /daemon/formats лишь ждёт этот single-flight task.
+                var formatCheck = CheckFormats(lease, CancellationToken.None);
+                lock (_formatChecksGate)
+                    _formatChecks[location.Id] = new FormatState(formatCheck);
+                opened.Add((location, formatCheck));
                 Log.Information("Workspace available through MCP: {Path}, argument workspace=\"{Key}\" (address {Url})", location.Path, lease.Key, McpRegistration.LocalUrl(port));
             }
             catch (Exception e)
@@ -318,11 +422,13 @@ internal sealed class WorkspaceSync : IAsyncDisposable
         Publish(opening: []);
 
         // Состояние серий сообщаем после открытия, когда статус уже опубликован: сверка серий не задерживает готовность.
-        foreach (var location in opened)
+        foreach (var (location, formatCheck) in opened)
         {
             try
             {
-                Report(location.Id, location.Path, await ComputeSeries(_open[location.Id].Lease, CancellationToken.None));
+                var lease = _open[location.Id].Lease;
+                Report(location.Id, location.Path, await ComputeSeries(lease, CancellationToken.None));
+                ReportFormats(location.Id, location.Path, await formatCheck);
             }
             catch (Exception e)
             {
