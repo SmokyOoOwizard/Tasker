@@ -10,32 +10,58 @@ final class TaskDrafts {
     var isEmpty: Bool { values.isEmpty }
 
     func text(task: UUID, slot: String) -> String? {
-        values[key(task, slot)]
+        text(owner: task.uuidString, slot: slot)
+    }
+
+    func text(owner: String, slot: String) -> String? {
+        values[key(owner, slot)]
     }
 
     func set(_ text: String?, task: UUID, slot: String) {
-        values[key(task, slot)] = text
+        set(text, owner: task.uuidString, slot: slot)
     }
 
-    private func key(_ task: UUID, _ slot: String) -> String {
-        task.uuidString + "/" + slot
+    func set(_ text: String?, owner: String, slot: String) {
+        values[key(owner, slot)] = text
+    }
+
+    /// Drops every slot that belongs to an owner (a task card or a task-creation context).
+    func clear(owner: String) {
+        let prefix = owner + "/"
+        values = values.filter { !$0.key.hasPrefix(prefix) }
+    }
+
+    private func key(_ owner: String, _ slot: String) -> String {
+        owner + "/" + slot
     }
 }
 
 @MainActor
 struct TaskDraftSlot {
     let drafts: TaskDrafts
-    let task: UUID
+    let owner: String
     let slot: String
 
-    var text: String? { drafts.text(task: task, slot: slot) }
+    init(drafts: TaskDrafts, task: UUID, slot: String) {
+        self.drafts = drafts
+        self.owner = task.uuidString
+        self.slot = slot
+    }
+
+    init(drafts: TaskDrafts, owner: String, slot: String) {
+        self.drafts = drafts
+        self.owner = owner
+        self.slot = slot
+    }
+
+    var text: String? { drafts.text(owner: owner, slot: slot) }
 
     var list: [String]? {
         text.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) }
     }
 
     func set(_ text: String?) {
-        drafts.set(text, task: task, slot: slot)
+        drafts.set(text, owner: owner, slot: slot)
     }
 
     func set(list: [String]?) {
