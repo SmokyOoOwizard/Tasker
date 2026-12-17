@@ -53,6 +53,9 @@ internal abstract class FileModel
 /// <see cref="ProjectFolders"/>) вместо полного Guid; содержимое файлов то же. Старый Tasker такую папку не узнаёт и молча потерял бы
 /// проект целиком, поэтому версия поднята: <c>tasker migrate</c> переименовывает папки и записывает версию и в <c>project.yaml</c>, а
 /// проект, записанный новым Tasker, старый покажет как «более нового формата».</item>
+/// <item><b>14</b> — у задачи появился необязательный <c>createdBy</c> (id автора, <c>tasks/</c>); в прежних файлах его нет.
+/// Старый Tasker прочитал бы их как неизвестные и стёр бы при первой же правке задачи, поэтому версия поднята: такие файлы он покажет как
+/// «более нового формата».</item>
 /// </list>
 /// <para>
 /// Правила. Tasker читает все версии до <see cref="Current"/> (шаги <see cref="Steps"/> приводят текст к текущему формату в памяти,
@@ -64,7 +67,7 @@ internal abstract class FileModel
 /// </summary>
 internal static partial class FormatVersions
 {
-    public const int Current = 13;
+    public const int Current = 14;
 
     /// <summary>
     /// Шаги миграции: <c>To</c> — версия, в которую шаг приводит файл; <c>Apply</c> — преобразование текста YAML (и выставление версии).
@@ -94,7 +97,9 @@ internal static partial class FormatVersions
         (10, text => SetVersion(text, 10)),
         (11, text => SetVersion(text, 11)),
         (12, text => SetVersion(text, 12)),
-        (13, text => SetVersion(text, 13))
+        (13, text => SetVersion(text, 13)),
+        // 13 → 14: содержимое то же (у задачи появился необязательный createdBy; в старых файлах его просто нет).
+        (14, text => SetVersion(text, 14))
     ];
 
     // \r?: у файлов с окончаниями строк Windows (autocrlf) перед концом строки стоит \r, а $ в .NET срабатывает только перед \n.

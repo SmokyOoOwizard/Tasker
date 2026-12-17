@@ -418,6 +418,7 @@ struct GraphQLSettingsSource: SettingsSource {
         case .bool: .bool
         case .date: .date
         case .enum: ._enum
+        case .person: .person
         }
     }
 }

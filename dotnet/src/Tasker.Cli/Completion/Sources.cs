@@ -226,6 +226,8 @@ internal static class Sources
             { Type: FieldType.Bool } => ["true", "false"],
             { Type: FieldType.Enum, EnumId: { } enumId } =>
                 (await x.Get<FieldEnumService>().GetAll(project, x.Ct)).Where(e => e.Id == enumId).SelectMany(e => e.Values).Select(v => v.Name),
+            { Type: FieldType.Person } =>
+                (await x.Get<IUserStorage>().GetRange(null, new Page(0, Page.MaxLimit), x.Ct)).Data.Select(u => u.Username),
             _ => []
         };
         return values.Select(v => $"{typed}{prefix}{v}");

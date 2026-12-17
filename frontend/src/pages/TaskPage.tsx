@@ -1,0 +1,150 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { useSession } from '../auth'
+import { api } from '../api'
+import PersonCombobox from '../components/PersonCombobox'
+import Avatar from '../components/Avatar'
+import { StatusChip } from '../components/ui'
+import { useAction } from '../hooks/useAction'
+import { useLoad } from '../hooks/useLoad'
+import { useT } from '../i18n'
+import { loadPersonPeople, loadProjectSettings, loadTaskDetail } from '../reads'
+import type { TaskFieldView } from '../types'
+import { isDesktop } from '../workspace'
+import '../styles/forms.css'
+import '../styles/settings.css'
+import '../styles/task-fields.css'
+
+export default function TaskPage() {
+  const t = useT()
+  const { projectId, taskId } = useParams()
+  const base = `/projects/${projectId}`
+  const me = useSession()?.user
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const detail = useLoad(() => loadTaskDetail(projectId!, taskId!), [projectId, taskId])
+  const settings = useLoad(() => loadProjectSettings(projectId!), [projectId])
+  const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
+  const reload = () => {
+    detail.reload()
+    settings.reload()
+  }
+  const { busy, error, run } = useAction(reload)
+
+  const task = detail.data
+  const loadError = detail.error ?? settings.error
+  if (!task) {
+    return (
+      <div className="page page-wide">
+        <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
+        {loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>}
+      </div>
+    )
+  }
+
+  const status = settings.data?.statuses.find((item) => item.id === task.statusId)
+  const type = settings.data?.taskTypes.find((item) => item.id === task.typeId)
+  const options = people.data ?? []
+  const author = task.createdBy ? options.find((item) => item.id === task.createdBy) : undefined
+  const authorName = author?.username ?? (task.createdBy ? t('web.tasks.authorUnknown') : '—')
+  const catalogLabel = isDesktop ? t('web.person.localUsers') : t('web.person.members')
+
+  const clearFieldError = (fieldId: string) =>
+    setFieldErrors((previous) => (fieldId in previous ? Object.fromEntries(Object.entries(previous).filter(([id]) => id !== fieldId)) : previous))
+
+  const changeField = (field: TaskFieldView, next: string[]) => {
+    clearFieldError(field.fieldId)
+    if (field.required && next.length === 0) {
+      detail.mutate((value) =>
+        value
+          ? { ...value, fieldViews: value.fieldViews.map((item) => (item.fieldId === field.fieldId ? { ...item, values: next } : item)) }
+          : value,
+      )
+      setFieldErrors((previous) => ({ ...previous, [field.fieldId]: t('web.person.required', field.name) }))
+      return
+    }
+    void run(() =>
+      api(`${base}/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: { version: task.version, fields: { values: [{ fieldId: field.fieldId, values: next }] } },
+      }),
+    )
+  }
+
+  return (
+    <div className="page page-wide">
+      <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
+      {error && <div className="error-message">{error}</div>}
+
+      <div className="task-detail">
+        <section className="card task-main">
+          <h1 className="page-title">{task.title}</h1>
+          {task.description ? <p className="task-description">{task.description}</p> : null}
+
+          <div className="task-author">
+            <span className="task-author-label">{t('web.tasks.author')}</span>
+            <span className="task-author-value">
+              <Avatar name={author?.username} className="task-author-avatar" />
+              <span>{authorName}</span>
+              <span className="task-readonly">{t('web.tasks.authorReadonly')}</span>
+            </span>
+          </div>
+        </section>
+
+        <aside className="card task-properties">
+          <h2 className="task-section-title">{t('web.tasks.propertiesTitle')}</h2>
+          <div className="task-property">
+            <span className="task-property-label">{t('web.tasks.colStatus')}</span>
+            <span className="task-property-value"><StatusChip status={status} /></span>
+          </div>
+          <div className="task-property">
+            <span className="task-property-label">{t('web.tasks.colType')}</span>
+            <span className="task-property-value">{type?.name ?? '—'}</span>
+          </div>
+
+          <div className="task-fields">
+            <h2 className="task-section-title">{t('web.tasks.fieldsTitle')}</h2>
+            {task.fieldViews.length === 0 ? (
+              <p className="muted">{t('web.tasks.noFields')}</p>
+            ) : (
+              task.fieldViews.map((field) => {
+                const fieldError = fieldErrors[field.fieldId]
+                const errorId = `task-field-${field.fieldId}-error`
+                return (
+                  <div className="task-field" key={field.fieldId}>
+                    <label className="task-field-label" htmlFor={`task-field-${field.fieldId}`}>
+                      {field.name}
+                      {field.required && <span className="task-field-required"> *</span>}
+                    </label>
+                    {field.type === 'person' ? (
+                      <PersonCombobox
+                        fieldName={field.name}
+                        controlId={`task-field-${field.fieldId}`}
+                        values={field.values}
+                        texts={field.texts}
+                        options={options}
+                        multiple={field.multiple}
+                        required={field.required}
+                        invalid={!!fieldError}
+                        disabled={busy}
+                        currentUserId={me?.id}
+                        catalogLabel={catalogLabel}
+                        describedBy={fieldError ? errorId : undefined}
+                        onChange={(next) => changeField(field, next)}
+                      />
+                    ) : (
+                      <div className="task-field-value">
+                        {field.texts.length > 0 ? field.texts.join(', ') : field.values.length > 0 ? field.values.join(', ') : '—'}
+                      </div>
+                    )}
+                    {fieldError && <div className="task-field-error" id={errorId}>{fieldError}</div>}
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}

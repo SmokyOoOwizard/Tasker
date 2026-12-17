@@ -578,7 +578,7 @@ internal static partial class Flows
         }
     }
 
-    private static readonly string[] FieldTypes = ["bool", "date", "enum", "float", "int", "string"];
+    private static readonly string[] FieldTypes = ["bool", "date", "enum", "float", "int", "person", "string"];
 
     private static List<Item> TypeItems() => FieldTypes.Select(t => new Item(t, t)).ToList();
 

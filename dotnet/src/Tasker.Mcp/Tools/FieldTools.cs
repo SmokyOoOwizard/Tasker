@@ -32,7 +32,7 @@ public static class FieldTools
 
     [McpServerTool(Name = "list_fields", ReadOnly = true)]
     [Description(
-        "Lists the field catalog of a project by name. A field has a name, a value `type` (string, int, float, bool, date, enum), " +
+        "Lists the field catalog of a project by name. A field has a name, a value `type` (string, int, float, bool, date, enum, person), " +
         "`multiple` (several values) and, for enum, `enumId`. Paged: offset/limit (limit 1-200, default 50); the result has totalCount.")]
     public static Task<ListDto<FieldDefinition>> ListFields(
         ProjectService projects, FieldService fields, Guid projectId, int offset = 0, int limit = Page.DefaultLimit, CancellationToken ct = default) =>
@@ -53,7 +53,7 @@ public static class FieldTools
 
     [McpServerTool(Name = "create_field")]
     [Description(
-        "Creates a field in the catalog. type: string, int, float, bool, date or enum. multiple: the field may hold several values (default: one). " +
+        "Creates a field in the catalog. type: string, int, float, bool, date, enum or person (a user reference: user id or username; server — project members only). multiple: the field may hold several values (default: one). " +
         "A field of type enum needs `enumId` (an enum of this project, see list_enums); other types must not have one. " +
         "The name is unique in the project (fails with [in_use] if taken). Type, `multiple` and enum can be changed later with update_field. " +
         "A new field is not used anywhere yet: connect it to a task type with the `fields` parameter of create_task_type/update_task_type, " +
@@ -71,7 +71,7 @@ public static class FieldTools
     [Description(
         "Changes a field: its name, `type`, `multiple` and enum (`enumId`); null keeps. The values already chosen in tasks are converted atomically " +
         "(all values and the field, or nothing). Allowed type changes: any type to string (the value becomes text; for enum its name), int to float, " +
-        "string to int/float/bool/date (every value must parse) or to enum (matched by name); enum to another enum (`enumId`; matched by name). " +
+        "string to int/float/bool/date (every value must parse), to enum (matched by name) or to person (a username or user id); enum to another enum (`enumId`; matched by name). " +
         "Other changes (e.g. float to int) are refused: go through string. A field that becomes enum needs `enumId`; one that stops being enum must not pass it. " +
         "`multiple`: one to several makes the value a list; several to one needs a choice for tasks having several values. " +
         "If tasks are affected and their values cannot be kept as they are, the call fails with [in_use] giving the number of tasks (and example values); " +

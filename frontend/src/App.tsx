@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router'
 import { updateSessionUser, useSession } from './auth'
 import { useT } from './i18n'
 import ProjectsProvider from './components/ProjectsProvider'
@@ -10,18 +10,22 @@ import NewProjectPage from './pages/NewProjectPage'
 import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import TasksPage from './pages/TasksPage'
+import TaskPage from './pages/TaskPage'
 import { lastProject, rememberProject, useProjects } from './projects'
 import { loadMe } from './reads'
 import { isDesktop, workspaceBase } from './workspace'
 import './styles/pages.css'
 
 function Layout() {
+  const agentsRoute = useLocation().pathname === '/profile/agents'
   return (
     <ProjectsProvider>
+      <div className={agentsRoute ? "app-layout agents-layout" : "app-layout"}>
       <Sidebar />
       <main className="app-content">
         <Outlet />
       </main>
+      </div>
     </ProjectsProvider>
   )
 }
@@ -72,6 +76,7 @@ function App() {
           <Route path="projects/:projectId" element={<ProjectRoute />}>
             <Route index element={<Navigate to="tasks" replace />} />
             <Route path="tasks" element={<TasksPage />} />
+            <Route path="tasks/:taskId" element={<TaskPage />} />
             <Route path="boards" element={<BoardsPage />} />
             <Route path="settings" element={<Navigate to="statuses" replace />} />
             <Route path="settings/:tab" element={<SettingsPage />} />

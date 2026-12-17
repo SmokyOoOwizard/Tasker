@@ -16,6 +16,8 @@ internal class WriteScope(TaskerDirectory directory, WorkspaceIndex index) : IWr
     private static readonly AsyncLocal<ImmutableHashSet<string>?> Active = new();
     private static readonly ImmutableHashSet<string> NoActive = ImmutableHashSet.Create<string>(PathRules.Comparer);
 
+    public bool IsInside => Active.Value is { Count: > 0 };
+
     public async Task<T> Exclusive<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default)
     {
         var key = Path.GetFullPath(directory.WriteLock) + ":" + projectId;
