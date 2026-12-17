@@ -31,6 +31,28 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         int limit,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskListData> QueryTaskListFirstPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int limit,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskListPage> QueryTaskListPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskQueryAnalysis?> AnalyzeTaskQueryAsync(
+        string workspaceKey,
+        Guid projectId,
+        string text,
+        int? cursor = null,
+        CancellationToken cancellationToken = default);
+
     IAsyncEnumerable<TaskerLiveEvent> WatchWorkspaceChangesAsync(
         string workspaceKey,
         CancellationToken cancellationToken = default);

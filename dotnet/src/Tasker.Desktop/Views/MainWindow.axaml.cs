@@ -343,6 +343,28 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnTaskListQueryKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            if (viewModel.ApplyTaskListQueryCommand.CanExecute(null))
+            {
+                e.Handled = true;
+                viewModel.ApplyTaskListQueryCommand.Execute(null);
+            }
+        }
+        else if (e.Key == Key.Escape && viewModel.HasTaskListQueryDraft)
+        {
+            e.Handled = true;
+            viewModel.ClearTaskListQueryCommand.Execute(null);
+        }
+    }
+
     private void OnCopyTextRequested(string text)
     {
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;

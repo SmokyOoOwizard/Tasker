@@ -203,6 +203,112 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             limit);
     }
 
+    public async Task<TaskerTaskListData> QueryTaskListFirstPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit <= 0)
+        {
+            limit = PageSize;
+        }
+
+        var (statuses, statusSets, series) = await QueryTaskListVocabularyAsync(
+            workspaceKey, projectId, cancellationToken).ConfigureAwait(false);
+        var page = await QueryTasksPageAsync(workspaceKey, projectId, 0, limit, cancellationToken, query)
+            .ConfigureAwait(false);
+        return new TaskerTaskListData(
+            statuses,
+            statusSets,
+            series,
+            page.Data.Select(MapTaskSummary).ToArray(),
+            page.TotalCount);
+    }
+
+    public async Task<TaskerTaskListPage> QueryTaskListPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        if (offset < 0)
+        {
+            offset = 0;
+        }
+
+        if (limit <= 0)
+        {
+            limit = PageSize;
+        }
+
+        var page = await QueryTasksPageAsync(workspaceKey, projectId, offset, limit, cancellationToken, query)
+            .ConfigureAwait(false);
+        return new TaskerTaskListPage(
+            page.Data.Select(MapTaskSummary).ToArray(),
+            page.TotalCount,
+            offset,
+            limit);
+    }
+
+    public async Task<TaskerTaskQueryAnalysis?> AnalyzeTaskQueryAsync(
+        string workspaceKey,
+        Guid projectId,
+        string text,
+        int? cursor = null,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query TaskQueryAnalysis($projectId: UUID!, $text: String!, $cursor: Int) {
+              project(id: $projectId) {
+                taskQueryAnalysis(text: $text, cursor: $cursor) {
+                  valid
+                  hasSort
+                  errors { code message params { name value } start end }
+                  suggestions { kind label insert start end caret detail }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TaskQueryAnalysisEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, text, cursor },
+            cancellationToken).ConfigureAwait(false);
+        var analysis = data.Project?.TaskQueryAnalysis;
+        if (analysis is null)
+        {
+            return null;
+        }
+
+        return new TaskerTaskQueryAnalysis(
+            analysis.Valid,
+            analysis.HasSort,
+            (analysis.Errors ?? [])
+                .Select(error => new TaskerTaskQueryError(
+                    error.Code,
+                    error.Message,
+                    (error.Params ?? [])
+                        .Select(parameter => new TaskerTaskQueryParam(parameter.Name, parameter.Value))
+                        .ToArray(),
+                    error.Start,
+                    error.End))
+                .ToArray(),
+            (analysis.Suggestions ?? [])
+                .Select(suggestion => new TaskerTaskQuerySuggestion(
+                    suggestion.Kind,
+                    suggestion.Label,
+                    suggestion.Insert,
+                    suggestion.Start,
+                    suggestion.End,
+                    suggestion.Caret,
+                    suggestion.Detail))
+                .ToArray());
+    }
+
     public async IAsyncEnumerable<TaskerLiveEvent> WatchWorkspaceChangesAsync(
         string workspaceKey,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -2566,12 +2672,13 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid projectId,
         int offset,
         int limit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TaskerTaskListQuery? criteria = null)
     {
         const string query = """
-            query Tasks($id: UUID!, $offset: Int!, $limit: Int!) {
+            query Tasks($id: UUID!, $offset: Int!, $limit: Int!, $statusIds: [UUID!], $typeIds: [UUID!], $seriesIds: [UUID!], $search: String, $field: [String!], $sort: String, $query: String) {
               project(id: $id) {
-                tasks(offset: $offset, limit: $limit) {
+                tasks(statusIds: $statusIds, typeIds: $typeIds, seriesIds: $seriesIds, search: $search, field: $field, sort: $sort, query: $query, offset: $offset, limit: $limit) {
                   totalCount
                   offset
                   limit
@@ -2593,7 +2700,19 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var data = await PostGraphQlAsync<TasksEnvelope>(
             workspaceKey,
             query,
-            new { id = projectId, offset, limit },
+            new
+            {
+                id = projectId,
+                offset,
+                limit,
+                statusIds = criteria?.StatusIds?.ToArray(),
+                typeIds = criteria?.TypeIds?.ToArray(),
+                seriesIds = criteria?.SeriesIds?.ToArray(),
+                search = criteria?.Search,
+                field = criteria?.FieldFilters?.ToArray(),
+                sort = criteria?.Sort,
+                query = criteria?.Query,
+            },
             cancellationToken).ConfigureAwait(false);
         return data.Project?.Tasks ?? throw new TaskerApiException("The project was not found in the workspace response");
     }
@@ -3334,4 +3453,32 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         bool AllowCycles,
         bool Hierarchical,
         string Version);
+
+    private sealed record TaskQueryAnalysisEnvelope(TaskQueryAnalysisProjectPayload? Project);
+
+    private sealed record TaskQueryAnalysisProjectPayload(TaskQueryAnalysisPayload? TaskQueryAnalysis);
+
+    private sealed record TaskQueryAnalysisPayload(
+        bool Valid,
+        bool HasSort,
+        TaskQueryErrorPayload[]? Errors,
+        TaskQuerySuggestionPayload[]? Suggestions);
+
+    private sealed record TaskQueryErrorPayload(
+        string Code,
+        string Message,
+        TaskQueryParamPayload[]? Params,
+        int Start,
+        int End);
+
+    private sealed record TaskQueryParamPayload(string Name, string Value);
+
+    private sealed record TaskQuerySuggestionPayload(
+        string Kind,
+        string Label,
+        string Insert,
+        int Start,
+        int End,
+        int Caret,
+        string? Detail);
 }

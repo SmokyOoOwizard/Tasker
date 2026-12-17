@@ -960,6 +960,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _settingsEditorSource = _administrationSource as ITaskerSettingsCatalogEditor;
         _liveSource = liveSource ?? workspaceSource as ITaskerLiveSource;
         _taskListPager = taskListPager ?? workspaceSource as ITaskerTaskListPager;
+        _taskListQuerySource = workspaceSource as ITaskerTaskListQuerySource ??
+            taskDetailSource as ITaskerTaskListQuerySource;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
@@ -1281,10 +1283,14 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string TaskListSearchClearHelp => T(L10nKeys.TaskListSearchClear);
 
     public bool HasActiveTaskListFilters =>
-        _taskListStatusFilterId is not null || _taskListTypeFilterId is not null;
+        _taskListStatusFilterId is not null ||
+        _taskListTypeFilterId is not null ||
+        _taskListFieldFilters.Count > 0;
 
     public bool HasActiveTaskListControls =>
-        _appliedTaskListSearchQuery.Length > 0 || HasActiveTaskListFilters;
+        _appliedTaskListSearchQuery.Length > 0 ||
+        _appliedTaskListTaskQuery.Length > 0 ||
+        HasActiveTaskListFilters;
 
     public bool ShowTaskListEmptyResult =>
         IsTaskListVisible && _taskListRows.Count == 0 &&
@@ -1357,7 +1363,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string TaskListFilterCountText =>
         string.Format(
             T(L10nKeys.TaskListFilterActive),
-            (_taskListStatusFilterId is null ? 0 : 1) + (_taskListTypeFilterId is null ? 0 : 1));
+            (_taskListStatusFilterId is null ? 0 : 1) +
+            (_taskListTypeFilterId is null ? 0 : 1) +
+            _taskListFieldFilters.Count);
 
     public string TaskListClearFiltersLabel => T(L10nKeys.TaskListFilterClear);
 
@@ -1366,11 +1374,16 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public int TaskListTotalCount => _snapshot?.TaskList?.TotalTasks ?? 0;
 
     public bool HasMoreTaskListTasks =>
-        _snapshot?.TaskList?.HasMoreTasks == true && _taskListPager is not null;
+        _taskListQuerySource is not null && HasActiveServerTaskListCriteria
+            ? _taskListServerResultApplied &&
+              _appliedServerTaskListQuery is not null &&
+              _snapshot?.TaskList?.HasMoreTasks == true
+            : _snapshot?.TaskList?.HasMoreTasks == true && _taskListPager is not null;
 
     public bool IsLoadingMoreTasks => _isLoadingMoreTasks;
 
-    public bool CanLoadMoreTaskList => HasMoreTaskListTasks && !_isLoadingMoreTasks;
+    public bool CanLoadMoreTaskList =>
+        HasMoreTaskListTasks && !_isLoadingMoreTasks && !_isTaskListServerQueryLoading;
 
     public bool ShowTaskListPagination => IsTaskListVisible && TaskListTotalCount > 0;
 
@@ -3254,8 +3267,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 _fixedRequestedWorkspacePath ?? _selectedWorkspacePath,
                 _preferredProjectId,
                 cancellationToken);
-            snapshot = await PreserveLoadedTaskListPagesAsync(previousSnapshot, snapshot, cancellationToken);
+            if (_taskListQuerySource is null || !HasActiveServerTaskListCriteria)
+            {
+                snapshot = await PreserveLoadedTaskListPagesAsync(previousSnapshot, snapshot, cancellationToken);
+            }
+
             ApplySnapshot(snapshot);
+            await RunServerTaskListQueryAfterSnapshotAsync(cancellationToken);
             // Polling refreshes the task list continuously; the board can take seconds
             // to load (one request per column page). Re-reading it on every tick reset
             // the screen to Loading and cancelled the previous in-flight read. Initial
@@ -3572,6 +3590,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         CancelTaskSearchDebounce();
         CancelListVocabularyRequest();
         CancelTaskListLoadMoreRequest();
+        CancelTaskListQueryRequests();
         CancelLiveRefreshDebounce();
         _liveRefreshPending = false;
         _toastCts?.Cancel();
@@ -7109,7 +7128,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _collapsedTaskGroups.Add(groupKey);
         }
 
-        ApplyTaskListControlChange();
+        ApplyTaskListViewChange();
     }
 
     [RelayCommand]
@@ -7165,7 +7184,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _taskListGroupMode = option.Mode;
-        ApplyTaskListControlChange();
+        ApplyTaskListViewChange();
     }
 
     [RelayCommand]
@@ -7197,12 +7216,21 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     {
         _taskListStatusFilterId = null;
         _taskListTypeFilterId = null;
+        _taskListFieldFilters = [];
+        RebuildTaskListFieldFilterItems();
+        _taskListQueryError = string.Empty;
         ApplyTaskListControlChange();
     }
 
     [RelayCommand]
     private async Task LoadMoreTasksAsync()
     {
+        if (_taskListQuerySource is not null && HasActiveServerTaskListCriteria)
+        {
+            await LoadMoreServerTaskListAsync();
+            return;
+        }
+
         if (!CanLoadMoreTaskList || _snapshot is not { } snapshot || _taskListPager is not { } pager ||
             snapshot.WorkspaceKey is not { } workspaceKey ||
             snapshot.SelectedProject?.Id is not { } projectId)
@@ -7717,6 +7745,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var previousWorkspacePath = _selectedWorkspacePath;
         var previousProjectId = _preferredProjectId;
         var previousWorkspaceName = _workspaceName;
+        var incomingTaskList = snapshot.TaskList;
 
         _snapshot = snapshot;
         SyncTaskListEntities(snapshot.TaskList?.Tasks ?? []);
@@ -7772,6 +7801,24 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             CancelListVocabularyRequest();
             _listVocabulary = null;
             _listVocabularyKey = null;
+        }
+
+        _taskListUnfilteredData = incomingTaskList;
+        if (!listContextValid)
+        {
+            ResetTaskListQueryContext();
+        }
+        else if (!listContextChanged &&
+                 _taskListQuerySource is not null &&
+                 HasActiveServerTaskListCriteria &&
+                 _taskListQueryValid &&
+                 _serverTaskListData is not null)
+        {
+            _snapshot = _snapshot with { TaskList = _serverTaskListData };
+        }
+        else if (_taskListQuerySource is not null && !HasActiveServerTaskListCriteria)
+        {
+            ResetTaskListServerQueryResultState();
         }
 
         var boardSnapshotValid = snapshot.State == TaskerDaemonState.Running &&
@@ -9080,7 +9127,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var filtered = data.Tasks
             .Where(task => MatchesTaskListFilters(task, prefixes, typeNames, fieldDefinitions, enumerations))
             .ToList();
-        matchedTasks = filtered.Count;
+        matchedTasks = _taskListServerResultApplied ? data.TotalTasks : filtered.Count;
         if (filtered.Count == 0)
         {
             return [];
@@ -9454,6 +9501,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IReadOnlyDictionary<Guid, TaskerFieldDefinition> fields,
         IReadOnlyDictionary<Guid, TaskerFieldEnum> enums)
     {
+        if (_taskListServerResultApplied)
+        {
+            return true;
+        }
+
         if (_taskListStatusFilterId is Guid statusId && task.StatusId != statusId)
         {
             return false;
@@ -9524,6 +9576,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IReadOnlyDictionary<Guid, string> prefixes,
         IReadOnlyDictionary<Guid, string> typeNames)
     {
+        if (_taskListServerResultApplied)
+        {
+            return tasks;
+        }
+
         if (_taskListSortMode == TaskListSortMode.Default)
         {
             return tasks;
@@ -9675,9 +9732,72 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(TaskListLoadMoreError),
         nameof(HasTaskListLoadMoreError),
         nameof(IsLiveConnected),
+        nameof(CanUseTaskListServerQuery),
+        nameof(TaskListQueryLabel),
+        nameof(TaskListQueryPlaceholder),
+        nameof(TaskListQueryApplyLabel),
+        nameof(TaskListQueryClearLabel),
+        nameof(TaskListQueryText),
+        nameof(HasTaskListQueryDraft),
+        nameof(HasAppliedTaskListTaskQuery),
+        nameof(HasTaskListQueryError),
+        nameof(TaskListQueryError),
+        nameof(HasTaskListQuerySort),
+        nameof(CanChangeTaskListSort),
+        nameof(TaskListSortLockedHint),
+        nameof(CanApplyTaskListQuery),
+        nameof(HasTaskListQueryClearable),
+        nameof(IsTaskListServerQueryLoading),
+        nameof(TaskListFieldFilters),
+        nameof(HasTaskListFieldFilters),
+        nameof(TaskListFieldFilterButtonLabel),
+        nameof(TaskListFieldFilterTitle),
+        nameof(TaskListFieldFilterFieldLabel),
+        nameof(TaskListFieldFilterOperatorLabel),
+        nameof(TaskListFieldFilterValueLabel),
+        nameof(TaskListFieldFilterValuePlaceholder),
+        nameof(TaskListFieldFilterAddLabel),
+        nameof(TaskListFieldFilterRemoveLabel),
+        nameof(TaskListFieldFilterNoFieldsText),
+        nameof(TaskListFieldFilterPresenceHint),
+        nameof(TaskListFieldFilterFieldOptions),
+        nameof(SelectedTaskListFieldFilterField),
+        nameof(TaskListFieldFilterOperatorOptions),
+        nameof(SelectedTaskListFieldFilterOperator),
+        nameof(TaskListFieldFilterValueDraft),
+        nameof(TaskListFieldFilterError),
+        nameof(HasTaskListFieldFilterError),
+        nameof(IsTaskListFieldFilterValueVisible),
+        nameof(CanAddTaskListFieldFilter),
+        nameof(CanFilterTaskListByField),
+        nameof(IsTaskListFieldFilterEditorOpen),
     ];
 
     private void ApplyTaskListControlChange()
+    {
+        RebuildTaskListControlOptions();
+        if (_taskListQuerySource is not null)
+        {
+            NotifyTaskListChanged();
+            SaveTaskListState();
+            if (HasActiveServerTaskListCriteria)
+            {
+                TriggerTaskListServerQuery();
+            }
+            else
+            {
+                RestoreUnfilteredTaskListForServerQuery();
+            }
+
+            return;
+        }
+
+        RebuildTaskListRows(force: true);
+        NotifyTaskListChanged();
+        SaveTaskListState();
+    }
+
+    private void ApplyTaskListViewChange()
     {
         RebuildTaskListControlOptions();
         RebuildTaskListRows(force: true);
@@ -9750,6 +9870,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _appliedTaskListSearchQuery = trimmed;
+        if (_taskListQuerySource is not null)
+        {
+            ApplyTaskListControlChange();
+            return;
+        }
+
         RebuildTaskListRows(force: true);
         NotifyTaskListChanged();
         SaveTaskListState();
@@ -9806,6 +9932,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _taskTypeFilterOptions = typeOptions;
+        RebuildTaskListQueryControlOptions();
     }
 
     private static string TaskListStateKey(Guid projectId) => projectId.ToString("D");
@@ -9818,6 +9945,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         StatusFilterId = _taskListStatusFilterId,
         TypeFilterId = _taskListTypeFilterId,
         SearchQuery = _taskListSearchQuery,
+        TaskQuery = _taskListTaskQuery,
+        FieldFilters = _taskListFieldFilters.ToArray(),
         CollapsedGroups = _collapsedTaskGroups.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
     };
 
@@ -9861,6 +9990,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             _collapsedTaskGroups.Add(groupKey);
         }
+
+        RestoreTaskListQueryControls(state);
     }
 
     private void EnsureTaskListVocabulary(string workspaceKey, Guid projectId)
