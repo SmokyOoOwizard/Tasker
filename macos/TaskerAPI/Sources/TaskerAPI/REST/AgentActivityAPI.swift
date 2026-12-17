@@ -2,6 +2,7 @@ import Foundation
 
 public struct AgentActivitySnapshot: Decodable, Equatable, Sendable {
     public struct SeriesNumber: Decodable, Equatable, Sendable { public let seriesId: UUID; public let number: Int }
+    public struct SeriesReference: Decodable, Equatable, Sendable { public let seriesId: UUID; public let number: Int; public let prefix: String? }
     public struct Link: Decodable, Equatable, Sendable { public let typeId: UUID; public let targetId: UUID }
     public struct Field: Decodable, Equatable, Sendable {
         public struct Own: Decodable, Equatable, Sendable {
@@ -24,6 +25,7 @@ public struct AgentActivitySnapshot: Decodable, Equatable, Sendable {
     public let statusId: UUID?
     public let seriesNumbers: [SeriesNumber]?
     public let links: [Link]?
+    public let seriesReferences: [SeriesReference]?
 }
 
 public struct AgentActivityItem: Decodable, Sendable {
@@ -39,6 +41,8 @@ public struct AgentActivityItem: Decodable, Sendable {
         public let entityId: UUID?
         public let commentBefore: String?
         public let commentAfter: String?
+        public let entityBefore: JSONValue?
+        public let entityAfter: JSONValue?
         public let before: AgentActivitySnapshot?
         public let after: AgentActivitySnapshot?
     }

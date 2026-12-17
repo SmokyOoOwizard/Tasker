@@ -188,6 +188,19 @@ import Testing
         #expect(query.contains(URLQueryItem(name: "beforeSequence", value: "43")))
         #expect(query.contains(URLQueryItem(name: "limit", value: "30")))
     }
+    @Test func readsActivityEntitySnapshotsWithoutDroppingEmptyValues() async throws {
+        let agent = UUID()
+        let server = StubServer { _, _ in .json("""
+        [{"sequence":1,"entry":{"agentId":"\(agent.uuidString)","operation":"update","outcome":"success","at":"2026-12-16T12:00:00Z","entityBefore":{"name":"","values":[],"flag":false,"count":0,"nested":{"value":null}},"entityAfter":{"name":"new"}}}]
+        """) }
+        let item = try #require(try await server.client().agentActivity(agent: agent, beforeSequence: nil, limit: 3).first)
+        #expect(item.entry.entityBefore?["name"] == .string(""))
+        #expect(item.entry.entityBefore?["values"] == .array([]))
+        #expect(item.entry.entityBefore?["flag"] == .bool(false))
+        #expect(item.entry.entityBefore?["count"] == .int(0))
+        #expect(item.entry.entityBefore?["nested"]?["value"] == .null)
+        #expect(item.entry.entityAfter?["name"] == .string("new"))
+    }
     @Test func readsCompleteActivitySnapshots() async throws {
         let agent = UUID(), project = UUID(), task = UUID(), field = UUID()
         let longText = String(repeating: "текст", count: 3000)

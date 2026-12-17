@@ -10,12 +10,16 @@ namespace Tasker.Core.AgentActivity;
 /// </summary>
 public sealed record TaskContentSnapshot(Guid ProjectId, Guid TaskId, string Title, string? Description,
     IReadOnlyList<TaskField> Fields, Guid? TypeId = null, Guid? StatusId = null,
-    IReadOnlyList<TaskSeriesNumber>? SeriesNumbers = null, IReadOnlyList<TaskLink>? Links = null)
+    IReadOnlyList<TaskSeriesNumber>? SeriesNumbers = null, IReadOnlyList<TaskLink>? Links = null,
+    IReadOnlyList<TaskSeriesReferenceSnapshot>? SeriesReferences = null)
 {
     public static TaskContentSnapshot FromTask(TaskItem task) => new(task.ProjectId, task.Id, task.Title, task.Description,
         task.Fields.Select(field => new TaskField(field.FieldId, field.Values.ToArray(), field.Own)).ToArray(),
         task.TypeId, task.StatusId, task.SeriesNumbers.ToArray(), task.Links.ToArray());
 }
+
+/// <summary>Series prefix as observed when the task snapshot was captured; null if the series could not be resolved.</summary>
+public sealed record TaskSeriesReferenceSnapshot(Guid SeriesId, int Number, string? Prefix);
 
 public sealed record TaskTextChange(string? Before, string? After);
 public sealed record TaskFieldChange(Guid FieldId, TaskField? Before, TaskField? After);

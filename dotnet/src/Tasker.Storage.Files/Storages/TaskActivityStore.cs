@@ -36,7 +36,7 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
             // Serialize schema upgrades across processes; old rows remain NULL.
             using var migration = connection.BeginTransaction();
             cmd.Transaction = migration;
-            foreach (var column in new[] { "before_snapshot", "after_snapshot", "tool", "entity_kind", "entity_id", "comment_before", "comment_after" })
+            foreach (var column in new[] { "before_snapshot", "after_snapshot", "tool", "entity_kind", "entity_id", "comment_before", "comment_after", "entity_before", "entity_after" })
             {
                 cmd.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('task_activity') WHERE name = '{column}'";
                 if (Convert.ToInt32(await cmd.ExecuteScalarAsync(ct)) == 0)
@@ -60,8 +60,8 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         await using var cmd = connection.CreateCommand();
         cmd.Transaction = transaction;
         cmd.CommandText = """
-            INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot, tool, entity_kind, entity_id, comment_before, comment_after)
-            VALUES ($agent, $project, $task, $operation, $outcome, $at, $beforeSnapshot, $afterSnapshot, $tool, $kind, $entity, $commentBefore, $commentAfter);
+            INSERT INTO task_activity(agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot, tool, entity_kind, entity_id, comment_before, comment_after, entity_before, entity_after)
+            VALUES ($agent, $project, $task, $operation, $outcome, $at, $beforeSnapshot, $afterSnapshot, $tool, $kind, $entity, $commentBefore, $commentAfter, $entityBefore, $entityAfter);
             DELETE FROM task_activity WHERE seq <= COALESCE(
                 (SELECT seq FROM task_activity ORDER BY seq DESC LIMIT 1 OFFSET $limit), 0);
             """;
@@ -78,6 +78,8 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         cmd.Parameters.AddWithValue("$entity", (object?)entry.EntityId?.ToString("D") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$commentBefore", entry.Outcome == TaskActivityOutcome.Success ? (object?)entry.CommentBefore ?? DBNull.Value : DBNull.Value);
         cmd.Parameters.AddWithValue("$commentAfter", entry.Outcome == TaskActivityOutcome.Success ? (object?)entry.CommentAfter ?? DBNull.Value : DBNull.Value);
+        cmd.Parameters.AddWithValue("$entityBefore", entry.Outcome == TaskActivityOutcome.Success && entry.EntityBefore is { } eb ? eb.GetRawText() : DBNull.Value);
+        cmd.Parameters.AddWithValue("$entityAfter", entry.Outcome == TaskActivityOutcome.Success && entry.EntityAfter is { } ea ? ea.GetRawText() : DBNull.Value);
         cmd.Parameters.AddWithValue("$limit", maximumEntries);
         await cmd.ExecuteNonQueryAsync(ct);
         transaction.Commit();
@@ -89,7 +91,7 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         if (agentId == Guid.Empty || limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
         await using var connection = await Open(ct);
         await using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot, tool, entity_kind, entity_id, comment_before, comment_after FROM task_activity WHERE agent = $agent ORDER BY seq DESC LIMIT $limit";
+        cmd.CommandText = "SELECT agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot, tool, entity_kind, entity_id, comment_before, comment_after, entity_before, entity_after FROM task_activity WHERE agent = $agent ORDER BY seq DESC LIMIT $limit";
         cmd.Parameters.AddWithValue("$agent", agentId.ToString("D"));
         cmd.Parameters.AddWithValue("$limit", limit);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
@@ -97,7 +99,7 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         while (await reader.ReadAsync(ct))
             result.Add(new(Guid.Parse(reader.GetString(0)), reader.IsDBNull(1) ? null : Guid.Parse(reader.GetString(1)),
                 reader.IsDBNull(2) ? null : Guid.Parse(reader.GetString(2)), (TaskActivityOperation)reader.GetInt32(3),
-                (TaskActivityOutcome)reader.GetInt32(4), new DateTimeOffset(reader.GetInt64(5), TimeSpan.Zero), Snapshot(reader, 6), Snapshot(reader, 7), Text(reader, 8), Text(reader, 9), Id(reader, 10), Text(reader, 11), Text(reader, 12)));
+                (TaskActivityOutcome)reader.GetInt32(4), new DateTimeOffset(reader.GetInt64(5), TimeSpan.Zero), Snapshot(reader, 6), Snapshot(reader, 7), Text(reader, 8), Text(reader, 9), Id(reader, 10), Text(reader, 11), Text(reader, 12), Json(reader, 13), Json(reader, 14)));
         return result;
     }
     /// <summary>
@@ -128,7 +130,7 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         }
         cmd.Parameters.Clear();
         cmd.CommandText = """
-            SELECT seq, agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot, tool, entity_kind, entity_id, comment_before, comment_after
+            SELECT seq, agent, project, task, operation, outcome, at_ticks, before_snapshot, after_snapshot, tool, entity_kind, entity_id, comment_before, comment_after, entity_before, entity_after
             FROM task_activity WHERE agent = $agent
               AND project IS NOT NULL AND ($all = 1 OR project IN (SELECT id FROM visible_projects))
               AND ($before IS NULL OR seq < $before)
@@ -143,10 +145,11 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         while (await reader.ReadAsync(ct))
             rows.Add(new(reader.GetInt64(0), new(Guid.Parse(reader.GetString(1)), Guid.Parse(reader.GetString(2)),
                 reader.IsDBNull(3) ? null : Guid.Parse(reader.GetString(3)), (TaskActivityOperation)reader.GetInt32(4),
-                (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero), Snapshot(reader, 7), Snapshot(reader, 8), Text(reader, 9), Text(reader, 10), Id(reader, 11), Text(reader, 12), Text(reader, 13))));
+                (TaskActivityOutcome)reader.GetInt32(5), new DateTimeOffset(reader.GetInt64(6), TimeSpan.Zero), Snapshot(reader, 7), Snapshot(reader, 8), Text(reader, 9), Text(reader, 10), Id(reader, 11), Text(reader, 12), Text(reader, 13), Json(reader, 14), Json(reader, 15))));
         return rows;
     }
 
+    private static JsonElement? Json(SqliteDataReader reader, int index) => reader.IsDBNull(index) ? null : JsonSerializer.Deserialize(reader.GetString(index), ActivityJson.Default.JsonElement);
     private static string? Text(SqliteDataReader reader, int index) => reader.IsDBNull(index) ? null : reader.GetString(index);
     private static Guid? Id(SqliteDataReader reader, int index) => reader.IsDBNull(index) ? null : Guid.Parse(reader.GetString(index));
 

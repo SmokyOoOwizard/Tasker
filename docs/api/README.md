@@ -62,3 +62,7 @@ TASKER_GOLDEN_UPDATE=1 dotnet test dotnet/tests/Tasker.Tests --filter "FullyQual
 ```
 
 3. Добавить строку `error.<код>` в `design/strings.json` и запустить `python3 -I scripts/gen-strings.py`.
+
+### Снимки номеров в журнале активности агентов
+
+В `GET /agents/{id}/activity` снимки `entry.before` и `entry.after` задачи могут содержать `seriesReferences`: массив объектов `{ seriesId, number, prefix }` для всех серий задачи в момент снимка. `prefix` бывает `null`, если серия не разрешилась при записи. Пустой массив означает отсутствие серий; `null` или отсутствие поля — старый снимок без сохранённых префиксов, а не приглашение подставить текущие значения. `seriesNumbers` остаётся прежним. Снимки доступны только при действующих проверках управления агентом и видимости проекта.

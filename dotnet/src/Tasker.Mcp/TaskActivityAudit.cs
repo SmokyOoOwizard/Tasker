@@ -12,6 +12,11 @@ using Tasker.Core.Comments;
 using Tasker.Core.Users;
 using Tasker.Core.Agents;
 using Tasker.Core.Projects;
+using Tasker.Core.Statuses;
+using Tasker.Core.Boards;
+using Tasker.Core.Links;
+using Tasker.Core.TaskSeries;
+using Tasker.Core.Locks;
 
 namespace Tasker.Mcp;
 
@@ -76,7 +81,10 @@ internal static class TaskActivityAudit
             var linkMutation = tool is "link_tasks" or "unlink_tasks";
             var linkBefore = new Dictionary<Guid, TaskContentSnapshot>();
             TaskContentSnapshot? before = null;
+            TaskContentSnapshot? taskContext = null;
+            string? taskContextVersion = null;
             string? commentBefore = null;
+            JsonElement? entityBefore = null;
             // Resolve short IDs before delete. A failed lookup must never affect the actual call.
             if (operation != TaskActivityOperation.Create && project is { } p && args != null
                 && args.TryGetValue("taskId", out var raw) && raw.ValueKind == JsonValueKind.String)
@@ -86,9 +94,11 @@ internal static class TaskActivityAudit
                     task = await services.GetRequiredService<TaskService>().ResolveId(p, raw.GetString()!, ct);
                     if (operation is TaskActivityOperation.Update or TaskActivityOperation.Delete && task is { } tid && args.TryGetValue("version", out var version) && version.ValueKind == JsonValueKind.String)
                     {
+                        await McpCall.RequireProject(services.GetRequiredService<ProjectService>(), p, ct);
+                        await services.GetRequiredService<AgentGuard>().Require(p, operation == TaskActivityOperation.Delete ? AgentRight.DeleteTasks : tool == "renumber_task" ? AgentRight.ManageSeries : AgentRight.EditTasks, ct);
                         var current = await services.GetRequiredService<ITaskStorage>().GetById(p, tid, ct);
                         if (current != null && current.Version == version.GetString())
-                            before = TaskContentSnapshot.FromTask(current);
+                            before = await CaptureReferences(services, TaskContentSnapshot.FromTask(current), ct);
                     }
                 }
                 catch { /* The tool reports its own error. */ }
@@ -107,7 +117,7 @@ internal static class TaskActivityAudit
                         {
                             var id = await taskService.ResolveId(linkProject, value.GetString()!, ct);
                             if (id is { } resolved && await services.GetRequiredService<ITaskStorage>().GetById(linkProject, resolved, ct) is { } item)
-                                linkBefore[resolved] = TaskContentSnapshot.FromTask(item);
+                                linkBefore[resolved] = await CaptureReferences(services, TaskContentSnapshot.FromTask(item), ct);
                         }
                         catch { /* Preserve the other side if this lookup fails. */ }
                     }
@@ -119,17 +129,77 @@ internal static class TaskActivityAudit
             {
                 try
                 {
+                    await McpCall.RequireProject(services.GetRequiredService<ProjectService>(), commentProject, ct);
+                    await services.GetRequiredService<AgentGuard>().Require(commentProject, tool == "delete_task_comment" ? AgentRight.DeleteTasks : AgentRight.EditTasks, ct);
                     entity = await services.GetRequiredService<TaskCommentService>().ResolveId(commentProject, commentTask, commentRef.GetString()!, ct);
                     if (entity is { } commentId && args.TryGetValue("version", out var version) && version.ValueKind == JsonValueKind.String)
                     {
                         var current = await services.GetRequiredService<ITaskCommentStorage>().GetById(commentProject, commentId, ct);
-                        if (current is { Deleted: false } && current.TaskId == commentTask && current.Version == version.GetString())
+                        if (current is { Deleted: false } && current.TaskId == commentTask && current.Version == version.GetString()
+                            && current.AuthorId == services.GetRequiredService<ICurrentUser>().Id)
+                        {
                             commentBefore = current.Body;
+                            entityBefore = Serialize(current, SnapshotJson.TaskComment);
+                        }
                     }
                 }
                 catch { /* The tool reports its own error. */ }
             }
             if (kind == "task") entity = task ?? entity;
+
+            if (kind == "lock" && project is { } lp && args != null && args.TryGetValue("entity", out var lockArg)
+                && lockArg.ValueKind == JsonValueKind.String)
+            {
+                try
+                {
+                    await McpCall.RequireProject(services.GetRequiredService<ProjectService>(), lp, ct);
+                    await services.GetRequiredService<AgentGuard>().Require(lp, AgentRight.EditTasks, ct);
+                    var lockKind = EntityLockService.ParseEntity(lockArg.GetString());
+                    var lockId = entity ?? (lockKind == LockedEntity.Project ? lp : (Guid?)null);
+                    if (lockId is { } lid && (lockKind != LockedEntity.Project || lid == lp))
+                    {
+                        entity = lid;
+                        if (lockKind == LockedEntity.Task) task = lid;
+                        var held = await services.GetRequiredService<EditLockService>().Get(lockKind, lid, ct);
+                        var identity = await services.GetRequiredService<IEditorIdentity>().Current(ct);
+                        if (held != null && held.ProjectId == lp && held.Holder.Key == identity.Key)
+                            entityBefore = Serialize(new LockInfo(held.Entity, held.Id, held.Holder.Name, true, held.AcquiredAt, held.ExpiresAt), SnapshotJson.LockInfo);
+                    }
+                }
+                catch { /* Snapshot is best-effort and must not expose another project. */ }
+            }
+            // Context is captured before the call, but retained only after success and only if
+            // the task and the resolved prefixes were stable across the operation.
+            if (kind is "comment" or "lock" && project is { } contextProject && task is { } contextTask)
+            {
+                try
+                {
+                    await McpCall.RequireProject(services.GetRequiredService<ProjectService>(), contextProject, ct);
+                    await services.GetRequiredService<AgentGuard>().Require(contextProject,
+                        tool == "delete_task_comment" ? AgentRight.DeleteTasks : AgentRight.EditTasks, ct);
+                    var item = await services.GetRequiredService<ITaskStorage>().GetById(contextProject, contextTask, ct);
+                    if (item != null)
+                    {
+                        taskContextVersion = item.Version;
+                        taskContext = await CaptureReferences(services, TaskContentSnapshot.FromTask(item), ct);
+                    }
+                }
+                catch { taskContext = null; }
+            }
+            if (kind is not ("task" or "comment" or "lock") && project is { } ep && entity is { } ei
+                && args != null && args.TryGetValue("version", out var ev) && ev.ValueKind == JsonValueKind.String)
+            {
+                try
+                {
+                    await McpCall.RequireProject(services.GetRequiredService<ProjectService>(), ep, ct);
+                    await services.GetRequiredService<AgentGuard>().Require(ep,
+                        kind == "series" ? AgentRight.ManageSeries : AgentRight.ConfigureProject, ct);
+                    var snapshot = await EntitySnapshot(services, kind, ep, ei, ct);
+                    if (snapshot is { } value && value.TryGetProperty("version", out var v) && v.GetString() == ev.GetString())
+                        entityBefore = value;
+                }
+                catch { /* Audit cannot affect the operation or retain unauthorized content. */ }
+            }
 
             CallToolResult? result = null;
             try
@@ -160,7 +230,7 @@ internal static class TaskActivityAudit
                             {
                                 var current = await services.GetRequiredService<ITaskStorage>().GetById(afterProject, taskId, timeout.Token);
                                 if (current is null) continue;
-                                var after = TaskContentSnapshot.FromTask(current);
+                                var after = await CaptureReferences(services, TaskContentSnapshot.FromTask(current), timeout.Token);
                                 var success = result != null && result.IsError != true;
                                 // On failure, retain content only where a persisted link change is observable.
                                 if (!success && snapshot.Links!.SequenceEqual(after.Links!)) continue;
@@ -173,13 +243,67 @@ internal static class TaskActivityAudit
                         }
                         if (!linkRecorded)
                         {
+                            JsonElement? entityAfter = null;
+                            if (result != null && result.IsError != true && kind is not ("task" or "comment" or "lock")
+                                && project is { } ap && entity is { } ae && !tool.StartsWith("delete_", StringComparison.Ordinal))
+                            {
+                                try
+                                {
+                                    await McpCall.RequireProject(services.GetRequiredService<ProjectService>(), ap, timeout.Token);
+                                    await services.GetRequiredService<AgentGuard>().Require(ap,
+                                        kind == "series" ? AgentRight.ManageSeries : AgentRight.ConfigureProject, timeout.Token);
+                                    var candidate = await EntitySnapshot(services, kind, ap, ae, timeout.Token);
+                                    // Only accept the returned version, never a later concurrent edit.
+                                    var returned = ResultEntity(result, ae);
+                                    if (candidate is { } c && returned is { } r
+                                        && c.TryGetProperty("version", out var cv) && r.TryGetProperty("version", out var rv)
+                                        && cv.GetString() == rv.GetString()) entityAfter = c;
+                                }
+                                catch { /* Snapshot is best-effort. */ }
+                            }
+                            if (result != null && result.IsError != true && kind == "comment" && tool != "delete_task_comment"
+                                && project is { } cp && task is { } taskId && entity is { } commentId)
+                            {
+                                try
+                                {
+                                    var returned = ResultEntity(result, commentId);
+                                    var current = await services.GetRequiredService<ITaskCommentStorage>().GetById(cp, commentId, timeout.Token);
+                                    if (current != null && current.TaskId == taskId && current.AuthorId == id && returned is { } r
+                                        && r.TryGetProperty("version", out var version) && version.GetString() == current.Version)
+                                        entityAfter = Serialize(current, SnapshotJson.TaskComment);
+                                }
+                                catch { /* Snapshot is best-effort. */ }
+                            }
+                            if (result != null && result.IsError != true && kind == "lock" && tool == "lock_entity" && entity is { } lockId)
+                                entityAfter = ResultEntity(result, lockId);
+                            // An idempotent unlock may not release anything (including after a race).
+                            if (kind == "lock" && tool == "unlock_entity" && (result == null || !result.Content.OfType<TextContentBlock>().Any(x => x.Text.Trim().Trim('"') == "unlocked")))
+                                entityBefore = null;
+                            var resultSnapshot = result != null && result.IsError != true && operation is TaskActivityOperation.Create or TaskActivityOperation.Update ? ResultSnapshot(result, project, task) : null;
+                            if (resultSnapshot != null) resultSnapshot = await CaptureReferences(services, resultSnapshot, timeout.Token);
+                            if (result != null && result.IsError != true && taskContext != null && project is { } verifyProject && task is { } verifyTask
+                                && (tool != "unlock_entity" || entityBefore != null))
+                            {
+                                try
+                                {
+                                    var current = await services.GetRequiredService<ITaskStorage>().GetById(verifyProject, verifyTask, timeout.Token);
+                                    if (current != null && current.Version == taskContextVersion)
+                                    {
+                                        var verified = await CaptureReferences(services, TaskContentSnapshot.FromTask(current), timeout.Token);
+                                        if (taskContext.SeriesReferences!.SequenceEqual(verified.SeriesReferences!))
+                                            resultSnapshot = taskContext;
+                                    }
+                                }
+                                catch { /* Concurrent changes or lookup failures leave context absent. */ }
+                            }
                             var entry = new TaskActivityEntry(id, project, task, operation,
                                 result != null && result.IsError != true ? TaskActivityOutcome.Success : TaskActivityOutcome.Error, DateTimeOffset.UtcNow,
                                 result != null && result.IsError != true ? before : null,
-                                result != null && result.IsError != true && operation is TaskActivityOperation.Create or TaskActivityOperation.Update ? ResultSnapshot(result, project, task) : null,
+                                resultSnapshot,
                                 tool, kind, entity,
                                 result != null && result.IsError != true ? commentBefore : null,
-                                result != null && result.IsError != true && kind == "comment" && tool != "delete_task_comment" ? ResultComment(result, entity, task) : null);
+                                result != null && result.IsError != true && kind == "comment" && tool != "delete_task_comment" ? ResultComment(result, entity, task) : null,
+                                result != null && result.IsError != true ? entityBefore : null, entityAfter);
                             await services.GetRequiredService<IAgentActivityStorage>().Append(entry, timeout.Token);
                         }
                     }
@@ -191,6 +315,46 @@ internal static class TaskActivityAudit
                 }
             }
         };
+
+    private static JsonElement? ResultEntity(CallToolResult result, Guid id)
+    {
+        foreach (var block in result.Content.OfType<TextContentBlock>())
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(block.Text);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) continue;
+                if (!root.TryGetProperty("id", out _) && root.TryGetProperty("value", out var item)) root = item;
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out var value)
+                    && value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var parsed) && parsed == id)
+                    return root.Clone();
+            }
+            catch (JsonException) { }
+        }
+        return null;
+    }
+
+    private static async Task<JsonElement?> EntitySnapshot(IServiceProvider s, string kind, Guid project, Guid id, CancellationToken ct)
+    {
+        // Serialize only known entity types using generated metadata (NativeAOT-safe).
+        return kind switch
+        {
+            "project" when id == project => Serialize(await s.GetRequiredService<IProjectStorage>().GetById(id, ct), SnapshotJson.Project),
+            "status" => Serialize(await s.GetRequiredService<IStatusStorage>().GetById(project, id, ct), SnapshotJson.Status),
+            "status_set" => Serialize(await s.GetRequiredService<IStatusSetStorage>().GetById(project, id, ct), SnapshotJson.StatusSet),
+            "task_type" => Serialize(await s.GetRequiredService<ITaskTypeStorage>().GetById(project, id, ct), SnapshotJson.TaskType),
+            "board" => Serialize(await s.GetRequiredService<IBoardStorage>().GetById(project, id, ct), SnapshotJson.Board),
+            "link_type" => Serialize(await s.GetRequiredService<ILinkTypeStorage>().GetById(project, id, ct), SnapshotJson.LinkType),
+            "series" => Serialize(await s.GetRequiredService<ISeriesStorage>().GetById(project, id, ct), SnapshotJson.Series),
+            "field" => Serialize(await s.GetRequiredService<IFieldStorage>().GetById(project, id, ct), SnapshotJson.FieldDefinition),
+            "enum" => Serialize(await s.GetRequiredService<IFieldEnumStorage>().GetById(project, id, ct), SnapshotJson.FieldEnum),
+            _ => null
+        };
+    }
+
+    private static JsonElement? Serialize<T>(T? value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) where T : class =>
+        value is null ? null : JsonSerializer.SerializeToElement(value, type);
 
     private static string? ResultComment(CallToolResult result, Guid? id, Guid? task)
     {
@@ -227,6 +391,22 @@ internal static class TaskActivityAudit
         "lock_entity" or "unlock_entity" => "lock",
         _ => "task"
     };
+
+    // Never resolve these references at read time: prefixes can be renamed or deleted.
+    private static async Task<TaskContentSnapshot> CaptureReferences(IServiceProvider services, TaskContentSnapshot snapshot, CancellationToken ct)
+    {
+        var numbers = snapshot.SeriesNumbers ?? [];
+        var references = new List<TaskSeriesReferenceSnapshot>(numbers.Count);
+        foreach (var number in numbers)
+        {
+            string? prefix = null;
+            try { prefix = (await services.GetRequiredService<ISeriesStorage>().GetById(snapshot.ProjectId, number.SeriesId, ct))?.Prefix; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { /* A missing or unreadable series must not erase the rest of the snapshot. */ }
+            references.Add(new(number.SeriesId, number.Number, prefix));
+        }
+        return snapshot with { SeriesReferences = references };
+    }
 
     private static TaskContentSnapshot? ResultSnapshot(CallToolResult result, Guid? project, Guid? task)
     {

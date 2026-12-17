@@ -19,3 +19,56 @@
 .activity-crumb { color: var(--text-muted); margin-bottom: 1rem; }
 .activity-crumb button { color: var(--accent-600); cursor: pointer; background: none; border: 0; }
 @media (max-width: 600px) { .activity-event > summary { flex-wrap: wrap; } .activity-event time { margin-left: 1rem; } .activity-snapshots { grid-template-columns: 1fr; } }
+.activity-event > summary { min-height: 45px; }
+.activity-outcome { margin-left: 8px; font-size: 11px; font-weight: 400; }
+.activity-success { color: #2f9e6e; }
+.activity-error { color: #d1432d; }
+[data-theme="dark"] .activity-success { color: #4cb782; }
+[data-theme="dark"] .activity-error { color: #e5604d; }
+.activity-details { color: var(--text-muted); font-size: 12px; margin: 0; padding: 0 8px 10px 27px; }
+.activity-details p { margin: 4px 0 7px; }
+.activity-details a { color: var(--accent-600); }
+.activity-table-wrap { overflow-x: auto; }
+.activity-table { border-collapse: collapse; width: 100%; table-layout: fixed; text-align: left; }
+.activity-table th, .activity-table td { border-top: 1px solid var(--border-subtle); padding: 5px 8px 5px 0; vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap; font-weight: 400; }
+.activity-table th:first-child { width: 95px; }
+.activity-table tbody th { color: var(--text-primary, inherit); font-weight: 500; }
+.activity-full-title { display: flex; align-items: center; gap: 8px; }
+.activity-agent-name { background: var(--bg-hover, rgba(128,128,128,.08)); color: var(--text-muted); border-radius: 5px; padding: 1px 6px; font: 11px ui-monospace, monospace; }
+@media (max-width: 600px) { .activity-table th:first-child { width: 70px; } }
+
+/* TSK-15: quiet Tasker list treatment, scoped to agents and their log. */
+.agent-card, .activity-full {
+  --activity-bg: #faf8f4; --activity-hover: #f1eee7; --activity-line: #e8e4db;
+  --activity-line-strong: #d9d4c8; --activity-text: #37352f; --activity-muted: #6f6b61; --activity-accent: #c2410c;
+  background: var(--activity-bg); color: var(--activity-text); font-size: 13px; line-height: 1.45;
+}
+[data-theme="dark"] .agent-card, [data-theme="dark"] .activity-full {
+  --activity-bg: #0f1013; --activity-hover: #17181e; --activity-line: #202228;
+  --activity-line-strong: #2c2f38; --activity-text: #e4e5e9; --activity-muted: #8b8f99; --activity-accent: #7b83f5;
+}
+.agent-card { gap: 0; padding: 9px 0; border-bottom: 1px solid var(--activity-line); }
+.agent-header { align-items: flex-start; gap: 10px; }
+.agent-card .member-info .item-name { min-width: 0; }
+.agent-card .item-meta { color: var(--activity-muted); font: 12px ui-monospace, monospace; margin-top: 3px; overflow-wrap: anywhere; }
+.agent-card .button, .activity-full .button, .activity-section .button { background: transparent; color: var(--activity-text); border: 1px solid var(--activity-line-strong); border-radius: 7px; box-shadow: none; font-size: 12px; padding: 4px 10px; }
+.agent-card .button:hover, .activity-full .button:hover, .activity-section .button:hover { background: var(--activity-hover); }
+.agent-card .icon-btn { color: var(--activity-muted); }
+.activity-disclosure { border-color: var(--activity-line); }
+.activity-disclosure > summary { min-height: 34px; padding: 6px 8px; color: var(--activity-text); font-size: 12px; font-weight: 500; }
+.activity-disclosure > summary:hover, .activity-event > summary:hover { background: var(--activity-hover); }
+.activity-disclosure > summary:focus-visible, .activity-event > summary:focus-visible { outline-color: var(--activity-accent); }
+.activity-disclosure > summary::before, .activity-event > summary::before { border-color: var(--activity-muted); transition: transform .15s; }
+.activity-section { border-color: var(--activity-line-strong); }
+.activity-lead, .activity-meta, .activity-event time, .activity-details, .activity-crumb { color: var(--activity-muted); font-size: 12px; }
+.activity-lead { margin: 0 0 4px; }
+.activity-event, .activity-table th, .activity-table td { border-color: var(--activity-line); }
+.activity-event > summary { align-items: center; padding: 8px; }
+.activity-event-text strong { font-size: 13px; font-weight: 600; }
+.activity-meta { margin-top: 2px; }
+.activity-details a, .activity-crumb button { color: var(--activity-accent); }
+.activity-details a { text-decoration: none; }
+.activity-details a:hover { text-decoration: underline; }
+.activity-table tbody th { color: var(--activity-text); }
+.activity-agent-name { background: var(--activity-hover); color: var(--activity-muted); }
+.activity-full { padding: 0; }

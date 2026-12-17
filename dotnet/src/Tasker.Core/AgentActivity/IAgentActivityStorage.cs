@@ -7,7 +7,8 @@ public sealed record TaskActivityEntry(Guid AgentId, Guid? ProjectId, Guid? Task
     TaskActivityOperation Operation, TaskActivityOutcome Outcome, DateTimeOffset At,
     TaskContentSnapshot? Before = null, TaskContentSnapshot? After = null,
     string? Tool = null, string? EntityKind = null, Guid? EntityId = null,
-    string? CommentBefore = null, string? CommentAfter = null);
+    string? CommentBefore = null, string? CommentAfter = null,
+    System.Text.Json.JsonElement? EntityBefore = null, System.Text.Json.JsonElement? EntityAfter = null);
 /// <summary>Errors never retain content except a verified persisted change from a link operation.</summary>
 public static class TaskActivitySnapshotPolicy
 {

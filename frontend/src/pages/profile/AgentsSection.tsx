@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { useSession, type User } from '../../auth'
-import Avatar from '../../components/Avatar'
 import { IconEdit, IconTrash } from '../../components/Icons'
 import RichText from '../../components/RichText'
 import { IconButton, RenameForm } from '../../components/ui'
@@ -47,7 +46,7 @@ function AgentsSection() {
 
   if (!data) return loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>
 
-  if (activityAgent) return <section className="card"><h2>{activityAgent.username}</h2><AgentActivity agent={activityAgent.id} full onFull={() => {}} onBack={() => setActivityAgent(null)} /></section>
+  if (activityAgent) return <section><AgentActivity agent={activityAgent.id} agentName={activityAgent.username} full onFull={() => {}} onBack={() => setActivityAgent(null)} /></section>
 
   const userById = new Map(data.users.map((u) => [u.id, u]))
 
@@ -113,7 +112,6 @@ function AgentCard({
   showActivity: () => void
 }) {
   const t = useT()
-  const locale = useLocale()
   const { busy, error, run } = useAction(reload)
   const [renaming, setRenaming] = useState(false)
   const [connecting, setConnecting] = useState(connectOpen)
@@ -128,9 +126,8 @@ function AgentCard({
   }
 
   return (
-    <section className="card agent-card">
+    <section className="agent-card">
       <div className="agent-header">
-        <Avatar name={agent.username} className="member-avatar member-avatar-agent" />
         {renaming ? (
           <RenameForm initial={agent.username} busy={busy} onSave={rename} onCancel={() => setRenaming(false)} />
         ) : (
@@ -139,7 +136,7 @@ function AgentCard({
               <span className="item-name">{agent.username}</span>
               <span className="item-meta">
                 {owner ? t('web.agents.ownerPrefix', owner.username) : ''}
-                {t('web.agents.created', formatDate(locale, agent.createdAt))}
+                {agent.id}
               </span>
             </div>
             <span className="item-actions">

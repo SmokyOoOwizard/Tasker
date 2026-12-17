@@ -10257,7 +10257,9 @@
           "agentId",
           "operation",
           "outcome",
-          "at"
+          "at",
+          "entityBefore",
+          "entityAfter"
         ],
         "type": "object",
         "properties": {
@@ -10321,7 +10323,9 @@
           "commentAfter": {
             "type": "string",
             "nullable": true
-          }
+          },
+          "entityBefore": {},
+          "entityAfter": {}
         }
       },
       "TaskActivityOperation": {
@@ -10476,6 +10480,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TaskLink"
+            },
+            "nullable": true
+          },
+          "seriesReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSeriesReferenceSnapshot"
             },
             "nullable": true
           }
@@ -10927,6 +10938,27 @@
           "number": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "TaskSeriesReferenceSnapshot": {
+        "required": [
+          "seriesId",
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "prefix": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

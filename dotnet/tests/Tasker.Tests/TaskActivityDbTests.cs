@@ -28,9 +28,23 @@ public class TaskActivityDbTests
                 cmd.CommandText = "DROP TABLE task_activity; DROP TABLE task_activity_lock; CREATE TABLE task_activity(seq INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, project TEXT, task TEXT, operation INTEGER NOT NULL, outcome INTEGER NOT NULL, at_ticks BIGINT NOT NULL)";
                 await cmd.ExecuteNonQueryAsync();
             }
+            // Preserve a row from the old schema to verify migration does not invent snapshots.
+            var legacyAgent = Guid.NewGuid(); var legacyProject = Guid.NewGuid();
+            await using (var conn = new SqliteConnection($"Data Source={path}"))
+            {
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "INSERT INTO task_activity(agent, project, operation, outcome, at_ticks) VALUES ($agent, $project, 1, 1, 0)";
+                cmd.Parameters.AddWithValue("$agent", legacyAgent.ToString());
+                cmd.Parameters.AddWithValue("$project", legacyProject.ToString());
+                await cmd.ExecuteNonQueryAsync();
+            }
             await container.Resolve<IStorageLifecycle>().Start(default);
             using var scope = container.BeginLifetimeScope();
             var store = scope.Resolve<IAgentActivityStorage>();
+            var legacy = Assert.Single(await store.VisiblePage(legacyAgent, [legacyProject], null, 10)).Entry;
+            Assert.Null(legacy.EntityBefore); Assert.Null(legacy.EntityAfter);
+            await ActivityStorageAssertions.EntitySnapshots(store, Guid.NewGuid(), legacyProject);
             await ActivityStorageAssertions.PartialLinkErrors(store);
             var agent = Guid.NewGuid(); var visible = Guid.NewGuid(); var hidden = Guid.NewGuid();
             var statusId = Guid.NewGuid();

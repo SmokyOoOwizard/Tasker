@@ -20,7 +20,7 @@ struct AgentActivitySection: View {
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(DesignColor.mut.color)
                     Text(l.string(.agentActivityTitle)).fontWeight(.medium)
                     Spacer(minLength: 0)
-                }.frame(maxWidth: .infinity, minHeight: 34, alignment: .leading).contentShape(Rectangle())
+                }.padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
             if expanded {
                 VStack(alignment: .leading, spacing: 8) {
@@ -73,6 +73,7 @@ private struct ActivityContent: View {
 private struct ActivityEventRow: View {
     let event: AgentActivityEvent
     @State private var expanded = false
+    @Environment(WorkspaceTabSession.self) private var session
     @Environment(\.localizer) private var l
     private var operation: String {
         switch event.operation {
@@ -89,6 +90,23 @@ private struct ActivityEventRow: View {
         default: event.outcome
         }
     }
+    private var taskLabel: String? {
+        let snapshot = event.after ?? event.before
+        var pieces = (snapshot?.seriesReferences ?? []).compactMap { reference -> String? in
+            guard let prefix = reference.prefix, !prefix.isEmpty else { return nil }
+            return "\(prefix)-\(reference.number)"
+        }
+        if let title = snapshot?.title ?? event.taskTitle { pieces.append(title) }
+        return pieces.isEmpty ? nil : pieces.joined(separator: " · ")
+    }
+    private var metadata: String {
+        var parts: [String] = []
+        if event.task != nil { parts.append(taskLabel ?? "—") }
+        if event.project != nil { parts.append(event.projectName ?? "—") }
+        if let kind = event.entityKind, let id = event.entityId, kind != "task" { parts.append("\(kind): \(id.uuidString.lowercased())") }
+        if let tool = event.tool { parts.append(tool) }
+        return parts.joined(separator: " · ")
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { expanded.toggle() } label: {
@@ -96,73 +114,117 @@ private struct ActivityEventRow: View {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 10, weight: .semibold)).foregroundStyle(DesignColor.mut.color).padding(.top, 3)
                     HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack { Text(operation).fontWeight(.semibold); Text(outcome) }
-                            if event.project != nil { Text(l.string(.agentActivityProject, event.projectName ?? "—")) }
-                            if event.task != nil { Text(l.string(.agentActivityTask, event.taskTitle ?? "—")) }
-                            if let kind = event.entityKind, let id = event.entityId, kind != "task" { Text(verbatim: "\(kind): \(id.uuidString.lowercased())") }
-                            if let tool = event.tool { Text(verbatim: tool).foregroundStyle(DesignColor.mut.color) }
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 8) {
+                                Text(operation).fontWeight(.semibold)
+                                Text(outcome).font(.system(size: 11)).foregroundStyle(event.outcome == "error" ? DesignColor.red.color : DesignColor.green.color)
+                            }
+                            Text(metadata).foregroundStyle(DesignColor.mut.color).fixedSize(horizontal: false, vertical: true)
                         }
-                        Spacer()
+                        Spacer(minLength: 8)
                         Text(event.date, format: .dateTime.day().month().year().hour().minute().second())
+                            .foregroundStyle(DesignColor.mut.color)
+
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).padding(.vertical, 8)
+                }.padding(8).frame(maxWidth: .infinity, minHeight: 45, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
-            if expanded { VStack(alignment: .leading, spacing: 12) {
-                if event.commentBefore != nil || event.commentAfter != nil {
-                    HStack(alignment: .top, spacing: 16) {
-                        VStack(alignment: .leading) { Text(l.string(.agentActivityBefore)).fontWeight(.semibold); Text(verbatim: event.commentBefore ?? "—").fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .leading) { Text(l.string(.agentActivityAfter)).fontWeight(.semibold); Text(verbatim: event.commentAfter ?? "—").fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
-                    }
+            if expanded {
+                if let project = event.project, let task = event.task, event.operation != "delete" {
+                    Button(taskLabel ?? l.string(.webActivityOpenTask)) { openTask(project: project, task: task) }
+                        .buttonStyle(.link).padding(.leading, 27).padding(.bottom, 8)
                 }
-                if event.before != nil || event.after != nil {
-                    HStack(alignment: .top, spacing: 16) {
-                        Group { if let snapshot = event.before { ActivitySnapshotView(title: l.string(.agentActivityBefore), snapshot: snapshot) } else { Text(l.string(.agentActivityBefore)); Text(verbatim: "—") } }.frame(maxWidth: .infinity, alignment: .topLeading)
-                        Group { if let snapshot = event.after { ActivitySnapshotView(title: l.string(.agentActivityAfter), snapshot: snapshot) } else { Text(l.string(.agentActivityAfter)); Text(verbatim: "—") } }.frame(maxWidth: .infinity, alignment: .topLeading)
-                    }
+                if event.before != nil || event.after != nil || event.commentBefore != nil || event.commentAfter != nil || event.entityBefore != nil || event.entityAfter != nil {
+                    ActivityComparison(event: event).padding(.leading, 27).padding(.trailing, 8).padding(.bottom, 10).textSelection(.enabled)
+                } else {
+                    Text(l.string(.agentActivityNoSnapshot)).foregroundStyle(DesignColor.mut.color).padding(.leading, 27).padding(.bottom, 10)
                 }
-                if event.before == nil && event.after == nil && event.commentBefore == nil && event.commentAfter == nil { Text(l.string(.agentActivityNoSnapshot)).foregroundStyle(DesignColor.mut.color) }
-            }.padding(.leading, 20).padding(.bottom, 8).textSelection(.enabled) }
+            }
             DesignDivider()
+        }
+    }
+    private func openTask(project: UUID, task: UUID) {
+        Task { @MainActor in
+            guard let client = session.live.client,
+                  let item = session.live.projects?.first(where: { $0.id == project }) else {
+                session.failure(l.string(.linkNotFound)); return
+            }
+            let result = await LinkResolver.resolve(.taskID(task), projects: [LinkProject(id: item.id, name: item.name)], source: GraphQLLinkSource(client: client))
+            switch result {
+            case .found:
+                if session.selection.current?.id != project {
+                    session.selection.choose(project)
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
+                session.setSection(.tasks)
+                session.navigator.open(task)
+            case .notFound: session.failure(l.string(.linkNotFound))
+            case .failed(let message): session.failure(message)
+            }
         }
     }
 }
 
-private struct ActivitySnapshotView: View {
-    let title: String
-    let snapshot: AgentActivitySnapshot
+private struct ActivityComparison: View {
+    let event: AgentActivityEvent
     @Environment(\.localizer) private var l
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).fontWeight(.semibold)
-            Text(l.string(.agentActivitySnapshotTitle)).foregroundStyle(DesignColor.mut.color)
-            Text(snapshot.title).fixedSize(horizontal: false, vertical: true)
-            Text(l.string(.agentActivityDescription)).foregroundStyle(DesignColor.mut.color)
-            Text(snapshot.description ?? "—").fixedSize(horizontal: false, vertical: true)
-            if let id = snapshot.typeId { Text(l.string(.agentActivityType)).foregroundStyle(DesignColor.mut.color); Text(verbatim: id.uuidString.lowercased()) }
-            if let id = snapshot.statusId { Text(l.string(.agentActivityStatus)).foregroundStyle(DesignColor.mut.color); Text(verbatim: id.uuidString.lowercased()) }
-            if let numbers = snapshot.seriesNumbers {
-                Text(l.string(.agentActivitySeries)).foregroundStyle(DesignColor.mut.color)
-                if numbers.isEmpty { Text(verbatim: "—") }
-                ForEach(Array(numbers.enumerated()), id: \.offset) { _, item in Text(verbatim: "\(item.seriesId.uuidString.lowercased()) · \(item.number)") }
-            }
-            if let links = snapshot.links {
-                Text(l.string(.agentActivityLinks)).foregroundStyle(DesignColor.mut.color)
-                if links.isEmpty { Text(verbatim: "—") }
-                ForEach(Array(links.enumerated()), id: \.offset) { _, link in Text(verbatim: "\(link.typeId.uuidString.lowercased()) → \(link.targetId.uuidString.lowercased())") }
-            }
-            Text(l.string(.agentActivityFields)).foregroundStyle(DesignColor.mut.color)
-            if snapshot.fields.isEmpty { Text(verbatim: "—") }
-            ForEach(snapshot.fields, id: \.fieldId) { field in
-                Text(field.own?.name ?? field.fieldId.uuidString.lowercased()).fontWeight(.medium)
-                if let own = field.own {
-                    Text(verbatim: "\(field.fieldId.uuidString.lowercased()) · \(own.type) · \(own.required) · \(own.multiple) · \(own.enumId?.uuidString.lowercased() ?? "—")")
-                        .foregroundStyle(DesignColor.mut.color)
-                }
-                ForEach(Array(field.values.enumerated()), id: \.offset) { _, value in
-                    Text(verbatim: value).fixedSize(horizontal: false, vertical: true)
-                }
+    private struct Row: Identifiable { let id: String; let label: String; let before: String; let after: String }
+    private func fieldValue(_ field: AgentActivitySnapshot.Field?) -> String {
+        guard let field else { return "—" }
+        var parts = field.values
+        if let own = field.own {
+            parts.append("\(field.fieldId.uuidString.lowercased()) · \(own.name) · \(own.type) · \(own.required) · \(own.multiple) · \(own.enumId?.uuidString.lowercased() ?? "—")")
+        }
+        return parts.joined(separator: "\n")
+    }
+    private var rows: [Row] {
+        let before = event.before, after = event.after
+        var result: [Row] = []
+        func add(_ id: String, _ label: String, _ a: String?, _ b: String?) {
+            if a != nil || b != nil { result.append(Row(id: id, label: label, before: a ?? "—", after: b ?? "—")) }
+        }
+        if event.entityBefore != nil || event.entityAfter != nil {
+            let beforeObject = event.entityBefore?.objectValue ?? [:]
+            let afterObject = event.entityAfter?.objectValue ?? [:]
+            let keys = Set(beforeObject.keys).union(afterObject.keys).sorted()
+            if keys.isEmpty {
+                add("entity", event.entityKind ?? "Entity", entityValue(event.entityBefore), entityValue(event.entityAfter))
+            } else {
+                for key in keys { add("entity:" + key, key, entityValue(beforeObject[key]), entityValue(afterObject[key])) }
             }
         }
+        add("comment", l.string(.taskDetailComments), event.commentBefore, event.commentAfter)
+        add("title", l.string(.agentActivitySnapshotTitle), before?.title, after?.title)
+        add("description", l.string(.agentActivityDescription), before?.description, after?.description)
+        add("type", l.string(.agentActivityType), before?.typeId?.uuidString.lowercased(), after?.typeId?.uuidString.lowercased())
+        add("status", l.string(.agentActivityStatus), before?.statusId?.uuidString.lowercased(), after?.statusId?.uuidString.lowercased())
+        add("series", l.string(.agentActivitySeries), before?.seriesNumbers.map { $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") }, after?.seriesNumbers.map { $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") })
+        add("links", l.string(.agentActivityLinks), before?.links.map { $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") }, after?.links.map { $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") })
+        let ids = Set((before?.fields ?? []).map(\.fieldId) + (after?.fields ?? []).map(\.fieldId)).sorted { $0.uuidString < $1.uuidString }
+        for id in ids {
+            let a = before?.fields.first { $0.fieldId == id }, b = after?.fields.first { $0.fieldId == id }
+            result.append(Row(id: id.uuidString, label: b?.own?.name ?? a?.own?.name ?? id.uuidString.lowercased(), before: fieldValue(a), after: fieldValue(b)))
+        }
+        return result
+    }
+    private func entityValue(_ value: JSONValue?) -> String? {
+        guard let value else { return nil }
+        if case .string(let text) = value { return text }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(value) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            columns(l.string(.agentActivityFields), l.string(.agentActivityBefore), l.string(.agentActivityAfter), header: true)
+            ForEach(rows) { row in DesignDivider(); columns(row.label, row.before, row.after, header: false) }
+        }
+    }
+    private func columns(_ label: String, _ before: String, _ after: String, header: Bool) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(label).frame(width: 95, alignment: .leading)
+            Text(before.isEmpty ? "\"\"" : before).frame(maxWidth: .infinity, alignment: .leading)
+            Text(after.isEmpty ? "\"\"" : after).frame(maxWidth: .infinity, alignment: .leading)
+        }.foregroundStyle(header ? DesignColor.mut.color : DesignColor.tx.color).padding(.vertical, 5).fixedSize(horizontal: false, vertical: true)
     }
 }

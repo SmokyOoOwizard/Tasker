@@ -2810,6 +2810,10 @@ extension Components {
             public var commentBefore: Swift.String?
             /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/commentAfter`.
             public var commentAfter: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/entityBefore`.
+            public var entityBefore: OpenAPIRuntime.OpenAPIValueContainer
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/entityAfter`.
+            public var entityAfter: OpenAPIRuntime.OpenAPIValueContainer
             /// Creates a new `TaskActivityEntry`.
             ///
             /// - Parameters:
@@ -2826,6 +2830,8 @@ extension Components {
             ///   - entityId:
             ///   - commentBefore:
             ///   - commentAfter:
+            ///   - entityBefore:
+            ///   - entityAfter:
             public init(
                 agentId: Swift.String,
                 projectId: Swift.String? = nil,
@@ -2839,7 +2845,9 @@ extension Components {
                 entityKind: Swift.String? = nil,
                 entityId: Swift.String? = nil,
                 commentBefore: Swift.String? = nil,
-                commentAfter: Swift.String? = nil
+                commentAfter: Swift.String? = nil,
+                entityBefore: OpenAPIRuntime.OpenAPIValueContainer,
+                entityAfter: OpenAPIRuntime.OpenAPIValueContainer
             ) {
                 self.agentId = agentId
                 self.projectId = projectId
@@ -2854,6 +2862,8 @@ extension Components {
                 self.entityId = entityId
                 self.commentBefore = commentBefore
                 self.commentAfter = commentAfter
+                self.entityBefore = entityBefore
+                self.entityAfter = entityAfter
             }
             public enum CodingKeys: String, CodingKey {
                 case agentId
@@ -2869,6 +2879,8 @@ extension Components {
                 case entityId
                 case commentBefore
                 case commentAfter
+                case entityBefore
+                case entityAfter
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskActivityOperation`.
@@ -3033,6 +3045,8 @@ extension Components {
             public var seriesNumbers: [Components.Schemas.TaskSeriesNumber]?
             /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/links`.
             public var links: [Components.Schemas.TaskLink]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/seriesReferences`.
+            public var seriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]?
             /// Creates a new `TaskContentSnapshot`.
             ///
             /// - Parameters:
@@ -3045,6 +3059,7 @@ extension Components {
             ///   - statusId:
             ///   - seriesNumbers:
             ///   - links:
+            ///   - seriesReferences:
             public init(
                 projectId: Swift.String,
                 taskId: Swift.String,
@@ -3054,7 +3069,8 @@ extension Components {
                 typeId: Swift.String? = nil,
                 statusId: Swift.String? = nil,
                 seriesNumbers: [Components.Schemas.TaskSeriesNumber]? = nil,
-                links: [Components.Schemas.TaskLink]? = nil
+                links: [Components.Schemas.TaskLink]? = nil,
+                seriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]? = nil
             ) {
                 self.projectId = projectId
                 self.taskId = taskId
@@ -3065,6 +3081,7 @@ extension Components {
                 self.statusId = statusId
                 self.seriesNumbers = seriesNumbers
                 self.links = links
+                self.seriesReferences = seriesReferences
             }
             public enum CodingKeys: String, CodingKey {
                 case projectId
@@ -3076,6 +3093,7 @@ extension Components {
                 case statusId
                 case seriesNumbers
                 case links
+                case seriesReferences
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskDetails`.
@@ -3647,6 +3665,35 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case seriesId
                 case number
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot`.
+        public struct TaskSeriesReferenceSnapshot: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot/seriesId`.
+            public var seriesId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot/number`.
+            public var number: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot/prefix`.
+            public var prefix: Swift.String?
+            /// Creates a new `TaskSeriesReferenceSnapshot`.
+            ///
+            /// - Parameters:
+            ///   - seriesId:
+            ///   - number:
+            ///   - prefix:
+            public init(
+                seriesId: Swift.String,
+                number: Swift.Int32,
+                prefix: Swift.String? = nil
+            ) {
+                self.seriesId = seriesId
+                self.number = number
+                self.prefix = prefix
+            }
+            public enum CodingKeys: String, CodingKey {
+                case seriesId
+                case number
+                case prefix
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskType`.

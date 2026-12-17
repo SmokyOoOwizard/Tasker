@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Tasker.Storage.Files.Storages;
 using Tasker.Core.AgentActivity;
 using Xunit;
@@ -6,6 +7,16 @@ namespace Tasker.Tests;
 
 public class TaskActivityStoreTests
 {
+    [Fact]
+    public void Legacy_snapshot_has_no_invented_series_references()
+    {
+        var project = Guid.NewGuid(); var task = Guid.NewGuid(); var series = Guid.NewGuid();
+        var old = $"{{\"ProjectId\":\"{project}\",\"TaskId\":\"{task}\",\"Title\":\"old\",\"Fields\":[],\"SeriesNumbers\":[{{\"SeriesId\":\"{series}\",\"Number\":7}}]}}";
+        var snapshot = JsonSerializer.Deserialize(old, ActivityJson.Default.TaskContentSnapshot)!;
+        Assert.Equal(7, snapshot.SeriesNumbers![0].Number);
+        Assert.Null(snapshot.SeriesReferences);
+    }
+
     [Fact]
     public async Task Old_schema_migrates_and_snapshots_round_trip()
     {
@@ -22,6 +33,7 @@ public class TaskActivityStoreTests
                 await cmd.ExecuteNonQueryAsync();
             }
             var store = new TaskActivityStore(path);
+            await ActivityStorageAssertions.EntitySnapshots(store, Guid.NewGuid(), project);
             await ActivityStorageAssertions.PartialLinkErrors(store);
             var snapshot = new TaskContentSnapshot(project, task, "title", "description", [new(Guid.NewGuid(), ["value"])]);
             var text = string.Concat(Enumerable.Repeat("длинный комментарий 🐈\n", 12000));
@@ -36,6 +48,7 @@ public class TaskActivityStoreTests
             Assert.Equal(task, rows[0].Entry.EntityId);
             Assert.Null(rows[1].Entry.Before); Assert.Null(rows[1].Entry.After);
             Assert.Null(rows[1].Entry.CommentBefore); Assert.Null(rows[1].Entry.CommentAfter);
+            Assert.Null(rows[1].Entry.EntityBefore); Assert.Null(rows[1].Entry.EntityAfter);
             await store.Append(new(agent, project, task, TaskActivityOperation.Other, TaskActivityOutcome.Error, DateTimeOffset.UtcNow, CommentBefore: text, CommentAfter: text));
             var failed = (await store.VisiblePage(agent, [project], null, 1))[0].Entry;
             Assert.Null(failed.CommentBefore); Assert.Null(failed.CommentAfter);
@@ -118,6 +131,23 @@ public class TaskActivityStoreTests
 
 internal static class ActivityStorageAssertions
 {
+    internal static async Task EntitySnapshots(IAgentActivityStorage store, Guid agent, Guid project)
+    {
+        using var beforeDocument = JsonDocument.Parse("""{"name":"до 🐈","nested":{"values":[1,true,null]}}""");
+        using var afterDocument = JsonDocument.Parse("""{"name":"после","nested":{"values":[2,false,"x"]}}""");
+        var before = beforeDocument.RootElement.Clone();
+        var after = afterDocument.RootElement.Clone();
+        var entry = new TaskActivityEntry(agent, project, null, TaskActivityOperation.Update,
+            TaskActivityOutcome.Success, DateTimeOffset.UtcNow, EntityBefore: before, EntityAfter: after);
+        await store.Append(entry);
+        var saved = (await store.VisiblePage(agent, [project], null, 1))[0].Entry;
+        Assert.Equal(before.GetRawText(), saved.EntityBefore!.Value.GetRawText());
+        Assert.Equal(after.GetRawText(), saved.EntityAfter!.Value.GetRawText());
+        await store.Append(entry with { Outcome = TaskActivityOutcome.Error });
+        var failed = (await store.VisiblePage(agent, [project], null, 1))[0].Entry;
+        Assert.Null(failed.EntityBefore); Assert.Null(failed.EntityAfter);
+    }
+
     internal static async Task PartialLinkErrors(IAgentActivityStorage store)
     {
         var agent = Guid.NewGuid(); var project = Guid.NewGuid(); var task = Guid.NewGuid();

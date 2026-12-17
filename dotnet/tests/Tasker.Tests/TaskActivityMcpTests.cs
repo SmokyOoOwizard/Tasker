@@ -10,6 +10,71 @@ public sealed class TaskActivityMcpTests : IDisposable
     public void Dispose() => daemon.Dispose();
 
     [Fact]
+    public async Task Configuration_snapshots_are_not_captured_without_configure_right()
+    {
+        await daemon.Workspace("audit-config-rights", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "restricted" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!;
+        var id = agent["id"]!.GetValue<string>();
+        using var limited = await http.PatchAsJsonAsync(api + "/agents/" + id, new {
+            version = agent["version"]!.GetValue<string>(),
+            rights = new { editTasks = true, deleteTasks = true, configureProject = false, manageSeries = false }
+        });
+        limited.EnsureSuccessStatusCode();
+        var original = await daemon.CallToolResult(key, "create_status", new { name = "private status", color = "#112233" });
+        Assert.False(original.IsError, original.Text);
+        var entity = JsonNode.Parse(original.Text)!;
+        var result = await daemon.CallToolResult(key, "update_status", new { statusId = entity["id"]!.GetValue<string>(), version = entity["version"]!.GetValue<string>(), name = "rejected" }, new Dictionary<string, string> { ["X-Tasker-Agent"] = id });
+        Assert.True(result.IsError);
+        var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + id + "/activity"))!.AsArray();
+        var entry = Assert.Single(activity)!["entry"]!;
+        Assert.Equal("error", entry["outcome"]!.GetValue<string>());
+        Assert.Null(entry["entityBefore"]); Assert.Null(entry["entityAfter"]);
+        Assert.DoesNotContain("private status", activity.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Configuration_snapshots_capture_success_and_never_rejected_content()
+    {
+        await daemon.Workspace("audit-config", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "configbot" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!;
+        var agentId = agent["id"]!.GetValue<string>();
+        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agentId };
+        async Task<JsonNode> Call(string tool, object args)
+        {
+            var result = await daemon.CallToolResult(key, tool, args, headers);
+            Assert.False(result.IsError, result.Text);
+            return JsonNode.Parse(result.Text)!;
+        }
+        var item = await Call("create_status", new { name = "old", color = "#112233", description = "full description" });
+        var id = item["id"]!.GetValue<string>();
+        var changed = await Call("update_status", new { statusId = id, version = item["version"]!.GetValue<string>(), name = "new" });
+        var failed = await daemon.CallToolResult(key, "update_status", new { statusId = id, version = "wrong", name = "rejected secret" }, headers);
+        Assert.True(failed.IsError);
+        Assert.False((await daemon.CallToolResult(key, "delete_status", new { statusId = id, version = changed["version"]!.GetValue<string>() }, headers)).IsError);
+        var entries = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agentId + "/activity"))!.AsArray().Select(x => x!["entry"]!).ToArray();
+        Assert.Equal(4, entries.Length);
+        Assert.Equal("new", entries[0]["entityBefore"]!["name"]!.GetValue<string>());
+        Assert.Null(entries[0]["entityAfter"]);
+        Assert.Null(entries[1]["entityBefore"]); Assert.Null(entries[1]["entityAfter"]);
+        Assert.Equal("old", entries[2]["entityBefore"]!["name"]!.GetValue<string>());
+        Assert.Equal("new", entries[2]["entityAfter"]!["name"]!.GetValue<string>());
+        Assert.Equal("full description", entries[3]["entityAfter"]!["description"]!.GetValue<string>());
+        Assert.DoesNotContain("rejected secret", string.Join(" ", entries.Select(x => x.ToJsonString())));
+    }
+
+    [Fact]
     public async Task Link_audit_respects_edit_rights_and_does_not_capture_rejected_content()
     {
         await daemon.Workspace("audit-rights", "Audit");
@@ -147,6 +212,72 @@ public sealed class TaskActivityMcpTests : IDisposable
     }
 
     [Fact]
+    public async Task Historical_references_survive_series_and_task_changes()
+    {
+        await daemon.Workspace("audit-history-numbers", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "historybot" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
+        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        async Task<JsonNode> Call(string tool, object args)
+        {
+            var response = await daemon.CallToolResult(key, tool, args, headers);
+            Assert.False(response.IsError, response.Text);
+            return response.Text == "deleted" ? JsonValue.Create("deleted")! : JsonNode.Parse(response.Text)!;
+        }
+        static string Id(JsonNode x) => x["id"]!.GetValue<string>();
+        static string Version(JsonNode x) => x["version"]!.GetValue<string>();
+        var todo = await Call("create_status", new { name = "Todo", color = "#112233" });
+        var set = await Call("create_status_set", new { name = "Flow", statusIds = new[] { Id(todo) } });
+        var type = await Call("create_task_type", new { name = "Task", statusSetId = Id(set) });
+        var a = await Call("create_series", new { name = "First", prefix = "OLD" });
+        var b = await Call("create_series", new { name = "Second", prefix = "TWO" });
+        var task = await Call("create_task", new { title = "historical", typeId = Id(type) });
+        task = await Call("add_task_to_series", new { series = "OLD", taskId = Id(task), version = Version(task) });
+        task = await Call("add_task_to_series", new { series = "TWO", taskId = Id(task), version = Version(task) });
+        var taskId = Id(task);
+        var comment = await Call("add_task_comment", new { taskId, body = "first comment" });
+        comment = await Call("update_task_comment", new { taskId, commentId = Id(comment), version = Version(comment), body = "updated comment" });
+        var failedComment = await daemon.CallToolResult(key, "update_task_comment", new { taskId, commentId = Id(comment), version = "wrong", body = "rejected" }, headers);
+        Assert.True(failedComment.IsError);
+        await Call("delete_task_comment", new { taskId, commentId = Id(comment), version = Version(comment) });
+        a = await Call("update_series", new { seriesId = Id(a), version = Version(a), prefix = "NEW" });
+        task = await Call("renumber_task", new { series = "NEW", taskId, version = Version(task), to = 42 });
+        await Call("delete_task", new { taskId, version = Version(task) });
+        await Call("delete_series", new { seriesId = Id(a), version = Version(a) });
+        await Call("delete_series", new { seriesId = Id(b), version = Version(b) });
+        var rows = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agent + "/activity"))!.AsArray();
+        var entries = rows.Select(x => x!["entry"]!).Where(x => x["taskId"]?.GetValue<string>() == taskId).ToArray();
+        var add = entries.First(x => x["tool"]!.GetValue<string>() == "add_task_to_series" && x["after"]!["seriesReferences"]!.AsArray().Count == 2);
+        var initial = add["after"]!["seriesReferences"]!.AsArray();
+        Assert.Contains(initial, x => x!["prefix"]!.GetValue<string>() == "OLD" && x["number"]!.GetValue<int>() == 1);
+        Assert.Contains(initial, x => x!["prefix"]!.GetValue<string>() == "TWO" && x["number"]!.GetValue<int>() == 1);
+        var renumber = entries.Single(x => x["tool"]!.GetValue<string>() == "renumber_task");
+        Assert.Contains(renumber["before"]!["seriesReferences"]!.AsArray(), x => x!["prefix"]!.GetValue<string>() == "NEW" && x["number"]!.GetValue<int>() == 1);
+        Assert.Contains(renumber["after"]!["seriesReferences"]!.AsArray(), x => x!["prefix"]!.GetValue<string>() == "NEW" && x["number"]!.GetValue<int>() == 42);
+        var deleted = entries.Single(x => x["tool"]!.GetValue<string>() == "delete_task");
+        Assert.Equal(2, deleted["before"]!["seriesReferences"]!.AsArray().Count);
+        Assert.Null(deleted["after"]);
+        var comments = entries.Where(x => x["entityKind"]?.GetValue<string>() == "comment").ToArray();
+        Assert.Equal(4, comments.Length);
+        foreach (var item in comments.Where(x => x["outcome"]!.GetValue<string>() == "success"))
+        {
+            Assert.Null(item["before"]);
+            Assert.Equal("historical", item["after"]!["title"]!.GetValue<string>());
+            Assert.Contains(item["after"]!["seriesReferences"]!.AsArray(), x => x!["prefix"]!.GetValue<string>() == "OLD" && x["number"]!.GetValue<int>() == 1);
+        }
+        var rejectedComment = comments.Single(x => x["outcome"]!.GetValue<string>() == "error");
+        Assert.Null(rejectedComment["before"]); Assert.Null(rejectedComment["after"]);
+        var updatedComment = comments.Single(x => x["tool"]!.GetValue<string>() == "update_task_comment" && x["outcome"]!.GetValue<string>() == "success");
+        Assert.Equal("first comment", updatedComment["commentBefore"]!.GetValue<string>());
+        Assert.Equal("updated comment", updatedComment["commentAfter"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Series_mutations_capture_full_task_snapshots_and_rejected_version_has_none()
     {
         await daemon.Workspace("audit-series", "Audit");
@@ -250,6 +381,13 @@ public sealed class TaskActivityMcpTests : IDisposable
         Assert.Null(commentEntries[2]["commentAfter"]);
         Assert.Null(commentEntries[3]["commentBefore"]);
         Assert.Equal("private comment text", commentEntries[3]["commentAfter"]!.GetValue<string>());
+        Assert.Equal("changed comment text", commentEntries[0]["entityBefore"]!["body"]!.GetValue<string>());
+        Assert.Equal(commentId, commentEntries[0]["entityBefore"]!["id"]!.GetValue<string>());
+        Assert.NotNull(commentEntries[0]["entityBefore"]!["authorId"]);
+        Assert.Equal("private comment text", commentEntries[1]["entityBefore"]!["body"]!.GetValue<string>());
+        Assert.Equal("changed comment text", commentEntries[1]["entityAfter"]!["body"]!.GetValue<string>());
+        Assert.Null(commentEntries[2]["entityBefore"]); Assert.Null(commentEntries[2]["entityAfter"]);
+        Assert.Equal("private comment text", commentEntries[3]["entityAfter"]!["body"]!.GetValue<string>());
         Assert.DoesNotContain("rejected secret", activity.ToJsonString());
         Assert.All(activity, x => Assert.Equal(project, x!["entry"]!["projectId"]!.GetValue<string>()));
         Assert.All(activity, x => Assert.Equal(agentId, x!["entry"]!["agentId"]!.GetValue<string>()));

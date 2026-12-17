@@ -24,21 +24,13 @@ public sealed class AgentActivityReader(AgentService agents, IProjectAccess acce
             if (page.Data.Length == 0 || offset >= page.TotalCount) break;
         }
         var rows = await storage.VisiblePage(agentId, existing.Keys.ToArray(), beforeSequence, limit, ct);
-        var titles = new Dictionary<(Guid, Guid), string?>();
         var result = new List<TaskActivityPageItem>(rows.Count);
         foreach (var row in rows)
         {
             var entry = row.Entry;
             string? title = null;
-            if (entry.Outcome == TaskActivityOutcome.Success && entry.ProjectId is { } projectId && entry.TaskId is { } taskId)
-            {
-                if (!titles.TryGetValue((projectId, taskId), out title))
-                {
-                    title = (await tasks.GetById(projectId, taskId, ct))?.Title;
-                    titles[(projectId, taskId)] = title;
-                }
-                title ??= entry.After?.Title ?? entry.Before?.Title;
-            }
+            if (entry.Outcome == TaskActivityOutcome.Success)
+                title = entry.After?.Title ?? entry.Before?.Title;
             result.Add(row with { ProjectName = entry.ProjectId is { } p ? existing.GetValueOrDefault(p) : null, TaskTitle = title });
         }
         return result;
