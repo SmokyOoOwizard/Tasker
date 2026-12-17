@@ -161,7 +161,7 @@ function AgentCard({
       {error && <div className="error-message">{error}</div>}
       {mcp?.url && connecting && <LocalConnect agent={agent} mcp={mcp as LocalMcp & { url: string }} onClose={() => setConnecting(false)} />}
       {!isDesktop && <Tokens agent={agent} />}
-      <details><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
+      <details className="activity-disclosure"><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
     </section>
   )
 }

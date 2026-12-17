@@ -12,13 +12,23 @@ struct AgentActivitySection: View {
         _model = State(initialValue: AgentActivityModel(agent: agent.id, source: source))
     }
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            VStack(alignment: .leading, spacing: 8) {
-                ActivityContent(model: model, recent: true)
-                if model.hasMore { Button(l.string(.agentActivityMore)) { showAll(agent, model) }.controlSize(.small) }
-            }.padding(.leading, 12).padding(.top, 8)
-        } label: { Text(l.string(.agentActivityTitle)).foregroundStyle(DesignColor.acc.color) }
-        .font(.design(DesignTypography.smallSize)).padding(.bottom, 10)
+        VStack(alignment: .leading, spacing: 0) {
+            DesignDivider().padding(.bottom, 3)
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(DesignColor.mut.color)
+                    Text(l.string(.agentActivityTitle)).fontWeight(.medium)
+                    Spacer(minLength: 0)
+                }.frame(maxWidth: .infinity, minHeight: 34, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
+            if expanded {
+                VStack(alignment: .leading, spacing: 8) {
+                    ActivityContent(model: model, recent: true)
+                    if model.hasMore { Button(l.string(.agentActivityMore)) { showAll(agent, model) }.controlSize(.small) }
+                }.padding(.leading, 20).padding(.top, 4)
+            }
+        }.font(.design(DesignTypography.smallSize)).padding(.bottom, 10)
         .onChange(of: expanded) { if expanded && model.state == .idle { Task { await model.load() } } }
     }
 }
@@ -62,6 +72,7 @@ private struct ActivityContent: View {
 }
 private struct ActivityEventRow: View {
     let event: AgentActivityEvent
+    @State private var expanded = false
     @Environment(\.localizer) private var l
     private var operation: String {
         switch event.operation {
@@ -79,8 +90,25 @@ private struct ActivityEventRow: View {
         }
     }
     var body: some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { expanded.toggle() } label: {
+                HStack(alignment: .top, spacing: 9) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(DesignColor.mut.color).padding(.top, 3)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack { Text(operation).fontWeight(.semibold); Text(outcome) }
+                            if event.project != nil { Text(l.string(.agentActivityProject, event.projectName ?? "—")) }
+                            if event.task != nil { Text(l.string(.agentActivityTask, event.taskTitle ?? "—")) }
+                            if let kind = event.entityKind, let id = event.entityId, kind != "task" { Text(verbatim: "\(kind): \(id.uuidString.lowercased())") }
+                            if let tool = event.tool { Text(verbatim: tool).foregroundStyle(DesignColor.mut.color) }
+                        }
+                        Spacer()
+                        Text(event.date, format: .dateTime.day().month().year().hour().minute().second())
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).padding(.vertical, 8)
+            }.buttonStyle(.plain).accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
+            if expanded { VStack(alignment: .leading, spacing: 12) {
                 if event.commentBefore != nil || event.commentAfter != nil {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading) { Text(l.string(.agentActivityBefore)).fontWeight(.semibold); Text(verbatim: event.commentBefore ?? "—").fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
@@ -94,20 +122,9 @@ private struct ActivityEventRow: View {
                     }
                 }
                 if event.before == nil && event.after == nil && event.commentBefore == nil && event.commentAfter == nil { Text(l.string(.agentActivityNoSnapshot)).foregroundStyle(DesignColor.mut.color) }
-            }.padding(.top, 8).textSelection(.enabled)
-        } label: {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack { Text(operation).fontWeight(.semibold); Text(outcome) }
-                if event.project != nil { Text(l.string(.agentActivityProject, event.projectName ?? "—")) }
-                if event.task != nil { Text(l.string(.agentActivityTask, event.taskTitle ?? "—")) }
-                if let kind = event.entityKind, let id = event.entityId, kind != "task" { Text(verbatim: "\(kind): \(id.uuidString.lowercased())") }
-                if let tool = event.tool { Text(verbatim: tool).foregroundStyle(DesignColor.mut.color) }
-            }
-            Spacer()
-            Text(event.date, format: .dateTime.day().month().year().hour().minute().second())
+            }.padding(.leading, 20).padding(.bottom, 8).textSelection(.enabled) }
+            DesignDivider()
         }
-        }.padding(.vertical, 8).overlay(alignment: .bottom) { DesignDivider() }
     }
 }
 

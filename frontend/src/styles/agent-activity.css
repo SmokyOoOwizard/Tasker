@@ -1,15 +1,21 @@
-.activity-section { border-top: 1px solid var(--border-subtle); padding-top: 1rem; }
-.activity-lead,.activity-meta { color: var(--text-muted); font-size: .8rem; margin: .6rem 0; overflow-wrap: anywhere; }
-.activity-event { padding: .65rem 0; border-bottom: 1px solid var(--border-subtle); }
-.activity-event summary { cursor: pointer; display: flex; align-items: baseline; gap: .5rem; }
-.activity-event summary::before { content: '▸'; color: var(--text-muted); }
-.activity-event[open] summary::before { content: '▾'; }
-.activity-event summary span { color: var(--text-secondary); }
+.activity-disclosure { border-top: 1px solid var(--border-subtle); margin-top: 10px; padding-top: 3px; }
+.activity-disclosure > summary, .activity-event > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 9px; width: 100%; border-radius: 7px; padding: 8px; }
+.activity-disclosure > summary::-webkit-details-marker, .activity-event > summary::-webkit-details-marker { display: none; }
+.activity-disclosure > summary:hover, .activity-event > summary:hover { background: var(--bg-hover, rgba(128,128,128,.08)); }
+.activity-disclosure > summary:focus-visible, .activity-event > summary:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 2px; }
+.activity-disclosure > summary::before, .activity-event > summary::before { content: ''; width: 7px; height: 7px; flex: none; border-right: 1.5px solid var(--text-muted); border-bottom: 1.5px solid var(--text-muted); transform: rotate(-45deg); }
+.activity-disclosure[open] > summary::before, .activity-event[open] > summary::before { transform: rotate(45deg); }
+.activity-section { margin: 4px 0 0 11px; padding-left: 12px; border-left: 1px solid var(--border-subtle); }
+.activity-lead,.activity-meta { color: var(--text-muted); font-size: .8rem; overflow-wrap: anywhere; }
+.activity-lead { margin: .6rem 0; }
+.activity-meta { display: block; margin-top: 3px; }
+.activity-event { border-bottom: 1px solid var(--border-subtle); }
+.activity-event-text { flex: 1; min-width: 0; }
 .activity-event time { margin-left: auto; color: var(--text-muted); font-size: .8rem; white-space: nowrap; }
-.activity-details { margin: .75rem 0 .5rem 1rem; }
+.activity-details { margin: .75rem 0 .5rem 1.6rem; }
 .activity-snapshots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
 .activity-snapshots > div { overflow-wrap: anywhere; white-space: pre-wrap; }
 .activity-full h2 { margin: 1rem 0; }
 .activity-crumb { color: var(--text-muted); margin-bottom: 1rem; }
 .activity-crumb button { color: var(--accent-600); cursor: pointer; background: none; border: 0; }
-@media (max-width: 600px) { .activity-event summary { flex-wrap: wrap; } .activity-event time { width: 100%; margin-left: 1rem; } .activity-snapshots { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .activity-event > summary { flex-wrap: wrap; } .activity-event time { margin-left: 1rem; } .activity-snapshots { grid-template-columns: 1fr; } }
