@@ -194,6 +194,41 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private string _adminError = string.Empty;
     private TaskerAdminData? _adminData;
     private IReadOnlyList<InfoSectionItem> _adminSections = [];
+    private readonly ILocalProfileStore _localProfile;
+    private bool _isAdminBusy;
+    private string _adminActionMessage = string.Empty;
+    private bool _isAdminActionError;
+    private string _adminDialogError = string.Empty;
+    private AdminAgentEditorMode _adminAgentEditorMode;
+    private Guid? _adminAgentEditorId;
+    private string _adminAgentEditorOriginalName = string.Empty;
+    private string _adminAgentNameDraft = string.Empty;
+    private bool _isAdminRightsDialogOpen;
+    private Guid? _adminRightsAgentId;
+    private string _adminRightsAgentName = string.Empty;
+    private bool _adminRightsEditTasksDraft;
+    private bool _adminRightsDeleteTasksDraft;
+    private bool _adminRightsConfigureProjectDraft;
+    private bool _adminRightsManageSeriesDraft;
+    private bool _isAdminDeleteDialogOpen;
+    private Guid? _adminDeleteAgentId;
+    private string _adminDeleteAgentName = string.Empty;
+    private bool _isAdminTokenDialogOpen;
+    private Guid? _adminTokenAgentId;
+    private string _adminTokenAgentName = string.Empty;
+    private string _adminTokenNameDraft = string.Empty;
+    private IReadOnlyList<AdminTokenLifetimeOption> _adminTokenLifetimes = [];
+    private AdminTokenLifetimeOption? _selectedAdminTokenLifetime;
+    private bool _isAdminRevokeDialogOpen;
+    private Guid? _adminRevokeAgentId;
+    private Guid? _adminRevokeTokenId;
+    private string _adminRevokeTokenName = string.Empty;
+    private bool _hasAdminIssuedToken;
+    private string _adminIssuedTokenName = string.Empty;
+    private string _adminIssuedTokenValue = string.Empty;
+    private string _adminProfileName = string.Empty;
+    private string _adminProfileMessage = string.Empty;
+    private bool _isAdminProfileError;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
     private CancellationTokenSource? _liveCts;
@@ -546,9 +581,79 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(AdminErrorText),
         nameof(AdminLoadingText),
         nameof(AdminScreenTitle),
-        nameof(AdminReadOnlyHint),
+        nameof(AdminHint),
         nameof(CanRefreshAdmin),
         nameof(AdminSections),
+        nameof(IsAdminBusy),
+        nameof(AdminActionMessage),
+        nameof(HasAdminActionMessage),
+        nameof(IsAdminActionError),
+        nameof(AdminDialogError),
+        nameof(HasAdminDialogError),
+        nameof(IsAdminAgentEditorOpen),
+        nameof(AdminAgentDialogTitle),
+        nameof(AdminAgentNameLabel),
+        nameof(AdminAgentNameDraft),
+        nameof(CanSaveAdminAgent),
+        nameof(IsAdminRightsDialogOpen),
+        nameof(AdminRightsTitle),
+        nameof(AdminRightsLead),
+        nameof(AdminRightsScope),
+        nameof(AdminRightsEditTasksLabel),
+        nameof(AdminRightsEditTasksHint),
+        nameof(AdminRightsDeleteTasksLabel),
+        nameof(AdminRightsDeleteTasksHint),
+        nameof(AdminRightsConfigureProjectLabel),
+        nameof(AdminRightsConfigureProjectHint),
+        nameof(AdminRightsManageSeriesLabel),
+        nameof(AdminRightsManageSeriesHint),
+        nameof(AdminRightsAllowAllLabel),
+        nameof(AdminRightsDenyAllLabel),
+        nameof(AdminRightsEditTasksDraft),
+        nameof(AdminRightsDeleteTasksDraft),
+        nameof(AdminRightsConfigureProjectDraft),
+        nameof(AdminRightsManageSeriesDraft),
+        nameof(IsAdminDeleteDialogOpen),
+        nameof(AdminDeleteTitle),
+        nameof(AdminDeleteBody),
+        nameof(IsAdminTokenDialogOpen),
+        nameof(AdminTokenDialogTitle),
+        nameof(AdminTokenNameLabel),
+        nameof(AdminTokenNamePlaceholder),
+        nameof(AdminTokenLifetimeLabel),
+        nameof(AdminTokenNameDraft),
+        nameof(AdminTokenLifetimes),
+        nameof(SelectedAdminTokenLifetime),
+        nameof(IsAdminRevokeDialogOpen),
+        nameof(AdminRevokeBody),
+        nameof(HasAdminIssuedToken),
+        nameof(AdminIssuedTokenTitle),
+        nameof(AdminIssuedTokenValue),
+        nameof(AdminIssuedTokenCopyNowHint),
+        nameof(AdminIssuedTokenCopyLabel),
+        nameof(AdminIssuedTokenDoneLabel),
+        nameof(IsAdminDialogOpen),
+        nameof(AdminDialogTitle),
+        nameof(CanCancelAdminDialog),
+        nameof(CanEditAdminDialog),
+        nameof(CanSubmitAdminDialog),
+        nameof(AdminDialogSubmitLabel),
+        nameof(IsAdminDialogDestructive),
+        nameof(AdminDialogCancelLabel),
+        nameof(IsAdminLocalProfileVisible),
+        nameof(AdminProfileTitle),
+        nameof(AdminProfileLead),
+        nameof(AdminProfileNameLabel),
+        nameof(AdminProfileName),
+        nameof(AdminProfileHint),
+        nameof(AdminProfileResetLabel),
+        nameof(AdminProfileSaveLabel),
+        nameof(AdminProfileServerOnlyNote),
+        nameof(CanSaveAdminProfile),
+        nameof(CanResetAdminProfile),
+        nameof(AdminProfileMessage),
+        nameof(HasAdminProfileMessage),
+        nameof(IsAdminProfileError),
     ];
 
     private enum BoardPhase
@@ -566,6 +671,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         Loading,
         Ready,
         Error,
+    }
+
+    private enum AdminAgentEditorMode
+    {
+        None,
+        Create,
+        Rename,
     }
 
     [ObservableProperty]
@@ -595,7 +707,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         ITaskerAdministrationSource? administrationSource = null,
         ITaskerLiveSource? liveSource = null,
         ITaskerTaskListPager? taskListPager = null,
-        TimeSpan? liveRefreshDebounce = null)
+        TimeSpan? liveRefreshDebounce = null,
+        ILocalProfileStore? localProfile = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -619,6 +732,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _pollInterval = pollInterval ?? TimeSpan.FromSeconds(2);
         _taskSearchDebounce = taskSearchDebounce ?? TimeSpan.FromMilliseconds(250);
         _liveRefreshDebounce = liveRefreshDebounce ?? TimeSpan.FromMilliseconds(300);
+        _localProfile = localProfile ?? new LocalProfileStore();
         _localization = new LocalizationService(settings.Language, systemCulture);
         _selectedSection = settings.Section;
         _selectedTheme = settings.Theme;
@@ -633,6 +747,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     /// refreshed, so the view can put keyboard focus back on the moved card.
     /// </summary>
     public event Action<Guid>? BoardCardFocusRequested;
+
+    /// <summary>Raised when an admin action asks the view to put text on the clipboard.</summary>
+    public event Action<string>? CopyTextRequested;
 
     public Language CurrentLanguage => _localization.Language;
 
@@ -1903,11 +2020,352 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string AdminScreenTitle => T(L10nKeys.SectionAdmin);
 
-    public string AdminReadOnlyHint => T(L10nKeys.AdminReadOnlyHint);
+    public string AdminHint => T(L10nKeys.AdminActionsHint);
 
-    public bool CanRefreshAdmin => IsAdminScreenVisible && _adminPhase != AdministrationPhase.Loading;
+    public bool CanRefreshAdmin =>
+        IsAdminScreenVisible &&
+        _adminPhase != AdministrationPhase.Loading &&
+        !_isAdminBusy &&
+        !IsAdminDialogOpen;
 
     public IReadOnlyList<InfoSectionItem> AdminSections => _adminSections;
+
+    public bool IsAdminBusy => _isAdminBusy;
+
+    public string AdminActionMessage => _adminActionMessage;
+
+    public bool HasAdminActionMessage => _adminActionMessage.Length > 0;
+
+    public bool IsAdminActionError => _isAdminActionError;
+
+    public string AdminDialogError => _adminDialogError;
+
+    public bool HasAdminDialogError => _adminDialogError.Length > 0;
+
+    public bool IsAdminAgentEditorOpen => _adminAgentEditorMode != AdminAgentEditorMode.None;
+
+    public string AdminAgentDialogTitle =>
+        _adminAgentEditorMode == AdminAgentEditorMode.Rename
+            ? T(L10nKeys.AdminAgentRename)
+            : T(L10nKeys.AdminAgentCreate);
+
+    public string AdminAgentNameLabel => T(L10nKeys.AdminAgentName);
+
+    public string AdminAgentNameDraft
+    {
+        get => _adminAgentNameDraft;
+        set
+        {
+            if (_adminAgentNameDraft == value)
+            {
+                return;
+            }
+
+            _adminAgentNameDraft = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSubmitAdminDialog));
+        }
+    }
+
+    public bool CanSaveAdminAgent
+    {
+        get
+        {
+            var trimmed = _adminAgentNameDraft.Trim();
+            if (trimmed.Length == 0)
+            {
+                return false;
+            }
+
+            return _adminAgentEditorMode switch
+            {
+                AdminAgentEditorMode.Create => true,
+                AdminAgentEditorMode.Rename => !string.Equals(
+                    trimmed,
+                    _adminAgentEditorOriginalName,
+                    StringComparison.Ordinal),
+                _ => false,
+            };
+        }
+    }
+
+    public bool IsAdminRightsDialogOpen => _isAdminRightsDialogOpen;
+
+    public string AdminRightsTitle =>
+        string.Format(T(L10nKeys.AdminRightsTitle), _adminRightsAgentName);
+
+    public string AdminRightsLead => T(L10nKeys.AdminRightsLead);
+
+    public string AdminRightsScope => T(
+        _adminData?.Me is null
+            ? L10nKeys.AdminRightsScopeFolder
+            : L10nKeys.AdminRightsScopeProject);
+
+    public string AdminRightsEditTasksLabel => T(L10nKeys.AdminRightsEditTasks);
+
+    public string AdminRightsEditTasksHint => T(L10nKeys.AdminRightsEditTasksHint);
+
+    public string AdminRightsDeleteTasksLabel => T(L10nKeys.AdminRightsDeleteTasks);
+
+    public string AdminRightsDeleteTasksHint => T(L10nKeys.AdminRightsDeleteTasksHint);
+
+    public string AdminRightsConfigureProjectLabel => T(L10nKeys.AdminRightsConfigureProject);
+
+    public string AdminRightsConfigureProjectHint => T(L10nKeys.AdminRightsConfigureProjectHint);
+
+    public string AdminRightsManageSeriesLabel => T(L10nKeys.AdminRightsManageSeries);
+
+    public string AdminRightsManageSeriesHint => T(L10nKeys.AdminRightsManageSeriesHint);
+
+    public string AdminRightsAllowAllLabel => T(L10nKeys.AdminRightsAllowAll);
+
+    public string AdminRightsDenyAllLabel => T(L10nKeys.AdminRightsDenyAll);
+
+    public bool AdminRightsEditTasksDraft
+    {
+        get => _adminRightsEditTasksDraft;
+        set => SetAdminRightsDraft(ref _adminRightsEditTasksDraft, value);
+    }
+
+    public bool AdminRightsDeleteTasksDraft
+    {
+        get => _adminRightsDeleteTasksDraft;
+        set => SetAdminRightsDraft(ref _adminRightsDeleteTasksDraft, value);
+    }
+
+    public bool AdminRightsConfigureProjectDraft
+    {
+        get => _adminRightsConfigureProjectDraft;
+        set => SetAdminRightsDraft(ref _adminRightsConfigureProjectDraft, value);
+    }
+
+    public bool AdminRightsManageSeriesDraft
+    {
+        get => _adminRightsManageSeriesDraft;
+        set => SetAdminRightsDraft(ref _adminRightsManageSeriesDraft, value);
+    }
+
+    public bool IsAdminDeleteDialogOpen => _isAdminDeleteDialogOpen;
+
+    public string AdminDeleteTitle => T(L10nKeys.AdminAgentDeleteTitle);
+
+    public string AdminDeleteBody =>
+        string.Format(T(L10nKeys.AdminAgentDeleteBody), _adminDeleteAgentName);
+
+    public bool IsAdminTokenDialogOpen => _isAdminTokenDialogOpen;
+
+    public string AdminTokenDialogTitle =>
+        string.Format(T(L10nKeys.AdminTokenIssueTitle), _adminTokenAgentName);
+
+    public string AdminTokenNameLabel => T(L10nKeys.AdminTokenNameLabel);
+
+    public string AdminTokenNamePlaceholder => T(L10nKeys.WebAgentsTokenNamePlaceholder);
+
+    public string AdminTokenLifetimeLabel => T(L10nKeys.WebAgentsLifetimeLabel);
+
+    public string AdminTokenNameDraft
+    {
+        get => _adminTokenNameDraft;
+        set
+        {
+            if (_adminTokenNameDraft == value)
+            {
+                return;
+            }
+
+            _adminTokenNameDraft = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSubmitAdminDialog));
+        }
+    }
+
+    public IReadOnlyList<AdminTokenLifetimeOption> AdminTokenLifetimes => _adminTokenLifetimes;
+
+    public AdminTokenLifetimeOption? SelectedAdminTokenLifetime
+    {
+        get => _selectedAdminTokenLifetime;
+        set
+        {
+            if (ReferenceEquals(_selectedAdminTokenLifetime, value))
+            {
+                return;
+            }
+
+            _selectedAdminTokenLifetime = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSubmitAdminDialog));
+        }
+    }
+
+    public bool IsAdminRevokeDialogOpen => _isAdminRevokeDialogOpen;
+
+    public string AdminRevokeBody =>
+        string.Format(T(L10nKeys.WebAgentsConfirmRevoke), _adminRevokeTokenName);
+
+    public bool HasAdminIssuedToken => _hasAdminIssuedToken;
+
+    public string AdminIssuedTokenTitle =>
+        string.Format(T(L10nKeys.WebAgentsTokenIssuedTitle), _adminIssuedTokenName);
+
+    public string AdminIssuedTokenValue => _adminIssuedTokenValue;
+
+    public string AdminIssuedTokenCopyNowHint => T(L10nKeys.WebAgentsTokenCopyNow);
+
+    public string AdminIssuedTokenCopyLabel => T(L10nKeys.WebAgentsCopy);
+
+    public string AdminIssuedTokenDoneLabel => T(L10nKeys.WebAgentsDoneCopied);
+
+    public bool IsAdminDialogOpen =>
+        IsAdminAgentEditorOpen ||
+        _isAdminRightsDialogOpen ||
+        _isAdminDeleteDialogOpen ||
+        _isAdminTokenDialogOpen ||
+        _isAdminRevokeDialogOpen;
+
+    public string AdminDialogTitle
+    {
+        get
+        {
+            if (IsAdminAgentEditorOpen)
+            {
+                return AdminAgentDialogTitle;
+            }
+
+            if (_isAdminRightsDialogOpen)
+            {
+                return AdminRightsTitle;
+            }
+
+            if (_isAdminDeleteDialogOpen)
+            {
+                return AdminDeleteTitle;
+            }
+
+            if (_isAdminTokenDialogOpen)
+            {
+                return AdminTokenDialogTitle;
+            }
+
+            return _isAdminRevokeDialogOpen ? T(L10nKeys.WebAgentsRevokeToken) : string.Empty;
+        }
+    }
+
+    public bool CanCancelAdminDialog => IsAdminDialogOpen && !_isAdminBusy;
+
+    public bool CanEditAdminDialog => IsAdminDialogOpen && !_isAdminBusy;
+
+    public bool CanSubmitAdminDialog
+    {
+        get
+        {
+            if (!IsAdminDialogOpen || _isAdminBusy)
+            {
+                return false;
+            }
+
+            if (IsAdminAgentEditorOpen)
+            {
+                return CanSaveAdminAgent;
+            }
+
+            if (_isAdminTokenDialogOpen)
+            {
+                return !string.IsNullOrWhiteSpace(_adminTokenNameDraft) &&
+                    _selectedAdminTokenLifetime is not null;
+            }
+
+            return true;
+        }
+    }
+
+    public string AdminDialogSubmitLabel
+    {
+        get
+        {
+            if (IsAdminAgentEditorOpen)
+            {
+                return _adminAgentEditorMode == AdminAgentEditorMode.Create
+                    ? T(L10nKeys.AdminAgentCreate)
+                    : T(L10nKeys.CommonSave);
+            }
+
+            if (_isAdminRightsDialogOpen)
+            {
+                return T(L10nKeys.CommonSave);
+            }
+
+            if (_isAdminDeleteDialogOpen)
+            {
+                return T(L10nKeys.AdminAgentDelete);
+            }
+
+            if (_isAdminTokenDialogOpen)
+            {
+                return T(L10nKeys.WebAgentsIssueToken);
+            }
+
+            return _isAdminRevokeDialogOpen ? T(L10nKeys.WebAgentsRevokeToken) : string.Empty;
+        }
+    }
+
+    public bool IsAdminDialogDestructive =>
+        _isAdminDeleteDialogOpen || _isAdminRevokeDialogOpen;
+
+    public string AdminDialogCancelLabel => T(L10nKeys.CommonCancel);
+
+    public bool IsAdminLocalProfileVisible => IsAdminReady && _adminData is { Me: null };
+
+    public string AdminProfileTitle => T(L10nKeys.AdminPageProfile);
+
+    public string AdminProfileLead => T(L10nKeys.AdminProfileLead);
+
+    public string AdminProfileNameLabel => T(L10nKeys.AdminProfileName);
+
+    public string AdminProfileName
+    {
+        get => _adminProfileName;
+        set
+        {
+            if (_adminProfileName == value)
+            {
+                return;
+            }
+
+            _adminProfileName = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSaveAdminProfile));
+        }
+    }
+
+    public string AdminProfileHint =>
+        string.Format(T(L10nKeys.AdminProfileHint), _localProfile.SystemName);
+
+    public string AdminProfileResetLabel => T(L10nKeys.AdminProfileReset);
+
+    public string AdminProfileSaveLabel => T(L10nKeys.CommonSave);
+
+    public string AdminProfileServerOnlyNote => T(L10nKeys.AdminProfileServerOnly);
+
+    public bool CanSaveAdminProfile =>
+        IsAdminLocalProfileVisible &&
+        !_isAdminBusy &&
+        !IsAdminDialogOpen &&
+        !string.Equals(
+            _adminProfileName.Trim(),
+            _localProfile.EffectiveName,
+            StringComparison.Ordinal);
+
+    public bool CanResetAdminProfile =>
+        IsAdminLocalProfileVisible &&
+        !_isAdminBusy &&
+        !IsAdminDialogOpen &&
+        _localProfile.ConfiguredName is not null;
+
+    public string AdminProfileMessage => _adminProfileMessage;
+
+    public bool HasAdminProfileMessage => _adminProfileMessage.Length > 0;
+
+    public bool IsAdminProfileError => _isAdminProfileError;
 
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
@@ -2222,7 +2680,583 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     [RelayCommand]
     private async Task RefreshAdminAsync()
     {
+        if (_isAdminBusy || IsAdminDialogOpen)
+        {
+            return;
+        }
+
         await LoadAdminAsync();
+    }
+
+    [RelayCommand]
+    private void BeginCreateAdminAgent()
+    {
+        if (_isAdminBusy || IsAdminDialogOpen || !IsAdminReady || _administrationSource is null)
+        {
+            return;
+        }
+
+        _adminAgentEditorMode = AdminAgentEditorMode.Create;
+        _adminAgentEditorId = null;
+        _adminAgentEditorOriginalName = string.Empty;
+        _adminAgentNameDraft = string.Empty;
+        _adminDialogError = string.Empty;
+        _adminActionMessage = string.Empty;
+        _isAdminActionError = false;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void BeginRenameAdminAgent(Guid agentId)
+    {
+        if (_isAdminBusy || IsAdminDialogOpen || !IsAdminReady || FindAdminAgent(agentId) is not { } agent)
+        {
+            return;
+        }
+
+        _adminAgentEditorMode = AdminAgentEditorMode.Rename;
+        _adminAgentEditorId = agentId;
+        _adminAgentEditorOriginalName = agent.Username;
+        _adminAgentNameDraft = agent.Username;
+        _adminDialogError = string.Empty;
+        _adminActionMessage = string.Empty;
+        _isAdminActionError = false;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void BeginAdminRights(Guid agentId)
+    {
+        if (_isAdminBusy || IsAdminDialogOpen || !IsAdminReady ||
+            _adminData is not { Me: null } || FindAdminAgent(agentId) is not { } agent)
+        {
+            return;
+        }
+
+        var rights = agent.Rights ?? new TaskerUserRights(true, true, true, true);
+        _adminRightsAgentId = agentId;
+        _adminRightsAgentName = agent.Username;
+        _adminRightsEditTasksDraft = rights.EditTasks;
+        _adminRightsDeleteTasksDraft = rights.DeleteTasks;
+        _adminRightsConfigureProjectDraft = rights.ConfigureProject;
+        _adminRightsManageSeriesDraft = rights.ManageSeries;
+        _adminDialogError = string.Empty;
+        _isAdminRightsDialogOpen = true;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void BeginDeleteAdminAgent(Guid agentId)
+    {
+        if (_isAdminBusy || IsAdminDialogOpen || !IsAdminReady || FindAdminAgent(agentId) is not { } agent)
+        {
+            return;
+        }
+
+        _adminDeleteAgentId = agentId;
+        _adminDeleteAgentName = agent.Username;
+        _adminDialogError = string.Empty;
+        _isAdminDeleteDialogOpen = true;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void BeginIssueAdminToken(Guid agentId)
+    {
+        if (_isAdminBusy || IsAdminDialogOpen || !IsAdminReady ||
+            _adminData is not { TokensAvailable: true } || FindAdminAgent(agentId) is not { } agent)
+        {
+            return;
+        }
+
+        _adminTokenAgentId = agentId;
+        _adminTokenAgentName = agent.Username;
+        _adminTokenNameDraft = string.Empty;
+        _selectedAdminTokenLifetime = null;
+        RebuildAdminTokenLifetimeOptions();
+        _adminDialogError = string.Empty;
+        _isAdminTokenDialogOpen = true;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void BeginRevokeAdminToken(Guid tokenId)
+    {
+        if (_isAdminBusy || IsAdminDialogOpen || !IsAdminReady)
+        {
+            return;
+        }
+
+        foreach (var agent in _adminData?.Agents ?? [])
+        {
+            var token = agent.Tokens.FirstOrDefault(item => item.Id == tokenId);
+            if (token is null)
+            {
+                continue;
+            }
+
+            if (!IsAdminTokenActive(token))
+            {
+                return;
+            }
+
+            _adminRevokeAgentId = agent.Id;
+            _adminRevokeTokenId = token.Id;
+            _adminRevokeTokenName = token.Name;
+            _adminDialogError = string.Empty;
+            _isAdminRevokeDialogOpen = true;
+            NotifyAdministrationChanged();
+            return;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseAdminDialog()
+    {
+        if (_isAdminBusy)
+        {
+            return;
+        }
+
+        CloseAdminDialogCore();
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private async Task SubmitAdminDialogAsync()
+    {
+        if (_isAdminBusy || !IsAdminDialogOpen)
+        {
+            return;
+        }
+
+        if (IsAdminAgentEditorOpen)
+        {
+            await SubmitAdminAgentEditorAsync();
+        }
+        else if (_isAdminRightsDialogOpen)
+        {
+            await SubmitAdminRightsAsync();
+        }
+        else if (_isAdminDeleteDialogOpen)
+        {
+            await ConfirmAdminDeleteAgentAsync();
+        }
+        else if (_isAdminTokenDialogOpen)
+        {
+            await SubmitAdminTokenAsync();
+        }
+        else if (_isAdminRevokeDialogOpen)
+        {
+            await ConfirmAdminRevokeTokenAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void AllowAllAdminRights()
+    {
+        if (!_isAdminRightsDialogOpen || _isAdminBusy)
+        {
+            return;
+        }
+
+        _adminRightsEditTasksDraft = true;
+        _adminRightsDeleteTasksDraft = true;
+        _adminRightsConfigureProjectDraft = true;
+        _adminRightsManageSeriesDraft = true;
+        NotifyAdminRightsDraftsChanged();
+    }
+
+    [RelayCommand]
+    private void DenyAllAdminRights()
+    {
+        if (!_isAdminRightsDialogOpen || _isAdminBusy)
+        {
+            return;
+        }
+
+        _adminRightsEditTasksDraft = false;
+        _adminRightsDeleteTasksDraft = false;
+        _adminRightsConfigureProjectDraft = false;
+        _adminRightsManageSeriesDraft = false;
+        NotifyAdminRightsDraftsChanged();
+    }
+
+    [RelayCommand]
+    private void SaveAdminProfile()
+    {
+        if (!IsAdminLocalProfileVisible || _isAdminBusy)
+        {
+            return;
+        }
+
+        var value = _adminProfileName.Trim();
+        if (value.Length > LocalProfileStore.MaxNameLength)
+        {
+            _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileTooLong), LocalProfileStore.MaxNameLength);
+            _isAdminProfileError = true;
+        }
+        else
+        {
+            try
+            {
+                _localProfile.SetName(value.Length == 0 ? null : value);
+                _adminProfileName = _localProfile.EffectiveName;
+                _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaved), _adminProfileName);
+                _isAdminProfileError = false;
+            }
+            catch (Exception exception)
+            {
+                _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaveFailed), exception.Message);
+                _isAdminProfileError = true;
+            }
+        }
+
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void ResetAdminProfile()
+    {
+        if (!CanResetAdminProfile)
+        {
+            return;
+        }
+
+        try
+        {
+            _localProfile.SetName(null);
+            _adminProfileName = _localProfile.EffectiveName;
+            _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaved), _adminProfileName);
+            _isAdminProfileError = false;
+        }
+        catch (Exception exception)
+        {
+            _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaveFailed), exception.Message);
+            _isAdminProfileError = true;
+        }
+
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void CopyAdminIssuedToken()
+    {
+        if (!_hasAdminIssuedToken || _adminIssuedTokenValue.Length == 0)
+        {
+            return;
+        }
+
+        CopyTextRequested?.Invoke(_adminIssuedTokenValue);
+    }
+
+    [RelayCommand]
+    private void DismissAdminIssuedToken()
+    {
+        _hasAdminIssuedToken = false;
+        _adminIssuedTokenName = string.Empty;
+        _adminIssuedTokenValue = string.Empty;
+        NotifyAdministrationChanged();
+    }
+
+    private async Task SubmitAdminAgentEditorAsync()
+    {
+        if (!CanSaveAdminAgent)
+        {
+            return;
+        }
+
+        var mode = _adminAgentEditorMode;
+        var agentId = _adminAgentEditorId;
+        var trimmed = _adminAgentNameDraft.Trim();
+        await RunAdminMutationAsync(async (source, workspaceKey) =>
+        {
+            if (mode == AdminAgentEditorMode.Create)
+            {
+                var created = await source.CreateAgentAsync(workspaceKey, trimmed, CancellationToken.None);
+                _adminActionMessage = string.Format(T(L10nKeys.AdminAgentCreated), created.Username);
+            }
+            else
+            {
+                if (agentId is not Guid id || FindAdminAgent(id) is not { } agent)
+                {
+                    throw new TaskerApiException("The agent was not found");
+                }
+
+                var updated = await source.UpdateAgentAsync(
+                    workspaceKey,
+                    id,
+                    trimmed,
+                    null,
+                    agent.Version,
+                    CancellationToken.None);
+                _adminActionMessage = string.Format(T(L10nKeys.AdminAgentRenamed), updated.Username);
+            }
+
+            _isAdminActionError = false;
+            CloseAdminDialogCore();
+        });
+    }
+
+    private async Task SubmitAdminRightsAsync()
+    {
+        if (_adminRightsAgentId is not Guid id)
+        {
+            return;
+        }
+
+        var rights = new TaskerUserRights(
+            _adminRightsEditTasksDraft,
+            _adminRightsDeleteTasksDraft,
+            _adminRightsConfigureProjectDraft,
+            _adminRightsManageSeriesDraft);
+        await RunAdminMutationAsync(async (source, workspaceKey) =>
+        {
+            if (FindAdminAgent(id) is not { } agent)
+            {
+                throw new TaskerApiException("The agent was not found");
+            }
+
+            var updated = await source.UpdateAgentAsync(
+                workspaceKey,
+                id,
+                null,
+                rights,
+                agent.Version,
+                CancellationToken.None);
+            _adminActionMessage = string.Format(T(L10nKeys.AdminRightsSaved), updated.Username);
+            _isAdminActionError = false;
+            CloseAdminDialogCore();
+        });
+    }
+
+    private async Task ConfirmAdminDeleteAgentAsync()
+    {
+        if (_adminDeleteAgentId is not Guid id)
+        {
+            return;
+        }
+
+        await RunAdminMutationAsync(async (source, workspaceKey) =>
+        {
+            if (FindAdminAgent(id) is not { } agent)
+            {
+                throw new TaskerApiException("The agent was not found");
+            }
+
+            await source.DeleteAgentAsync(workspaceKey, id, agent.Version, CancellationToken.None);
+            _adminActionMessage = string.Format(T(L10nKeys.AdminAgentDeleted), agent.Username);
+            _isAdminActionError = false;
+            CloseAdminDialogCore();
+        });
+    }
+
+    private async Task SubmitAdminTokenAsync()
+    {
+        if (_adminTokenAgentId is not Guid agentId ||
+            _adminData is not { TokensAvailable: true } ||
+            _selectedAdminTokenLifetime is not { } lifetime)
+        {
+            return;
+        }
+
+        var name = _adminTokenNameDraft.Trim();
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        var expiresAt = lifetime.Days is int days
+            ? DateTimeOffset.UtcNow.AddDays(days)
+            : (DateTimeOffset?)null;
+        await RunAdminMutationAsync(async (source, workspaceKey) =>
+        {
+            var issued = await source.CreateAgentTokenAsync(
+                workspaceKey,
+                agentId,
+                name,
+                expiresAt,
+                CancellationToken.None);
+            _adminIssuedTokenName = issued.Info.Name;
+            _adminIssuedTokenValue = issued.Token;
+            _hasAdminIssuedToken = true;
+            _adminActionMessage = string.Empty;
+            _isAdminActionError = false;
+            CloseAdminDialogCore();
+        });
+    }
+
+    private async Task ConfirmAdminRevokeTokenAsync()
+    {
+        if (_adminRevokeAgentId is not Guid agentId || _adminRevokeTokenId is not Guid tokenId)
+        {
+            return;
+        }
+
+        await RunAdminMutationAsync(async (source, workspaceKey) =>
+        {
+            await source.RevokeAgentTokenAsync(workspaceKey, agentId, tokenId, CancellationToken.None);
+            _adminActionMessage = string.Format(
+                T(L10nKeys.AdminTokenRevokedMessage),
+                _adminRevokeTokenName);
+            _isAdminActionError = false;
+            CloseAdminDialogCore();
+        });
+    }
+
+    private async Task RunAdminMutationAsync(
+        Func<ITaskerAdministrationSource, string, Task> action)
+    {
+        if (_isAdminBusy ||
+            !IsAdminReady ||
+            _administrationSource is not { } source ||
+            _snapshot is not { WorkspaceKey: { } workspaceKey })
+        {
+            return;
+        }
+
+        _isAdminBusy = true;
+        _adminDialogError = string.Empty;
+        _adminActionMessage = string.Empty;
+        _isAdminActionError = false;
+        RebuildAdminSections();
+        NotifyAdministrationChanged();
+        try
+        {
+            await action(source, workspaceKey);
+            _adminDialogError = string.Empty;
+            await RefreshAdminDataQuietAsync();
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            _adminDialogError = exception.Message;
+            await RefreshAdminDataQuietAsync();
+        }
+        catch (Exception exception)
+        {
+            _adminDialogError = exception.Message;
+        }
+        finally
+        {
+            _isAdminBusy = false;
+            RebuildAdminSections();
+            NotifyAdministrationChanged();
+        }
+    }
+
+    private async Task RefreshAdminDataQuietAsync()
+    {
+        if (_administrationSource is null || _snapshot?.WorkspaceKey is not { } workspaceKey)
+        {
+            return;
+        }
+
+        try
+        {
+            var data = await _administrationSource.GetAdminDataAsync(workspaceKey, CancellationToken.None);
+            if (data is null || _snapshot?.WorkspaceKey != workspaceKey || SelectedSection != AppSection.Admin)
+            {
+                return;
+            }
+
+            ApplyAdminData(data, resetLocalProfileDraft: false);
+            _adminPhase = AdministrationPhase.Ready;
+            _adminError = string.Empty;
+        }
+        catch (Exception)
+        {
+            // Keep what is on screen: a failed quiet refresh must not hide the mutation result.
+        }
+    }
+
+    private void ApplyAdminData(TaskerAdminData data, bool resetLocalProfileDraft)
+    {
+        _adminData = data;
+        if (resetLocalProfileDraft)
+        {
+            _adminProfileName = _localProfile.EffectiveName;
+            _adminProfileMessage = string.Empty;
+            _isAdminProfileError = false;
+        }
+
+        RebuildAdminTokenLifetimeOptions();
+        _adminSections = BuildAdminSections(data);
+    }
+
+    private void RebuildAdminTokenLifetimeOptions()
+    {
+        var previousDays = _selectedAdminTokenLifetime?.Days;
+        _adminTokenLifetimes =
+        [
+            new AdminTokenLifetimeOption(T(L10nKeys.WebAgentsLifetimeNone), null),
+            new AdminTokenLifetimeOption(T(L10nKeys.WebAgentsLifetime30), 30),
+            new AdminTokenLifetimeOption(T(L10nKeys.WebAgentsLifetime90), 90),
+            new AdminTokenLifetimeOption(T(L10nKeys.WebAgentsLifetimeYear), 365),
+        ];
+        _selectedAdminTokenLifetime =
+            _adminTokenLifetimes.FirstOrDefault(option => option.Days == previousDays) ??
+            _adminTokenLifetimes[0];
+    }
+
+    private void RebuildAdminSections()
+    {
+        if (_adminData is not null)
+        {
+            _adminSections = BuildAdminSections(_adminData);
+        }
+    }
+
+    private TaskerAdminAgent? FindAdminAgent(Guid agentId)
+    {
+        return _adminData?.Agents.FirstOrDefault(agent => agent.Id == agentId);
+    }
+
+    private static bool IsAdminTokenActive(TaskerAgentToken token)
+    {
+        return token.RevokedAt is null &&
+            (token.ExpiresAt is not DateTimeOffset expiresAt || expiresAt > DateTimeOffset.UtcNow);
+    }
+
+    private void NotifyAdminRightsDraftsChanged()
+    {
+        OnPropertyChanged(nameof(AdminRightsEditTasksDraft));
+        OnPropertyChanged(nameof(AdminRightsDeleteTasksDraft));
+        OnPropertyChanged(nameof(AdminRightsConfigureProjectDraft));
+        OnPropertyChanged(nameof(AdminRightsManageSeriesDraft));
+    }
+
+    private void SetAdminRightsDraft(ref bool field, bool value)
+    {
+        if (field == value)
+        {
+            return;
+        }
+
+        field = value;
+        NotifyAdminRightsDraftsChanged();
+    }
+
+    private void CloseAdminDialogCore()
+    {
+        _adminAgentEditorMode = AdminAgentEditorMode.None;
+        _adminAgentEditorId = null;
+        _adminAgentEditorOriginalName = string.Empty;
+        _adminAgentNameDraft = string.Empty;
+        _isAdminRightsDialogOpen = false;
+        _adminRightsAgentId = null;
+        _adminRightsAgentName = string.Empty;
+        _isAdminDeleteDialogOpen = false;
+        _adminDeleteAgentId = null;
+        _adminDeleteAgentName = string.Empty;
+        _isAdminTokenDialogOpen = false;
+        _adminTokenAgentId = null;
+        _adminTokenAgentName = string.Empty;
+        _adminTokenNameDraft = string.Empty;
+        _isAdminRevokeDialogOpen = false;
+        _adminRevokeAgentId = null;
+        _adminRevokeTokenId = null;
+        _adminRevokeTokenName = string.Empty;
+        _adminDialogError = string.Empty;
     }
 
     [RelayCommand]
@@ -8823,6 +9857,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     private async Task LoadAdminAsync(CancellationToken cancellationToken = default)
     {
+        if (_isAdminBusy)
+        {
+            return;
+        }
+
         if (_snapshot is not
             {
                 State: TaskerDaemonState.Running,
@@ -8843,6 +9882,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _adminCts = cts;
         _adminPhase = AdministrationPhase.Loading;
         _adminError = string.Empty;
+        _adminActionMessage = string.Empty;
+        _isAdminActionError = false;
+        _hasAdminIssuedToken = false;
+        _adminIssuedTokenName = string.Empty;
+        _adminIssuedTokenValue = string.Empty;
+        CloseAdminDialogCore();
         NotifyAdministrationChanged();
         try
         {
@@ -8866,8 +9911,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
             else
             {
-                _adminData = data;
-                _adminSections = BuildAdminSections(data);
+                ApplyAdminData(data, resetLocalProfileDraft: true);
                 _adminError = string.Empty;
                 _adminPhase = AdministrationPhase.Ready;
             }
@@ -8897,6 +9941,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _adminSections = [];
             _adminError = string.Format(T(L10nKeys.AdminLoadFailed), exception.Message);
             _adminPhase = AdministrationPhase.Error;
+            CloseAdminDialogCore();
         }
         finally
         {
@@ -9163,12 +10208,57 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var agentRows = data.Agents
             .Select(agent =>
             {
-                var rights = AdminRightsText(agent.Rights);
+                // A missing rights record means full access (same as macOS and AgentGuard).
+                var rights = AdminRightsText(agent.Rights ?? new TaskerUserRights(true, true, true, true));
+                var actions = new List<InfoRowActionItem>();
+                if (data.Me is null)
+                {
+                    // On the server agent rights live in project memberships, not on the agent.
+                    actions.Add(new InfoRowActionItem
+                    {
+                        Label = T(L10nKeys.AdminRightsEdit),
+                        AutomationName = T(L10nKeys.AdminRightsEdit) + ": " + agent.Username,
+                        Command = BeginAdminRightsCommand,
+                        CommandParameter = agent.Id,
+                        IsEnabled = !_isAdminBusy,
+                    });
+                }
+
+                actions.Add(new InfoRowActionItem
+                {
+                    Label = T(L10nKeys.AdminAgentRename),
+                    AutomationName = T(L10nKeys.AdminAgentRename) + ": " + agent.Username,
+                    Command = BeginRenameAdminAgentCommand,
+                    CommandParameter = agent.Id,
+                    IsEnabled = !_isAdminBusy,
+                });
+                actions.Add(new InfoRowActionItem
+                {
+                    Label = T(L10nKeys.AdminAgentDelete),
+                    AutomationName = T(L10nKeys.AdminAgentDelete) + ": " + agent.Username,
+                    Command = BeginDeleteAdminAgentCommand,
+                    CommandParameter = agent.Id,
+                    IsEnabled = !_isAdminBusy,
+                    IsDestructive = true,
+                });
+                if (data.TokensAvailable)
+                {
+                    actions.Add(new InfoRowActionItem
+                    {
+                        Label = T(L10nKeys.WebAgentsIssueToken),
+                        AutomationName = T(L10nKeys.WebAgentsIssueToken) + ": " + agent.Username,
+                        Command = BeginIssueAdminTokenCommand,
+                        CommandParameter = agent.Id,
+                        IsEnabled = !_isAdminBusy,
+                    });
+                }
+
                 return new InfoRowItem
                 {
                     Title = agent.Username,
-                    Subtitle = rights.Length == 0 ? T(L10nKeys.AdminRightsReadOnly) : rights,
+                    Subtitle = rights,
                     Meta = FormatDateTime(agent.CreatedAt, CurrentLanguage),
+                    Actions = actions,
                 };
             })
             .ToArray();
@@ -9178,6 +10268,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 Title = $"{agent.Username} · {token.Name}",
                 Subtitle = $"{token.Prefix} · {TokenStatusText(token)}",
                 Meta = FormatDateTime(token.CreatedAt, CurrentLanguage),
+                Actions = data.TokensAvailable && !_isAdminBusy && IsAdminTokenActive(token)
+                    ? [
+                        new InfoRowActionItem
+                        {
+                            Label = T(L10nKeys.WebAgentsRevokeToken),
+                            AutomationName = T(L10nKeys.WebAgentsRevokeToken) + ": " + token.Name,
+                            Command = BeginRevokeAdminTokenCommand,
+                            CommandParameter = token.Id,
+                            IsDestructive = true,
+                        },
+                    ]
+                    : [],
             }))
             .ToArray();
 
@@ -9199,12 +10301,23 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 Rows = userRows,
             });
         sections.Add(new InfoSectionItem
-            {
-                Title = T(L10nKeys.AdminPageAgents),
-                CountText = agentRows.Length.ToString(CultureInfo.InvariantCulture),
-                EmptyText = T(L10nKeys.AdminAgentsEmpty),
-                Rows = agentRows,
-            });
+        {
+            Title = T(L10nKeys.AdminPageAgents),
+            CountText = agentRows.Length.ToString(CultureInfo.InvariantCulture),
+            EmptyText = T(L10nKeys.AdminAgentsEmpty),
+            Rows = agentRows,
+            Actions =
+            [
+                new InfoRowActionItem
+                {
+                    Label = T(L10nKeys.AdminAgentCreate),
+                    AutomationName = T(L10nKeys.AdminAgentCreate),
+                    Command = BeginCreateAdminAgentCommand,
+                    IsEnabled = !_isAdminBusy,
+                    IsPrimary = true,
+                },
+            ],
+        });
         sections.Add(new InfoSectionItem
             {
                 Title = T(L10nKeys.AdminTokensTitle),
@@ -9342,7 +10455,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         if (_adminData is not null)
         {
-            _adminSections = BuildAdminSections(_adminData);
+            RebuildAdminTokenLifetimeOptions();
+            RebuildAdminSections();
         }
 
         NotifyBoardChanged();

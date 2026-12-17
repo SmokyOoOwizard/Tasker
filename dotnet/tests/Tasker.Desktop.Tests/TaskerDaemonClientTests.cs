@@ -2014,6 +2014,27 @@ public sealed class TaskerDaemonClientTests
                 }));
             }
 
+            if (query.Contains("query AdminMe", StringComparison.Ordinal))
+            {
+                using var meDocument = JsonDocument.Parse(body!);
+                Assert.Equal(JsonValueKind.Object, meDocument.RootElement.GetProperty("variables").ValueKind);
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        me = User(
+                            meId,
+                            "Admin",
+                            "human",
+                            true,
+                            false,
+                            "admin@example.test",
+                            Rights(true, true, true, true),
+                            createdAt),
+                    },
+                }));
+            }
+
             Assert.Contains("query AgentTokens", query);
             Assert.Contains("agentTokens(agentId: $agentId, offset: $offset, limit: $limit)", query);
             var agentId = variables.GetProperty("agentId").GetGuid();
@@ -2096,7 +2117,11 @@ public sealed class TaskerDaemonClientTests
         var admin = await client.GetAdminDataAsync("TaskerNew");
 
         Assert.NotNull(admin);
-        Assert.Null(admin!.Me);
+        Assert.NotNull(admin!.Me);
+        Assert.Equal(meId, admin.Me!.Id);
+        Assert.Equal("Admin", admin.Me.Username);
+        Assert.True(admin.Me.IsAdmin);
+        Assert.True(admin.Me.Rights!.IsFull);
         Assert.True(admin.TokensAvailable);
         Assert.Equal(["Alice", "Bob", "Carol"], admin.Users.Select(user => user.Username));
         Assert.Equal(2, admin.Agents.Count);
@@ -2118,7 +2143,10 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Review", Assert.Single(reviewer.Tokens).Name);
         Assert.Equal(createdAt, reviewer.Tokens[0].LastUsedAt);
 
-        Assert.Equal(5, handler.Requests.Count);
+        Assert.Equal(6, handler.Requests.Count);
+        Assert.Single(
+            handler.Requests,
+            request => request.Body!.Contains("query AdminMe", StringComparison.Ordinal));
         var adminQueries = handler.Requests
             .Where(request => request.Body!.Contains("query AdminData", StringComparison.Ordinal))
             .ToArray();
@@ -2170,9 +2198,9 @@ public sealed class TaskerDaemonClientTests
                 }));
             }
 
-            Assert.Contains("query AgentTokens", body);
+            Assert.Contains("query AdminMe", body);
             return JsonResponse(
-                """{"errors":[{"message":"agentTokens is available only on the server"}],"data":null}""");
+                """{"errors":[{"message":"me is available only on the server"}],"data":null}""");
         });
         await using var client = CreateClient(handler, "token");
 
@@ -2187,6 +2215,192 @@ public sealed class TaskerDaemonClientTests
         Assert.Empty(agent.Tokens);
         Assert.True(agent.Rights!.EditTasks);
         Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Admin_mutations_call_rest_endpoints_with_expected_payloads()
+    {
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var agentId = Guid.NewGuid();
+        var tokenId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var expiresAt = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var call = 0;
+
+        object AgentJson(string name, string version, object? rights) => new
+        {
+            id = agentId,
+            username = name,
+            kind = "agent",
+            ownerId = (Guid?)null,
+            email = (string?)null,
+            isAdmin = false,
+            createdAt,
+            version,
+            isAgent = true,
+            rights,
+        };
+
+        var handler = new StubHandler((method, body) =>
+        {
+            call++;
+            return call switch
+            {
+                1 => JsonResponse(JsonSerializer.Serialize(AgentJson("NewBot", "a1", null))),
+                2 => JsonResponse(JsonSerializer.Serialize(AgentJson("Renamed", "a2", null))),
+                3 => JsonResponse(JsonSerializer.Serialize(AgentJson(
+                    "Renamed",
+                    "a3",
+                    new { editTasks = true, deleteTasks = false, configureProject = true, manageSeries = false }))),
+                4 => new HttpResponseMessage(HttpStatusCode.NoContent),
+                5 => JsonResponse(JsonSerializer.Serialize(new
+                {
+                    token = "tsk_secret_value",
+                    info = new
+                    {
+                        id = tokenId,
+                        agentId,
+                        name = "Laptop",
+                        prefix = "tsk_secret",
+                        createdAt,
+                        expiresAt,
+                        lastUsedAt = (DateTimeOffset?)null,
+                        revokedAt = (DateTimeOffset?)null,
+                    },
+                })),
+                6 => new HttpResponseMessage(HttpStatusCode.NoContent),
+                7 => JsonResponse(JsonSerializer.Serialize(new
+                {
+                    id = userId,
+                    username = "Alice2",
+                    kind = "human",
+                    ownerId = (Guid?)null,
+                    email = "alice2@example.test",
+                    isAdmin = false,
+                    createdAt,
+                    version = "u2",
+                    isAgent = false,
+                    rights = (object?)null,
+                })),
+                8 => new HttpResponseMessage(HttpStatusCode.NoContent),
+                _ => throw new InvalidOperationException("Unexpected request " + call + " " + method),
+            };
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var created = await client.CreateAgentAsync("TaskerNew", "NewBot");
+        Assert.Equal(agentId, created.Id);
+        Assert.Equal("NewBot", created.Username);
+        Assert.True(created.IsAgent);
+
+        var renamed = await client.UpdateAgentAsync("TaskerNew", agentId, "Renamed", null, "a1");
+        Assert.Equal("Renamed", renamed.Username);
+        Assert.Equal("a2", renamed.Version);
+
+        var rights = new TaskerUserRights(true, false, true, false);
+        var withRights = await client.UpdateAgentAsync("TaskerNew", agentId, null, rights, "a2");
+        Assert.Equal("a3", withRights.Version);
+        Assert.True(withRights.Rights!.EditTasks);
+        Assert.False(withRights.Rights.DeleteTasks);
+        Assert.True(withRights.Rights.ConfigureProject);
+        Assert.False(withRights.Rights.ManageSeries);
+
+        await client.DeleteAgentAsync("TaskerNew", agentId, "a3");
+
+        var issued = await client.CreateAgentTokenAsync("TaskerNew", agentId, "Laptop", expiresAt);
+        Assert.Equal("tsk_secret_value", issued.Token);
+        Assert.Equal(tokenId, issued.Info.Id);
+        Assert.Equal("Laptop", issued.Info.Name);
+        Assert.Equal("tsk_secret", issued.Info.Prefix);
+        Assert.Equal(expiresAt, issued.Info.ExpiresAt);
+
+        await client.RevokeAgentTokenAsync("TaskerNew", agentId, tokenId);
+
+        var updatedUser = await client.UpdateUserAsync(
+            "TaskerNew",
+            userId,
+            "Alice2",
+            "alice2@example.test",
+            "u1");
+        Assert.Equal(userId, updatedUser.Id);
+        Assert.Equal("Alice2", updatedUser.Username);
+        Assert.Equal("u2", updatedUser.Version);
+
+        await client.ChangeUserPasswordAsync("TaskerNew", userId, "old-password", "new-password");
+
+        Assert.Equal(8, handler.Requests.Count);
+        var requests = handler.Requests;
+        Assert.Equal(("POST", "/w/TaskerNew/api/agents"), (requests[0].Method, requests[0].Path));
+        Assert.Contains("\"username\":\"NewBot\"", requests[0].Body);
+
+        Assert.Equal(("PATCH", $"/w/TaskerNew/api/agents/{agentId}"), (requests[1].Method, requests[1].Path));
+        Assert.Contains("\"username\":\"Renamed\"", requests[1].Body);
+        Assert.Contains("\"version\":\"a1\"", requests[1].Body);
+        Assert.DoesNotContain("rights", requests[1].Body);
+
+        Assert.Equal(("PATCH", $"/w/TaskerNew/api/agents/{agentId}"), (requests[2].Method, requests[2].Path));
+        Assert.DoesNotContain("username", requests[2].Body);
+        Assert.Contains("\"version\":\"a2\"", requests[2].Body);
+        Assert.Contains("\"editTasks\":true", requests[2].Body);
+        Assert.Contains("\"deleteTasks\":false", requests[2].Body);
+        Assert.Contains("\"configureProject\":true", requests[2].Body);
+        Assert.Contains("\"manageSeries\":false", requests[2].Body);
+
+        Assert.Equal(("DELETE", $"/w/TaskerNew/api/agents/{agentId}"), (requests[3].Method, requests[3].Path));
+        Assert.Equal("?version=a3", requests[3].Query);
+
+        Assert.Equal(
+            ("POST", $"/w/TaskerNew/api/agents/{agentId}/tokens"),
+            (requests[4].Method, requests[4].Path));
+        Assert.Contains("\"name\":\"Laptop\"", requests[4].Body);
+        Assert.Contains("expiresAt", requests[4].Body);
+
+        Assert.Equal(
+            ("DELETE", $"/w/TaskerNew/api/agents/{agentId}/tokens/{tokenId}"),
+            (requests[5].Method, requests[5].Path));
+
+        Assert.Equal(("PATCH", $"/w/TaskerNew/api/users/{userId}"), (requests[6].Method, requests[6].Path));
+        Assert.Contains("\"username\":\"Alice2\"", requests[6].Body);
+        Assert.Contains("\"email\":\"alice2@example.test\"", requests[6].Body);
+        Assert.Contains("\"version\":\"u1\"", requests[6].Body);
+
+        Assert.Equal(
+            ("POST", $"/w/TaskerNew/api/users/{userId}/password"),
+            (requests[7].Method, requests[7].Path));
+        Assert.Contains("\"currentPassword\":\"old-password\"", requests[7].Body);
+        Assert.Contains("\"newPassword\":\"new-password\"", requests[7].Body);
+    }
+
+    [Fact]
+    public async Task Admin_mutation_errors_keep_status_and_code()
+    {
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"error":"The agent was changed","code":"entity.modified"}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.UpdateAgentAsync("TaskerNew", Guid.NewGuid(), "Renamed", null, "a1"));
+
+        Assert.Equal("The agent was changed", exception.Message);
+        Assert.Equal("entity.modified", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
+
+        handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(
+                """{"error":"Agent tokens are available only on the server: local MCP needs no token"}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var localClient = CreateClient(handler, "token");
+        var serverOnly = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            localClient.CreateAgentTokenAsync("TaskerNew", Guid.NewGuid(), "Laptop", null));
+        Assert.Contains("available only on the server", serverOnly.Message);
     }
 
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)

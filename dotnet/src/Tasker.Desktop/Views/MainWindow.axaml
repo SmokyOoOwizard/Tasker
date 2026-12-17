@@ -1263,7 +1263,7 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource DesignTxBrush}"
                                VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding AdminReadOnlyHint}"
+                    <TextBlock Text="{Binding AdminHint}"
                                FontSize="{StaticResource DesignFontSizeSmall}"
                                Foreground="{DynamicResource DesignDimBrush}"
                                TextTrimming="CharacterEllipsis"
@@ -1310,71 +1310,214 @@
                               IsVisible="{Binding IsAdminReady}"
                               HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto">
-                  <ItemsControl x:Name="AdminSections"
-                                ItemsSource="{Binding AdminSections}"
-                                Margin="20,10,20,24">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="models:InfoSectionItem">
-                        <Border Classes="info-section" Margin="0,0,0,14">
-                          <StackPanel>
-                            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                              <TextBlock Text="{Binding Title}"
-                                         FontSize="{StaticResource DesignFontSizeBase}"
-                                         FontWeight="SemiBold"
-                                         Foreground="{DynamicResource DesignTxBrush}" />
-                              <TextBlock Grid.Column="1"
-                                         Text="{Binding CountText}"
+                  <StackPanel Margin="20,10,20,24" Spacing="12">
+                    <TextBlock x:Name="AdminActionMessageText"
+                               Classes="admin-action-message"
+                               Classes.error="{Binding IsAdminActionError}"
+                               Text="{Binding AdminActionMessage}"
+                               IsVisible="{Binding HasAdminActionMessage}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               TextWrapping="Wrap" />
+                    <Border x:Name="AdminIssuedTokenPanel"
+                            Classes="admin-issued-token"
+                            IsVisible="{Binding HasAdminIssuedToken}">
+                      <StackPanel Spacing="8">
+                        <TextBlock x:Name="AdminIssuedTokenTitle"
+                                   Text="{Binding AdminIssuedTokenTitle}"
+                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource DesignTxBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding AdminIssuedTokenCopyNowHint}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <TextBox Grid.Column="0"
+                                   x:Name="AdminIssuedTokenValueTextBox"
+                                   Classes="field-input admin-token-value"
+                                   Text="{Binding AdminIssuedTokenValue}"
+                                   IsReadOnly="True"
+                                   AcceptsReturn="False"
+                                   TextWrapping="NoWrap"
+                                   AutomationProperties.Name="{Binding AdminIssuedTokenTitle}" />
+                          <Button Grid.Column="1"
+                                  x:Name="CopyAdminIssuedTokenButton"
+                                  Classes="comment-secondary"
+                                  Command="{Binding CopyAdminIssuedTokenCommand}"
+                                  Content="{Binding AdminIssuedTokenCopyLabel}" />
+                        </Grid>
+                        <Button x:Name="DismissAdminIssuedTokenButton"
+                                Classes="comment-secondary"
+                                HorizontalAlignment="Left"
+                                Command="{Binding DismissAdminIssuedTokenCommand}"
+                                Content="{Binding AdminIssuedTokenDoneLabel}" />
+                      </StackPanel>
+                    </Border>
+                    <Border x:Name="AdminProfilePanel"
+                            Classes="info-section"
+                            IsVisible="{Binding IsAdminLocalProfileVisible}">
+                      <StackPanel Spacing="8">
+                        <TextBlock Text="{Binding AdminProfileTitle}"
+                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource DesignTxBrush}" />
+                        <TextBlock Text="{Binding AdminProfileLead}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   TextWrapping="Wrap" />
+                        <StackPanel Spacing="4" MaxWidth="420" HorizontalAlignment="Left">
+                          <TextBlock Text="{Binding AdminProfileNameLabel}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     Foreground="{DynamicResource DesignMutBrush}" />
+                          <TextBox x:Name="AdminProfileNameTextBox"
+                                   Classes="field-input"
+                                   Text="{Binding AdminProfileName, Mode=TwoWay}"
+                                   AutomationProperties.Name="{Binding AdminProfileNameLabel}" />
+                          <TextBlock Text="{Binding AdminProfileHint}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     Foreground="{DynamicResource DesignDimBrush}"
+                                     TextWrapping="Wrap" />
+                          <TextBlock x:Name="AdminProfileMessageText"
+                                     Classes="admin-profile-message"
+                                     Classes.error="{Binding IsAdminProfileError}"
+                                     Text="{Binding AdminProfileMessage}"
+                                     IsVisible="{Binding HasAdminProfileMessage}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Button x:Name="ResetAdminProfileButton"
+                                  Classes="comment-secondary"
+                                  Command="{Binding ResetAdminProfileCommand}"
+                                  IsEnabled="{Binding CanResetAdminProfile}"
+                                  Content="{Binding AdminProfileResetLabel}" />
+                          <Button x:Name="SaveAdminProfileButton"
+                                  Classes="comment-primary"
+                                  Command="{Binding SaveAdminProfileCommand}"
+                                  IsEnabled="{Binding CanSaveAdminProfile}"
+                                  Content="{Binding AdminProfileSaveLabel}" />
+                        </StackPanel>
+                        <TextBlock x:Name="AdminProfileServerOnlyNote"
+                                   Text="{Binding AdminProfileServerOnlyNote}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignDimBrush}"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                    <ItemsControl x:Name="AdminSections"
+                                  ItemsSource="{Binding AdminSections}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:InfoSectionItem">
+                          <Border Classes="info-section" Margin="0,0,0,14">
+                            <StackPanel>
+                              <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
+                                <TextBlock Text="{Binding Title}"
+                                           FontSize="{StaticResource DesignFontSizeBase}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DesignTxBrush}" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding CountText}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignDimBrush}"
+                                           VerticalAlignment="Center" />
+                                <ItemsControl Grid.Column="2"
+                                              ItemsSource="{Binding Actions}"
+                                              IsVisible="{Binding HasActions}"
+                                              Margin="10,0,0,0"
+                                              VerticalAlignment="Center">
+                                  <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                      <StackPanel Orientation="Horizontal" Spacing="4" />
+                                    </ItemsPanelTemplate>
+                                  </ItemsControl.ItemsPanel>
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:InfoRowActionItem">
+                                      <Button Classes="admin-row-action"
+                                              Classes.primary="{Binding IsPrimary}"
+                                              Classes.danger="{Binding IsDestructive}"
+                                              Command="{Binding Command}"
+                                              CommandParameter="{Binding CommandParameter}"
+                                              IsEnabled="{Binding IsEnabled}"
+                                              Content="{Binding Label}"
+                                              AutomationProperties.Name="{Binding AutomationName}" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </Grid>
+                              <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="models:InfoRowItem">
+                                    <Border Classes="info-row">
+                                      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                        <controls:StatusGlyphIcon Grid.Column="0"
+                                                                  IsVisible="{Binding HasGlyph}"
+                                                                  Glyph="{Binding Glyph}"
+                                                                  ColorHex="{Binding ColorHex}"
+                                                                  Width="14"
+                                                                  Height="14"
+                                                                  Margin="0,2,8,0"
+                                                                  VerticalAlignment="Top" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                          <TextBlock Text="{Binding Title}"
+                                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                                     Foreground="{DynamicResource DesignTxBrush}"
+                                                     TextWrapping="Wrap" />
+                                          <TextBlock Text="{Binding Subtitle}"
+                                                     IsVisible="{Binding HasSubtitle}"
+                                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                                     Foreground="{DynamicResource DesignMutBrush}"
+                                                     TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding Meta}"
+                                                   IsVisible="{Binding HasMeta}"
+                                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                                   Foreground="{DynamicResource DesignDimBrush}"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   TextAlignment="Right"
+                                                   MaxWidth="240"
+                                                   Margin="10,0,0,0" />
+                                        <ItemsControl Grid.Column="3"
+                                                      ItemsSource="{Binding Actions}"
+                                                      IsVisible="{Binding HasActions}"
+                                                      Margin="10,0,0,0"
+                                                      VerticalAlignment="Center">
+                                          <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                              <StackPanel Orientation="Horizontal" Spacing="2" />
+                                            </ItemsPanelTemplate>
+                                          </ItemsControl.ItemsPanel>
+                                          <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="models:InfoRowActionItem">
+                                              <Button Classes="admin-row-action"
+                                                      Classes.primary="{Binding IsPrimary}"
+                                                      Classes.danger="{Binding IsDestructive}"
+                                                      Command="{Binding Command}"
+                                                      CommandParameter="{Binding CommandParameter}"
+                                                      IsEnabled="{Binding IsEnabled}"
+                                                      Content="{Binding Label}"
+                                                      ToolTip.Tip="{Binding AutomationName}"
+                                                      AutomationProperties.Name="{Binding AutomationName}" />
+                                            </DataTemplate>
+                                          </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                      </Grid>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <TextBlock Text="{Binding EmptyText}"
+                                         IsVisible="{Binding IsEmpty}"
                                          FontSize="{StaticResource DesignFontSizeSmall}"
                                          Foreground="{DynamicResource DesignDimBrush}" />
-                            </Grid>
-                            <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
-                              <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="models:InfoRowItem">
-                                  <Border Classes="info-row">
-                                    <Grid ColumnDefinitions="Auto,*,Auto">
-                                      <controls:StatusGlyphIcon Grid.Column="0"
-                                                                IsVisible="{Binding HasGlyph}"
-                                                                Glyph="{Binding Glyph}"
-                                                                ColorHex="{Binding ColorHex}"
-                                                                Width="14"
-                                                                Height="14"
-                                                                Margin="0,2,8,0"
-                                                                VerticalAlignment="Top" />
-                                      <StackPanel Grid.Column="1" Spacing="2">
-                                        <TextBlock Text="{Binding Title}"
-                                                   FontSize="{StaticResource DesignFontSizeBase}"
-                                                   Foreground="{DynamicResource DesignTxBrush}"
-                                                   TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Subtitle}"
-                                                   IsVisible="{Binding HasSubtitle}"
-                                                   FontSize="{StaticResource DesignFontSizeSmall}"
-                                                   Foreground="{DynamicResource DesignMutBrush}"
-                                                   TextWrapping="Wrap" />
-                                      </StackPanel>
-                                      <TextBlock Grid.Column="2"
-                                                 Text="{Binding Meta}"
-                                                 IsVisible="{Binding HasMeta}"
-                                                 FontSize="{StaticResource DesignFontSizeSmall}"
-                                                 Foreground="{DynamicResource DesignDimBrush}"
-                                                 VerticalAlignment="Center"
-                                                 TextWrapping="Wrap"
-                                                 TextAlignment="Right"
-                                                 MaxWidth="240"
-                                                 Margin="10,0,0,0" />
-                                    </Grid>
-                                  </Border>
-                                </DataTemplate>
-                              </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{Binding EmptyText}"
-                                       IsVisible="{Binding IsEmpty}"
-                                       FontSize="{StaticResource DesignFontSizeSmall}"
-                                       Foreground="{DynamicResource DesignDimBrush}" />
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
                 </ScrollViewer>
               </Grid>
             </Grid>
@@ -2806,6 +2949,212 @@
                       Command="{Binding SaveOwnFieldCommand}"
                       IsEnabled="{Binding CanSaveOwnField}"
                       Content="{Binding OwnFieldSaveLabel}"
+                      Margin="8,0,0,0"
+                      VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+    <Border x:Name="AdminDialogOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsAdminDialogOpen}"
+            ZIndex="20">
+      <Border x:Name="AdminDialogSheet"
+              Classes="admin-dialog-sheet"
+              Width="480"
+              MaxHeight="620"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              KeyboardNavigation.TabNavigation="Cycle"
+              AutomationProperties.Name="{Binding AdminDialogTitle}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,18,12,8">
+            <TextBlock x:Name="AdminDialogTitle"
+                       Text="{Binding AdminDialogTitle}"
+                       FontSize="{StaticResource DesignFontSizeTitle}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DesignTxBrush}"
+                       TextWrapping="Wrap" />
+            <Button Grid.Column="1"
+                    x:Name="CloseAdminDialogButton"
+                    Classes="chrome icon-button"
+                    Command="{Binding CloseAdminDialogCommand}"
+                    IsEnabled="{Binding CanCancelAdminDialog}"
+                    ToolTip.Tip="{Binding AdminDialogCancelLabel}"
+                    AutomationProperties.Name="{Binding AdminDialogCancelLabel}">
+              <controls:MockupIcon Kind="X"
+                                   Width="12"
+                                   Height="12"
+                                   Foreground="{Binding $parent[Button].Foreground}" />
+            </Button>
+          </Grid>
+          <ScrollViewer Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,0,20,14" Spacing="10">
+              <StackPanel x:Name="AdminAgentEditorPanel"
+                          IsVisible="{Binding IsAdminAgentEditorOpen}"
+                          Spacing="8">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding AdminAgentNameLabel}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="AdminAgentNameTextBox"
+                           Classes="field-input"
+                           Text="{Binding AdminAgentNameDraft, Mode=TwoWay}"
+                           IsEnabled="{Binding CanEditAdminDialog}"
+                           AutomationProperties.Name="{Binding AdminAgentNameLabel}" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel x:Name="AdminRightsPanel"
+                          IsVisible="{Binding IsAdminRightsDialogOpen}"
+                          Spacing="8">
+                <TextBlock Text="{Binding AdminRightsLead}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding AdminRightsScope}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="AdminRightsAllowAllButton"
+                          Classes="comment-secondary"
+                          Command="{Binding AllowAllAdminRightsCommand}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          Content="{Binding AdminRightsAllowAllLabel}" />
+                  <Button x:Name="AdminRightsDenyAllButton"
+                          Classes="comment-secondary"
+                          Command="{Binding DenyAllAdminRightsCommand}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          Content="{Binding AdminRightsDenyAllLabel}" />
+                </StackPanel>
+                <CheckBox x:Name="AdminRightsEditTasksCheckBox"
+                          Theme="{StaticResource TaskerCheckBoxTheme}"
+                          IsChecked="{Binding AdminRightsEditTasksDraft, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          Content="{Binding AdminRightsEditTasksLabel}"
+                          Foreground="{DynamicResource DesignTxBrush}" />
+                <TextBlock Text="{Binding AdminRightsEditTasksHint}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,-6,0,2" />
+                <CheckBox x:Name="AdminRightsDeleteTasksCheckBox"
+                          Theme="{StaticResource TaskerCheckBoxTheme}"
+                          IsChecked="{Binding AdminRightsDeleteTasksDraft, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          Content="{Binding AdminRightsDeleteTasksLabel}"
+                          Foreground="{DynamicResource DesignTxBrush}" />
+                <TextBlock Text="{Binding AdminRightsDeleteTasksHint}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,-6,0,2" />
+                <CheckBox x:Name="AdminRightsConfigureProjectCheckBox"
+                          Theme="{StaticResource TaskerCheckBoxTheme}"
+                          IsChecked="{Binding AdminRightsConfigureProjectDraft, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          Content="{Binding AdminRightsConfigureProjectLabel}"
+                          Foreground="{DynamicResource DesignTxBrush}" />
+                <TextBlock Text="{Binding AdminRightsConfigureProjectHint}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,-6,0,2" />
+                <CheckBox x:Name="AdminRightsManageSeriesCheckBox"
+                          Theme="{StaticResource TaskerCheckBoxTheme}"
+                          IsChecked="{Binding AdminRightsManageSeriesDraft, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          Content="{Binding AdminRightsManageSeriesLabel}"
+                          Foreground="{DynamicResource DesignTxBrush}" />
+                <TextBlock Text="{Binding AdminRightsManageSeriesHint}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,-6,0,2" />
+              </StackPanel>
+              <StackPanel x:Name="AdminDeletePanel"
+                          IsVisible="{Binding IsAdminDeleteDialogOpen}"
+                          Spacing="8">
+                <TextBlock x:Name="AdminDeleteBody"
+                           Text="{Binding AdminDeleteBody}"
+                           FontSize="{StaticResource DesignFontSizeBase}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel x:Name="AdminTokenPanel"
+                          IsVisible="{Binding IsAdminTokenDialogOpen}"
+                          Spacing="4">
+                <TextBlock Text="{Binding AdminTokenNameLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <TextBox x:Name="AdminTokenNameTextBox"
+                         Classes="field-input"
+                         Text="{Binding AdminTokenNameDraft, Mode=TwoWay}"
+                         PlaceholderText="{Binding AdminTokenNamePlaceholder}"
+                         IsEnabled="{Binding CanEditAdminDialog}"
+                         AutomationProperties.Name="{Binding AdminTokenNameLabel}" />
+                <TextBlock Text="{Binding AdminTokenLifetimeLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           Margin="0,8,0,0" />
+                <ComboBox x:Name="AdminTokenLifetimeComboBox"
+                          Classes="create-task-menu"
+                          ItemsSource="{Binding AdminTokenLifetimes}"
+                          SelectedItem="{Binding SelectedAdminTokenLifetime, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          HorizontalAlignment="Stretch"
+                          MinHeight="28"
+                          AutomationProperties.Name="{Binding AdminTokenLifetimeLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:AdminTokenLifetimeOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel x:Name="AdminRevokePanel"
+                          IsVisible="{Binding IsAdminRevokeDialogOpen}"
+                          Spacing="8">
+                <TextBlock x:Name="AdminRevokeBody"
+                           Text="{Binding AdminRevokeBody}"
+                           FontSize="{StaticResource DesignFontSizeBase}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+              <TextBlock x:Name="AdminDialogErrorText"
+                         Text="{Binding AdminDialogError}"
+                         IsVisible="{Binding HasAdminDialogError}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         Foreground="{DynamicResource DesignRedBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0"
+                  Padding="16,10">
+            <Grid ColumnDefinitions="*,Auto,Auto">
+              <Button Grid.Column="1"
+                      x:Name="CancelAdminDialogButton"
+                      Classes="comment-secondary"
+                      Command="{Binding CloseAdminDialogCommand}"
+                      IsEnabled="{Binding CanCancelAdminDialog}"
+                      Content="{Binding AdminDialogCancelLabel}"
+                      Margin="8,0,0,0"
+                      VerticalAlignment="Center" />
+              <Button Grid.Column="2"
+                      x:Name="PrimaryAdminDialogButton"
+                      Classes="comment-primary"
+                      Classes.danger="{Binding IsAdminDialogDestructive}"
+                      Command="{Binding SubmitAdminDialogCommand}"
+                      IsEnabled="{Binding CanSubmitAdminDialog}"
+                      Content="{Binding AdminDialogSubmitLabel}"
                       Margin="8,0,0,0"
                       VerticalAlignment="Center" />
             </Grid>

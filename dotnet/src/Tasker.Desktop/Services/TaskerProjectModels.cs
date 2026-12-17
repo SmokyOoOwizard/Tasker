@@ -338,6 +338,9 @@ public sealed record TaskerAgentToken(
     DateTimeOffset? LastUsedAt,
     DateTimeOffset? RevokedAt);
 
+/// <summary>The secret value is returned by the server only once, when the token is issued.</summary>
+public sealed record TaskerIssuedAgentToken(string Token, TaskerAgentToken Info);
+
 public sealed record TaskerAdminAgent(
     Guid Id,
     string Username,

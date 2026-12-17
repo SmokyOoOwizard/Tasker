@@ -125,6 +125,53 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         string workspaceKey,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerAdminUser> CreateAgentAsync(
+        string workspaceKey,
+        string username,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> UpdateAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string? username,
+        TaskerUserRights? rights,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteAgentAsync(
+        string workspaceKey,
+        Guid agentId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerIssuedAgentToken> CreateAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        string name,
+        DateTimeOffset? expiresAt,
+        CancellationToken cancellationToken = default);
+
+    Task RevokeAgentTokenAsync(
+        string workspaceKey,
+        Guid agentId,
+        Guid tokenId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> UpdateUserAsync(
+        string workspaceKey,
+        Guid userId,
+        string? username,
+        string? email,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task ChangeUserPasswordAsync(
+        string workspaceKey,
+        Guid userId,
+        string? currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
         string workspaceKey,
         Guid projectId,
