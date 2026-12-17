@@ -204,6 +204,38 @@ public interface ITaskerLiveSource
         CancellationToken cancellationToken = default);
 }
 
+public interface ITaskerProjectMembersSource
+{
+    Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<TaskerAdminUser>> GetProjectMemberCandidatesAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> AddProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights? rights,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminUser> UpdateProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights rights,
+        CancellationToken cancellationToken = default);
+
+    Task RemoveProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+}
+
 public interface ITaskerTaskListPager
 {
     Task<TaskerTaskListData?> LoadMoreTasksAsync(
@@ -221,6 +253,7 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerTaskDetailSource,
     ITaskerBoardSource,
     ITaskerAdministrationSource,
+    ITaskerProjectMembersSource,
     ITaskerLiveSource,
     ITaskerTaskListPager,
     IAsyncDisposable
@@ -507,6 +540,65 @@ public sealed class TaskerWorkspaceConnection :
             ? null
             : await client.GetProjectSettingsAsync(workspaceKey, projectId, cancellationToken)
                 .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.GetProjectMembersAsync(workspaceKey, projectId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<TaskerAdminUser>> GetProjectMemberCandidatesAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.GetProjectMemberCandidatesAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerAdminUser> AddProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights? rights,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.AddProjectMemberAsync(
+            workspaceKey,
+            projectId,
+            userId,
+            rights,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerAdminUser> UpdateProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights rights,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        return await client.UpdateProjectMemberAsync(
+            workspaceKey,
+            projectId,
+            userId,
+            rights,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task RemoveProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await client.RemoveProjectMemberAsync(workspaceKey, projectId, userId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskerAdminData?> GetAdminDataAsync(

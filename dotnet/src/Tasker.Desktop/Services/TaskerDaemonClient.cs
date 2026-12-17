@@ -799,6 +799,173 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return new TaskerAdminData(null, users, adminAgents, tokensAvailable);
     }
 
+    public async Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query ProjectMembers($projectId: UUID!, $offset: Int!, $limit: Int!) {
+              project(id: $projectId) {
+                members(offset: $offset, limit: $limit) {
+                  totalCount
+                  data {
+                    id username kind ownerId email isAdmin createdAt version isAgent
+                    rights { editTasks deleteTasks configureProject manageSeries }
+                  }
+                }
+              }
+            }
+            """;
+        const int limit = 200;
+        var members = new List<TaskerAdminUser>();
+        var offset = 0;
+        while (true)
+        {
+            var data = await PostGraphQlAsync<ProjectMembersEnvelope>(
+                workspaceKey,
+                query,
+                new { projectId, offset, limit },
+                cancellationToken).ConfigureAwait(false);
+            if (data.Project is null)
+            {
+                throw new TaskerApiException("The project was not found");
+            }
+
+            members.AddRange(data.Project.Members.Data.Select(MapAdminUser));
+            offset += data.Project.Members.Data.Length;
+            if (data.Project.Members.Data.Length == 0 || offset >= data.Project.Members.TotalCount)
+            {
+                break;
+            }
+        }
+
+        return members;
+    }
+
+    public async Task<IReadOnlyList<TaskerAdminUser>> GetProjectMemberCandidatesAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query MemberCandidates($offset: Int!, $limit: Int!) {
+              users(offset: $offset, limit: $limit) {
+                totalCount
+                data {
+                  id username kind ownerId email isAdmin createdAt version isAgent
+                  rights { editTasks deleteTasks configureProject manageSeries }
+                }
+              }
+            }
+            """;
+        const int limit = 200;
+        var users = new List<TaskerAdminUser>();
+        var offset = 0;
+        while (true)
+        {
+            var data = await PostGraphQlAsync<MemberCandidatesEnvelope>(
+                workspaceKey,
+                query,
+                new { offset, limit },
+                cancellationToken).ConfigureAwait(false);
+            users.AddRange(data.Users.Data.Select(MapAdminUser));
+            offset += data.Users.Data.Length;
+            if (data.Users.Data.Length == 0 || offset >= data.Users.TotalCount)
+            {
+                break;
+            }
+        }
+
+        return users;
+    }
+
+    public async Task<TaskerAdminUser> AddProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights? rights,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/members";
+        var payload = new AddProjectMemberRequest(
+            userId,
+            rights is null ? null : new ProjectMemberRightsRequest(
+                rights.EditTasks, rights.DeleteTasks, rights.ConfigureProject, rights.ManageSeries));
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var content = new StringContent(json, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PostAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        AdminUserPayload? user;
+        try
+        {
+            user = JsonSerializer.Deserialize<AdminUserPayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Project member update returned invalid JSON: " + exception.Message);
+        }
+
+        return user is null
+            ? throw new TaskerApiException("Project member update returned no user")
+            : MapAdminUser(user);
+    }
+
+    public async Task<TaskerAdminUser> UpdateProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        TaskerUserRights rights,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/members/{userId}";
+        var payload = new UpdateProjectMemberRequest(new ProjectMemberRightsRequest(
+            rights.EditTasks, rights.DeleteTasks, rights.ConfigureProject, rights.ManageSeries));
+        var json = JsonSerializer.Serialize(payload, JsonOptions);
+        using var content = new StringContent(json, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PatchAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        AdminUserPayload? user;
+        try
+        {
+            user = JsonSerializer.Deserialize<AdminUserPayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Project member update returned invalid JSON: " + exception.Message);
+        }
+
+        return user is null
+            ? throw new TaskerApiException("Project member update returned no user")
+            : MapAdminUser(user);
+    }
+
+    public async Task RemoveProjectMemberAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/members/{userId}";
+        using var response = await _http.DeleteAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
+    }
+
     public async Task<TaskerTaskDetails?> GetTaskAsync(
         string workspaceKey,
         Guid projectId,
@@ -2007,6 +2174,22 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         bool DeleteTasks,
         bool ConfigureProject,
         bool ManageSeries);
+
+    private sealed record ProjectMembersEnvelope(ProjectMembersProjectPayload? Project);
+
+    private sealed record ProjectMembersProjectPayload(AdminUserPagePayload Members);
+
+    private sealed record MemberCandidatesEnvelope(AdminUserPagePayload Users);
+
+    private sealed record ProjectMemberRightsRequest(
+        bool EditTasks,
+        bool DeleteTasks,
+        bool ConfigureProject,
+        bool ManageSeries);
+
+    private sealed record AddProjectMemberRequest(Guid UserId, ProjectMemberRightsRequest? Rights);
+
+    private sealed record UpdateProjectMemberRequest(ProjectMemberRightsRequest Rights);
 
     private sealed record AgentTokensEnvelope(AgentTokensPagePayload? AgentTokens);
 

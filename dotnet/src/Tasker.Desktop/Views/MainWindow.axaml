@@ -1175,9 +1175,9 @@
                               IsVisible="{Binding IsSettingsContentVisible}"
                               HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto">
-                  <ItemsControl x:Name="SettingsSections"
-                                ItemsSource="{Binding SettingsSections}"
-                                Margin="20,10,20,24">
+                  <StackPanel Margin="20,10,20,24">
+                    <ItemsControl x:Name="SettingsSections"
+                                  ItemsSource="{Binding SettingsSections}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="models:InfoSectionItem">
                         <Border Classes="info-section" Margin="0,0,0,14">
@@ -1239,7 +1239,308 @@
                         </Border>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                    </ItemsControl>
+                    <Border x:Name="SettingsMembersSection"
+                            Classes="info-section"
+                            Margin="0,0,0,14">
+                      <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding SettingsMembersTitle}"
+                                       FontSize="{StaticResource DesignFontSizeBase}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="SettingsMembersCountText"
+                                       Text="{Binding SettingsMembersCountText}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignDimBrush}"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1"
+                                      Orientation="Horizontal"
+                                      Spacing="8"
+                                      VerticalAlignment="Center">
+                            <Button x:Name="AddProjectMemberButton"
+                                    Classes="comment-action"
+                                    Command="{Binding OpenAddProjectMemberCommand}"
+                                    IsEnabled="{Binding CanAddProjectMember}"
+                                    Content="{Binding SettingsMembersAddLabel}" />
+                            <Button x:Name="RefreshMembersButton"
+                                    Classes="comment-action"
+                                    Command="{Binding RefreshMembersCommand}"
+                                    IsEnabled="{Binding CanRefreshMembers}"
+                                    Content="{Binding RefreshLabel}" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock Text="{Binding SettingsMembersLead}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="SettingsMembersLoadingText"
+                                   Text="{Binding SettingsMembersLoadingText}"
+                                   IsVisible="{Binding IsMembersLoading}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}" />
+                        <TextBlock x:Name="SettingsMembersServerOnlyText"
+                                   Text="{Binding SettingsMembersServerOnlyText}"
+                                   IsVisible="{Binding IsMembersServerOnly}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   TextWrapping="Wrap" />
+                        <StackPanel x:Name="SettingsMembersErrorPanel"
+                                    IsVisible="{Binding IsMembersError}"
+                                    Spacing="6">
+                          <TextBlock x:Name="SettingsMembersErrorText"
+                                     Text="{Binding SettingsMembersErrorText}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     Foreground="{DynamicResource DesignRedBrush}"
+                                     TextWrapping="Wrap" />
+                          <Button x:Name="RetryMembersButton"
+                                  Classes="comment-action"
+                                  Command="{Binding RefreshMembersCommand}"
+                                  IsEnabled="{Binding CanRefreshMembers}"
+                                  Content="{Binding RefreshLabel}"
+                                  HorizontalAlignment="Left" />
+                        </StackPanel>
+                        <TextBlock x:Name="SettingsMembersEmptyText"
+                                   Text="{Binding SettingsMembersEmptyText}"
+                                   IsVisible="{Binding IsMembersEmpty}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignDimBrush}" />
+                        <TextBlock x:Name="SettingsMembersBusyText"
+                                   Text="{Binding SettingsMembersBusyText}"
+                                   IsVisible="{Binding IsMembersBusy}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}" />
+                        <TextBlock x:Name="SettingsMembersMessageText"
+                                   Classes="settings-members-message"
+                                   Classes.error="{Binding IsMembersMessageError}"
+                                   Text="{Binding SettingsMembersMessage}"
+                                   IsVisible="{Binding HasSettingsMembersMessage}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   TextWrapping="Wrap" />
+
+                        <Border x:Name="SettingsMembersAddPanel"
+                                Classes="settings-members-subpanel"
+                                IsVisible="{Binding IsMembersAddOpen}">
+                          <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="{Binding SettingsMembersAddTitle}"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource DesignTxBrush}" />
+                              <Button Grid.Column="1"
+                                      x:Name="CloseAddProjectMemberButton"
+                                      Classes="comment-action"
+                                      Command="{Binding CloseAddProjectMemberCommand}"
+                                      IsEnabled="{Binding CanCloseMembersAdd}"
+                                      Content="{Binding SettingsMembersCancelLabel}" />
+                            </Grid>
+                            <TextBlock Text="{Binding SettingsMembersAgentHintText}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       TextWrapping="Wrap" />
+                            <TextBox x:Name="MemberSearchTextBox"
+                                     Classes="field-input"
+                                     Text="{Binding MemberSearchQuery, Mode=TwoWay}"
+                                     PlaceholderText="{Binding SettingsMembersFilterPlaceholder}"
+                                     AcceptsReturn="False" />
+                            <TextBlock x:Name="MemberCandidatesLoadingText"
+                                       Text="{Binding SettingsMembersLoadingText}"
+                                       IsVisible="{Binding IsMemberCandidatesLoading}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}" />
+                            <StackPanel x:Name="MemberCandidatesErrorPanel"
+                                        IsVisible="{Binding HasMemberCandidatesError}"
+                                        Spacing="6">
+                              <TextBlock x:Name="MemberCandidatesErrorText"
+                                         Text="{Binding MemberCandidatesErrorText}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignRedBrush}"
+                                         TextWrapping="Wrap" />
+                              <Button x:Name="RetryMemberCandidatesButton"
+                                      Classes="comment-action"
+                                      Command="{Binding OpenAddProjectMemberCommand}"
+                                      Content="{Binding RefreshLabel}"
+                                      HorizontalAlignment="Left" />
+                            </StackPanel>
+                            <TextBlock x:Name="MemberNoCandidatesText"
+                                       Text="{Binding SettingsMembersNoCandidatesText}"
+                                       IsVisible="{Binding ShowNoMemberCandidates}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignDimBrush}" />
+                            <ItemsControl x:Name="MemberCandidatesList"
+                                          ItemsSource="{Binding VisibleMemberCandidates}"
+                                          IsVisible="{Binding HasVisibleMemberCandidates}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:ProjectMemberCandidateItem">
+                                  <Border Classes="settings-member-row">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                      <Border Classes="settings-member-avatar"
+                                              Background="{DynamicResource DesignAccbgBrush}">
+                                        <TextBlock Text="{Binding Initial}"
+                                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource DesignAccBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                      </Border>
+                                      <StackPanel Grid.Column="1" Spacing="1">
+                                        <TextBlock Text="{Binding Name}"
+                                                   Foreground="{DynamicResource DesignTxBrush}" />
+                                        <TextBlock Text="{Binding DetailText}"
+                                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                                   Foreground="{DynamicResource DesignMutBrush}"
+                                                   TextWrapping="Wrap" />
+                                      </StackPanel>
+                                      <Button Grid.Column="2"
+                                              Classes="comment-action"
+                                              Command="{Binding AddCommand}"
+                                              CommandParameter="{Binding}"
+                                              IsEnabled="{Binding $parent[Window].DataContext.CanModifyMembers}"
+                                              Content="{Binding $parent[Window].DataContext.SettingsMembersAddLabel}"
+                                              VerticalAlignment="Center" />
+                                    </Grid>
+                                  </Border>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Border>
+
+                        <Border x:Name="MemberRightsPanel"
+                                Classes="settings-members-subpanel"
+                                IsVisible="{Binding IsMemberRightsOpen}">
+                          <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding MemberRightsTitle}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding MemberRightsScopeText}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       TextWrapping="Wrap" />
+                            <CheckBox x:Name="MemberRightsEditTasksCheckBox"
+                                      IsChecked="{Binding MemberRightsEditTasks, Mode=TwoWay}"
+                                      Content="{Binding MemberRightsEditTasksLabel}"
+                                      Foreground="{DynamicResource DesignTxBrush}" />
+                            <CheckBox x:Name="MemberRightsDeleteTasksCheckBox"
+                                      IsChecked="{Binding MemberRightsDeleteTasks, Mode=TwoWay}"
+                                      Content="{Binding MemberRightsDeleteTasksLabel}"
+                                      Foreground="{DynamicResource DesignTxBrush}" />
+                            <CheckBox x:Name="MemberRightsConfigureProjectCheckBox"
+                                      IsChecked="{Binding MemberRightsConfigureProject, Mode=TwoWay}"
+                                      Content="{Binding MemberRightsConfigureProjectLabel}"
+                                      Foreground="{DynamicResource DesignTxBrush}" />
+                            <CheckBox x:Name="MemberRightsManageSeriesCheckBox"
+                                      IsChecked="{Binding MemberRightsManageSeries, Mode=TwoWay}"
+                                      Content="{Binding MemberRightsManageSeriesLabel}"
+                                      Foreground="{DynamicResource DesignTxBrush}" />
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="8"
+                                        HorizontalAlignment="Right">
+                              <Button x:Name="CancelMemberRightsButton"
+                                      Classes="comment-secondary"
+                                      Command="{Binding CancelMemberRightsCommand}"
+                                      IsEnabled="{Binding CanModifyMembers}"
+                                      Content="{Binding SettingsMembersCancelLabel}" />
+                              <Button x:Name="SaveMemberRightsButton"
+                                      Classes="comment-primary"
+                                      Command="{Binding SaveMemberRightsCommand}"
+                                      IsEnabled="{Binding CanSaveMemberRights}"
+                                      Content="{Binding SettingsMembersSaveLabel}" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+
+                        <Border x:Name="MemberRemoveConfirmPanel"
+                                Classes="settings-members-subpanel"
+                                IsVisible="{Binding IsMemberRemoveConfirmOpen}">
+                          <StackPanel Spacing="6">
+                            <TextBlock Text="{Binding MemberRemoveConfirmTitle}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DesignTxBrush}" />
+                            <TextBlock Text="{Binding MemberRemoveConfirmText}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal"
+                                        Spacing="8"
+                                        HorizontalAlignment="Right">
+                              <Button x:Name="CancelRemoveMemberButton"
+                                      Classes="comment-secondary"
+                                      Command="{Binding CancelRemoveProjectMemberCommand}"
+                                      IsEnabled="{Binding CanModifyMembers}"
+                                      Content="{Binding SettingsMembersCancelLabel}" />
+                              <Button x:Name="ConfirmRemoveMemberButton"
+                                      Classes="comment-danger"
+                                      Command="{Binding ConfirmRemoveProjectMemberCommand}"
+                                      IsEnabled="{Binding CanConfirmMemberRemove}"
+                                      Content="{Binding SettingsMembersRemoveLabel}" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+
+                        <ItemsControl x:Name="SettingsMembersList"
+                                      ItemsSource="{Binding SettingsMembers}"
+                                      IsVisible="{Binding HasSettingsMembers}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:ProjectMemberItem">
+                              <Border Classes="settings-member-row">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                  <Border Classes="settings-member-avatar"
+                                          Background="{DynamicResource DesignAccbgBrush}"
+                                          VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Initial}"
+                                               FontSize="{StaticResource DesignFontSizeSmall}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource DesignAccBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                  </Border>
+                                  <StackPanel Grid.Column="1" Spacing="1">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                      <TextBlock Text="{Binding Name}"
+                                                 Foreground="{DynamicResource DesignTxBrush}" />
+                                      <TextBlock Text="{Binding RoleText}"
+                                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                                 Foreground="{DynamicResource DesignMutBrush}"
+                                                 VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding DetailText}"
+                                               FontSize="{StaticResource DesignFontSizeSmall}"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding RightsText}"
+                                               IsVisible="{Binding ShowsRights}"
+                                               FontSize="{StaticResource DesignFontSizeSmall}"
+                                               Foreground="{DynamicResource DesignAccBrush}"
+                                               TextWrapping="Wrap" />
+                                  </StackPanel>
+                                  <StackPanel Grid.Column="2"
+                                              Orientation="Horizontal"
+                                              Spacing="8"
+                                              VerticalAlignment="Center">
+                                    <Button Classes="comment-action"
+                                            Command="{Binding EditRightsCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsVisible="{Binding CanEditRights}"
+                                            IsEnabled="{Binding $parent[Window].DataContext.CanModifyMembers}"
+                                            Content="{Binding $parent[Window].DataContext.SettingsMembersEditRightsLabel}" />
+                                    <Button Classes="comment-action danger"
+                                            Command="{Binding RemoveCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsEnabled="{Binding $parent[Window].DataContext.CanModifyMembers}"
+                                            Content="{Binding $parent[Window].DataContext.SettingsMembersRemoveLabel}" />
+                                  </StackPanel>
+                                </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
                 </ScrollViewer>
               </Grid>
             </Grid>

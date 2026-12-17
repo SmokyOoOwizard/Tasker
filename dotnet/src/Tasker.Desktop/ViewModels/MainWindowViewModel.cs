@@ -16,6 +16,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private readonly ITaskerTaskDetailSource? _taskDetailSource;
     private readonly ITaskerBoardSource? _boardSource;
     private readonly ITaskerAdministrationSource? _administrationSource;
+    private readonly ITaskerProjectMembersSource? _projectMembersSource;
     private readonly ITaskerLiveSource? _liveSource;
     private readonly ITaskerTaskListPager? _taskListPager;
     private readonly IExternalLinkOpener _externalLinkOpener;
@@ -188,6 +189,29 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private string _settingsError = string.Empty;
     private TaskerProjectSettings? _settingsData;
     private IReadOnlyList<InfoSectionItem> _settingsSections = [];
+    private CancellationTokenSource? _membersCts;
+    private CancellationTokenSource? _memberCandidatesCts;
+    private MembersPhase _membersPhase = MembersPhase.Idle;
+    private string _membersError = string.Empty;
+    private IReadOnlyList<TaskerAdminUser> _settingsMembersRaw = [];
+    private IReadOnlyList<ProjectMemberItem> _settingsMembers = [];
+    private string _membersMessage = string.Empty;
+    private bool _isMembersMessageError;
+    private bool _isMembersAddOpen;
+    private IReadOnlyList<TaskerAdminUser> _memberCandidatesRaw = [];
+    private IReadOnlyList<ProjectMemberCandidateItem> _visibleMemberCandidates = [];
+    private string _memberSearchQuery = string.Empty;
+    private bool _isMemberCandidatesLoading;
+    private string _memberCandidatesError = string.Empty;
+    private bool _isMembersMutating;
+    private Guid? _memberRightsEditingId;
+    private string _memberRightsTargetName = string.Empty;
+    private bool _memberRightsEditTasks;
+    private bool _memberRightsDeleteTasks;
+    private bool _memberRightsConfigureProject;
+    private bool _memberRightsManageSeries;
+    private Guid? _memberRemoveConfirmId;
+    private string _memberRemoveTargetName = string.Empty;
     private CancellationTokenSource? _adminCts;
     private string? _adminWorkspaceKey;
     private AdministrationPhase _adminPhase = AdministrationPhase.Idle;
@@ -539,6 +563,63 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(RefreshLabel),
         nameof(CanRefreshSettings),
         nameof(SettingsSections),
+        nameof(SettingsMembersTitle),
+        nameof(SettingsMembersLead),
+        nameof(SettingsMembersAddLabel),
+        nameof(SettingsMembersRemoveLabel),
+        nameof(SettingsMembersEditRightsLabel),
+        nameof(SettingsMembersSaveLabel),
+        nameof(SettingsMembersCancelLabel),
+        nameof(SettingsMembersLoadingText),
+        nameof(SettingsMembersServerOnlyText),
+        nameof(SettingsMembersEmptyText),
+        nameof(SettingsMembersErrorText),
+        nameof(HasSettingsMembersError),
+        nameof(SettingsMembersBusyText),
+        nameof(SettingsMembersMessage),
+        nameof(HasSettingsMembersMessage),
+        nameof(IsMembersMessageError),
+        nameof(SettingsMembersAddTitle),
+        nameof(SettingsMembersFilterPlaceholder),
+        nameof(SettingsMembersAgentHintText),
+        nameof(SettingsMembersNoCandidatesText),
+        nameof(SettingsMembersCountText),
+        nameof(IsMembersLoading),
+        nameof(IsMembersReady),
+        nameof(IsMembersServerOnly),
+        nameof(IsMembersError),
+        nameof(IsMembersEmpty),
+        nameof(IsMembersBusy),
+        nameof(CanRefreshMembers),
+        nameof(CanAddProjectMember),
+        nameof(SettingsMembers),
+        nameof(HasSettingsMembers),
+        nameof(IsMembersAddOpen),
+        nameof(CanCloseMembersAdd),
+        nameof(MemberSearchQuery),
+        nameof(VisibleMemberCandidates),
+        nameof(HasVisibleMemberCandidates),
+        nameof(ShowNoMemberCandidates),
+        nameof(IsMemberCandidatesLoading),
+        nameof(MemberCandidatesErrorText),
+        nameof(HasMemberCandidatesError),
+        nameof(IsMemberRightsOpen),
+        nameof(MemberRightsTitle),
+        nameof(MemberRightsScopeText),
+        nameof(MemberRightsEditTasksLabel),
+        nameof(MemberRightsDeleteTasksLabel),
+        nameof(MemberRightsConfigureProjectLabel),
+        nameof(MemberRightsManageSeriesLabel),
+        nameof(MemberRightsEditTasks),
+        nameof(MemberRightsDeleteTasks),
+        nameof(MemberRightsConfigureProject),
+        nameof(MemberRightsManageSeries),
+        nameof(CanSaveMemberRights),
+        nameof(CanModifyMembers),
+        nameof(IsMemberRemoveConfirmOpen),
+        nameof(MemberRemoveConfirmTitle),
+        nameof(MemberRemoveConfirmText),
+        nameof(CanConfirmMemberRemove),
         nameof(IsAdminScreenVisible),
         nameof(IsAdminLoading),
         nameof(IsAdminError),
@@ -568,6 +649,15 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         Error,
     }
 
+    private enum MembersPhase
+    {
+        Idle,
+        Loading,
+        Ready,
+        Error,
+        ServerOnly,
+    }
+
     [ObservableProperty]
     private AppSection _selectedSection;
 
@@ -595,7 +685,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         ITaskerAdministrationSource? administrationSource = null,
         ITaskerLiveSource? liveSource = null,
         ITaskerTaskListPager? taskListPager = null,
-        TimeSpan? liveRefreshDebounce = null)
+        TimeSpan? liveRefreshDebounce = null,
+        ITaskerProjectMembersSource? projectMembersSource = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -608,6 +699,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _administrationSource = administrationSource ??
             taskDetailSource as ITaskerAdministrationSource ??
             workspaceSource as ITaskerAdministrationSource;
+        _projectMembersSource = projectMembersSource ??
+            _administrationSource as ITaskerProjectMembersSource ??
+            workspaceSource as ITaskerProjectMembersSource;
         _liveSource = liveSource ?? workspaceSource as ITaskerLiveSource;
         _taskListPager = taskListPager ?? workspaceSource as ITaskerTaskListPager;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
@@ -1866,7 +1960,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public bool IsSettingsReady => _settingsPhase == AdministrationPhase.Ready;
 
     public bool IsSettingsEmpty =>
-        IsSettingsReady && _settingsSections.All(section => section.Rows.Count == 0);
+        IsSettingsReady &&
+        _settingsSections.All(section => section.Rows.Count == 0) &&
+        _settingsMembers.Count == 0;
 
     public bool IsSettingsContentVisible => IsSettingsReady && !IsSettingsEmpty;
 
@@ -1887,6 +1983,157 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public bool CanRefreshSettings => IsSettingsScreenVisible && _settingsPhase != AdministrationPhase.Loading;
 
     public IReadOnlyList<InfoSectionItem> SettingsSections => _settingsSections;
+
+    public string SettingsMembersTitle => T(L10nKeys.SettingsPageMembers);
+
+    public string SettingsMembersLead => T(L10nKeys.SettingsMembersLead);
+
+    public string SettingsMembersAddLabel => T(L10nKeys.SettingsMemberAdd);
+
+    public string SettingsMembersRemoveLabel => T(L10nKeys.SettingsMemberRemove);
+
+    public string SettingsMembersEditRightsLabel => T(L10nKeys.AdminRightsEdit);
+
+    public string SettingsMembersSaveLabel => T(L10nKeys.CommonSave);
+
+    public string SettingsMembersCancelLabel => T(L10nKeys.CommonCancel);
+
+    public string SettingsMembersLoadingText => T(L10nKeys.SettingsMembersLoading);
+
+    public string SettingsMembersServerOnlyText => T(L10nKeys.SettingsMembersServerOnly);
+
+    public string SettingsMembersEmptyText => T(L10nKeys.SettingsMembersEmpty);
+
+    public string SettingsMembersErrorText => _membersError;
+
+    public bool HasSettingsMembersError => _membersError.Length > 0;
+
+    public string SettingsMembersBusyText => T(L10nKeys.SettingsMembersBusy);
+
+    public string SettingsMembersMessage => _membersMessage;
+
+    public bool HasSettingsMembersMessage => _membersMessage.Length > 0;
+
+    public bool IsMembersMessageError => _isMembersMessageError;
+
+    public string SettingsMembersAddTitle => T(L10nKeys.SettingsMemberAddTitle);
+
+    public string SettingsMembersFilterPlaceholder => T(L10nKeys.SettingsMembersFilterPlaceholder);
+
+    public string SettingsMembersAgentHintText => T(L10nKeys.SettingsMembersAgentHint);
+
+    public string SettingsMembersNoCandidatesText => T(L10nKeys.SettingsMemberAllIn);
+
+    public string SettingsMembersCountText => _settingsMembers.Count.ToString(CultureInfo.InvariantCulture);
+
+    public bool IsMembersLoading => _membersPhase == MembersPhase.Loading;
+
+    public bool IsMembersReady => _membersPhase == MembersPhase.Ready;
+
+    public bool IsMembersServerOnly => _membersPhase == MembersPhase.ServerOnly;
+
+    public bool IsMembersError => _membersPhase == MembersPhase.Error;
+
+    public bool IsMembersEmpty => IsMembersReady && _settingsMembers.Count == 0;
+
+    public bool IsMembersBusy => _isMembersMutating;
+
+    public bool CanRefreshMembers => IsSettingsScreenVisible && _membersPhase != MembersPhase.Loading;
+
+    public bool CanAddProjectMember =>
+        IsSettingsScreenVisible && _membersPhase == MembersPhase.Ready && !_isMembersMutating;
+
+    public IReadOnlyList<ProjectMemberItem> SettingsMembers => _settingsMembers;
+
+    public bool HasSettingsMembers => _settingsMembers.Count > 0;
+
+    public bool IsMembersAddOpen => _isMembersAddOpen;
+
+    public bool CanCloseMembersAdd => _isMembersAddOpen && !_isMembersMutating;
+
+    public string MemberSearchQuery
+    {
+        get => _memberSearchQuery;
+        set
+        {
+            if (!SetProperty(ref _memberSearchQuery, value ?? string.Empty))
+            {
+                return;
+            }
+
+            RebuildMemberCandidates();
+            NotifyMemberCandidatesChanged();
+        }
+    }
+
+    public IReadOnlyList<ProjectMemberCandidateItem> VisibleMemberCandidates => _visibleMemberCandidates;
+
+    public bool HasVisibleMemberCandidates => _visibleMemberCandidates.Count > 0;
+
+    public bool ShowNoMemberCandidates =>
+        _isMembersAddOpen &&
+        !_isMemberCandidatesLoading &&
+        _memberCandidatesError.Length == 0 &&
+        _visibleMemberCandidates.Count == 0;
+
+    public bool IsMemberCandidatesLoading => _isMemberCandidatesLoading;
+
+    public string MemberCandidatesErrorText => _memberCandidatesError;
+
+    public bool HasMemberCandidatesError => _memberCandidatesError.Length > 0;
+
+    public bool IsMemberRightsOpen => _memberRightsEditingId is not null;
+
+    public string MemberRightsTitle =>
+        string.Format(T(L10nKeys.AdminRightsTitle), _memberRightsTargetName);
+
+    public string MemberRightsScopeText => T(L10nKeys.AdminRightsScopeProject);
+
+    public string MemberRightsEditTasksLabel => T(L10nKeys.AdminRightsEditTasks);
+
+    public string MemberRightsDeleteTasksLabel => T(L10nKeys.AdminRightsDeleteTasks);
+
+    public string MemberRightsConfigureProjectLabel => T(L10nKeys.AdminRightsConfigureProject);
+
+    public string MemberRightsManageSeriesLabel => T(L10nKeys.AdminRightsManageSeries);
+
+    public bool MemberRightsEditTasks
+    {
+        get => _memberRightsEditTasks;
+        set => SetProperty(ref _memberRightsEditTasks, value);
+    }
+
+    public bool MemberRightsDeleteTasks
+    {
+        get => _memberRightsDeleteTasks;
+        set => SetProperty(ref _memberRightsDeleteTasks, value);
+    }
+
+    public bool MemberRightsConfigureProject
+    {
+        get => _memberRightsConfigureProject;
+        set => SetProperty(ref _memberRightsConfigureProject, value);
+    }
+
+    public bool MemberRightsManageSeries
+    {
+        get => _memberRightsManageSeries;
+        set => SetProperty(ref _memberRightsManageSeries, value);
+    }
+
+    public bool CanSaveMemberRights => IsMemberRightsOpen && !_isMembersMutating;
+
+    public bool CanModifyMembers =>
+        IsSettingsScreenVisible && _membersPhase == MembersPhase.Ready && !_isMembersMutating;
+
+    public bool IsMemberRemoveConfirmOpen => _memberRemoveConfirmId is not null;
+
+    public string MemberRemoveConfirmTitle => T(L10nKeys.SettingsMemberRemoveTitle);
+
+    public string MemberRemoveConfirmText =>
+        string.Format(T(L10nKeys.SettingsMemberRemoveBody), _memberRemoveTargetName);
+
+    public bool CanConfirmMemberRemove => IsMemberRemoveConfirmOpen && !_isMembersMutating;
 
     public bool IsAdminScreenVisible =>
         SelectedSection == AppSection.Admin && IsAdministrationSnapshotValid;
@@ -2129,6 +2376,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         UnsubscribeCreateTaskFields();
         CancelSettingsRequest();
         CancelAdminRequest();
+        CancelMembersRequest();
+        CancelMemberCandidatesRequest();
         CancelTaskSearchDebounce();
         CancelListVocabularyRequest();
         CancelTaskListLoadMoreRequest();
@@ -2216,7 +2465,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     [RelayCommand]
     private async Task RefreshSettingsAsync()
     {
-        await LoadProjectSettingsAsync();
+        await Task.WhenAll(LoadProjectSettingsAsync(), LoadProjectMembersAsync());
     }
 
     [RelayCommand]
@@ -4456,18 +4705,25 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
         }
 
-        if (value == AppSection.Settings)
+    if (value == AppSection.Settings)
+    {
+        _ = LoadProjectSettingsAsync();
+        _ = LoadProjectMembersAsync();
+    }
+    else
+    {
+        CancelSettingsRequest();
+        CancelMembersRequest();
+        CloseMembersPanels();
+        if (_settingsPhase == AdministrationPhase.Loading)
         {
-            _ = LoadProjectSettingsAsync();
+            _settingsPhase = AdministrationPhase.Idle;
         }
-        else
+        if (_membersPhase == MembersPhase.Loading)
         {
-            CancelSettingsRequest();
-            if (_settingsPhase == AdministrationPhase.Loading)
-            {
-                _settingsPhase = AdministrationPhase.Idle;
-            }
+            _membersPhase = MembersPhase.Idle;
         }
+    }
 
         if (value == AppSection.Admin)
         {
@@ -4939,6 +5195,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _settingsError = string.Empty;
             _settingsData = null;
             _settingsSections = [];
+            ResetProjectMembersState();
             _adminWorkspaceKey = null;
             _adminPhase = AdministrationPhase.Idle;
             _adminError = string.Empty;
@@ -4959,6 +5216,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 _settingsError = string.Empty;
                 _settingsData = null;
                 _settingsSections = [];
+                ResetProjectMembersState();
             }
 
             if (!string.Equals(_adminWorkspaceKey, settingsWorkspace, StringComparison.Ordinal))
@@ -8724,6 +8982,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             await LoadProjectSettingsAsync(cancellationToken);
         }
+        if (SelectedSection == AppSection.Settings &&
+            _membersPhase is MembersPhase.Idle or MembersPhase.Error)
+        {
+            await LoadProjectMembersAsync(cancellationToken);
+        }
         else if (SelectedSection == AppSection.Admin &&
                  _adminPhase is AdministrationPhase.Idle or AdministrationPhase.Error)
         {
@@ -8929,6 +9192,630 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             cts.Cancel();
             cts.Dispose();
         }
+    }
+
+    [RelayCommand]
+    private async Task RefreshMembersAsync()
+    {
+        await LoadProjectMembersAsync();
+    }
+
+    private static bool IsMembershipServerOnlyError(TaskerApiException exception)
+    {
+        return exception.Message.Contains("available only on the server", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsMemberConflict(Exception exception)
+    {
+        return exception is TaskerApiException api &&
+               (api.Code == "entity.modified" || api.StatusCode == 409);
+    }
+
+    private string MemberOperationError(Exception exception)
+    {
+        if (exception is TaskerApiException api && api.Code == "project.lastPerson")
+        {
+            return T(L10nKeys.SettingsMemberLast);
+        }
+
+        if (IsMemberConflict(exception))
+        {
+            return T(L10nKeys.SettingsModified);
+        }
+
+        return string.Format(T(L10nKeys.SettingsFailed), exception.Message);
+    }
+
+    private async Task LoadProjectMembersAsync(CancellationToken cancellationToken = default)
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: not null,
+                SelectedProject: not null,
+            } snapshot ||
+            !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var workspaceKey = snapshot.WorkspaceKey;
+        var projectId = snapshot.SelectedProject.Id;
+        CancelMembersRequest();
+        var cts = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : new CancellationTokenSource();
+        _membersCts = cts;
+        _membersPhase = MembersPhase.Loading;
+        _membersError = string.Empty;
+        NotifyAdministrationChanged();
+        try
+        {
+            if (_projectMembersSource is null)
+            {
+                if (ReferenceEquals(_membersCts, cts))
+                {
+                    _settingsMembersRaw = [];
+                    _settingsMembers = [];
+                    _membersPhase = MembersPhase.ServerOnly;
+                    _membersError = string.Empty;
+                }
+
+                return;
+            }
+
+            var members = await _projectMembersSource.GetProjectMembersAsync(workspaceKey, projectId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_membersCts, cts))
+            {
+                return;
+            }
+
+            _settingsMembersRaw = members;
+            RebuildSettingsMembers();
+            _membersPhase = MembersPhase.Ready;
+            _membersError = string.Empty;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (ReferenceEquals(_membersCts, cts))
+            {
+                _membersPhase = MembersPhase.Idle;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            return;
+        }
+        catch (TaskerApiException exception) when (IsMembershipServerOnlyError(exception))
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_membersCts, cts))
+            {
+                return;
+            }
+
+            _settingsMembersRaw = [];
+            _settingsMembers = [];
+            _membersPhase = MembersPhase.ServerOnly;
+            _membersError = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_membersCts, cts))
+            {
+                return;
+            }
+
+            _settingsMembersRaw = [];
+            _settingsMembers = [];
+            _membersPhase = MembersPhase.Error;
+            _membersError = string.Format(T(L10nKeys.SettingsMembersLoadFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_membersCts, cts))
+            {
+                _membersCts = null;
+                cts.Dispose();
+                NotifyAdministrationChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenAddProjectMemberAsync()
+    {
+        if (!CanAddProjectMember)
+        {
+            return;
+        }
+
+        _isMembersAddOpen = true;
+        _memberSearchQuery = string.Empty;
+        _memberCandidatesRaw = [];
+        _visibleMemberCandidates = [];
+        _memberCandidatesError = string.Empty;
+        _memberRightsEditingId = null;
+        _memberRightsTargetName = string.Empty;
+        _memberRemoveConfirmId = null;
+        _memberRemoveTargetName = string.Empty;
+        NotifyAdministrationChanged();
+        await LoadMemberCandidatesAsync();
+    }
+
+    [RelayCommand]
+    private void CloseAddProjectMember()
+    {
+        if (_isMembersMutating)
+        {
+            return;
+        }
+
+        CancelMemberCandidatesRequest();
+        _isMembersAddOpen = false;
+        _memberSearchQuery = string.Empty;
+        _memberCandidatesRaw = [];
+        _visibleMemberCandidates = [];
+        _memberCandidatesError = string.Empty;
+        NotifyAdministrationChanged();
+    }
+
+    private async Task LoadMemberCandidatesAsync()
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: not null,
+                SelectedProject: not null,
+            } snapshot ||
+            !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase) ||
+            _projectMembersSource is null)
+        {
+            return;
+        }
+
+        CancelMemberCandidatesRequest();
+        var cts = new CancellationTokenSource();
+        _memberCandidatesCts = cts;
+        _isMemberCandidatesLoading = true;
+        _memberCandidatesError = string.Empty;
+        NotifyAdministrationChanged();
+        try
+        {
+            var users = await _projectMembersSource.GetProjectMemberCandidatesAsync(
+                snapshot.WorkspaceKey,
+                cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_memberCandidatesCts, cts) || !_isMembersAddOpen)
+            {
+                return;
+            }
+
+            var memberIds = _settingsMembersRaw.Select(member => member.Id).ToHashSet();
+            _memberCandidatesRaw = users.Where(user => !memberIds.Contains(user.Id)).ToArray();
+            RebuildMemberCandidates();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_memberCandidatesCts, cts) || !_isMembersAddOpen)
+            {
+                return;
+            }
+
+            _memberCandidatesRaw = [];
+            _visibleMemberCandidates = [];
+            _memberCandidatesError = string.Format(T(L10nKeys.SettingsMembersCandidatesFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_memberCandidatesCts, cts))
+            {
+                _memberCandidatesCts = null;
+                _isMemberCandidatesLoading = false;
+                cts.Dispose();
+                NotifyAdministrationChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddProjectMemberAsync(ProjectMemberCandidateItem? candidate)
+    {
+        if (candidate is null || _isMembersMutating || _membersPhase != MembersPhase.Ready ||
+            _snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: not null,
+                SelectedProject: not null,
+            } snapshot ||
+            !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase) ||
+            _projectMembersSource is not { } source)
+        {
+            return;
+        }
+
+        var workspaceKey = snapshot.WorkspaceKey;
+        var projectId = snapshot.SelectedProject.Id;
+        _isMembersMutating = true;
+        _membersMessage = string.Empty;
+        _isMembersMessageError = false;
+        NotifyAdministrationChanged();
+        try
+        {
+            var rights = candidate.IsAgent ? new TaskerUserRights(true, true, true, true) : null;
+            await source.AddProjectMemberAsync(workspaceKey, projectId, candidate.UserId, rights, CancellationToken.None);
+            if (!IsMembersContext(workspaceKey, projectId))
+            {
+                return;
+            }
+
+            _membersMessage = T(L10nKeys.SettingsMemberAdded);
+            _isMembersMessageError = false;
+            CancelMemberCandidatesRequest();
+            _isMembersAddOpen = false;
+            _memberSearchQuery = string.Empty;
+            _memberCandidatesRaw = [];
+            _visibleMemberCandidates = [];
+            _memberCandidatesError = string.Empty;
+            await LoadProjectMembersAsync();
+        }
+        catch (Exception exception)
+        {
+            if (!IsMembersContext(workspaceKey, projectId))
+            {
+                return;
+            }
+
+            _membersMessage = MemberOperationError(exception);
+            _isMembersMessageError = true;
+            if (IsMemberConflict(exception))
+            {
+                await LoadProjectMembersAsync();
+            }
+        }
+        finally
+        {
+            if (IsMembersContext(workspaceKey, projectId))
+            {
+                _isMembersMutating = false;
+                NotifyAdministrationChanged();
+            }
+        }
+    }
+
+    private bool IsMembersContext(string workspaceKey, Guid projectId)
+    {
+        return _snapshot is { WorkspaceKey: { } currentKey, SelectedProject: { } project } &&
+               string.Equals(currentKey, workspaceKey, StringComparison.Ordinal) &&
+               project.Id == projectId;
+    }
+
+    [RelayCommand]
+    private void EditProjectMemberRights(ProjectMemberItem? member)
+    {
+        if (member is null || !member.IsAgent || member.Rights is null || _isMembersMutating)
+        {
+            return;
+        }
+
+        _memberRightsEditingId = member.UserId;
+        _memberRightsTargetName = member.Name;
+        _memberRightsEditTasks = member.Rights.EditTasks;
+        _memberRightsDeleteTasks = member.Rights.DeleteTasks;
+        _memberRightsConfigureProject = member.Rights.ConfigureProject;
+        _memberRightsManageSeries = member.Rights.ManageSeries;
+        _memberRemoveConfirmId = null;
+        _memberRemoveTargetName = string.Empty;
+        _membersMessage = string.Empty;
+        _isMembersMessageError = false;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void CancelMemberRights()
+    {
+        if (_isMembersMutating)
+        {
+            return;
+        }
+
+        _memberRightsEditingId = null;
+        _memberRightsTargetName = string.Empty;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private async Task SaveMemberRightsAsync()
+    {
+        if (_isMembersMutating || _memberRightsEditingId is not Guid userId ||
+            _snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: not null,
+                SelectedProject: not null,
+            } snapshot ||
+            !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase) ||
+            _projectMembersSource is not { } source)
+        {
+            return;
+        }
+
+        var workspaceKey = snapshot.WorkspaceKey;
+        var projectId = snapshot.SelectedProject.Id;
+        var rights = new TaskerUserRights(
+            _memberRightsEditTasks,
+            _memberRightsDeleteTasks,
+            _memberRightsConfigureProject,
+            _memberRightsManageSeries);
+        _isMembersMutating = true;
+        _membersMessage = string.Empty;
+        _isMembersMessageError = false;
+        NotifyAdministrationChanged();
+        try
+        {
+            await source.UpdateProjectMemberAsync(workspaceKey, projectId, userId, rights, CancellationToken.None);
+            if (!IsMembersContext(workspaceKey, projectId))
+            {
+                return;
+            }
+
+            _memberRightsEditingId = null;
+            _memberRightsTargetName = string.Empty;
+            _membersMessage = T(L10nKeys.SettingsMemberRightsSaved);
+            _isMembersMessageError = false;
+            await LoadProjectMembersAsync();
+        }
+        catch (Exception exception)
+        {
+            if (!IsMembersContext(workspaceKey, projectId))
+            {
+                return;
+            }
+
+            _membersMessage = MemberOperationError(exception);
+            _isMembersMessageError = true;
+            if (IsMemberConflict(exception))
+            {
+                await LoadProjectMembersAsync();
+            }
+        }
+        finally
+        {
+            if (IsMembersContext(workspaceKey, projectId))
+            {
+                _isMembersMutating = false;
+                NotifyAdministrationChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void RequestRemoveProjectMember(ProjectMemberItem? member)
+    {
+        if (member is null || _isMembersMutating)
+        {
+            return;
+        }
+
+        _memberRemoveConfirmId = member.UserId;
+        _memberRemoveTargetName = member.Name;
+        _memberRightsEditingId = null;
+        _memberRightsTargetName = string.Empty;
+        _membersMessage = string.Empty;
+        _isMembersMessageError = false;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private void CancelRemoveProjectMember()
+    {
+        if (_isMembersMutating)
+        {
+            return;
+        }
+
+        _memberRemoveConfirmId = null;
+        _memberRemoveTargetName = string.Empty;
+        NotifyAdministrationChanged();
+    }
+
+    [RelayCommand]
+    private async Task ConfirmRemoveProjectMemberAsync()
+    {
+        if (_isMembersMutating || _memberRemoveConfirmId is not Guid userId ||
+            _snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: not null,
+                SelectedProject: not null,
+            } snapshot ||
+            !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase) ||
+            _projectMembersSource is not { } source)
+        {
+            return;
+        }
+
+        var workspaceKey = snapshot.WorkspaceKey;
+        var projectId = snapshot.SelectedProject.Id;
+        _isMembersMutating = true;
+        _membersMessage = string.Empty;
+        _isMembersMessageError = false;
+        NotifyAdministrationChanged();
+        try
+        {
+            await source.RemoveProjectMemberAsync(workspaceKey, projectId, userId, CancellationToken.None);
+            if (!IsMembersContext(workspaceKey, projectId))
+            {
+                return;
+            }
+
+            _memberRemoveConfirmId = null;
+            _memberRemoveTargetName = string.Empty;
+            _membersMessage = T(L10nKeys.SettingsMemberRemoved);
+            _isMembersMessageError = false;
+            await LoadProjectMembersAsync();
+        }
+        catch (Exception exception)
+        {
+            if (!IsMembersContext(workspaceKey, projectId))
+            {
+                return;
+            }
+
+            _memberRemoveConfirmId = null;
+            _memberRemoveTargetName = string.Empty;
+            _membersMessage = MemberOperationError(exception);
+            _isMembersMessageError = true;
+            if (IsMemberConflict(exception))
+            {
+                await LoadProjectMembersAsync();
+            }
+        }
+        finally
+        {
+            if (IsMembersContext(workspaceKey, projectId))
+            {
+                _isMembersMutating = false;
+                NotifyAdministrationChanged();
+            }
+        }
+    }
+
+    private void RebuildSettingsMembers()
+    {
+        var owners = new Dictionary<Guid, string>();
+        foreach (var member in _settingsMembersRaw)
+        {
+            owners[member.Id] = member.Username;
+        }
+
+        var items = new List<ProjectMemberItem>(_settingsMembersRaw.Count);
+        foreach (var user in _settingsMembersRaw)
+        {
+            string detail;
+            if (user.IsAgent)
+            {
+                detail = user.OwnerId is Guid ownerId && owners.TryGetValue(ownerId, out var owner)
+                    ? string.Format(T(L10nKeys.SettingsMemberAgentOf), owner)
+                    : T(L10nKeys.SettingsMemberAgent);
+            }
+            else
+            {
+                detail = (user.Email ?? string.Empty) + (user.IsAdmin ? T(L10nKeys.SettingsMemberAdmin) : string.Empty);
+            }
+
+            var role = user.IsAgent
+                ? T(L10nKeys.AdminRolesAgent)
+                : user.IsAdmin
+                    ? T(L10nKeys.AdminRolesAdmin)
+                    : T(L10nKeys.AdminRolesUser);
+            items.Add(new ProjectMemberItem
+            {
+                UserId = user.Id,
+                Name = user.Username,
+                Email = user.Email,
+                IsAgent = user.IsAgent,
+                IsAdmin = user.IsAdmin,
+                OwnerId = user.OwnerId,
+                Rights = user.Rights,
+                RoleText = role,
+                DetailText = detail,
+                RightsText = user.IsAgent ? AdminRightsText(user.Rights) : string.Empty,
+                EditRightsCommand = EditProjectMemberRightsCommand,
+                RemoveCommand = RequestRemoveProjectMemberCommand,
+            });
+        }
+
+        _settingsMembers = items;
+    }
+
+    private void RebuildMemberCandidates()
+    {
+        var query = _memberSearchQuery.Trim();
+        _visibleMemberCandidates = _memberCandidatesRaw
+            .Where(user =>
+                query.Length == 0 ||
+                user.Username.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (user.Email?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                user.Id.ToString("D").Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Select(user => new ProjectMemberCandidateItem
+            {
+                UserId = user.Id,
+                Name = user.Username,
+                Email = user.Email,
+                IsAgent = user.IsAgent,
+                IsAdmin = user.IsAdmin,
+                OwnerId = user.OwnerId,
+                DetailText = user.IsAgent
+                    ? T(L10nKeys.AdminRolesAgent)
+                    : string.IsNullOrWhiteSpace(user.Email)
+                        ? T(L10nKeys.AdminRolesUser)
+                        : user.Email!,
+                AddCommand = AddProjectMemberCommand,
+            })
+            .ToArray();
+    }
+
+    private void NotifyMemberCandidatesChanged()
+    {
+        OnPropertyChanged(nameof(VisibleMemberCandidates));
+        OnPropertyChanged(nameof(HasVisibleMemberCandidates));
+        OnPropertyChanged(nameof(ShowNoMemberCandidates));
+    }
+
+    private void CancelMembersRequest()
+    {
+        var cts = _membersCts;
+        _membersCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void CancelMemberCandidatesRequest()
+    {
+        var cts = _memberCandidatesCts;
+        _memberCandidatesCts = null;
+        _isMemberCandidatesLoading = false;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void CloseMembersPanels()
+    {
+        CancelMemberCandidatesRequest();
+        _isMembersAddOpen = false;
+        _memberSearchQuery = string.Empty;
+        _memberCandidatesRaw = [];
+        _visibleMemberCandidates = [];
+        _memberCandidatesError = string.Empty;
+        _memberRightsEditingId = null;
+        _memberRightsTargetName = string.Empty;
+        _memberRemoveConfirmId = null;
+        _memberRemoveTargetName = string.Empty;
+    }
+
+    private void ResetProjectMembersState()
+    {
+        CancelMembersRequest();
+        CloseMembersPanels();
+        _membersPhase = MembersPhase.Idle;
+        _membersError = string.Empty;
+        _settingsMembersRaw = [];
+        _settingsMembers = [];
+        _membersMessage = string.Empty;
+        _isMembersMessageError = false;
+        _isMembersMutating = false;
     }
 
     private void NotifyAdministrationChanged()
@@ -9345,6 +10232,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _adminSections = BuildAdminSections(_adminData);
         }
 
+        RebuildSettingsMembers();
+        RebuildMemberCandidates();
         NotifyBoardChanged();
         NotifyCreateTaskChanged();
         NotifyAdministrationChanged();
