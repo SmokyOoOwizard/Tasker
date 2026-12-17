@@ -10,6 +10,8 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using System.Windows.Input;
 using Tasker.Desktop.Controls;
 using Tasker.Desktop.Models;
@@ -461,6 +463,9 @@ public sealed class MainWindowHeadlessTests
                 null,
                 taskList);
             var source = new FixedWorkspaceSource(snapshot, details);
+            // Simulate the real request latency: layout passes happen between the mutation
+            // response, the optimistic rebuild and the refreshed comment tree.
+            source.CommentFetchDelay = TimeSpan.FromMilliseconds(30);
             source.Comments.Add(new TaskerTaskComment(
                 rootId,
                 taskId,
@@ -1218,6 +1223,406 @@ public sealed class MainWindowHeadlessTests
             Assert.True(vm.IsTaskCardReady);
             Assert.Equal(otherTaskId, vm.TaskCardTaskId);
             Assert.Equal(0, viewer.Offset.Y);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Task_comments_keep_scroll_at_the_bottom_of_one_long_comment_after_inline_reply_and_edit()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-long-comment-scroll-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todo = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var rootId = Guid.NewGuid();
+            var newReplyId = Guid.Empty;
+            string MakeLongBody(string prefix)
+            {
+                return string.Join(
+                    "\n\n",
+                    Enumerable.Range(0, 18).Select(index =>
+                        $"{prefix} {index + 1}: " +
+                        string.Join(" ", Enumerable.Repeat("the quick brown fox jumps over the lazy dog", 3))));
+            }
+
+            var longBody = MakeLongBody("Paragraph");
+            var editedLongBody = MakeLongBody("Edited paragraph");
+            var shortBody = "Short edited body.";
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(todo, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [new TaskerTaskSummary(taskId, "One long comment", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 304)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "One long comment",
+                "Description",
+                Guid.NewGuid(),
+                todo,
+                [new TaskerSeriesNumber(seriesId, 304)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 2, 1, 1, 1, 6), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot, details);
+            source.Comments.Add(new TaskerTaskComment(
+                rootId,
+                taskId,
+                null,
+                0,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Me", "human"),
+                longBody,
+                new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero),
+                null,
+                false,
+                true,
+                "c1"));
+            source.OnAddComment = async (_, _, _, body, parentId) =>
+            {
+                await Task.Delay(25);
+                var added = new TaskerTaskComment(
+                    Guid.NewGuid(),
+                    taskId,
+                    parentId,
+                    parentId is null ? 0 : 1,
+                    new TaskerCommentAuthor(Guid.NewGuid(), "Me", "human"),
+                    body,
+                    new DateTimeOffset(2026, 12, 17, 11, 0, 0, TimeSpan.Zero),
+                    null,
+                    false,
+                    true,
+                    "c2");
+                var insertAt = parentId is Guid parent
+                    ? source.Comments.FindIndex(comment => comment.Id == parent) + 1
+                    : source.Comments.Count;
+                source.Comments.Insert(insertAt, added);
+                newReplyId = added.Id;
+                return added;
+            };
+            source.OnUpdateComment = async (_, _, _, commentId, body, version) =>
+            {
+                await Task.Delay(25);
+                var index = source.Comments.FindIndex(comment => comment.Id == commentId);
+                var updated = source.Comments[index] with
+                {
+                    Body = body,
+                    Version = "c" + (source.CommentUpdates.Count + 3),
+                    EditedAt = new DateTimeOffset(2026, 12, 17, 11, 30, 0, TimeSpan.Zero),
+                };
+                source.Comments[index] = updated;
+                source.CommentUpdates.Add((commentId, body, version));
+                return updated;
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            Dispatcher.UIThread.RunJobs();
+
+            var viewer = window.FindControl<ScrollViewer>("TaskCardScrollViewer")!;
+            var list = window.FindControl<ItemsControl>("TaskCommentsList")!;
+            var newCommentBox = window.FindControl<TextBox>("NewCommentTextBox")!;
+
+            void Settle()
+            {
+                for (var pass = 0; pass < 3; pass++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
+
+            Control Container(Guid commentId)
+            {
+                return list.GetRealizedContainers().Single(container =>
+                    container.DataContext is TaskCardCommentItem { IsReplyComposer: false } item &&
+                    item.Id == commentId);
+            }
+
+            double TopOf(Guid commentId)
+            {
+                return Container(commentId).TranslatePoint(default, viewer)!.Value.Y;
+            }
+
+            Button ActionButton(ICommand command, Guid commentId)
+            {
+                return list.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible &&
+                    ReferenceEquals(button.Command, command) &&
+                    button.CommandParameter is TaskCardCommentItem item &&
+                    item.Id == commentId);
+            }
+
+            TextBox VisibleEditor(string tag)
+            {
+                return list.GetVisualDescendants().OfType<TextBox>()
+                    .Single(box => box.IsEffectivelyVisible && Equals(box.Tag, tag));
+            }
+
+            void AssertInViewport(Control control, string step)
+            {
+                var top = control.TranslatePoint(default, viewer)!.Value.Y;
+                Assert.True(top >= -1, $"{step}: control top {top} is above the viewport (offset {viewer.Offset.Y})");
+                Assert.True(
+                    top + control.Bounds.Height <= viewer.Viewport.Height + 1,
+                    $"{step}: control bottom {top + control.Bounds.Height} exceeds viewport {viewer.Viewport.Height} (offset {viewer.Offset.Y})");
+            }
+
+            void AssertStillDeepInTheLongComment(string step)
+            {
+                var top = TopOf(rootId);
+                var height = Container(rootId).Bounds.Height;
+                Assert.True(viewer.Offset.Y > 300, $"{step}: offset collapsed to {viewer.Offset.Y}");
+                Assert.True(
+                    top < -100,
+                    $"{step}: viewport jumped to the top of the long comment (comment top {top}, height {height}, offset {viewer.Offset.Y})");
+                Assert.True(
+                    top + height > 0,
+                    $"{step}: the long comment left the viewport (comment top {top}, height {height}, offset {viewer.Offset.Y})");
+            }
+
+            async Task SimulateLiveCommentChangeAsync()
+            {
+                // The live stream announces the comment change; the view model then refreshes
+                // the list and reloads the clean task card in place.
+                var detailCalls = source.TaskDetailCalls;
+                source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                    new TaskerWorkspaceChange("comment", projectId, rootId, null)));
+                await WaitUntilAsync(() =>
+                    source.TaskDetailCalls > detailCalls &&
+                    vm.IsTaskCardReady &&
+                    !vm.AreTaskCommentsLoading);
+                Settle();
+            }
+
+            Settle();
+            Assert.True(
+                viewer.Extent.Height > viewer.Viewport.Height + 400,
+                $"the card must be scrollable: extent {viewer.Extent.Height}, viewport {viewer.Viewport.Height}");
+
+            // Scroll to the very bottom of the single long comment: its tail and the
+            // "write a comment" composer are on screen.
+            viewer.Offset = new Vector(0, viewer.Extent.Height - viewer.Viewport.Height);
+            Settle();
+            var bottomOffset = viewer.Offset.Y;
+            Assert.True(bottomOffset > 400, $"expected a deep scroll position, got {bottomOffset}");
+            Assert.True(
+                newCommentBox.TranslatePoint(default, viewer)!.Value.Y < viewer.Viewport.Height,
+                "the new-comment composer must be visible at the bottom");
+            Assert.True(TopOf(rootId) < -200, $"the long comment must start above the viewport, got {TopOf(rootId)}");
+
+            // Inline reply from the bottom of the long comment.
+            var replyButton = ActionButton(vm.BeginCommentReplyCommand, rootId);
+            replyButton.Command!.Execute(replyButton.CommandParameter);
+            Settle();
+            Assert.True(vm.HasCommentReplyTarget);
+            var replyBox = VisibleEditor("comment-reply");
+            Assert.True(replyBox.IsFocused);
+            AssertInViewport(replyBox, "begin reply on a long comment");
+            Assert.True(viewer.Offset.Y > 300, $"begin reply: offset collapsed to {viewer.Offset.Y}");
+
+            vm.CommentReplyDraft = "Reply from the bottom of the long comment";
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() =>
+                !vm.HasCommentReplyTarget &&
+                !vm.AreTaskCommentsLoading &&
+                vm.TaskComments.Any(row => row.Id == newReplyId));
+            Settle();
+
+            var addedReply = vm.TaskComments.Single(row => row.Id == newReplyId);
+            Assert.Equal(rootId, addedReply.ParentId);
+            Assert.Equal("Reply from the bottom of the long comment", addedReply.Body);
+            Assert.Equal(2, vm.TaskComments.Count(row => !row.IsReplyComposer));
+            AssertStillDeepInTheLongComment("send reply on a long comment");
+            AssertInViewport(Container(newReplyId), "new reply on a long comment");
+            var offsetBeforeLiveReload = viewer.Offset.Y;
+            var rootTopBeforeLiveReload = TopOf(rootId);
+            await SimulateLiveCommentChangeAsync();
+            AssertStillDeepInTheLongComment("live reload after send reply");
+            AssertInViewport(Container(newReplyId), "new reply after live reload");
+            Assert.True(
+                Math.Abs(viewer.Offset.Y - offsetBeforeLiveReload) <= 8,
+                $"live reload after send reply: offset moved from {offsetBeforeLiveReload} to {viewer.Offset.Y}");
+            Assert.True(
+                Math.Abs(TopOf(rootId) - rootTopBeforeLiveReload) <= 8,
+                $"live reload after send reply: comment top moved from {rootTopBeforeLiveReload} to {TopOf(rootId)}");
+
+            // Edit the long comment: the inline editor replaces the huge body.
+            var editButton = ActionButton(vm.BeginCommentEditCommand, rootId);
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Settle();
+            Assert.True(vm.IsEditingComment);
+            var editBox = VisibleEditor("comment-edit");
+            Assert.True(editBox.IsFocused);
+            AssertInViewport(editBox, "begin edit of a long comment");
+            Assert.True(viewer.Offset.Y > 100, $"begin edit: offset collapsed to {viewer.Offset.Y}");
+
+            // Save a short body: the row shrinks, the viewport clamps and stays near the edited body.
+            vm.CommentEditDraft = shortBody;
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() =>
+                !vm.IsEditingComment &&
+                !vm.AreTaskCommentsLoading &&
+                source.CommentUpdates.Count == 1);
+            Settle();
+
+            Assert.Equal((rootId, shortBody, "c1"), Assert.Single(source.CommentUpdates));
+            Assert.Equal(shortBody, vm.TaskComments.Single(row => row.Id == rootId).Body);
+            Assert.Contains(
+                list.GetVisualDescendants().OfType<TextBlock>().Select(TextOf),
+                text => text is not null && text.Contains(shortBody, StringComparison.Ordinal));
+            AssertInViewport(Container(rootId), "saved short body");
+            AssertInViewport(Container(newReplyId), "reply after saving the short body");
+            // With a short body the whole card may fit into the viewport: the old offset is
+            // clamped to the maximum scroll distance, never silently kept out of range.
+            Assert.True(
+                viewer.Extent.Height <= viewer.Viewport.Height + 0.01 || viewer.Offset.Y > 100,
+                $"save short body: viewport jumped to the card top (offset {viewer.Offset.Y}; extent {viewer.Extent.Height}; viewport {viewer.Viewport.Height}; rootTop {TopOf(rootId)}; rootHeight {Container(rootId).Bounds.Height}; replyTop {TopOf(newReplyId)}; replyHeight {Container(newReplyId).Bounds.Height})");
+            Assert.True(
+                viewer.Offset.Y <= viewer.Extent.Height - viewer.Viewport.Height + 0.01,
+                "save short body: offset must be clamped to the new extent");
+            await SimulateLiveCommentChangeAsync();
+            AssertInViewport(Container(rootId), "saved short body after live reload");
+            AssertInViewport(Container(newReplyId), "reply after live reload of the short body");
+
+            // Grow the comment back to a long body. The card fits the viewport (offset 0),
+            // so saving keeps the edited body where the editor was.
+            editButton = ActionButton(vm.BeginCommentEditCommand, rootId);
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Settle();
+            editBox = VisibleEditor("comment-edit");
+            Assert.True(editBox.IsFocused);
+            AssertInViewport(editBox, "begin second edit of a long comment");
+            var offsetBeforeLongSave = viewer.Offset.Y;
+            var rootTopBeforeLongSave = TopOf(rootId);
+            vm.CommentEditDraft = editedLongBody;
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() =>
+                !vm.IsEditingComment &&
+                !vm.AreTaskCommentsLoading &&
+                source.CommentUpdates.Count == 2);
+            Settle();
+
+            Assert.Equal(editedLongBody, vm.TaskComments.Single(row => row.Id == rootId).Body);
+            Assert.True(
+                Math.Abs(viewer.Offset.Y - offsetBeforeLongSave) <= 4,
+                $"save long body: offset moved from {offsetBeforeLongSave} to {viewer.Offset.Y}");
+            Assert.True(
+                Math.Abs(TopOf(rootId) - rootTopBeforeLongSave) <= 4,
+                $"save long body: comment top moved from {rootTopBeforeLongSave} to {TopOf(rootId)}");
+            var firstEditedParagraph = list.GetVisualDescendants().OfType<TextBlock>().First(text =>
+                TextOf(text) is { } value && value.Contains("Edited paragraph 1:", StringComparison.Ordinal));
+            var firstParagraphTop = firstEditedParagraph.TranslatePoint(default, viewer)!.Value.Y;
+            Assert.True(
+                firstParagraphTop >= -1 && firstParagraphTop < viewer.Viewport.Height,
+                $"save long body: the edited body is not visible at the top of the viewport (top {firstParagraphTop}, offset {viewer.Offset.Y})");
+            await SimulateLiveCommentChangeAsync();
+            Assert.Equal(editedLongBody, vm.TaskComments.Single(row => row.Id == rootId).Body);
+            Assert.True(
+                Math.Abs(viewer.Offset.Y - offsetBeforeLongSave) <= 8,
+                $"live reload after save long body: offset moved from {offsetBeforeLongSave} to {viewer.Offset.Y}");
+            Assert.True(
+                Math.Abs(TopOf(rootId) - rootTopBeforeLongSave) <= 8,
+                $"live reload after save long body: comment top moved from {rootTopBeforeLongSave} to {TopOf(rootId)}");
+
+            // Scroll the freshly long comment to its bottom again, edit it and save another
+            // long body: the viewport must stay around the edited body, not its very top.
+            Assert.True(
+                viewer.Extent.Height > viewer.Viewport.Height + 400,
+                $"the grown comment must be scrollable again: extent {viewer.Extent.Height}, viewport {viewer.Viewport.Height}");
+            viewer.Offset = new Vector(0, viewer.Extent.Height - viewer.Viewport.Height);
+            Settle();
+            Assert.True(viewer.Offset.Y > 400, $"expected a deep scroll position again, got {viewer.Offset.Y}");
+            editButton = ActionButton(vm.BeginCommentEditCommand, rootId);
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Settle();
+            editBox = VisibleEditor("comment-edit");
+            Assert.True(editBox.IsFocused);
+            AssertInViewport(editBox, "begin deep edit of a long comment");
+            var offsetBeforeDeepLongSave = viewer.Offset.Y;
+            var rootTopBeforeDeepLongSave = TopOf(rootId);
+            var secondEditedLongBody = MakeLongBody("Second edited paragraph");
+            vm.CommentEditDraft = secondEditedLongBody;
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() =>
+                !vm.IsEditingComment &&
+                !vm.AreTaskCommentsLoading &&
+                source.CommentUpdates.Count == 3);
+            Settle();
+
+            Assert.Equal(secondEditedLongBody, vm.TaskComments.Single(row => row.Id == rootId).Body);
+            Assert.True(
+                Math.Abs(viewer.Offset.Y - offsetBeforeDeepLongSave) <= 4,
+                $"save long body from a deep edit: offset moved from {offsetBeforeDeepLongSave} to {viewer.Offset.Y}");
+            Assert.True(
+                Math.Abs(TopOf(rootId) - rootTopBeforeDeepLongSave) <= 4,
+                $"save long body from a deep edit: comment top moved from {rootTopBeforeDeepLongSave} to {TopOf(rootId)}");
+            var firstSecondParagraph = list.GetVisualDescendants().OfType<TextBlock>().First(text =>
+                TextOf(text) is { } value && value.Contains("Second edited paragraph 1:", StringComparison.Ordinal));
+            var firstSecondParagraphTop = firstSecondParagraph.TranslatePoint(default, viewer)!.Value.Y;
+            Assert.True(
+                firstSecondParagraphTop >= -1 && firstSecondParagraphTop < viewer.Viewport.Height,
+                $"save long body from a deep edit: the edited body is not visible (top {firstSecondParagraphTop}, offset {viewer.Offset.Y})");
+
+            // Cancel the edit of the long body: no jump either.
+            editButton = ActionButton(vm.BeginCommentEditCommand, rootId);
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Settle();
+            var offsetBeforeCancel = viewer.Offset.Y;
+            var rootTopBeforeCancel = TopOf(rootId);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Settle();
+            Assert.False(vm.IsEditingComment);
+            Assert.Equal(secondEditedLongBody, vm.TaskComments.Single(row => row.Id == rootId).Body);
+            Assert.True(
+                Math.Abs(viewer.Offset.Y - offsetBeforeCancel) <= 4,
+                $"cancel long edit: offset moved from {offsetBeforeCancel} to {viewer.Offset.Y}");
+            Assert.True(
+                Math.Abs(TopOf(rootId) - rootTopBeforeCancel) <= 4,
+                $"cancel long edit: comment top moved from {rootTopBeforeCancel} to {TopOf(rootId)}");
+            Assert.True(
+                viewer.Offset.Y > 0 || viewer.Extent.Height <= viewer.Viewport.Height + 0.01,
+                $"cancel long edit: offset collapsed to {viewer.Offset.Y}");
 
             window.Close();
             await vm.DisposeAsync();
@@ -3519,8 +3924,23 @@ public sealed class MainWindowHeadlessTests
         ITaskerWorkspaceSource,
         ITaskerTaskDetailSource,
         ITaskerBoardSource,
-        ITaskerTaskListPager
+        ITaskerTaskListPager,
+        ITaskerLiveSource
     {
+        public Channel<TaskerLiveEvent> LiveChannel { get; } = Channel.CreateUnbounded<TaskerLiveEvent>();
+
+        public int TaskDetailCalls { get; private set; }
+
+        public async IAsyncEnumerable<TaskerLiveEvent> WatchAsync(
+            string workspaceKey,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await foreach (var liveEvent in LiveChannel.Reader.ReadAllAsync(cancellationToken))
+            {
+                yield return liveEvent;
+            }
+        }
+
         public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
 
         public Func<Guid, string, string, string, TaskerTaskDetails>? OnUpdateContent { get; set; }
@@ -3530,6 +3950,8 @@ public sealed class MainWindowHeadlessTests
         public List<TaskerTaskComment> Comments { get; } = [];
 
         public List<(Guid CommentId, string Body, string Version)> CommentUpdates { get; } = [];
+
+        public TimeSpan CommentFetchDelay { get; set; }
 
         public Func<string, Guid, Guid, string, Guid?, Task<TaskerTaskComment>>? OnAddComment { get; set; }
 
@@ -3589,6 +4011,7 @@ public sealed class MainWindowHeadlessTests
             Guid taskId,
             CancellationToken cancellationToken = default)
         {
+            TaskDetailCalls++;
             if (DetailsById is { } byId)
             {
                 return Task.FromResult(byId.TryGetValue(taskId, out var details) ? details : null);
@@ -3668,13 +4091,18 @@ public sealed class MainWindowHeadlessTests
             return Task.FromResult(OnResolveReference?.Invoke(workspaceKey, projectId, reference));
         }
 
-        public Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
+        public async Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
             string workspaceKey,
             Guid projectId,
             Guid taskId,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(Comments.ToArray());
+            if (CommentFetchDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(CommentFetchDelay, cancellationToken);
+            }
+
+            return Comments.ToArray();
         }
 
         public Task<TaskerTaskComment> AddTaskCommentAsync(
