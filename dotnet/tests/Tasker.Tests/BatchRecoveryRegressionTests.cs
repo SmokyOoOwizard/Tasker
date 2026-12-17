@@ -26,6 +26,17 @@ public class BatchRecoveryRegressionTests
         Assert.Empty(Directory.EnumerateDirectories(h.Directory_.BatchTransactions));
     }
 
+    [Fact]
+    public async Task Failed_initial_index_creation_can_be_retried_on_same_instance()
+    {
+        using var h = new FilesHarness();
+        var index = h.Container.Resolve<WorkspaceIndex>();
+        Directory.CreateDirectory(h.Directory_.IndexFile);
+        await Assert.ThrowsAnyAsync<Exception>(() => index.EnsureReady());
+        Directory.Delete(h.Directory_.IndexFile);
+        await index.EnsureReady();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

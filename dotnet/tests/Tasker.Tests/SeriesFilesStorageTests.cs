@@ -359,6 +359,32 @@ public class SeriesFilesStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Legacy_complete_stage_survives_nested_recovery_and_index_sync()
+    {
+        var task = _h.NewTask("Legacy");
+        var journal = await StageJournal([task], committed: true, includeHashes: false);
+        await _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0));
+        Assert.NotNull(await _h.Tasks.GetById(_h.ProjectId, task.Id));
+        Assert.False(Directory.Exists(journal));
+    }
+
+    [Fact]
+    public async Task Legacy_upgrade_is_durable_before_first_publication()
+    {
+        var first = _h.NewTask("First legacy");
+        var second = _h.NewTask("Second legacy");
+        var journal = await StageJournal([first, second], committed: true, includeHashes: false);
+        TaskBatchJournal.CrashTestCheckpoint = phase => { if (phase == "after-publish") throw new IOException("injected"); };
+        try { await Assert.ThrowsAsync<IOException>(() => _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0))); }
+        finally { TaskBatchJournal.CrashTestCheckpoint = null; }
+        Assert.Contains("\"hashes\"", await File.ReadAllTextAsync(Path.Combine(journal, "manifest.json")));
+        await _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0));
+        Assert.NotNull(await _h.Tasks.GetById(_h.ProjectId, first.Id));
+        Assert.NotNull(await _h.Tasks.GetById(_h.ProjectId, second.Id));
+        Assert.False(Directory.Exists(journal));
+    }
+
+    [Fact]
     public async Task Recovery_finishes_a_partially_published_batch_and_is_idempotent()
     {
         var first = _h.NewTask("Published");

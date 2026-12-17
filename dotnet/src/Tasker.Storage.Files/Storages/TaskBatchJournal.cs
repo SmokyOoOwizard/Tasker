@@ -121,6 +121,17 @@ internal static class TaskBatchJournal
         var stage = Path.Combine(folder, StageName);
         if (manifest.FileNames == null || (manifest.Hashes != null && manifest.Hashes.Length != manifest.FileNames.Length))
             throw new IOException($"Task batch journal '{Path.GetFileName(folder)}' has an invalid manifest");
+        // Upgrade a legacy journal only while every staged file is still present. Persist the
+        // digests atomically before moving anything: a crash then leaves either the original
+        // fully staged journal or a verifiable modern journal, never an unverifiable prefix.
+        if (manifest.Hashes == null)
+        {
+            foreach (var name in manifest.FileNames)
+                if (string.IsNullOrEmpty(name) || Path.GetFileName(name) != name || !File.Exists(Path.Combine(stage, name)))
+                    throw new IOException($"Committed task batch '{Path.GetFileName(folder)}' cannot verify legacy staged task file '{name}'");
+            manifest = manifest with { Hashes = manifest.FileNames.Select(name => Hash(Path.Combine(stage, name))).ToArray() };
+            await WriteManifest(Path.Combine(folder, ManifestName), manifest, ct);
+        }
         for (var i = 0; i < manifest.FileNames.Length; i++)
         {
             var name = manifest.FileNames[i];

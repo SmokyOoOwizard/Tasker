@@ -87,7 +87,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     private readonly TaskerDirectory directory;
     private readonly ILogger<WorkspaceIndex> log;
     private readonly string connectionString;
-    private readonly Lazy<Task> ready;
+    private Task? ready;
 
     // Свои записи: событие об изменении файла от наблюдателя за ними уже не нужно — индекс их сам показал.
     private static readonly TimeSpan OwnWriteWindow = TimeSpan.FromSeconds(5);
@@ -100,18 +100,21 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
         this.directory = directory;
         this.log = log;
         connectionString = new SqliteConnectionStringBuilder { DataSource = directory.IndexFile, Pooling = false }.ToString();
-        ready = new Lazy<Task>(Initialize);
     }
 
     /// <summary>Открывает индекс и сверяет его с файлами. Повторные вызовы ждут ту же первую сверку.</summary>
-    // Захватываем write.lock до обращения к Lazy: иначе поток, ожидающий чужую Initialize
+    // Захватываем write.lock до проверки состояния инициализации: иначе поток, ожидающий чужую Initialize
     // под write.lock, может заблокировать саму Initialize, ожидающую ту же блокировку.
     public Task EnsureReady() => FileLock.Run(directory.WriteLock, async () =>
     {
-        var initialized = ready.IsValueCreated;
+        var initialized = ready is { IsCompletedSuccessfully: true };
         var recovered = await TaskBatchJournal.Recover(directory, CancellationToken.None);
         if (recovered.Length != 0) TaskBatchJournal.BeforeRecoveryIndexSync();
-        await ready.Value;
+        // The write lock serializes initialization; discard faulted/cancelled attempts so
+        // transient I/O errors do not permanently poison this index instance.
+        if (ready == null || ready.IsFaulted || ready.IsCanceled)
+            ready = Initialize();
+        await ready;
         if (initialized && recovered.Length != 0)
             await Sync([directory.Root], CancellationToken.None);
         if (recovered.Length != 0)
