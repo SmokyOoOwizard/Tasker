@@ -436,6 +436,7 @@
     "taskCreate.linkExists": {"ru": "Такая связь уже добавлена.", "en": "This link is already added."},
     "taskCreate.linkSelectType": {"ru": "Выберите тип связи.", "en": "Choose a link type."},
     "taskCreate.linkNeedsTarget": {"ru": "Укажите задачу для связи.", "en": "Enter a task to link."},
+    "taskCreate.linkTarget": {"ru": "Задача", "en": "Task"},
     "taskDetail.status": {"ru": "Статус", "en": "Status"},
     "taskDetail.type": {"ru": "Тип", "en": "Type"},
     "taskDetail.series": {"ru": "Серии", "en": "Series"},

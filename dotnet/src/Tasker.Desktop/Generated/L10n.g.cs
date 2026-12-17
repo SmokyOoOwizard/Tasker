@@ -441,6 +441,7 @@ public static class L10nKeys
     public const string TaskCreateLinkExists = "taskCreate.linkExists";
     public const string TaskCreateLinkSelectType = "taskCreate.linkSelectType";
     public const string TaskCreateLinkNeedsTarget = "taskCreate.linkNeedsTarget";
+    public const string TaskCreateLinkTarget = "taskCreate.linkTarget";
     public const string TaskDetailStatus = "taskDetail.status";
     public const string TaskDetailType = "taskDetail.type";
     public const string TaskDetailSeries = "taskDetail.series";
@@ -1630,6 +1631,7 @@ internal static class L10nData
         [L10nKeys.TaskCreateLinkExists] = "Такая связь уже добавлена.",
         [L10nKeys.TaskCreateLinkSelectType] = "Выберите тип связи.",
         [L10nKeys.TaskCreateLinkNeedsTarget] = "Укажите задачу для связи.",
+        [L10nKeys.TaskCreateLinkTarget] = "Задача",
         [L10nKeys.TaskDetailStatus] = "Статус",
         [L10nKeys.TaskDetailType] = "Тип",
         [L10nKeys.TaskDetailSeries] = "Серии",
@@ -2817,6 +2819,7 @@ internal static class L10nData
         [L10nKeys.TaskCreateLinkExists] = "This link is already added.",
         [L10nKeys.TaskCreateLinkSelectType] = "Choose a link type.",
         [L10nKeys.TaskCreateLinkNeedsTarget] = "Enter a task to link.",
+        [L10nKeys.TaskCreateLinkTarget] = "Task",
         [L10nKeys.TaskDetailStatus] = "Status",
         [L10nKeys.TaskDetailType] = "Type",
         [L10nKeys.TaskDetailSeries] = "Series",

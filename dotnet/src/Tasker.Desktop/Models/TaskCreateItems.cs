@@ -95,6 +95,10 @@ public sealed class TaskCreateFieldItem : INotifyPropertyChanged
 
     public string Label { get; init; } = string.Empty;
 
+    public string PropertyLabel => IsBool ? string.Empty : Label;
+
+    public bool ShowsPropertyLabel => !IsBool;
+
     public string Type { get; init; } = string.Empty;
 
     public bool Multiple { get; init; }

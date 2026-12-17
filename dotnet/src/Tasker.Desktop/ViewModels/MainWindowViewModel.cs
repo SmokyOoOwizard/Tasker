@@ -473,6 +473,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(CreateTaskRemoveLabel),
         nameof(CreateTaskLinksTitle),
         nameof(CreateTaskLinkTypeLabel),
+        nameof(CreateTaskLinkTargetLabel),
         nameof(CreateTaskNoHierarchicalTypeText),
         nameof(CreateTaskNoLinkTypesText),
         nameof(CreateTaskSeriesTitle),
@@ -1652,6 +1653,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string CreateTaskLinksTitle => T(L10nKeys.TaskDetailLinks);
 
     public string CreateTaskLinkTypeLabel => T(L10nKeys.TaskDetailLinkType);
+
+    public string CreateTaskLinkTargetLabel => T(L10nKeys.TaskCreateLinkTarget);
 
     public string CreateTaskNoHierarchicalTypeText => T(L10nKeys.TaskCreateNoHierarchicalType);
 

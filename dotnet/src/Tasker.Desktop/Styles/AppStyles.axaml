@@ -670,8 +670,9 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
     <Setter Property="Padding" Value="14,5" />
-    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeBase}" />
     <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="MinHeight" Value="26" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.create-task-submit:pointerover">
@@ -683,6 +684,304 @@
     <Setter Property="Background" Value="{DynamicResource DesignLine2Brush}" />
     <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
     <Setter Property="Opacity" Value="0.8" />
+  </Style>
+
+  <!-- The create-task sheet mirrors macOS TaskCreateView: plain text fields and
+       menu-style values, with borders only as hairlines between regions. -->
+  <Style Selector="TextBox.create-task-plain">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource DesignAccbgBrush}" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="TextBox.create-task-plain /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.create-task-plain:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.create-task-plain:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.create-task-description">
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeBase}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+  </Style>
+  <Style Selector="TextBox.create-task-inline-input">
+    <Setter Property="Padding" Value="7,3" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeBase}" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+  </Style>
+  <Style Selector="TextBox.create-task-inline-input:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
+  <Style Selector="TextBox.create-task-inline-input:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
+  <Style Selector="TextBox.create-task-field-value">
+    <Setter Property="Padding" Value="5,2" />
+  </Style>
+
+  <Style Selector="ComboBox.create-task-menu">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="2,4,0,4" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeBase}" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu /template/ Border#Background">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu:pressed /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu:focus-visible /template/ Border#HighlightBackground">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu:disabled /template/ Border#Background">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu:disabled">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu /template/ PathIcon#DropDownGlyph">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu:pointerover /template/ PathIcon#DropDownGlyph">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="ComboBox.create-task-menu:pointerover /template/ ContentControl#ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+
+  <Style Selector="Border.create-task-property-row">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="MinHeight" Value="30" />
+  </Style>
+  <Style Selector="Border.create-task-property-row:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
+  <Style Selector="TextBlock.create-task-property-label">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="TextBlock.create-task-section-title">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="Margin" Value="8,0,8,4" />
+  </Style>
+  <Style Selector="TextBlock.create-task-hint">
+    <Setter Property="Foreground" Value="{DynamicResource DesignDimBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="Border.create-task-splitter">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource DesignLine2Brush}" />
+  </Style>
+  <Style Selector="Border.create-task-parent-chip">
+    <Setter Property="Background" Value="{DynamicResource DesignAccbgBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPill}" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="TextBlock.create-task-chip-text">
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+  </Style>
+  <Style Selector="Button.create-task-chip-remove">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPill}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.create-task-chip-remove:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-row-remove">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignDimBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.create-task-row-remove:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-ghost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.create-task-ghost:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-ghost:disabled">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignDimBrush}" />
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="Border.create-task-linked-row">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
+    <Setter Property="Padding" Value="8,5" />
+  </Style>
+  <Style Selector="Border.create-task-linked-row:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-cancel">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeBase}" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.create-task-cancel:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-cancel:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <Style Selector="CheckBox.create-task-check">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="MinHeight" Value="22" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Fluent's button template paints the ContentPresenter directly in its
+       pseudo-class styles; mirror the plain create-task buttons there too. -->
+  <Style Selector="Button.create-task-ghost /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.create-task-ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignDimBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-cancel /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.create-task-cancel:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-cancel:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-chip-remove /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.create-task-chip-remove:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-row-remove /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.create-task-row-remove:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-submit /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.create-task-submit:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+  </Style>
+  <Style Selector="Button.create-task-submit:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
   </Style>
 
   <Style Selector="Border.sidebar-search-box">

@@ -2731,6 +2731,233 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Create_task_sheet_uses_macos_plain_style_in_both_themes_and_small_window()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-create-parity-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var todoId = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var noteFieldId = Guid.NewGuid();
+            var flagFieldId = Guid.NewGuid();
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(0, 0, 1, 1, 1, 1, 6),
+                    []),
+                null,
+                new TaskerTaskListData(
+                    [new TaskerStatusSummary(todoId, "Todo", "#2684FF", "dashed")],
+                    [new TaskerStatusSetSummary(statusSetId, "Default", [todoId])],
+                    [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                    []));
+            var vocabulary = new TaskerTaskVocabulary(
+                [
+                    new TaskerTaskTypeSummary(
+                        typeId,
+                        "Task",
+                        statusSetId,
+                        [noteFieldId, flagFieldId],
+                        [
+                            new TaskerTaskTypeField(noteFieldId, false),
+                            new TaskerTaskTypeField(flagFieldId, false),
+                        ]),
+                ],
+                [
+                    new TaskerFieldDefinition(noteFieldId, "Note", "string", false, null),
+                    new TaskerFieldDefinition(flagFieldId, "Flag", "bool", false, null),
+                ],
+                [],
+                [
+                    new TaskerLinkTypeSummary(
+                        Guid.NewGuid(), "Blocks", "blocks", "is blocked by", true, false, false),
+                    new TaskerLinkTypeSummary(
+                        Guid.NewGuid(), "Parent/Child", "includes", "is part of", false, true, false),
+                ]);
+            var source = new FixedWorkspaceSource(snapshot) { Vocabulary = vocabulary };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Tasks,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm, Width = 960, Height = 640 };
+            window.Show();
+            await vm.RefreshNowAsync();
+            await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            var sheet = window.FindControl<Border>("CreateTaskSheet")!;
+            var header = window.FindControl<Border>("CreateTaskHeader")!;
+            var footer = window.FindControl<Border>("CreateTaskFooter")!;
+            var form = window.FindControl<Grid>("CreateTaskForm")!;
+            var titleBox = window.FindControl<TextBox>("CreateTaskTitleTextBox")!;
+            var descriptionBox = window.FindControl<TextBox>("CreateTaskDescriptionTextBox")!;
+            var parentBox = window.FindControl<TextBox>("CreateTaskParentTextBox")!;
+            var linkTargetBox = window.FindControl<TextBox>("CreateTaskLinkTargetTextBox")!;
+            var statusCombo = window.FindControl<ComboBox>("CreateTaskStatusComboBox")!;
+            var typeCombo = window.FindControl<ComboBox>("CreateTaskTypeComboBox")!;
+            var linkTypeCombo = window.FindControl<ComboBox>("CreateTaskLinkTypeComboBox")!;
+            var mainScroll = window.FindControl<ScrollViewer>("CreateTaskMainScroll")!;
+            var propertiesScroll = window.FindControl<ScrollViewer>("CreateTaskPropertiesScroll")!;
+            var cancelButton = window.FindControl<Button>("CancelCreateTaskButton")!;
+            var submitButton = window.FindControl<Button>("SubmitCreateTaskButton")!;
+
+            // Sheet geometry mirrors TaskCreateView: 880x600 max, 40px header, 48px footer,
+            // 290px properties column, an unframed left editor and a single hairline divider.
+            Assert.Equal(880, sheet.MaxWidth);
+            Assert.Equal(600, sheet.MaxHeight);
+            Assert.Equal(new CornerRadius(12), sheet.CornerRadius);
+            Assert.InRange(sheet.Bounds.Width, 800, 880.5);
+            Assert.InRange(sheet.Bounds.Height, 500, 600.5);
+            Assert.Equal(40, header.Bounds.Height);
+            Assert.Equal(48, footer.Bounds.Height);
+            Assert.Equal(new Thickness(0, 1, 0, 0), footer.BorderThickness);
+            Assert.Equal(290, form.ColumnDefinitions[2].Width.Value);
+            Assert.Equal(1, window.FindControl<Border>("CreateTaskColumnDivider")!.Width);
+
+            AssertPlainTextBox(titleBox);
+            AssertPlainTextBox(descriptionBox);
+            AssertPlainTextBox(parentBox);
+            AssertPlainTextBox(linkTargetBox);
+            Assert.Contains("create-task-title", titleBox.Classes);
+            Assert.Contains("create-task-description", descriptionBox.Classes);
+            Assert.Contains("create-task-inline-input", parentBox.Classes);
+            Assert.Contains("create-task-inline-input", linkTargetBox.Classes);
+            Assert.Equal(90, descriptionBox.MinHeight);
+            Assert.Equal(180, descriptionBox.MaxHeight);
+            Assert.True(descriptionBox.AcceptsReturn);
+            Assert.DoesNotContain("field-input", descriptionBox.Classes);
+
+            AssertPlainCombo(statusCombo);
+            AssertPlainCombo(typeCombo);
+            AssertPlainCombo(linkTypeCombo);
+            var fieldTextBox = window.GetVisualDescendants().OfType<TextBox>()
+                .First(box => box.Classes.Contains("create-task-field-value") && box.IsVisible);
+            AssertPlainTextBox(fieldTextBox);
+            Assert.Contains("create-task-inline-input", fieldTextBox.Classes);
+
+            var propertyRows = window.GetVisualDescendants().OfType<Border>()
+                .Where(border => border.Classes.Contains("create-task-property-row"))
+                .ToArray();
+            Assert.True(propertyRows.Length >= 7, $"Expected property rows, got {propertyRows.Length}");
+            Assert.All(propertyRows, row =>
+            {
+                Assert.Equal(default, row.BorderThickness);
+                Assert.True(IsTransparent(row.Background));
+                Assert.Equal(new Thickness(8, 5, 8, 5), row.Padding);
+                Assert.True(row.MinHeight >= 30);
+            });
+            Assert.All(form.GetVisualDescendants().OfType<TextBox>(), box =>
+                Assert.DoesNotContain("field-input", box.Classes));
+            Assert.DoesNotContain(form.GetVisualDescendants().OfType<Button>(), button =>
+                button.Classes.Contains("comment-secondary") || button.Classes.Contains("comment-danger"));
+            Assert.Contains("create-task-cancel", cancelButton.Classes);
+            Assert.Equal(default, cancelButton.BorderThickness);
+            Assert.True(IsTransparent(cancelButton.Background));
+            Assert.Contains("create-task-submit", submitButton.Classes);
+
+            // Both themes flow through the existing design tokens.
+            ThemeManager.Apply(AppTheme.Dark);
+            Dispatcher.UIThread.RunJobs();
+            var darkSheet = ColorOf(sheet.Background);
+            var darkTitle = ColorOf(titleBox.Foreground);
+            ThemeManager.Apply(AppTheme.Light);
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotEqual(darkSheet, ColorOf(sheet.Background));
+            Assert.NotEqual(darkTitle, ColorOf(titleBox.Foreground));
+            AssertPlainCombo(statusCombo);
+            AssertPlainCombo(typeCombo);
+            AssertPlainCombo(linkTypeCombo);
+            AssertPlainTextBox(titleBox);
+            AssertPlainTextBox(descriptionBox);
+
+            // At the minimum window size the sheet stays inside the overlay and both
+            // columns remain scrollable instead of pushing the footer out.
+            window.Width = 640;
+            window.Height = 420;
+            Dispatcher.UIThread.RunJobs();
+            Assert.InRange(sheet.Bounds.Width, 500, 592.5);
+            Assert.InRange(sheet.Bounds.Height, 300, 372.5);
+            Assert.Equal(48, footer.Bounds.Height);
+            Assert.True(footer.Bounds.Bottom <= sheet.Bounds.Height + 0.5,
+                $"Footer {footer.Bounds} outside sheet {sheet.Bounds}");
+            Assert.True(mainScroll.Viewport.Height > 0);
+            Assert.True(propertiesScroll.Viewport.Height > 0);
+            Assert.True(mainScroll.Extent.Height > mainScroll.Viewport.Height,
+                $"Expected left column to scroll: extent {mainScroll.Extent.Height}, viewport {mainScroll.Viewport.Height}");
+            Assert.Contains("create-task-plain", titleBox.Classes);
+            Assert.Equal(default, titleBox.BorderThickness);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private static bool IsTransparent(IBrush? brush)
+    {
+        return brush is null || brush is ISolidColorBrush { Color.A: 0 };
+    }
+
+    private static Color ColorOf(IBrush? brush)
+    {
+        return Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
+    }
+
+    private static void AssertPlainTextBox(TextBox box)
+    {
+        Assert.Contains("create-task-plain", box.Classes);
+        Assert.Equal(default, box.BorderThickness);
+        Assert.True(IsTransparent(box.Background), $"{box.Name} background is not transparent");
+        var templateBorder = box.GetVisualDescendants().OfType<Border>()
+            .FirstOrDefault(border => border.Name == "PART_BorderElement");
+        Assert.NotNull(templateBorder);
+        Assert.Equal(default, templateBorder!.BorderThickness);
+        Assert.True(IsTransparent(templateBorder.Background));
+    }
+
+    private static void AssertPlainCombo(ComboBox combo)
+    {
+        Assert.Contains("create-task-menu", combo.Classes);
+        Assert.Equal(default, combo.BorderThickness);
+        Assert.Equal(24, combo.MinHeight);
+        var templateBorder = combo.GetVisualDescendants().OfType<Border>()
+            .FirstOrDefault(border => border.Name == "Background");
+        Assert.NotNull(templateBorder);
+        Assert.Equal(default, templateBorder!.BorderThickness);
+        Assert.True(IsTransparent(templateBorder.Background));
+    }
+
+    [AvaloniaFact]
     public async Task Board_card_click_opens_and_pointer_drag_between_columns_moves_card()
     {
         var directory = Path.Combine(
