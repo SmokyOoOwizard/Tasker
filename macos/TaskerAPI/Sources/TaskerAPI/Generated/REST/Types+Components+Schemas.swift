@@ -2758,6 +2758,190 @@ extension Components {
                 case newerFormatCount
             }
         }
+        /// - Remark: Generated from `#/components/schemas/TaskActivityEntry`.
+        public struct TaskActivityEntry: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/agentId`.
+            public var agentId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/projectId`.
+            public var projectId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/taskId`.
+            public var taskId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/operation`.
+            public var operation: Components.Schemas.TaskActivityOperation
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/outcome`.
+            public var outcome: Components.Schemas.TaskActivityOutcome
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/at`.
+            public var at: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/before`.
+            public struct BeforePayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/before/value1`.
+                public var value1: Components.Schemas.TaskContentSnapshot
+                /// Creates a new `BeforePayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                public init(value1: Components.Schemas.TaskContentSnapshot) {
+                    self.value1 = value1
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    self.value1 = try .init(from: decoder)
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try self.value1.encode(to: encoder)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/before`.
+            public var before: Components.Schemas.TaskActivityEntry.BeforePayload?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/after`.
+            public struct AfterPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/after/value1`.
+                public var value1: Components.Schemas.TaskContentSnapshot
+                /// Creates a new `AfterPayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                public init(value1: Components.Schemas.TaskContentSnapshot) {
+                    self.value1 = value1
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    self.value1 = try .init(from: decoder)
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try self.value1.encode(to: encoder)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/after`.
+            public var after: Components.Schemas.TaskActivityEntry.AfterPayload?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/tool`.
+            public var tool: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/entityKind`.
+            public var entityKind: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/entityId`.
+            public var entityId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/commentBefore`.
+            public var commentBefore: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/commentAfter`.
+            public var commentAfter: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/entityBefore`.
+            public var entityBefore: OpenAPIRuntime.OpenAPIValueContainer
+            /// - Remark: Generated from `#/components/schemas/TaskActivityEntry/entityAfter`.
+            public var entityAfter: OpenAPIRuntime.OpenAPIValueContainer
+            /// Creates a new `TaskActivityEntry`.
+            ///
+            /// - Parameters:
+            ///   - agentId:
+            ///   - projectId:
+            ///   - taskId:
+            ///   - operation:
+            ///   - outcome:
+            ///   - at:
+            ///   - before:
+            ///   - after:
+            ///   - tool:
+            ///   - entityKind:
+            ///   - entityId:
+            ///   - commentBefore:
+            ///   - commentAfter:
+            ///   - entityBefore:
+            ///   - entityAfter:
+            public init(
+                agentId: Swift.String,
+                projectId: Swift.String? = nil,
+                taskId: Swift.String? = nil,
+                operation: Components.Schemas.TaskActivityOperation,
+                outcome: Components.Schemas.TaskActivityOutcome,
+                at: Foundation.Date,
+                before: Components.Schemas.TaskActivityEntry.BeforePayload? = nil,
+                after: Components.Schemas.TaskActivityEntry.AfterPayload? = nil,
+                tool: Swift.String? = nil,
+                entityKind: Swift.String? = nil,
+                entityId: Swift.String? = nil,
+                commentBefore: Swift.String? = nil,
+                commentAfter: Swift.String? = nil,
+                entityBefore: OpenAPIRuntime.OpenAPIValueContainer,
+                entityAfter: OpenAPIRuntime.OpenAPIValueContainer
+            ) {
+                self.agentId = agentId
+                self.projectId = projectId
+                self.taskId = taskId
+                self.operation = operation
+                self.outcome = outcome
+                self.at = at
+                self.before = before
+                self.after = after
+                self.tool = tool
+                self.entityKind = entityKind
+                self.entityId = entityId
+                self.commentBefore = commentBefore
+                self.commentAfter = commentAfter
+                self.entityBefore = entityBefore
+                self.entityAfter = entityAfter
+            }
+            public enum CodingKeys: String, CodingKey {
+                case agentId
+                case projectId
+                case taskId
+                case operation
+                case outcome
+                case at
+                case before
+                case after
+                case tool
+                case entityKind
+                case entityId
+                case commentBefore
+                case commentAfter
+                case entityBefore
+                case entityAfter
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskActivityOperation`.
+        @frozen public enum TaskActivityOperation: String, Codable, Hashable, Sendable, CaseIterable {
+            case create = "create"
+            case update = "update"
+            case delete = "delete"
+            case other = "other"
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskActivityOutcome`.
+        @frozen public enum TaskActivityOutcome: String, Codable, Hashable, Sendable, CaseIterable {
+            case success = "success"
+            case error = "error"
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem`.
+        public struct TaskActivityPageItem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem/sequence`.
+            public var sequence: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem/entry`.
+            public var entry: Components.Schemas.TaskActivityEntry
+            /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem/projectName`.
+            public var projectName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem/taskTitle`.
+            public var taskTitle: Swift.String?
+            /// Creates a new `TaskActivityPageItem`.
+            ///
+            /// - Parameters:
+            ///   - sequence:
+            ///   - entry:
+            ///   - projectName:
+            ///   - taskTitle:
+            public init(
+                sequence: Swift.Int64,
+                entry: Components.Schemas.TaskActivityEntry,
+                projectName: Swift.String? = nil,
+                taskTitle: Swift.String? = nil
+            ) {
+                self.sequence = sequence
+                self.entry = entry
+                self.projectName = projectName
+                self.taskTitle = taskTitle
+            }
+            public enum CodingKeys: String, CodingKey {
+                case sequence
+                case entry
+                case projectName
+                case taskTitle
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/TaskCommentView`.
         public struct TaskCommentView: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/TaskCommentView/id`.
@@ -2851,6 +3035,101 @@ extension Components {
                 case deleted
                 case mine
                 case version
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot`.
+        public struct TaskContentSnapshot: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/projectId`.
+            public var projectId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/taskId`.
+            public var taskId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/description`.
+            public var description: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/fields`.
+            public var fields: [Components.Schemas.TaskField]
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/typeId`.
+            public var typeId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/statusId`.
+            public var statusId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/seriesNumbers`.
+            public var seriesNumbers: [Components.Schemas.TaskSeriesNumber]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/links`.
+            public var links: [Components.Schemas.TaskLink]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/seriesReferences`.
+            public var seriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/typeName`.
+            public var typeName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/statusName`.
+            public var statusName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/linkReferences`.
+            public var linkReferences: [Components.Schemas.TaskLinkReferenceSnapshot]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/fieldReferences`.
+            public var fieldReferences: [Components.Schemas.TaskFieldReferenceSnapshot]?
+            /// Creates a new `TaskContentSnapshot`.
+            ///
+            /// - Parameters:
+            ///   - projectId:
+            ///   - taskId:
+            ///   - title:
+            ///   - description:
+            ///   - fields:
+            ///   - typeId:
+            ///   - statusId:
+            ///   - seriesNumbers:
+            ///   - links:
+            ///   - seriesReferences:
+            ///   - typeName:
+            ///   - statusName:
+            ///   - linkReferences:
+            ///   - fieldReferences:
+            public init(
+                projectId: Swift.String,
+                taskId: Swift.String,
+                title: Swift.String,
+                description: Swift.String? = nil,
+                fields: [Components.Schemas.TaskField],
+                typeId: Swift.String? = nil,
+                statusId: Swift.String? = nil,
+                seriesNumbers: [Components.Schemas.TaskSeriesNumber]? = nil,
+                links: [Components.Schemas.TaskLink]? = nil,
+                seriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]? = nil,
+                typeName: Swift.String? = nil,
+                statusName: Swift.String? = nil,
+                linkReferences: [Components.Schemas.TaskLinkReferenceSnapshot]? = nil,
+                fieldReferences: [Components.Schemas.TaskFieldReferenceSnapshot]? = nil
+            ) {
+                self.projectId = projectId
+                self.taskId = taskId
+                self.title = title
+                self.description = description
+                self.fields = fields
+                self.typeId = typeId
+                self.statusId = statusId
+                self.seriesNumbers = seriesNumbers
+                self.links = links
+                self.seriesReferences = seriesReferences
+                self.typeName = typeName
+                self.statusName = statusName
+                self.linkReferences = linkReferences
+                self.fieldReferences = fieldReferences
+            }
+            public enum CodingKeys: String, CodingKey {
+                case projectId
+                case taskId
+                case title
+                case description
+                case fields
+                case typeId
+                case statusId
+                case seriesNumbers
+                case links
+                case seriesReferences
+                case typeName
+                case statusName
+                case linkReferences
+                case fieldReferences
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskDetails`.
@@ -3034,6 +3313,77 @@ extension Components {
                 case addFields
                 case newOwnFields
                 case removeFields
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot`.
+        public struct TaskFieldReferenceSnapshot: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/fieldId`.
+            public var fieldId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/type`.
+            public struct _TypePayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/type/value1`.
+                public var value1: Components.Schemas.FieldType
+                /// Creates a new `_TypePayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                public init(value1: Components.Schemas.FieldType) {
+                    self.value1 = value1
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeToSingleValueContainer(self.value1)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/type`.
+            public var _type: Components.Schemas.TaskFieldReferenceSnapshot._TypePayload?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/required`.
+            public var required: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/multiple`.
+            public var multiple: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/enumId`.
+            public var enumId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/texts`.
+            public var texts: [Swift.String]?
+            /// Creates a new `TaskFieldReferenceSnapshot`.
+            ///
+            /// - Parameters:
+            ///   - fieldId:
+            ///   - name:
+            ///   - _type:
+            ///   - required:
+            ///   - multiple:
+            ///   - enumId:
+            ///   - texts:
+            public init(
+                fieldId: Swift.String,
+                name: Swift.String? = nil,
+                _type: Components.Schemas.TaskFieldReferenceSnapshot._TypePayload? = nil,
+                required: Swift.Bool? = nil,
+                multiple: Swift.Bool? = nil,
+                enumId: Swift.String? = nil,
+                texts: [Swift.String]? = nil
+            ) {
+                self.fieldId = fieldId
+                self.name = name
+                self._type = _type
+                self.required = required
+                self.multiple = multiple
+                self.enumId = enumId
+                self.texts = texts
+            }
+            public enum CodingKeys: String, CodingKey {
+                case fieldId
+                case name
+                case _type = "type"
+                case required
+                case multiple
+                case enumId
+                case texts
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskFieldSource`.
@@ -3236,6 +3586,47 @@ extension Components {
                 case targetId
             }
         }
+        /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot`.
+        public struct TaskLinkReferenceSnapshot: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/typeId`.
+            public var typeId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/targetId`.
+            public var targetId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/typeName`.
+            public var typeName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/targetTitle`.
+            public var targetTitle: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/targetSeriesReferences`.
+            public var targetSeriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]?
+            /// Creates a new `TaskLinkReferenceSnapshot`.
+            ///
+            /// - Parameters:
+            ///   - typeId:
+            ///   - targetId:
+            ///   - typeName:
+            ///   - targetTitle:
+            ///   - targetSeriesReferences:
+            public init(
+                typeId: Swift.String,
+                targetId: Swift.String,
+                typeName: Swift.String? = nil,
+                targetTitle: Swift.String? = nil,
+                targetSeriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]? = nil
+            ) {
+                self.typeId = typeId
+                self.targetId = targetId
+                self.typeName = typeName
+                self.targetTitle = targetTitle
+                self.targetSeriesReferences = targetSeriesReferences
+            }
+            public enum CodingKeys: String, CodingKey {
+                case typeId
+                case targetId
+                case typeName
+                case targetTitle
+                case targetSeriesReferences
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/TaskLinkView`.
         public struct TaskLinkView: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/TaskLinkView/typeId`.
@@ -3422,6 +3813,35 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case seriesId
                 case number
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot`.
+        public struct TaskSeriesReferenceSnapshot: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot/seriesId`.
+            public var seriesId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot/number`.
+            public var number: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TaskSeriesReferenceSnapshot/prefix`.
+            public var prefix: Swift.String?
+            /// Creates a new `TaskSeriesReferenceSnapshot`.
+            ///
+            /// - Parameters:
+            ///   - seriesId:
+            ///   - number:
+            ///   - prefix:
+            public init(
+                seriesId: Swift.String,
+                number: Swift.Int32,
+                prefix: Swift.String? = nil
+            ) {
+                self.seriesId = seriesId
+                self.number = number
+                self.prefix = prefix
+            }
+            public enum CodingKeys: String, CodingKey {
+                case seriesId
+                case number
+                case prefix
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskType`.

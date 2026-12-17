@@ -18,6 +18,8 @@ internal class WriteScope(AppDbContext context) : IWriteScope
     private const string PostgresSerializationFailure = "40001";
     private const string PostgresDeadlock = "40P01";
 
+    public bool IsInside => context.Database.CurrentTransaction != null;
+
     public async Task<T> Exclusive<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default)
     {
         // Вложенный вызов: транзакция уже открыта внешним, повторять будет он.

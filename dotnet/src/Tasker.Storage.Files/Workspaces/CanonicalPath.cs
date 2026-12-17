@@ -18,8 +18,17 @@ public static class CanonicalPath
     // Защита от циклов симлинков.
     private const int MaxLinks = 40;
 
+    private static long _ofCalls;
+
+    /// <summary>
+    /// Сколько раз раскрывали путь. Нужен тестам: добавление и удаление области не должны заново раскрывать пути
+    /// уже записанных областей (иначе стоимость растёт как квадрат числа записей).
+    /// </summary>
+    internal static long OfCalls => Interlocked.Read(ref _ofCalls);
+
     public static string Of(string path)
     {
+        Interlocked.Increment(ref _ofCalls);
         var full = StripExtendedPrefix(Path.GetFullPath(path));
         var root = NormalizeRoot(Path.GetPathRoot(full)!);
         var parts = full[Path.GetPathRoot(full)!.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);

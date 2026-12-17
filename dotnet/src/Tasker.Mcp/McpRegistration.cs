@@ -52,6 +52,7 @@ public static class McpRegistration
                     filters.AddCallToolFilter(WorkspaceArgument.Filter);
                 // projectId необязателен, когда в области один проект (см. DefaultProject).
                 filters.AddCallToolFilter(DefaultProject.Filter);
+                filters.AddCallToolFilter(TaskActivityAudit.Filter);
             });
 
         // Как WithToolsFromAssembly, но со своим ToolServices: см. там, почему нельзя отдать SDK контейнер Autofac как есть.

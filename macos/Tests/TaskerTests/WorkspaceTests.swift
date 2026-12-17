@@ -553,6 +553,46 @@ private func isolatedDefaults() -> UserDefaults {
         #expect(sessions.unsavedTabs(in: first).isEmpty)
     }
 
+    private func creationModel(drafts: TaskDrafts, project: UUID) async -> TaskCreateModel {
+        let source = StubCreateSource(vocabulary: TaskListVocabulary(), created: TaskCreated(id: UUID(), seriesNumbers: []))
+        let model = TaskCreateModel(project: project, request: TaskCreationRequest(), source: source)
+        model.drafts = drafts
+        model.load()
+        for _ in 0..<100 where model.phase == .loading { try? await Task.sleep(for: .milliseconds(10)) }
+        return model
+    }
+
+    @Test func creationDraftMarksItsTabUnsavedAndStaysInTheTab() async {
+        let (layout, sessions, window, _) = fixture()
+        layout.open("/w/a", in: window)
+        layout.newTab("/w/b", in: window)
+        let tabs = layout.window(window)!.tabs
+        let first = sessions.session(for: tabs[0])
+        let second = sessions.session(for: tabs[1])
+        #expect(sessions.unsavedTabs(in: window).isEmpty)
+
+        let project = UUID()
+        let firstCreation = await creationModel(drafts: first.drafts, project: project)
+        firstCreation.title = "Черновик A"
+        #expect(sessions.hasUnsaved(tabs[0].id))
+        #expect(!sessions.hasUnsaved(tabs[1].id))
+        #expect(sessions.unsavedTabs(in: window) == ["a"])
+
+        let secondCreation = await creationModel(drafts: second.drafts, project: project)
+        #expect(secondCreation.title.isEmpty)
+        secondCreation.title = "Черновик B"
+        #expect(sessions.unsavedTabs(in: window) == ["a", "b"])
+
+        let firstAgain = await creationModel(drafts: first.drafts, project: project)
+        let secondAgain = await creationModel(drafts: second.drafts, project: project)
+        #expect(firstAgain.title == "Черновик A")
+        #expect(secondAgain.title == "Черновик B")
+
+        firstAgain.discardDraft()
+        #expect(!sessions.hasUnsaved(tabs[0].id))
+        #expect(sessions.unsavedTabs(in: window) == ["b"])
+    }
+
     @Test func draftSlotKeepsListsAndClears() {
         let slot = TaskDraftSlot(drafts: TaskDrafts(), task: UUID(), slot: "field")
         slot.set(list: ["a", "б"])
