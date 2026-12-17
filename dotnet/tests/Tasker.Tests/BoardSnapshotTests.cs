@@ -3,7 +3,6 @@ using Autofac;
 using Tasker.Core.Boards;
 using Tasker.Core.Dto;
 using Tasker.Core.Projects;
-using Tasker.Core.TaskSeries;
 using Tasker.Core.Tasks;
 using Tasker.Mcp.Tools;
 using Xunit;
@@ -43,7 +42,7 @@ public class BoardSnapshotTests
              new BoardColumn { Id = Guid.NewGuid(), Name = "B", StatusIds = [], DropStatuses = new Dictionary<Guid, Guid>() }] };
         await boards.Add(board);
         var paused = new PausedBoards(boards);
-        var read = BoardTools.GetBoard(session.Get<ProjectService>(), paused, session.Get<BoardService>(), session.Get<TaskService>(), session.Get<IWriteScope>(), h.ProjectId, board.Id);
+        var read = BoardTools.GetBoard(session.Get<ProjectService>(), paused, session.Get<BoardService>(), session.Get<TaskService>(), h.ProjectId, board.Id);
         await paused.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         var writer = h.Open().Resolve<Tasker.Core.Tasks.ITaskStorage>().Add(h.NewTask("concurrent"));
         try { await Task.Delay(150); Assert.False(writer.IsCompleted); }

@@ -777,7 +777,10 @@ public partial class TaskService(
     /// Входящие связи и иерархия считаются запросами на весь список, а не на задачу.
     /// Единственное место усечения: списки MCP, REST и консоли идут через него.
     /// </summary>
-    public async Task<TaskListItem[]> Preview(Guid projectId, IReadOnlyCollection<TaskItem> items, int descriptionLength, CancellationToken ct = default)
+    public Task<TaskListItem[]> Preview(Guid projectId, IReadOnlyCollection<TaskItem> items, int descriptionLength, CancellationToken ct = default) =>
+        writes.Read(projectId, () => PreviewCore(projectId, items, descriptionLength, ct), ct);
+
+    private async Task<TaskListItem[]> PreviewCore(Guid projectId, IReadOnlyCollection<TaskItem> items, int descriptionLength, CancellationToken ct)
     {
         DescriptionPreview.Check(descriptionLength);
         var hierarchy = await LoadHierarchy(projectId, ct);

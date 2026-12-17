@@ -1,5 +1,9 @@
 using Autofac;
+using Tasker.Core.Links;
+using Tasker.Core.Projects;
 using Tasker.Core.Tasks;
+using Tasker.Core.TaskSeries;
+using Tasker.Daemon;
 using Tasker.Storage.Files.Storages;
 using Xunit;
 
@@ -75,5 +79,38 @@ public class LogicalReadScopeTests
         var result = await scope.Read(h.ProjectId, () => reader.GetAll(h.ProjectId, new TaskFilter()));
         Assert.Contains(result, x => x.Id == item.Id);
         Assert.Empty(Directory.EnumerateDirectories(h.Directory_.BatchTransactions));
+    }
+
+    [Fact]
+    public async Task Health_report_waits_for_the_workspace_write_scope()
+    {
+        using var h = new FilesHarness();
+        await h.Container.Resolve<IProjectStorage>().Add(new Project
+        {
+            Id = h.ProjectId, Name = "Health", CreatedAt = DateTimeOffset.UnixEpoch, Version = ""
+        });
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writer = h.Scope.Exclusive(h.ProjectId, async () =>
+        {
+            entered.SetResult();
+            await release.Task;
+            return 0;
+        });
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var report = Task.Run(() => SeriesReports.Compute(
+            h.Container.Resolve<IProjectStorage>(), h.Tasks, h.Series,
+            h.Container.Resolve<ILinkTypeStorage>(), h.Scope));
+        try
+        {
+            await Task.Delay(300);
+            Assert.False(report.IsCompleted);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        await writer.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(await report.WaitAsync(TimeSpan.FromSeconds(10)));
     }
 }
