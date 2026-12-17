@@ -855,6 +855,61 @@ public sealed class TaskerWorkspaceConnectionTests
     }
 
     [Fact]
+    public async Task Synced_loaded_pages_continue_from_the_patched_list_on_load_more()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var statusId = Guid.NewGuid();
+        var all = Enumerable.Range(0, 300)
+            .Select(index => new TaskerTaskSummary(
+                Guid.NewGuid(), $"Task {index:D3}", statusId, Guid.NewGuid(), [], DateTimeOffset.UtcNow))
+            .ToArray();
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [],
+            [],
+            all.Take(100).ToArray(),
+            300);
+        var pageCalls = 0;
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 300),
+            TaskList = (_, _) => taskList,
+            TaskListPage = (_, _) =>
+            {
+                pageCalls++;
+                var offset = pageCalls == 1 ? 100 : 200;
+                return new TaskerTaskListPage(all.Skip(offset).Take(100).ToArray(), 300, offset, 100);
+            },
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+        var afterFirstMore = await connection.LoadMoreTasksAsync("TaskerNew", TaskerProjectId);
+        Assert.Equal(200, afterFirstMore!.Tasks.Count);
+        Assert.Equal(1, fake.TaskListCalls);
+
+        // A targeted live patch updates the loaded list; the live subscription invalidates the
+        // connection cache, so the view model hands the patched pages back to the pager.
+        var patchedTasks = afterFirstMore.Tasks.ToArray();
+        patchedTasks[0] = patchedTasks[0] with { Title = "Patched live title" };
+        var patched = afterFirstMore with { Tasks = patchedTasks };
+        connection.SyncLoadedTaskList("TaskerNew", TaskerProjectId, patched);
+
+        var afterSyncMore = await connection.LoadMoreTasksAsync("TaskerNew", TaskerProjectId);
+        Assert.NotNull(afterSyncMore);
+        Assert.Equal(300, afterSyncMore!.Tasks.Count);
+        Assert.Equal("Patched live title", afterSyncMore.Tasks[0].Title);
+        Assert.Equal([100, 200], fake.TaskPageCalls.Select(call => call.Offset));
+        // Both next pages came from TaskListPage, never from a first-page refetch.
+        Assert.Equal(1, fake.TaskListCalls);
+
+        var polled = await connection.RefreshAsync(null, null);
+        Assert.Same(afterSyncMore, polled.TaskList);
+        Assert.Equal(1, fake.TaskListCalls);
+    }
+
+    [Fact]
     public async Task Live_watch_delegates_reconnects_with_backoff_and_invalidates_task_list_cache()
     {
         var info = new TaskerDaemonInfo(10, 5719, "token");

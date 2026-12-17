@@ -428,6 +428,15 @@ public interface ITaskerTaskListPager
         string workspaceKey,
         Guid projectId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Accepts the task list the view model assembled from targeted live patches. The next
+    /// <see cref="LoadMoreTasksAsync"/> then continues after these tasks instead of refetching
+    /// the first page (the live subscription invalidates the cached pages on every change).
+    /// </summary>
+    void SyncLoadedTaskList(string workspaceKey, Guid projectId, TaskerTaskListData taskList)
+    {
+    }
 }
 
 /// <summary>
@@ -1406,6 +1415,13 @@ public sealed class TaskerWorkspaceConnection :
         };
         _taskListFetchedAt = DateTimeOffset.UtcNow;
         return _taskListCache;
+    }
+
+    public void SyncLoadedTaskList(string workspaceKey, Guid projectId, TaskerTaskListData taskList)
+    {
+        _taskListCache = taskList;
+        _taskListCacheKey = $"{workspaceKey}:{projectId:N}";
+        _taskListFetchedAt = DateTimeOffset.UtcNow;
     }
 
     private ITaskerDaemonClient? EnsureClient()

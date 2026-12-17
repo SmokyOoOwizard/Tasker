@@ -110,7 +110,10 @@ public partial class MainWindowViewModel
                !string.Equals(_taskDescriptionDraft, details.Description ?? string.Empty, StringComparison.Ordinal);
     }
 
-    private async Task FetchExternalTaskCardUpdateAsync(Guid taskId)
+    private async Task FetchExternalTaskCardUpdateAsync(
+        Guid taskId,
+        bool hasPrefetchedDetails = false,
+        TaskerTaskDetails? prefetchedDetails = null)
     {
         if (!IsTaskCardOpen ||
             _selectedTaskId != taskId ||
@@ -127,7 +130,11 @@ public partial class MainWindowViewModel
         _externalTaskCardProbeCts = cts;
         try
         {
-            var latest = await source.GetTaskAsync(workspaceKey, projectId, taskId, cts.Token);
+            // A targeted list patch may already have fetched the details for this task; reuse
+            // them instead of asking the daemon a second time for the same change.
+            var latest = hasPrefetchedDetails
+                ? prefetchedDetails
+                : await source.GetTaskAsync(workspaceKey, projectId, taskId, cts.Token);
             if (cts.IsCancellationRequested ||
                 !ReferenceEquals(_externalTaskCardProbeCts, cts) ||
                 !IsTaskCardOpen ||

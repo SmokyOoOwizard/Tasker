@@ -2890,6 +2890,112 @@ public sealed partial class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Task_list_live_task_patch_keeps_scroll_and_updates_the_changed_row()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-live-patch-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            var tasks = Enumerable.Range(0, 120)
+                .Select(index => new TaskerTaskSummary(Guid.NewGuid(), $"Task {index:D3}", statusId, typeId, [], updated))
+                .ToArray();
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(120, 0, 120, 0, 0, 0, 0), []),
+                null,
+                new TaskerTaskListData(
+                    [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                    [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+                    [],
+                    tasks,
+                    TotalCount: 120));
+            var detailsById = tasks.ToDictionary(
+                task => task.Id,
+                task => new TaskerTaskDetails(
+                    task.Id, projectId, task.Title, "Description", task.TypeId, task.StatusId,
+                    task.SeriesNumbers, updated, updated, "v1", [], []));
+            var source = new FixedWorkspaceSource(snapshot) { DetailsById = detailsById };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Light, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                taskSearchDebounce: TimeSpan.Zero,
+                liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            for (var pass = 0; pass < 3; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var listBox = window.FindControl<ListBox>("TaskListBox")!;
+            var viewer = listBox.GetVisualDescendants().OfType<ScrollViewer>().First();
+            Assert.True(viewer.Extent.Height > viewer.Viewport.Height + 500);
+            viewer.Offset = new Vector(0, 800);
+            for (var pass = 0; pass < 2; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var scrolled = viewer.Offset.Y;
+            Assert.InRange(scrolled, 790, 810);
+            var changed = tasks[14];
+            detailsById[changed.Id] = detailsById[changed.Id] with
+            {
+                Title = "Task 014 LIVE",
+                UpdatedAt = updated.AddMinutes(1),
+                Version = "v2",
+            };
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, changed.Id, null)));
+            await WaitUntilAsync(() =>
+                vm.TaskListRows.Any(row => row.IsTask && row.Title == "Task 014 LIVE"));
+            for (var pass = 0; pass < 3; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Assert.Equal("Task 014 LIVE", vm.TaskListRows.Single(row => row.TaskId == changed.Id).Title);
+            Assert.Equal(1, source.TaskDetailCalls);
+            Assert.Equal("Loaded 120 of 120", vm.TaskListPaginationText);
+            Assert.True(
+                Math.Abs(viewer.Offset.Y - scrolled) <= 4,
+                $"the live patch moved the list from {scrolled} to {viewer.Offset.Y}");
+            Assert.True(listBox.GetRealizedContainers().Count() < 120);
+            Assert.True(window.FindControl<Border>("TaskListPaginationBar")!.IsVisible);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public void Markdown_view_renders_blocks_and_inline_runs_as_controls()
     {
         var view = new MarkdownView
