@@ -26,7 +26,8 @@ public record FieldChangeChoice(bool ClearUnconvertible = false, SeveralValues? 
 
 /// <summary>
 /// Преобразование значений задач при правке определения поля (тип, множественность, перечисление). Допустимые смены типа:
-/// любой → string (значение становится текстом; у enum — названием значения), int → float, string → int/float/bool/date/enum
+/// любой → string (значение становится текстом; у enum — названием значения, у person — именем пользователя), int → float,
+/// string → int/float/bool/date/enum/person (person — имя или id пользователя, который существует и участвует в проекте)
 /// (значение должно разбираться; enum — по названию или явному соответствию), enum → другое перечисление (по названию или соответствию).
 /// Остальные смены (например float → int) теряли бы данные: через string их можно сделать в два шага.
 /// </summary>
@@ -37,6 +38,7 @@ internal sealed class FieldConversion
     private readonly FieldDefinition _new;
     private readonly FieldEnum? _newEnum;
     private readonly FieldChangeChoice? _choice;
+    private readonly PersonDirectory? _people;
 
     /// <summary>Ключ — каноническое прежнее значение (у enum — id значения), значение — id значения нового перечисления.</summary>
     private readonly Dictionary<string, Guid> _mapping = new(StringComparer.OrdinalIgnoreCase);
@@ -48,13 +50,15 @@ internal sealed class FieldConversion
     public sealed record Result(IReadOnlyList<string> Values, IReadOnlyList<string> Unconvertible, bool Several);
 
     private FieldConversion(
-        FieldDefinition old, FieldEnum? oldEnum, FieldDefinition updated, FieldEnum? newEnum, FieldChangeChoice? choice)
+        FieldDefinition old, FieldEnum? oldEnum, FieldDefinition updated, FieldEnum? newEnum, FieldChangeChoice? choice,
+        PersonDirectory? people)
     {
         _old = old;
         _oldEnum = oldEnum;
         _new = updated;
         _newEnum = newEnum;
         _choice = choice;
+        _people = people;
     }
 
     /// <summary>Значения задач меняются: другой тип или перечисление, либо «несколько → одно».</summary>
@@ -63,13 +67,14 @@ internal sealed class FieldConversion
 
     /// <exception cref="TaskerValidationException">Смена типа недопустима, неверный выбор или соответствие.</exception>
     public static FieldConversion Create(
-        FieldDefinition old, FieldEnum? oldEnum, FieldDefinition updated, FieldEnum? newEnum, FieldChangeChoice? choice)
+        FieldDefinition old, FieldEnum? oldEnum, FieldDefinition updated, FieldEnum? newEnum, FieldChangeChoice? choice,
+        PersonDirectory? people = null)
     {
         if (choice?.Several is { } several && !Enum.IsDefined(several))
             throw TaskerErrors.Invalid($"Choice.Several: unknown value '{several}'");
         EnsureAllowed(old.Type, updated.Type);
 
-        var conversion = new FieldConversion(old, oldEnum, updated, newEnum, choice);
+        var conversion = new FieldConversion(old, oldEnum, updated, newEnum, choice, people);
         if (choice?.Mapping is { Length: > 0 } mapping)
             conversion.ReadMapping(mapping);
         return conversion;
@@ -78,7 +83,7 @@ internal sealed class FieldConversion
     private static void EnsureAllowed(FieldType from, FieldType to)
     {
         var allowed = from == to || to == FieldType.String || (from == FieldType.Int && to == FieldType.Float) ||
-                      (from == FieldType.String && to is FieldType.Int or FieldType.Float or FieldType.Bool or FieldType.Date or FieldType.Enum);
+                      (from == FieldType.String && to is FieldType.Int or FieldType.Float or FieldType.Bool or FieldType.Date or FieldType.Enum or FieldType.Person);
         if (!allowed)
             throw TaskerErrors.FieldTypeChangeNotAllowed(from.ToString().ToLowerInvariant(), to.ToString().ToLowerInvariant());
     }
@@ -134,7 +139,8 @@ internal sealed class FieldConversion
     }
 
     /// <summary>Значение для показа: у enum — название, у остальных — само значение.</summary>
-    private string Shown(string value) => FieldValues.Texts(_old.Type, _oldEnum, [value])[0];
+    private string Shown(string value) =>
+        _old.Type == FieldType.Person && _people != null ? _people.Name(value) ?? value : FieldValues.Texts(_old.Type, _oldEnum, [value])[0];
 
     /// <returns>null — значение привести нельзя.</returns>
     private string? One(string value)
@@ -153,6 +159,8 @@ internal sealed class FieldConversion
         }
 
         var text = Shown(value);
+        if (_new.Type == FieldType.Person)
+            return _old.Type == FieldType.String && _people != null && _people.TryResolve(text, out var person) ? person : null;
         if (_new.Type == FieldType.String)
             return text.Length <= FieldValues.MaxStringLength ? text : null;
         return FieldValues.TryParse(_new.Type, text);

@@ -82,7 +82,7 @@ internal record IndexQuery(IndexKind Kind)
 internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 {
     // Поднять, если меняется схема или содержимое data: старый индекс пересоберётся.
-    private const int SchemaVersion = 12;
+    private const int SchemaVersion = 13;
     // За одну транзакцию обрабатываем достаточно файлов, чтобы не тратить время на SQLite по одному,
     // но между пачками другой процесс уже может взять index.lock для короткого чтения или записи.
     private const int RescanBatchSize = 128;

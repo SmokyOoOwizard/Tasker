@@ -25,7 +25,7 @@ struct TaskRow: Hashable, Sendable {
     var treeChildCount = 0
 }
 
-struct TaskSeriesRef: Hashable, Sendable {
+struct TaskSeriesRef: Hashable, Sendable, Codable {
     var seriesId: UUID
     var number: Int
 }
@@ -121,6 +121,12 @@ struct TaskListVocabulary: Hashable, Sendable {
         var name: String
     }
 
+    struct Person: Hashable, Sendable, Identifiable {
+        var id: UUID
+        var username: String
+        var isAgent: Bool
+    }
+
     var statuses: [Status] = []
     var statusSets: [UUID: [UUID]] = [:]
     var types: [UUID: TaskType] = [:]
@@ -135,6 +141,8 @@ struct TaskListVocabulary: Hashable, Sendable {
     var fields: [Field] = []
     var enums: [UUID: [EnumValue]] = [:]
     var enumNames: [UUID: String] = [:]
+    var people: [Person] = []
+    var currentUserName: String?
 
     static let empty = TaskListVocabulary()
 
@@ -233,7 +241,7 @@ struct TaskListVocabulary: Hashable, Sendable {
             return values.compactMap { TaskerDate.parse($0) ?? Self.day($0) }.map { TaskChip(text: l.shortDate($0), colorHex: DesignTag.palette[0]) }
         case .int, .float:
             return values.map { TaskChip(text: "\(field.name) \($0)", colorHex: DesignTag.palette[0]) }
-        case .string:
+        case .string, .person:
             return values.map { TaskChip(text: $0, colorHex: DesignTag.palette[0]) }
         }
     }

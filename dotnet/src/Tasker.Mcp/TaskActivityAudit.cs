@@ -9,6 +9,7 @@ using Tasker.Core;
 using Tasker.Core.Tasks;
 using Tasker.Core.Fields;
 using Tasker.Core.Comments;
+using Tasker.Core.Dto;
 using Tasker.Core.Users;
 using Tasker.Core.Agents;
 using Tasker.Core.Projects;
@@ -469,6 +470,17 @@ internal static class TaskActivityAudit
                         var names = values.Values.GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First().Name);
                         texts = field.Values.Select(value => Guid.TryParse(value, out var id) && names.TryGetValue(id, out var label) ? label : value).ToArray();
                     }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { }
+            }
+            if (type == FieldType.Person)
+            {
+                try
+                {
+                    var users = await services.GetRequiredService<IUserStorage>().GetRange(null, new Page(0, Page.MaxLimit), ct);
+                    var names = users.Data.ToDictionary(x => x.Id, x => x.Username);
+                    texts = field.Values.Select(value => Guid.TryParse(value, out var id) && names.TryGetValue(id, out var username) ? username : value).ToArray();
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch { }

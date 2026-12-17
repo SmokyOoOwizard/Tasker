@@ -54,8 +54,15 @@ public enum WorkspaceKind
 /// <summary>Рабочая область в настройках: папка (данные в <c>.tasker</c>) или старая запись о файле SQLite, которую демон не открывает.</summary>
 public sealed record WorkspaceEntry(WorkspaceKind Kind, string Path)
 {
+    // Кэш, а не часть значения записи: равенство и хэш по-прежнему задают только Kind и Path.
+    private WorkspaceLocation? _location;
+
+    /// <summary>
+    /// Где лежит область. Путь записи уже канонический (его записал <see cref="Of"/>), поэтому раскрываем его
+    /// один раз на объект записи, а не при каждом обращении: перечисление каталогов пути — дорогая операция.
+    /// </summary>
     [JsonIgnore]
-    public WorkspaceLocation Location => WorkspaceLocation.Files(Path);
+    public WorkspaceLocation Location => _location ??= WorkspaceLocation.Files(Path);
 
     [JsonIgnore]
     public string? Unsupported => Kind == WorkspaceKind.Files
@@ -63,4 +70,10 @@ public sealed record WorkspaceEntry(WorkspaceKind Kind, string Path)
         : $"SQLite workspaces are no longer supported; the file is not touched, remove this entry with: tasker mcp workspace remove \"{Path}\"";
 
     public static WorkspaceEntry Of(WorkspaceLocation location) => new(WorkspaceKind.Files, location.Path);
+
+    // Кэш Location не должен менять равенство записи: сравниваем только её данные.
+    public bool Equals(WorkspaceEntry? other) =>
+        other is not null && Kind == other.Kind && string.Equals(Path, other.Path, StringComparison.Ordinal);
+
+    public override int GetHashCode() => HashCode.Combine(Kind, Path);
 }

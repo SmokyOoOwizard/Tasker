@@ -17,6 +17,9 @@ public sealed record TaskQueryVocabulary(
     IReadOnlyDictionary<Guid, Guid[]> TypesOfField)
 {
     public IReadOnlyDictionary<string, OwnFieldChoice> OwnFields { get; init; } = new Dictionary<string, OwnFieldChoice>();
+
+    /// <summary>Пользователи, допустимые в поле типа <see cref="FieldType.Person"/> (на сервере — участники проекта).</summary>
+    public QueryNamedItem[] People { get; init; } = [];
 }
 
 public sealed record OwnFieldChoice(QueryField? Field, bool Ambiguous);

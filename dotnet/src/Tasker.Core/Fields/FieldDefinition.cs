@@ -10,7 +10,13 @@ public enum FieldType
     Date,
 
     /// <summary>Значение — одно из значений перечисления (<see cref="FieldDefinition.EnumId"/>).</summary>
-    Enum
+    Enum,
+
+    /// <summary>
+    /// Ссылка на пользователя Tasker (человека или агента): значение — id пользователя.
+    /// На сервере допустимы только участники проекта, в локальной области — все пользователи.
+    /// </summary>
+    Person
 }
 
 /// <summary>

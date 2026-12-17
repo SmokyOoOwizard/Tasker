@@ -261,6 +261,20 @@
       ],
       "usages": false
     },
+    "fieldValue.personNotFound": {
+      "status": 400,
+      "params": [
+        "value"
+      ],
+      "usages": false
+    },
+    "fieldValue.personNotMember": {
+      "status": 400,
+      "params": [
+        "username"
+      ],
+      "usages": false
+    },
     "fieldValue.repeated": {
       "status": 400,
       "params": [

@@ -14,7 +14,8 @@
 
   <ItemGroup>
     <PackageReference Include="Autofac" Version="8.2.1" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.12" />
+    <!-- 10.0.16 — исправление GHSA-fq9x-gv3c-8fxr и GHSA-47j5-f64q-w7xc. -->
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
     <PackageReference Include="Serilog" Version="4.4.0" />
   </ItemGroup>
 

@@ -1,12 +1,14 @@
 import { graphql, graphqlAll } from './api'
 import type { User } from './auth'
-import type { AgentToken, Board, EditLock, Page, Project, ProjectSettings, ProjectStats, Status, StatusSet, Task, TaskType } from './types'
+import type { AgentToken, Board, EditLock, FieldDefinition, Page, Project, ProjectSettings, ProjectStats, Status, StatusSet, Task, TaskDetail, TaskType } from './types'
+import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
 const userFields = 'id username kind ownerId email isAdmin createdAt version'
 const statusFields = 'id projectId name color description version'
 const statusSetFields = 'id projectId name statusIds version'
-const taskTypeFields = 'id projectId name description statusSetId version'
+const taskTypeFields = 'id projectId name description statusSetId fields { fieldId required } version'
+const fieldDefinitionFields = 'id projectId name type multiple enumId version'
 const taskFields = 'id projectId title description typeId statusId createdAt updatedAt version'
 const boardFields =
   'id projectId name statusSetIds version columns { id name statusIds dropStatuses { statusSetId statusId } fieldConditions { fieldId operator value } }'
@@ -63,24 +65,36 @@ export async function loadProjectStats(projectId: string): Promise<ProjectStats>
 }
 
 export async function loadProjectSettings(projectId: string): Promise<ProjectSettings> {
-  const [statuses, statusSets, taskTypes] = await Promise.all([
+  const [statuses, statusSets, taskTypes, fields] = await Promise.all([
     inProject<'statuses', Status>('statuses', projectId, statusFields),
     loadStatusSets(projectId),
     inProject<'taskTypes', TaskType>('taskTypes', projectId, taskTypeFields),
+    inProject<'fields', FieldDefinition>('fields', projectId, fieldDefinitionFields),
   ])
-  return { statuses, statusSets, taskTypes }
+  return { statuses, statusSets, taskTypes, fields }
 }
 
 export function loadStatusSets(projectId: string): Promise<StatusSet[]> {
   return inProject<'statusSets', StatusSet>('statusSets', projectId, statusSetFields)
 }
 
-export async function loadTasks(projectId: string, offset: number, limit: number): Promise<Page<Task>> {
+export async function loadTasks(projectId: string, offset: number, limit: number, field: string[] = []): Promise<Page<Task>> {
   const data = await graphql<{ project: { tasks: Page<Task> } | null }>(
-    `query($projectId: UUID!, $offset: Int, $limit: Int) { project(id: $projectId) { tasks(offset: $offset, limit: $limit) { totalCount offset limit data { ${taskFields} } } } }`,
-    { projectId, offset, limit },
+    `query($projectId: UUID!, $offset: Int, $limit: Int, $field: [String!]) { project(id: $projectId) { tasks(field: $field, offset: $offset, limit: $limit) { totalCount offset limit data { ${taskFields} } } } }`,
+    { projectId, offset, limit, field: field.length > 0 ? field : undefined },
   )
   return found(data.project, projectId).tasks
+}
+
+export async function loadTaskDetail(projectId: string, taskId: string): Promise<TaskDetail | null> {
+  const data = await graphql<{ project: { task: TaskDetail | null } | null }>(
+    `query($projectId: UUID!, $taskId: UUID!) { project(id: $projectId) { task(id: $taskId) {
+      id projectId title description typeId statusId createdBy createdAt updatedAt version
+      fieldViews { fieldId name type multiple enumId required source values texts }
+    } } }`,
+    { projectId, taskId },
+  )
+  return data.project?.task ?? null
 }
 
 type BoardData = Omit<Board, 'columns'> & {
@@ -104,6 +118,11 @@ export function loadLocks(projectId: string): Promise<EditLock[]> {
 
 export function loadMembers(projectId: string): Promise<User[]> {
   return inProject<'members', User>('members', projectId, userFields)
+}
+
+/** People allowed in a Person field: project members on the server, all users locally. */
+export async function loadPersonPeople(projectId: string): Promise<User[]> {
+  return isDesktop ? loadUsers() : loadMembers(projectId)
 }
 
 export function loadUsers(): Promise<User[]> {

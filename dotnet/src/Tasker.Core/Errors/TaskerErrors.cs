@@ -131,6 +131,14 @@ public static class TaskerErrors
     public static TaskerValidationException FieldValueNotInEnum(string field, string value, string enumName, string[] values) =>
         Validation($"Field '{field}': '{value}' is not a value of enum '{enumName}' (values: {string.Join(", ", values)})", [field, value, enumName, values]);
 
+    [ErrorCode("fieldValue.personNotFound")]
+    public static TaskerValidationException PersonNotFound(string value) =>
+        Validation($"User not found: '{value}'", [value]);
+
+    [ErrorCode("fieldValue.personNotMember")]
+    public static TaskerValidationException PersonNotMember(string username) =>
+        Validation($"User '{username}' is not a member of the project", [username]);
+
     [ErrorCode("task.fieldNameTaken")]
     public static TaskerValidationException TaskFieldNameTaken(string field) =>
         Validation($"Field '{field}': the task already has a field with this name", [field]);

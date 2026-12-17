@@ -1,6 +1,8 @@
 using Tasker.Core.Dto;
+using Tasker.Core.Projects;
 using Tasker.Core.Tasks;
 using Tasker.Core.TaskSeries;
+using Tasker.Core.Users;
 
 namespace Tasker.Core.Fields;
 
@@ -27,7 +29,8 @@ public record UpdateField(
 /// </summary>
 public class FieldService(
     IFieldStorage fields, IFieldEnumStorage enums, ITaskTypeStorage types, ITaskStorage tasks, IWriteScope writes, TimeProvider time,
-    Locks.EditLockService locks, ISeriesStorage series, Agents.AgentGuard guard)
+    Locks.EditLockService locks, ISeriesStorage series, Agents.AgentGuard guard,
+    IUserStorage? users = null, IProjectMemberStorage? members = null)
 {
     private const int CascadeAttempts = 3;
 
@@ -135,7 +138,10 @@ public class FieldService(
 
         // Значения задач меняются: ждём блокировки затрагиваемых задач до секции записи (см. EditLockService.WaitUntilWritable);
         // внутри секции они проверяются ещё раз, без ожидания. Без нужного выбора ждать незачем: ниже будет ошибка.
-        var plan = await Plan(projectId, field, changed, command.Choice, ct);
+        var people = field.Type == FieldType.Person || changed.Type == FieldType.Person
+            ? await PersonDirectory.Load(users, members, projectId, ct)
+            : null;
+        var plan = await Plan(projectId, field, changed, command.Choice, people, ct);
         if (plan.Problems == null)
             await TaskRewrites.WaitForLocks(locks, plan.Affected, ct);
 
@@ -147,7 +153,7 @@ public class FieldService(
             if (name != field.Name)
                 await EnsureNameFree(projectId, name, id, ct);
 
-            await ApplyValues(projectId, field, changed, command.Choice, ct);
+            await ApplyValues(projectId, field, changed, command.Choice, people, ct);
 
             var version = await fields.Update(changed, expected, ct) ?? throw Versioning.Modified(Subject(field));
             return changed with { Version = version };
@@ -157,14 +163,15 @@ public class FieldService(
     /// <summary>Что изменится у задач: затронутые задачи, как их менять и, если без выбора пользователя не обойтись, описание проблем (иначе null).</summary>
     private sealed record ValuesPlan(TaskItem[] Affected, string? Problems, Func<TaskItem, TaskItem?> Change);
 
-    private async Task<ValuesPlan> Plan(Guid projectId, FieldDefinition field, FieldDefinition changed, FieldChangeChoice? choice, CancellationToken ct)
+    private async Task<ValuesPlan> Plan(
+        Guid projectId, FieldDefinition field, FieldDefinition changed, FieldChangeChoice? choice, PersonDirectory? people, CancellationToken ct)
     {
         var oldEnum = field.EnumId is { } oldId ? await enums.GetById(projectId, oldId, ct) : null;
         var newEnum = changed.EnumId is { } newId ? await enums.GetById(projectId, newId, ct) : null;
         if (changed.EnumId != null && newEnum == null)
             throw TaskerErrors.Invalid($"EnumId: enum not found in the project: {changed.EnumId}");
 
-        var conversion = FieldConversion.Create(field, oldEnum, changed, newEnum, choice);
+        var conversion = FieldConversion.Create(field, oldEnum, changed, newEnum, choice, people);
         if (!conversion.ChangesValues)
             return new ValuesPlan([], null, _ => null);
 
@@ -218,9 +225,10 @@ public class FieldService(
             Change);
     }
 
-    private async Task ApplyValues(Guid projectId, FieldDefinition field, FieldDefinition changed, FieldChangeChoice? choice, CancellationToken ct)
+    private async Task ApplyValues(
+        Guid projectId, FieldDefinition field, FieldDefinition changed, FieldChangeChoice? choice, PersonDirectory? people, CancellationToken ct)
     {
-        var plan = await Plan(projectId, field, changed, choice, ct);
+        var plan = await Plan(projectId, field, changed, choice, people, ct);
         if (plan.Problems != null)
             throw TaskerErrors.FieldConversionBlocked(plan.Problems);
 
