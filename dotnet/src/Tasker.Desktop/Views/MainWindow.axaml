@@ -1871,34 +1871,229 @@
                             </Border>
                           </StackPanel>
                           <StackPanel x:Name="TaskCardFieldsEditorSection"
-                                      IsVisible="{Binding HasTaskCardFieldEditors}">
+                                      IsVisible="{Binding ShowTaskCardFieldsSection}">
                             <TextBlock Text="{Binding TaskCardFieldsTitle}"
                                        FontSize="{StaticResource DesignFontSizeSmall}"
                                        Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,4" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
+                              <Button x:Name="AddTaskFieldButton"
+                                      Classes="comment-secondary"
+                                      IsEnabled="{Binding CanAddTaskField}"
+                                      Content="{Binding AddTaskFieldLabel}"
+                                      ToolTip.Tip="{Binding AddTaskFieldLabel}"
+                                      AutomationProperties.Name="{Binding AddTaskFieldLabel}">
+                                <Button.Flyout>
+                                  <MenuFlyout />
+                                </Button.Flyout>
+                              </Button>
+                              <Button x:Name="CreateOwnFieldButton"
+                                      Classes="comment-secondary"
+                                      Command="{Binding BeginCreateOwnFieldCommand}"
+                                      IsEnabled="{Binding CanCreateOwnField}"
+                                      Content="{Binding CreateOwnFieldLabel}" />
+                            </StackPanel>
+                            <TextBlock x:Name="TaskFieldsEmptyText"
+                                       Text="{Binding TaskFieldsEmptyText}"
+                                       IsVisible="{Binding ShowTaskFieldsEmpty}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       TextWrapping="Wrap"
                                        Margin="0,0,0,4" />
                             <ItemsControl x:Name="TaskCardFieldEditorsList"
                                           ItemsSource="{Binding TaskCardFieldEditors}">
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:TaskCardFieldEditorItem">
-                                  <Button Classes="field-row"
-                                          Classes.active="{Binding IsSelected}"
-                                          Command="{Binding EditCommand}"
-                                          CommandParameter="{Binding}"
-                                          IsEnabled="{Binding CanEdit}">
-                                    <StackPanel>
-                                      <TextBlock Text="{Binding Label}"
-                                                 FontSize="{StaticResource DesignFontSizeSmall}"
-                                                 Foreground="{DynamicResource DesignMutBrush}"
-                                                 TextWrapping="Wrap" />
-                                      <TextBlock Text="{Binding Value}"
-                                                 FontSize="{StaticResource DesignFontSizeBase}"
-                                                 Foreground="{DynamicResource DesignTxBrush}"
-                                                 TextWrapping="Wrap" />
-                                    </StackPanel>
-                                  </Button>
+                                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="2">
+                                    <Button Classes="field-row"
+                                            Classes.active="{Binding IsSelected}"
+                                            Command="{Binding EditCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsEnabled="{Binding CanEdit}">
+                                      <StackPanel>
+                                        <TextBlock Text="{Binding Label}"
+                                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                                   Foreground="{DynamicResource DesignMutBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Value}"
+                                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                                   Foreground="{DynamicResource DesignTxBrush}"
+                                                   TextWrapping="Wrap" />
+                                      </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="1"
+                                            Classes="comment-icon"
+                                            IsVisible="{Binding CanEditDefinition}"
+                                            Command="{Binding EditDefinitionCommand}"
+                                            CommandParameter="{Binding}"
+                                            VerticalAlignment="Center"
+                                            ToolTip.Tip="{Binding EditDefinitionLabel}"
+                                            AutomationProperties.Name="{Binding EditDefinitionLabel}">
+                                      <controls:MockupIcon Kind="Pen"
+                                                           Width="12"
+                                                           Height="12"
+                                                           Foreground="{Binding $parent[Button].Foreground}" />
+                                    </Button>
+                                    <Button Grid.Column="2"
+                                            Classes="comment-icon"
+                                            IsVisible="{Binding CanRemove}"
+                                            Command="{Binding RemoveCommand}"
+                                            CommandParameter="{Binding}"
+                                            VerticalAlignment="Center"
+                                            ToolTip.Tip="{Binding RemoveLabel}"
+                                            AutomationProperties.Name="{Binding RemoveLabel}">
+                                      <controls:MockupIcon Kind="Trash"
+                                                           Width="12"
+                                                           Height="12"
+                                                           Foreground="{Binding $parent[Button].Foreground}" />
+                                    </Button>
+                                  </Grid>
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <Border x:Name="TaskFieldDeleteConfirmPanel"
+                                    Classes="comment-confirm"
+                                    IsVisible="{Binding HasPendingTaskFieldDelete}"
+                                    Margin="0,8,0,0">
+                              <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding TaskFieldDeleteTitle}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding TaskFieldDeleteMessage}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <Button x:Name="CancelTaskFieldDeleteButton"
+                                          Classes="comment-secondary"
+                                          Command="{Binding CancelTaskFieldDeleteCommand}"
+                                          IsEnabled="{Binding CanCancelTaskFieldDelete}"
+                                          Content="{Binding TaskFieldDeleteCancelLabel}" />
+                                  <Button x:Name="ConfirmTaskFieldDeleteButton"
+                                          Classes="comment-danger"
+                                          Command="{Binding ConfirmTaskFieldDeleteCommand}"
+                                          IsEnabled="{Binding CanConfirmTaskFieldDelete}"
+                                          Content="{Binding TaskFieldDeleteConfirmLabel}" />
+                                </StackPanel>
+                              </StackPanel>
+                            </Border>
+                            <Border x:Name="OwnFieldEditorPanel"
+                                    Classes="field-editor-panel"
+                                    IsVisible="{Binding IsEditingOwnField}"
+                                    Margin="0,8,0,0">
+                              <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding OwnFieldEditHeading}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding OwnFieldReplaceHint}"
+                                           IsVisible="{Binding ShowOwnFieldReplaceHint}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding OwnFieldNameLabel}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}" />
+                                <TextBox x:Name="OwnFieldNameTextBox"
+                                         Classes="field-input"
+                                         Text="{Binding OwnFieldNameDraft, Mode=TwoWay}"
+                                         IsEnabled="{Binding CanSaveOwnField}" />
+                                <TextBlock Text="{Binding OwnFieldTypeLabel}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}" />
+                                <ComboBox x:Name="OwnFieldTypeComboBox"
+                                          ItemsSource="{Binding OwnFieldTypeOptions}"
+                                          SelectedItem="{Binding OwnFieldSelectedTypeOption, Mode=TwoWay}"
+                                          IsEnabled="{Binding CanSaveOwnField}"
+                                          HorizontalAlignment="Stretch"
+                                          MinHeight="28" />
+                                <StackPanel IsVisible="{Binding OwnFieldIsEnum}" Spacing="4">
+                                  <TextBlock Text="{Binding OwnFieldEnumLabel}"
+                                             FontSize="{StaticResource DesignFontSizeSmall}"
+                                             Foreground="{DynamicResource DesignMutBrush}" />
+                                  <ComboBox x:Name="OwnFieldEnumComboBox"
+                                            ItemsSource="{Binding OwnFieldEnumOptions}"
+                                            SelectedItem="{Binding OwnFieldSelectedEnumOption, Mode=TwoWay}"
+                                            IsEnabled="{Binding CanSaveOwnField}"
+                                            HorizontalAlignment="Stretch"
+                                            MinHeight="28" />
+                                  <TextBlock x:Name="OwnFieldNoEnumsText"
+                                             Text="{Binding OwnFieldEnumRequiredText}"
+                                             IsVisible="{Binding OwnFieldShowNoEnums}"
+                                             FontSize="{StaticResource DesignFontSizeSmall}"
+                                             Foreground="{DynamicResource DesignRedBrush}"
+                                             TextWrapping="Wrap" />
+                                </StackPanel>
+                                <CheckBox x:Name="OwnFieldMultipleCheckBox"
+                                          IsChecked="{Binding OwnFieldMultipleDraft, Mode=TwoWay}"
+                                          Content="{Binding OwnFieldMultipleLabel}"
+                                          Foreground="{DynamicResource DesignTxBrush}"
+                                          IsEnabled="{Binding CanSaveOwnField}" />
+                                <CheckBox x:Name="OwnFieldRequiredCheckBox"
+                                          IsChecked="{Binding OwnFieldRequiredDraft, Mode=TwoWay}"
+                                          Content="{Binding OwnFieldRequiredLabel}"
+                                          Foreground="{DynamicResource DesignTxBrush}"
+                                          IsEnabled="{Binding CanSaveOwnField}" />
+                                <TextBlock Text="{Binding OwnFieldValueLabel}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}" />
+                                <TextBox x:Name="OwnFieldValueTextBox"
+                                         Classes="field-input"
+                                         IsVisible="{Binding OwnFieldUsesValueText}"
+                                         Text="{Binding OwnFieldValueDraft, Mode=TwoWay}"
+                                         PlaceholderText="{Binding OwnFieldValuePlaceholder}"
+                                         AcceptsReturn="{Binding OwnFieldValueAcceptsReturn}"
+                                         TextWrapping="Wrap"
+                                         MinHeight="32"
+                                         MaxHeight="140"
+                                         IsEnabled="{Binding CanSaveOwnField}" />
+                                <CheckBox x:Name="OwnFieldBoolCheckBox"
+                                          IsVisible="{Binding OwnFieldIsBool}"
+                                          IsChecked="{Binding OwnFieldBoolDraft, Mode=TwoWay}"
+                                          Content="{Binding OwnFieldBoolDisplay}"
+                                          Foreground="{DynamicResource DesignTxBrush}"
+                                          IsEnabled="{Binding CanSaveOwnField}" />
+                                <ComboBox x:Name="OwnFieldEnumValueComboBox"
+                                          IsVisible="{Binding OwnFieldIsSingleEnum}"
+                                          ItemsSource="{Binding OwnFieldEnumValueOptions}"
+                                          SelectedItem="{Binding OwnFieldSelectedEnumValueOption, Mode=TwoWay}"
+                                          IsEnabled="{Binding CanSaveOwnField}"
+                                          HorizontalAlignment="Stretch"
+                                          MinHeight="28" />
+                                <ItemsControl x:Name="OwnFieldEnumValueChoicesList"
+                                              IsVisible="{Binding OwnFieldIsMultipleEnum}"
+                                              ItemsSource="{Binding OwnFieldEnumValueChoices}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TaskFieldEnumChoice">
+                                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                Content="{Binding Name}"
+                                                Foreground="{DynamicResource DesignTxBrush}" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="OwnFieldValidationText"
+                                           IsVisible="{Binding HasOwnFieldValidationMessage}"
+                                           Text="{Binding OwnFieldValidationMessage}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignRedBrush}"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <Button x:Name="SaveOwnFieldButton"
+                                          Classes="comment-primary"
+                                          Command="{Binding SaveOwnFieldCommand}"
+                                          IsEnabled="{Binding CanSaveOwnField}"
+                                          Content="{Binding OwnFieldSaveLabel}" />
+                                  <Button x:Name="CancelOwnFieldButton"
+                                          Classes="comment-secondary"
+                                          Command="{Binding CancelOwnFieldEditCommand}"
+                                          IsEnabled="{Binding CanCancelOwnFieldEdit}"
+                                          Content="{Binding OwnFieldCancelLabel}" />
+                                </StackPanel>
+                              </StackPanel>
+                            </Border>
                             <Border x:Name="TaskFieldEditorPanel"
                                     Classes="field-editor-panel"
                                     IsVisible="{Binding IsEditingTaskField}"

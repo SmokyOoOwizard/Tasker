@@ -100,6 +100,14 @@ public interface ITaskerTaskDetailSource
         string version,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        TaskerTaskFieldChanges changes,
+        string version,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskDetails> UpdateTaskTypeAsync(
         string workspaceKey,
         Guid projectId,
@@ -565,6 +573,27 @@ public sealed class TaskerWorkspaceConnection :
     {
         var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
         var details = await client.UpdateTaskFieldsAsync(
+            workspaceKey,
+            projectId,
+            taskId,
+            changes,
+            version,
+            cancellationToken).ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+        return details;
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        TaskerTaskFieldChanges changes,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        var details = await client.UpdateTaskFieldChangesAsync(
             workspaceKey,
             projectId,
             taskId,

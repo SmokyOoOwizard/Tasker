@@ -87,6 +87,14 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         string version,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        TaskerTaskFieldChanges changes,
+        string version,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskDetails> UpdateTaskTypeAsync(
         string workspaceKey,
         Guid projectId,

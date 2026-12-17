@@ -126,6 +126,27 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private TaskFieldEditEnumOption? _fieldEditSelectedEnumOption;
     private string _taskFieldValidationMessage = string.Empty;
     private bool _isTaskFieldSaving;
+    private bool _isTaskFieldStructureSaving;
+    private Guid? _taskFieldDeleteTargetId;
+    private IReadOnlyList<TaskFieldCatalogOption> _addableTaskFields = [];
+    private bool _isEditingOwnField;
+    private Guid? _editingOwnFieldId;
+    private string _ownFieldNameDraft = string.Empty;
+    private string _ownFieldType = "string";
+    private bool _ownFieldMultipleDraft;
+    private bool _ownFieldRequiredDraft;
+    private Guid? _ownFieldEnumId;
+    private string _ownFieldValueDraft = string.Empty;
+    private bool _ownFieldBoolDraft;
+    private IReadOnlyList<TaskFieldTypeOption> _ownFieldTypeOptions = [];
+    private TaskFieldTypeOption? _ownFieldSelectedTypeOption;
+    private IReadOnlyList<TaskFieldEnumOption> _ownFieldEnumOptions = [];
+    private TaskFieldEnumOption? _ownFieldSelectedEnumOption;
+    private IReadOnlyList<TaskFieldEditEnumOption> _ownFieldEnumValueOptions = [];
+    private TaskFieldEditEnumOption? _ownFieldSelectedEnumValueOption;
+    private IReadOnlyList<TaskFieldEnumChoice> _ownFieldEnumValueChoices = [];
+    private string _ownFieldValidationMessage = string.Empty;
+    private bool _isOwnFieldSaving;
     private bool _isConfirmingTaskDelete;
     private bool _isTaskDeleting;
     private bool _isCreateTaskOpen;
@@ -324,6 +345,64 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(TaskFieldSaveLabel),
         nameof(TaskFieldClearLabel),
         nameof(TaskFieldCancelLabel),
+        nameof(ShowTaskCardFieldsSection),
+        nameof(TaskFieldsEmptyText),
+        nameof(ShowTaskFieldsEmpty),
+        nameof(AddTaskFieldLabel),
+        nameof(CreateOwnFieldLabel),
+        nameof(AddTaskFieldEmptyText),
+        nameof(AddableTaskFields),
+        nameof(CanManageTaskFields),
+        nameof(CanAddTaskField),
+        nameof(CanCreateOwnField),
+        nameof(HasPendingTaskFieldDelete),
+        nameof(TaskFieldDeleteTitle),
+        nameof(TaskFieldDeleteMessage),
+        nameof(TaskFieldDeleteConfirmLabel),
+        nameof(TaskFieldDeleteCancelLabel),
+        nameof(CanConfirmTaskFieldDelete),
+        nameof(CanCancelTaskFieldDelete),
+        nameof(IsTaskFieldStructureSaving),
+        nameof(IsEditingOwnField),
+        nameof(IsOwnFieldSaving),
+        nameof(OwnFieldEditHeading),
+        nameof(OwnFieldEditingExisting),
+        nameof(OwnFieldReplaceHint),
+        nameof(ShowOwnFieldReplaceHint),
+        nameof(OwnFieldNameLabel),
+        nameof(OwnFieldNameDraft),
+        nameof(OwnFieldTypeLabel),
+        nameof(OwnFieldTypeOptions),
+        nameof(OwnFieldSelectedTypeOption),
+        nameof(OwnFieldEnumLabel),
+        nameof(OwnFieldEnumOptions),
+        nameof(OwnFieldSelectedEnumOption),
+        nameof(OwnFieldShowNoEnums),
+        nameof(OwnFieldEnumRequiredText),
+        nameof(OwnFieldMultipleLabel),
+        nameof(OwnFieldMultipleDraft),
+        nameof(OwnFieldRequiredLabel),
+        nameof(OwnFieldRequiredDraft),
+        nameof(OwnFieldValueLabel),
+        nameof(OwnFieldValueDraft),
+        nameof(OwnFieldBoolDraft),
+        nameof(OwnFieldBoolDisplay),
+        nameof(OwnFieldIsEnum),
+        nameof(OwnFieldIsBool),
+        nameof(OwnFieldIsSingleEnum),
+        nameof(OwnFieldIsMultipleEnum),
+        nameof(OwnFieldUsesValueText),
+        nameof(OwnFieldValueAcceptsReturn),
+        nameof(OwnFieldValuePlaceholder),
+        nameof(OwnFieldEnumValueOptions),
+        nameof(OwnFieldSelectedEnumValueOption),
+        nameof(OwnFieldEnumValueChoices),
+        nameof(OwnFieldValidationMessage),
+        nameof(HasOwnFieldValidationMessage),
+        nameof(CanSaveOwnField),
+        nameof(CanCancelOwnFieldEdit),
+        nameof(OwnFieldSaveLabel),
+        nameof(OwnFieldCancelLabel),
         nameof(TaskDetailYesLabel),
         nameof(TaskDetailNoLabel),
         nameof(IsTaskDeleting),
@@ -1218,6 +1297,268 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string TaskFieldCancelLabel => T(L10nKeys.CommonCancel);
 
+    public string AddTaskFieldLabel => T(L10nKeys.TaskDetailAddField);
+
+    public string CreateOwnFieldLabel => T(L10nKeys.TaskDetailOwnField);
+
+    public string AddTaskFieldEmptyText => T(L10nKeys.TaskDetailAddFieldEmpty);
+
+    public string TaskFieldsEmptyText => T(L10nKeys.TaskDetailFieldsEmpty);
+
+    public IReadOnlyList<TaskFieldCatalogOption> AddableTaskFields => _addableTaskFields;
+
+    public bool ShowTaskCardFieldsSection => IsTaskCardReady;
+
+    public bool ShowTaskFieldsEmpty => IsTaskCardReady && _taskCardFieldEditors.Count == 0;
+
+    public bool IsTaskFieldStructureSaving => _isTaskFieldStructureSaving;
+
+    public bool CanManageTaskFields =>
+        IsTaskCardReady &&
+        !IsTaskCardMutating &&
+        _taskDetailSource is not null &&
+        _taskVocabulary is not null &&
+        !IsEditingTaskField &&
+        !IsEditingOwnField &&
+        _taskFieldDeleteTargetId is null &&
+        !IsTaskDeleteConfirmVisible &&
+        !HasPendingTaskTypeChange;
+
+    public bool CanAddTaskField => CanManageTaskFields && _addableTaskFields.Count > 0;
+
+    public bool CanCreateOwnField => CanManageTaskFields;
+
+    public bool HasPendingTaskFieldDelete =>
+        IsTaskCardReady && _taskFieldDeleteTargetId is Guid deleteId &&
+        _selectedTask?.FieldViews.Any(candidate => candidate.FieldId == deleteId &&
+            !string.Equals(candidate.Source, "type", StringComparison.OrdinalIgnoreCase)) == true;
+
+    public bool CanConfirmTaskFieldDelete => HasPendingTaskFieldDelete && !IsTaskCardMutating;
+
+    public bool CanCancelTaskFieldDelete => HasPendingTaskFieldDelete && !IsTaskCardMutating;
+
+    public string TaskFieldDeleteTitle => T(L10nKeys.TaskDetailFieldDeleteTitle);
+
+    public string TaskFieldDeleteMessage
+    {
+        get
+        {
+            var taskField = _taskFieldDeleteTargetId is Guid id
+                ? _selectedTask?.FieldViews.FirstOrDefault(candidate => candidate.FieldId == id)
+                : null;
+            return taskField is null
+                ? string.Empty
+                : string.Format(T(L10nKeys.TaskDetailFieldDeleteMessage), taskField.Name);
+        }
+    }
+
+    public string TaskFieldDeleteConfirmLabel => T(L10nKeys.TaskDetailRemove);
+
+    public string TaskFieldDeleteCancelLabel => T(L10nKeys.CommonCancel);
+
+    public bool IsEditingOwnField => IsTaskCardReady && _isEditingOwnField;
+
+    public bool IsOwnFieldSaving => _isOwnFieldSaving;
+
+    public bool OwnFieldEditingExisting => IsEditingOwnField && _editingOwnFieldId is not null;
+
+    public string OwnFieldEditHeading =>
+        _editingOwnFieldId is null ? T(L10nKeys.TaskDetailOwnFieldTitle) : T(L10nKeys.TaskDetailOwnFieldEditTitle);
+
+    public string OwnFieldReplaceHint => T(L10nKeys.TaskDetailOwnFieldReplaceHint);
+
+    public bool ShowOwnFieldReplaceHint => OwnFieldEditingExisting;
+
+    public string OwnFieldNameLabel => T(L10nKeys.TaskDetailFieldName);
+
+    public string OwnFieldTypeLabel => T(L10nKeys.TaskDetailFieldType);
+
+    public string OwnFieldEnumLabel => T(L10nKeys.TaskDetailEnumPick);
+
+    public string OwnFieldValueLabel => T(L10nKeys.TaskDetailValue);
+
+    public string OwnFieldMultipleLabel => T(L10nKeys.SettingsFieldMultiple);
+
+    public string OwnFieldRequiredLabel => T(L10nKeys.TaskDetailRequired);
+
+    public string OwnFieldEnumRequiredText => T(L10nKeys.SettingsFieldEnumRequired);
+
+    public string OwnFieldSaveLabel => T(L10nKeys.CommonSave);
+
+    public string OwnFieldCancelLabel => T(L10nKeys.CommonCancel);
+
+    public string OwnFieldNameDraft
+    {
+        get => _ownFieldNameDraft;
+        set
+        {
+            if (SetProperty(ref _ownFieldNameDraft, value ?? string.Empty))
+            {
+                ClearOwnFieldValidation();
+            }
+        }
+    }
+
+    public IReadOnlyList<TaskFieldTypeOption> OwnFieldTypeOptions => _ownFieldTypeOptions;
+
+    public TaskFieldTypeOption? OwnFieldSelectedTypeOption
+    {
+        get => _ownFieldSelectedTypeOption;
+        set
+        {
+            if (!SetProperty(ref _ownFieldSelectedTypeOption, value) || value is null)
+            {
+                return;
+            }
+
+            if (string.Equals(_ownFieldType, value.Value, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _ownFieldType = value.Value;
+            ResetOwnFieldValueInputs();
+            if (_ownFieldType == "enum")
+            {
+                RefreshOwnFieldEnumValueInputs();
+            }
+
+            ClearOwnFieldValidation();
+            NotifyTaskCardChanged();
+        }
+    }
+
+    public IReadOnlyList<TaskFieldEnumOption> OwnFieldEnumOptions => _ownFieldEnumOptions;
+
+    public TaskFieldEnumOption? OwnFieldSelectedEnumOption
+    {
+        get => _ownFieldSelectedEnumOption;
+        set
+        {
+            if (!SetProperty(ref _ownFieldSelectedEnumOption, value))
+            {
+                return;
+            }
+
+            if (value is null || _ownFieldEnumId == value.Id)
+            {
+                return;
+            }
+
+            _ownFieldEnumId = value.Id;
+            RefreshOwnFieldEnumValueInputs();
+            ClearOwnFieldValidation();
+            NotifyTaskCardChanged();
+        }
+    }
+
+    public bool OwnFieldShowNoEnums => IsEditingOwnField && OwnFieldIsEnum && _ownFieldEnumOptions.Count == 0;
+
+    public bool OwnFieldMultipleDraft
+    {
+        get => _ownFieldMultipleDraft;
+        set
+        {
+            if (!SetProperty(ref _ownFieldMultipleDraft, value))
+            {
+                return;
+            }
+
+            ResetOwnFieldValueInputs();
+            if (_ownFieldType == "enum")
+            {
+                RefreshOwnFieldEnumValueInputs();
+            }
+
+            ClearOwnFieldValidation();
+            NotifyTaskCardChanged();
+        }
+    }
+
+    public bool OwnFieldRequiredDraft
+    {
+        get => _ownFieldRequiredDraft;
+        set
+        {
+            if (SetProperty(ref _ownFieldRequiredDraft, value))
+            {
+                ClearOwnFieldValidation();
+            }
+        }
+    }
+
+    public bool OwnFieldIsEnum => _ownFieldType == "enum";
+
+    public bool OwnFieldIsBool => _ownFieldType == "bool" && !_ownFieldMultipleDraft;
+
+    public bool OwnFieldIsSingleEnum => OwnFieldIsEnum && !_ownFieldMultipleDraft;
+
+    public bool OwnFieldIsMultipleEnum => OwnFieldIsEnum && _ownFieldMultipleDraft;
+
+    public bool OwnFieldUsesValueText => OwnFieldIsEnum
+        ? false
+        : _ownFieldType != "bool" || _ownFieldMultipleDraft;
+
+    public bool OwnFieldValueAcceptsReturn => _ownFieldMultipleDraft || _ownFieldType == "string";
+
+    public string OwnFieldValuePlaceholder => _ownFieldType switch
+    {
+        "date" => "yyyy-MM-dd",
+        "bool" => "true / false",
+        _ => T(L10nKeys.TaskDetailValue),
+    };
+
+    public string OwnFieldValueDraft
+    {
+        get => _ownFieldValueDraft;
+        set
+        {
+            if (SetProperty(ref _ownFieldValueDraft, value ?? string.Empty))
+            {
+                ClearOwnFieldValidation();
+            }
+        }
+    }
+
+    public bool OwnFieldBoolDraft
+    {
+        get => _ownFieldBoolDraft;
+        set
+        {
+            if (SetProperty(ref _ownFieldBoolDraft, value))
+            {
+                OnPropertyChanged(nameof(OwnFieldBoolDisplay));
+                ClearOwnFieldValidation();
+            }
+        }
+    }
+
+    public string OwnFieldBoolDisplay => _ownFieldBoolDraft ? T(L10nKeys.TaskDetailYes) : T(L10nKeys.TaskDetailNo);
+
+    public IReadOnlyList<TaskFieldEditEnumOption> OwnFieldEnumValueOptions => _ownFieldEnumValueOptions;
+
+    public TaskFieldEditEnumOption? OwnFieldSelectedEnumValueOption
+    {
+        get => _ownFieldSelectedEnumValueOption;
+        set
+        {
+            if (SetProperty(ref _ownFieldSelectedEnumValueOption, value))
+            {
+                ClearOwnFieldValidation();
+            }
+        }
+    }
+
+    public IReadOnlyList<TaskFieldEnumChoice> OwnFieldEnumValueChoices => _ownFieldEnumValueChoices;
+
+    public string OwnFieldValidationMessage => _ownFieldValidationMessage;
+
+    public bool HasOwnFieldValidationMessage => _ownFieldValidationMessage.Length > 0;
+
+    public bool CanSaveOwnField => IsEditingOwnField && !_isOwnFieldSaving;
+
+    public bool CanCancelOwnFieldEdit => IsEditingOwnField && !_isOwnFieldSaving;
+
     public string TaskDetailYesLabel => T(L10nKeys.TaskDetailYes);
 
     public string TaskDetailNoLabel => T(L10nKeys.TaskDetailNo);
@@ -1252,7 +1593,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string TaskDeleteBusyText => T(L10nKeys.TaskListLoading);
 
     private bool IsTaskCardMutating =>
-        _isTaskStatusUpdating || _isTaskContentSaving || _isTaskFieldSaving || _isTaskTypeUpdating || _isTaskDeleting;
+        _isTaskStatusUpdating || _isTaskContentSaving || _isTaskFieldSaving || _isTaskTypeUpdating || _isTaskDeleting ||
+        _isTaskFieldStructureSaving || _isOwnFieldSaving;
 
     public bool IsCreateTaskOpen => _isCreateTaskOpen;
 
@@ -3275,7 +3617,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     [RelayCommand]
     private void BeginTaskFieldEdit(TaskCardFieldEditorItem? item)
     {
-        if (item is null || !IsTaskCardReady || IsTaskCardMutating || _selectedTask is not { } details)
+        if (item is null ||
+            !IsTaskCardReady ||
+            IsTaskCardMutating ||
+            _isEditingOwnField ||
+            HasPendingTaskFieldDelete ||
+            _selectedTask is not { } details)
         {
             return;
         }
@@ -3357,6 +3704,373 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     }
 
     [RelayCommand]
+    private async Task AddTaskFieldAsync(TaskFieldCatalogOption? option)
+    {
+        if (option is null ||
+            !CanManageTaskFields ||
+            _selectedTask is not { } details ||
+            details.FieldViews.Any(field => field.FieldId == option.Id) ||
+            _snapshot?.WorkspaceKey is not { } workspaceKey ||
+            _snapshot.SelectedProject?.Id is not { } projectId ||
+            _taskDetailSource is not { } source)
+        {
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskFieldStructureSaving = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            var updated = await source.UpdateTaskFieldChangesAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                new TaskerTaskFieldChanges(AddFields: [option.Id]),
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _isTaskFieldStructureSaving = false;
+            PopulateTaskCard(updated);
+            await RefreshNowAsync(refreshBoard: true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await RefreshTaskCardAfterFieldConflictAsync(workspaceKey, projectId, taskId);
+            if (_selectedTaskId == taskId)
+            {
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            _isTaskFieldStructureSaving = false;
+            if (_selectedTaskId == taskId)
+            {
+                RebuildTaskCardVocabularyState();
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void BeginCreateOwnField()
+    {
+        if (!CanManageTaskFields)
+        {
+            return;
+        }
+
+        BeginOwnFieldForm(editingField: null);
+    }
+
+    [RelayCommand]
+    private void BeginEditOwnField(TaskCardFieldEditorItem? item)
+    {
+        if (item is null || !CanManageTaskFields || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var field = details.FieldViews.FirstOrDefault(candidate => candidate.FieldId == item.FieldId);
+        if (field is null || !string.Equals(field.Source, "own", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        BeginOwnFieldForm(field);
+    }
+
+    [RelayCommand]
+    private void CancelOwnFieldEdit()
+    {
+        if (_isOwnFieldSaving)
+        {
+            return;
+        }
+
+        ClearOwnFieldFormState();
+        RebuildTaskCardVocabularyState();
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task SaveOwnFieldAsync()
+    {
+        if (!IsTaskCardReady ||
+            !_isEditingOwnField ||
+            _isOwnFieldSaving ||
+            _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        if (!TryBuildOwnField(out var newOwnField, out var validation))
+        {
+            _ownFieldValidationMessage = validation;
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        if (_snapshot?.WorkspaceKey is not { } workspaceKey ||
+            _snapshot.SelectedProject?.Id is not { } projectId ||
+            _taskDetailSource is not { } source)
+        {
+            return;
+        }
+
+        _ownFieldValidationMessage = string.Empty;
+        var taskId = details.Id;
+        var editingId = _editingOwnFieldId;
+        TaskerTaskFieldChanges changes;
+        if (editingId is Guid oldId &&
+            details.FieldViews.FirstOrDefault(field => field.FieldId == oldId) is { } existing &&
+            string.Equals(existing.Source, "own", StringComparison.OrdinalIgnoreCase))
+        {
+            var oldValues = existing.Values;
+            var newValues = newOwnField.Values ?? [];
+            var definitionSame =
+                string.Equals(existing.Name, newOwnField.Name, StringComparison.Ordinal) &&
+                string.Equals(existing.Type, newOwnField.Type, StringComparison.Ordinal) &&
+                existing.Multiple == newOwnField.Multiple &&
+                existing.Required == newOwnField.Required &&
+                existing.EnumId == newOwnField.EnumId;
+            if (definitionSame)
+            {
+                var comparer = existing.Type == "enum" ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+                if (oldValues.SequenceEqual(newValues, comparer))
+                {
+                    ClearOwnFieldFormState();
+                    RebuildTaskCardVocabularyState();
+                    NotifyTaskCardChanged();
+                    return;
+                }
+
+                changes = new TaskerTaskFieldChanges(
+                    Values: [new TaskerTaskFieldChange(oldId, newValues)]);
+            }
+            else
+            {
+                changes = new TaskerTaskFieldChanges(
+                    NewOwnFields: [newOwnField],
+                    RemoveFields: [oldId]);
+            }
+        }
+        else
+        {
+            changes = new TaskerTaskFieldChanges(NewOwnFields: [newOwnField]);
+        }
+
+        _isOwnFieldSaving = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            var updated = await source.UpdateTaskFieldChangesAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                changes,
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _isOwnFieldSaving = false;
+            ClearOwnFieldFormState();
+            PopulateTaskCard(updated);
+            await RefreshNowAsync(refreshBoard: true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await RefreshTaskCardAfterFieldConflictAsync(workspaceKey, projectId, taskId);
+            if (_selectedTaskId == taskId)
+            {
+                if (_editingOwnFieldId is Guid editingAfterConflict &&
+                    _selectedTask?.FieldViews.FirstOrDefault(field =>
+                        field.FieldId == editingAfterConflict &&
+                        string.Equals(field.Source, "own", StringComparison.OrdinalIgnoreCase)) is null)
+                {
+                    _editingOwnFieldId = null;
+                }
+
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            _isOwnFieldSaving = false;
+            if (_selectedTaskId == taskId)
+            {
+                RebuildTaskCardVocabularyState();
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void RequestTaskFieldDelete(TaskCardFieldEditorItem? item)
+    {
+        if (item is null || !CanManageTaskFields || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var field = details.FieldViews.FirstOrDefault(candidate => candidate.FieldId == item.FieldId);
+        if (field is null || string.Equals(field.Source, "type", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _pendingTaskTypeId = null;
+        _taskTypeStatusChoices = [];
+        _taskFieldDeleteTargetId = field.FieldId;
+        _taskCardActionMessage = string.Empty;
+        RebuildTaskCardVocabularyState();
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelTaskFieldDelete()
+    {
+        if (_isTaskFieldStructureSaving)
+        {
+            return;
+        }
+
+        _taskFieldDeleteTargetId = null;
+        RebuildTaskCardVocabularyState();
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task ConfirmTaskFieldDeleteAsync()
+    {
+        if (!IsTaskCardReady ||
+            IsTaskCardMutating ||
+            _taskFieldDeleteTargetId is not Guid fieldId ||
+            _selectedTask is not { } details ||
+            _snapshot?.WorkspaceKey is not { } workspaceKey ||
+            _snapshot.SelectedProject?.Id is not { } projectId ||
+            _taskDetailSource is not { } source)
+        {
+            return;
+        }
+
+        var field = details.FieldViews.FirstOrDefault(candidate => candidate.FieldId == fieldId);
+        if (field is null || string.Equals(field.Source, "type", StringComparison.OrdinalIgnoreCase))
+        {
+            _taskFieldDeleteTargetId = null;
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskFieldStructureSaving = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            var updated = await source.UpdateTaskFieldChangesAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                new TaskerTaskFieldChanges(RemoveFields: [fieldId]),
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _isTaskFieldStructureSaving = false;
+            _taskFieldDeleteTargetId = null;
+            PopulateTaskCard(updated);
+            await RefreshNowAsync(refreshBoard: true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await RefreshTaskCardAfterFieldConflictAsync(workspaceKey, projectId, taskId);
+            if (_selectedTaskId == taskId)
+            {
+                if (_selectedTask?.FieldViews.Any(candidate => candidate.FieldId == fieldId) != true)
+                {
+                    _taskFieldDeleteTargetId = null;
+                }
+
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            _isTaskFieldStructureSaving = false;
+            if (_selectedTaskId == taskId)
+            {
+                RebuildTaskCardVocabularyState();
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
     private async Task ChangeTaskTypeAsync(TaskTypeOption? option)
     {
         if (option is null || option.IsCurrent || !IsTaskCardReady || IsTaskCardMutating ||
@@ -3370,6 +4084,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             return;
         }
 
+        ClearOwnFieldFormState();
+        _taskFieldDeleteTargetId = null;
+        RebuildTaskCardVocabularyState();
         var allowedStatuses = StatusesForType(target.Id);
         if (allowedStatuses.Any(status => status.Id == details.StatusId))
         {
@@ -3439,8 +4156,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         _pendingTaskTypeId = null;
         _taskTypeStatusChoices = [];
+        ClearOwnFieldFormState();
+        _taskFieldDeleteTargetId = null;
         _isConfirmingTaskDelete = true;
         _taskCardActionMessage = string.Empty;
+        RebuildTaskCardVocabularyState();
         NotifyTaskCardChanged();
     }
 
@@ -6042,6 +6762,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _isTaskTypeUpdating = false;
         ClearTaskFieldEditState();
         _isTaskFieldSaving = false;
+        ResetOwnFieldFormState();
+        _isTaskFieldStructureSaving = false;
+        _taskFieldDeleteTargetId = null;
+        _addableTaskFields = [];
         _isConfirmingTaskDelete = false;
         _isTaskDeleting = false;
         ResetTaskComments();
@@ -6570,11 +7294,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 RefreshTaskFieldEditEnumOptions(initializeFromField: !hasCurrentSelection);
             }
         }
+
+        RebuildTaskFieldManagementOptions(detail);
     }
 
     private TaskCardFieldEditorItem BuildTaskFieldEditorItem(TaskerTaskFieldView field)
     {
-        var canEdit = CanEditTaskField(field);
+        var canEdit = CanEditTaskField(field) &&
+                      !_isEditingOwnField &&
+                      !HasPendingTaskFieldDelete &&
+                      !HasPendingTaskTypeChange;
+        var canManage = CanManageTaskFields;
+        var isOwn = string.Equals(field.Source, "own", StringComparison.OrdinalIgnoreCase);
         return new TaskCardFieldEditorItem
         {
             FieldId = field.FieldId,
@@ -6587,6 +7318,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             CanEdit = canEdit,
             IsSelected = _editingFieldId == field.FieldId,
             EditCommand = canEdit ? BeginTaskFieldEditCommand : null,
+            Source = field.Source,
+            CanEditDefinition = canManage && isOwn,
+            CanRemove = canManage && !string.Equals(field.Source, "type", StringComparison.OrdinalIgnoreCase),
+            EditDefinitionLabel = T(L10nKeys.TaskDetailOwnFieldEdit),
+            RemoveLabel = T(L10nKeys.TaskDetailFieldRemove),
+            EditDefinitionCommand = BeginEditOwnFieldCommand,
+            RemoveCommand = RequestTaskFieldDeleteCommand,
         };
     }
 
@@ -6720,6 +7458,348 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskFieldValidationMessage = string.Empty;
         OnPropertyChanged(nameof(TaskFieldValidationMessage));
         OnPropertyChanged(nameof(HasTaskFieldValidationMessage));
+    }
+
+    private void BeginOwnFieldForm(TaskerTaskFieldView? editingField)
+    {
+        _pendingTaskTypeId = null;
+        _taskTypeStatusChoices = [];
+        _isConfirmingTaskDelete = false;
+        _taskFieldDeleteTargetId = null;
+        ClearTaskFieldEditState();
+        _isEditingOwnField = true;
+        _editingOwnFieldId = editingField?.FieldId;
+        _ownFieldValidationMessage = string.Empty;
+        _taskCardActionMessage = string.Empty;
+        _ownFieldNameDraft = editingField?.Name ?? string.Empty;
+        _ownFieldType = editingField?.Type ?? "string";
+        _ownFieldMultipleDraft = editingField?.Multiple ?? false;
+        _ownFieldRequiredDraft = editingField?.Required ?? false;
+        _ownFieldEnumId = editingField?.EnumId;
+        ResetOwnFieldValueInputs();
+        RebuildTaskCardVocabularyState();
+        if (editingField is not null)
+        {
+            if (editingField.Type == "enum")
+            {
+                RefreshOwnFieldEnumValueInputs(editingField.Values);
+            }
+            else if (editingField.Type == "bool" && !editingField.Multiple)
+            {
+                _ownFieldBoolDraft = editingField.Values.Any(value =>
+                    string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                _ownFieldValueDraft = string.Join("\n", editingField.Values);
+            }
+        }
+
+        NotifyTaskCardChanged();
+    }
+
+    private void ClearOwnFieldFormState()
+    {
+        _isEditingOwnField = false;
+        _editingOwnFieldId = null;
+        _ownFieldNameDraft = string.Empty;
+        _ownFieldType = "string";
+        _ownFieldMultipleDraft = false;
+        _ownFieldRequiredDraft = false;
+        _ownFieldEnumId = null;
+        _ownFieldValidationMessage = string.Empty;
+        ResetOwnFieldValueInputs();
+    }
+
+    private void ResetOwnFieldFormState()
+    {
+        ClearOwnFieldFormState();
+        _isOwnFieldSaving = false;
+        _ownFieldSelectedTypeOption = null;
+        _ownFieldSelectedEnumOption = null;
+        _ownFieldTypeOptions = [];
+        _ownFieldEnumOptions = [];
+    }
+
+    private void ResetOwnFieldValueInputs()
+    {
+        _ownFieldValueDraft = string.Empty;
+        _ownFieldBoolDraft = false;
+        _ownFieldEnumValueOptions = [];
+        _ownFieldSelectedEnumValueOption = null;
+        _ownFieldEnumValueChoices = [];
+    }
+
+    private void ClearOwnFieldValidation()
+    {
+        if (_ownFieldValidationMessage.Length == 0)
+        {
+            return;
+        }
+
+        _ownFieldValidationMessage = string.Empty;
+        OnPropertyChanged(nameof(OwnFieldValidationMessage));
+        OnPropertyChanged(nameof(HasOwnFieldValidationMessage));
+    }
+
+    private void RebuildOwnFieldOptions()
+    {
+        _ownFieldTypeOptions =
+        [
+            new TaskFieldTypeOption("string", FieldTypeLabel("string", false)),
+            new TaskFieldTypeOption("int", FieldTypeLabel("int", false)),
+            new TaskFieldTypeOption("float", FieldTypeLabel("float", false)),
+            new TaskFieldTypeOption("bool", FieldTypeLabel("bool", false)),
+            new TaskFieldTypeOption("date", FieldTypeLabel("date", false)),
+            new TaskFieldTypeOption("enum", FieldTypeLabel("enum", false)),
+        ];
+        var selectedType = _ownFieldTypeOptions.FirstOrDefault(option => option.Value == _ownFieldType) ??
+                           _ownFieldTypeOptions[0];
+        _ownFieldType = selectedType.Value;
+        _ownFieldSelectedTypeOption = selectedType;
+        _ownFieldEnumOptions = (_taskVocabulary?.Enums ?? [])
+            .Select(definition => new TaskFieldEnumOption(definition.Id, definition.Name))
+            .ToArray();
+        _ownFieldSelectedEnumOption = _ownFieldEnumOptions.FirstOrDefault(option => option.Id == _ownFieldEnumId);
+        if (_ownFieldType == "enum")
+        {
+            RefreshOwnFieldEnumValueInputs();
+        }
+    }
+
+    private void RefreshOwnFieldEnumValueInputs(IReadOnlyList<string>? initialValues = null)
+    {
+        if (_ownFieldType != "enum" ||
+            _ownFieldEnumId is not Guid enumId ||
+            _taskVocabulary?.Enums.FirstOrDefault(definition => definition.Id == enumId) is not { } enumeration ||
+            enumeration.Values.Count == 0)
+        {
+            _ownFieldEnumValueOptions = [];
+            _ownFieldSelectedEnumValueOption = null;
+            _ownFieldEnumValueChoices = [];
+            return;
+        }
+
+        if (_ownFieldMultipleDraft)
+        {
+            var selected = initialValues is not null
+                ? initialValues.ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : _ownFieldEnumValueChoices
+                    .Where(choice => choice.IsSelected)
+                    .Select(choice => choice.Value)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _ownFieldEnumValueChoices = enumeration.Values
+                .Select(value => new TaskFieldEnumChoice(
+                    value.Id.ToString("D"),
+                    value.Name,
+                    selected.Contains(value.Id.ToString("D"))))
+                .ToArray();
+            _ownFieldEnumValueOptions = [];
+            _ownFieldSelectedEnumValueOption = null;
+        }
+        else
+        {
+            var current = initialValues is not null
+                ? initialValues.FirstOrDefault()
+                : _ownFieldSelectedEnumValueOption?.Value;
+            var options = new List<TaskFieldEditEnumOption>
+            {
+                new(string.Empty, T(L10nKeys.TaskDetailClear)),
+            };
+            options.AddRange(enumeration.Values.Select(value =>
+                new TaskFieldEditEnumOption(value.Id.ToString("D"), value.Name)));
+            _ownFieldEnumValueOptions = options;
+            _ownFieldSelectedEnumValueOption = options.FirstOrDefault(option =>
+                string.Equals(option.Value, current, StringComparison.OrdinalIgnoreCase)) ?? options[0];
+            _ownFieldEnumValueChoices = [];
+        }
+    }
+
+    private bool TryBuildOwnField(out TaskerNewOwnField draft, out string validation)
+    {
+        draft = null!;
+        validation = string.Empty;
+        var name = _ownFieldNameDraft.Trim();
+        if (name.Length == 0)
+        {
+            validation = string.Format(
+                T(L10nKeys.ErrorValidationRequired),
+                T(L10nKeys.ErrorLabelFieldName));
+            return false;
+        }
+
+        if (name.Length > 100 ||
+            !name.All(c => char.IsLetterOrDigit(c) ||
+                           char.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark))
+        {
+            validation = T(L10nKeys.SettingsFieldNameInvalid);
+            return false;
+        }
+
+        if (_ownFieldType is not ("string" or "int" or "float" or "bool" or "date" or "enum"))
+        {
+            validation = T(L10nKeys.TaskDetailInvalid);
+            return false;
+        }
+
+        if (_selectedTask?.FieldViews.Any(field =>
+                field.FieldId != _editingOwnFieldId &&
+                string.Equals(field.Name, name, StringComparison.OrdinalIgnoreCase)) == true)
+        {
+            validation = T(L10nKeys.SettingsFieldNameTaken);
+            return false;
+        }
+
+        Guid? enumId = null;
+        if (_ownFieldType == "enum")
+        {
+            if (_ownFieldEnumId is not Guid selectedEnumId ||
+                _taskVocabulary?.Enums.FirstOrDefault(definition => definition.Id == selectedEnumId) is null)
+            {
+                validation = T(L10nKeys.SettingsFieldEnumRequired);
+                return false;
+            }
+
+            enumId = selectedEnumId;
+        }
+
+        if (!TryBuildOwnFieldValues(
+                _ownFieldType,
+                _ownFieldMultipleDraft,
+                _ownFieldRequiredDraft,
+                out var values,
+                out validation))
+        {
+            return false;
+        }
+
+        draft = new TaskerNewOwnField(
+            name,
+            _ownFieldType,
+            values,
+            _ownFieldRequiredDraft,
+            _ownFieldMultipleDraft,
+            enumId);
+        return true;
+    }
+
+    private bool TryBuildOwnFieldValues(
+        string type,
+        bool multiple,
+        bool required,
+        out string[] values,
+        out string validation)
+    {
+        validation = string.Empty;
+        values = [];
+        if (type == "enum")
+        {
+            if (multiple)
+            {
+                values = _ownFieldEnumValueChoices
+                    .Where(choice => choice.IsSelected)
+                    .Select(choice => choice.Value)
+                    .ToArray();
+            }
+            else
+            {
+                var selected = _ownFieldSelectedEnumValueOption?.Value ?? string.Empty;
+                values = selected.Length == 0 ? [] : [selected];
+            }
+        }
+        else if (type == "bool" && !multiple)
+        {
+            values = [_ownFieldBoolDraft ? "true" : "false"];
+        }
+        else
+        {
+            var raw = _ownFieldValueDraft ?? string.Empty;
+            if (multiple)
+            {
+                var result = new List<string>();
+                foreach (var line in raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+                {
+                    var text = line.Trim();
+                    if (text.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (!TryNormalizeFieldValue(type, text, out var normalized))
+                    {
+                        validation = T(L10nKeys.TaskDetailInvalid);
+                        return false;
+                    }
+
+                    result.Add(normalized);
+                }
+
+                values = result.ToArray();
+            }
+            else
+            {
+                var single = raw.Trim();
+                if (single.Length == 0)
+                {
+                    values = [];
+                }
+                else if (!TryNormalizeFieldValue(type, single, out var normalized))
+                {
+                    validation = T(L10nKeys.TaskDetailInvalid);
+                    return false;
+                }
+                else
+                {
+                    values = [normalized];
+                }
+            }
+        }
+
+        if (required && values.Length == 0)
+        {
+            validation = T(L10nKeys.TaskDetailRequired);
+            values = [];
+            return false;
+        }
+
+        return true;
+    }
+
+    private void RebuildTaskFieldManagementOptions(TaskerTaskDetails detail)
+    {
+        _addableTaskFields = (_taskVocabulary?.Fields ?? [])
+            .Where(definition =>
+                detail.FieldViews.All(field => field.FieldId != definition.Id) &&
+                detail.FieldViews.All(field => !string.Equals(field.Name, definition.Name, StringComparison.OrdinalIgnoreCase)))
+            .Select(definition => new TaskFieldCatalogOption(
+                definition.Id,
+                definition.Name,
+                FieldTypeLabel(definition.Type, definition.Multiple)))
+            .ToArray();
+        RebuildOwnFieldOptions();
+    }
+
+    private async Task RefreshTaskCardAfterFieldConflictAsync(string workspaceKey, Guid projectId, Guid taskId)
+    {
+        if (_taskDetailSource is not { } source || _selectedTaskId != taskId)
+        {
+            return;
+        }
+
+        try
+        {
+            var refreshed = await source.GetTaskAsync(workspaceKey, projectId, taskId, CancellationToken.None);
+            if (refreshed is not null && _selectedTaskId == taskId && _taskCardProjectId == projectId)
+            {
+                PopulateTaskCard(refreshed);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private bool TryBuildTaskFieldValues(
@@ -7520,6 +8600,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             if (_selectedTaskId == taskId)
             {
                 _isTaskFieldSaving = false;
+                RebuildTaskCardVocabularyState();
                 NotifyTaskCardChanged();
             }
         }

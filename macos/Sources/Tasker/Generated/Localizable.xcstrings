@@ -14148,6 +14148,23 @@
         }
       }
     },
+    "taskDetail.addFieldEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All catalog fields are already added"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все поля каталога уже добавлены"
+          }
+        }
+      }
+    },
     "taskDetail.addValue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15003,6 +15020,40 @@
         }
       }
     },
+    "taskDetail.fieldDeleteMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Field “%@” and its values will be removed from the task."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поле «%@» и его значения будут убраны из задачи."
+          }
+        }
+      }
+    },
+    "taskDetail.fieldDeleteTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the field?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать поле?"
+          }
+        }
+      }
+    },
     "taskDetail.fieldName" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15050,6 +15101,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тип поля"
+          }
+        }
+      }
+    },
+    "taskDetail.fieldsEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fields yet — add one from the catalog or create a custom field."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полей пока нет — добавьте из каталога или создайте своё."
           }
         }
       }
@@ -15407,6 +15475,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Своё поле…"
+          }
+        }
+      }
+    },
+    "taskDetail.ownFieldEdit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit custom field…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить своё поле…"
+          }
+        }
+      }
+    },
+    "taskDetail.ownFieldEditTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit custom field"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить своё поле"
+          }
+        }
+      }
+    },
+    "taskDetail.ownFieldReplaceHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The definition will change: the field is replaced by a new one (new id); values carry over when they fit the new type."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Определение изменится: поле будет заменено новым (новый id); значения переносятся, если подходят новому типу."
           }
         }
       }

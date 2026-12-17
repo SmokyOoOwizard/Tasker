@@ -1954,6 +1954,664 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Catalog_field_can_be_added_and_extra_field_removed_with_confirmation()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var typeFieldId = Guid.NewGuid();
+        var noteId = Guid.NewGuid();
+        var tagsId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(typeId, "Task", Guid.NewGuid(), [typeFieldId])],
+            [
+                new TaskerFieldDefinition(typeFieldId, "Summary", "string", false, null),
+                new TaskerFieldDefinition(noteId, "Note", "string", false, null),
+                new TaskerFieldDefinition(tagsId, "Tags", "string", true, null),
+            ],
+            []);
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(typeFieldId, "Summary", "string", false, true, "type", ["Keep"], ["Keep"]),
+                new TaskerTaskFieldView(noteId, "Note", "string", false, false, "extra", ["old"], ["old"]),
+            ],
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateFieldChanges = (_, changes, _) =>
+            {
+                currentDetails = ApplyFieldChanges(currentDetails, changes, vocabulary);
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        TaskCardFieldEditorItem Item(Guid id) =>
+            vm.TaskCardFieldEditors.Single(item => item.FieldId == id);
+
+        Assert.True(vm.CanManageTaskFields);
+        Assert.True(vm.CanAddTaskField);
+        var addable = Assert.Single(vm.AddableTaskFields);
+        Assert.Equal(tagsId, addable.Id);
+        Assert.Equal("Tags", addable.Name);
+        Assert.False(Item(typeFieldId).CanRemove);
+        Assert.False(Item(typeFieldId).CanEditDefinition);
+        Assert.True(Item(noteId).CanRemove);
+        Assert.False(Item(noteId).CanEditDefinition);
+        Assert.False(Item(typeFieldId).CanEditDefinition);
+
+        vm.RequestTaskFieldDeleteCommand.Execute(Item(typeFieldId));
+        Assert.False(vm.HasPendingTaskFieldDelete);
+        Assert.Empty(source.FieldChangesUpdates);
+
+        await vm.AddTaskFieldCommand.ExecuteAsync(addable);
+
+        var add = Assert.Single(source.FieldChangesUpdates);
+        Assert.Equal([tagsId], add.Changes.AddFields!);
+        Assert.Null(add.Changes.RemoveFields);
+        Assert.Null(add.Changes.NewOwnFields);
+        Assert.Equal("v1", add.Version);
+        Assert.Equal("v2", currentDetails.Version);
+        Assert.Empty(vm.AddableTaskFields);
+        Assert.False(vm.CanAddTaskField);
+        Assert.True(vm.CanManageTaskFields);
+        var tags = Item(tagsId);
+        Assert.Equal("Tags", tags.Name);
+        Assert.Equal("extra", tags.Source);
+        Assert.True(tags.CanRemove);
+        Assert.Equal(string.Empty, vm.TaskCardActionMessage);
+        Assert.False(vm.IsTaskFieldStructureSaving);
+
+        vm.RequestTaskFieldDeleteCommand.Execute(Item(tagsId));
+        Assert.True(vm.HasPendingTaskFieldDelete);
+        Assert.Contains("Tags", vm.TaskFieldDeleteMessage);
+        Assert.True(vm.CanConfirmTaskFieldDelete);
+        vm.CancelTaskFieldDeleteCommand.Execute(null);
+        Assert.False(vm.HasPendingTaskFieldDelete);
+        Assert.Single(source.FieldChangesUpdates);
+        Assert.NotNull(Item(tagsId));
+
+        vm.RequestTaskFieldDeleteCommand.Execute(Item(tagsId));
+        await vm.ConfirmTaskFieldDeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, source.FieldChangesUpdates.Count);
+        var remove = source.FieldChangesUpdates[1];
+        Assert.Equal([tagsId], remove.Changes.RemoveFields!);
+        Assert.Null(remove.Changes.AddFields);
+        Assert.Equal("v2", remove.Version);
+        Assert.False(vm.HasPendingTaskFieldDelete);
+        Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.FieldId == tagsId);
+        Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == typeFieldId);
+        Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == noteId);
+        Assert.Equal("v3", currentDetails.Version);
+        Assert.Equal(string.Empty, vm.TaskCardActionMessage);
+        Assert.False(vm.IsTaskFieldStructureSaving);
+        Assert.Empty(source.FieldUpdates);
+    }
+
+    [Fact]
+    public async Task Adding_and_removing_a_field_handles_api_errors_and_conflict_with_fresh_version()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var typeFieldId = Guid.NewGuid();
+        var tagsId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(typeId, "Task", Guid.NewGuid(), [typeFieldId])],
+            [
+                new TaskerFieldDefinition(typeFieldId, "Summary", "string", false, null),
+                new TaskerFieldDefinition(tagsId, "Tags", "string", true, null),
+            ],
+            []);
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(typeFieldId, "Summary", "string", false, true, "type", ["Keep"], ["Keep"]),
+            ],
+        };
+        var mode = "add-error";
+        var versions = new List<string>();
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateFieldChanges = (_, changes, version) =>
+            {
+                versions.Add(version);
+                if (changes.AddFields is not null)
+                {
+                    if (mode == "add-error")
+                    {
+                        throw new TaskerApiException("add failed", "validation.invalid", 400);
+                    }
+
+                    if (mode == "add-conflict")
+                    {
+                        currentDetails = currentDetails with { Version = "v2" };
+                        throw new TaskerApiException("Task changed", "entity.modified", 409);
+                    }
+                }
+
+                if (changes.RemoveFields is not null)
+                {
+                    if (mode == "remove-error")
+                    {
+                        throw new TaskerApiException("remove failed", "validation.invalid", 400);
+                    }
+
+                    if (mode == "remove-conflict")
+                    {
+                        currentDetails = currentDetails with { Version = "v4" };
+                        throw new TaskerApiException("Task changed", "entity.modified", 409);
+                    }
+                }
+
+                currentDetails = ApplyFieldChanges(currentDetails, changes, vocabulary);
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        TaskCardFieldEditorItem Item(Guid id) =>
+            vm.TaskCardFieldEditors.Single(item => item.FieldId == id);
+
+        await vm.AddTaskFieldCommand.ExecuteAsync(Assert.Single(vm.AddableTaskFields));
+
+        Assert.Single(versions);
+        Assert.Equal("v1", versions[0]);
+        Assert.False(vm.IsTaskFieldStructureSaving);
+        Assert.Contains("add failed", vm.TaskCardActionMessage);
+        Assert.Single(vm.AddableTaskFields);
+        Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.FieldId == tagsId);
+        Assert.True(vm.CanAddTaskField);
+
+        mode = "add-conflict";
+        await vm.AddTaskFieldCommand.ExecuteAsync(Assert.Single(vm.AddableTaskFields));
+
+        Assert.Equal(2, versions.Count);
+        Assert.Equal("v1", versions[1]);
+        Assert.Equal("v2", currentDetails.Version);
+        Assert.Equal("The task changed while you were editing", vm.TaskCardActionMessage);
+        Assert.Single(vm.AddableTaskFields);
+        Assert.True(vm.CanAddTaskField);
+        Assert.False(vm.IsTaskFieldStructureSaving);
+
+        mode = "success";
+        await vm.AddTaskFieldCommand.ExecuteAsync(Assert.Single(vm.AddableTaskFields));
+
+        Assert.Equal(3, versions.Count);
+        Assert.Equal("v2", versions[2]);
+        Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == tagsId);
+        Assert.Empty(vm.AddableTaskFields);
+        Assert.Equal("v3", currentDetails.Version);
+
+        mode = "remove-error";
+        vm.RequestTaskFieldDeleteCommand.Execute(Item(tagsId));
+        await vm.ConfirmTaskFieldDeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(4, versions.Count);
+        Assert.Equal("v3", versions[3]);
+        Assert.True(vm.HasPendingTaskFieldDelete);
+        Assert.True(vm.CanConfirmTaskFieldDelete);
+        Assert.Contains("remove failed", vm.TaskCardActionMessage);
+        Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == tagsId);
+        Assert.False(vm.IsTaskFieldStructureSaving);
+
+        mode = "remove-conflict";
+        await vm.ConfirmTaskFieldDeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(5, versions.Count);
+        Assert.Equal("v3", versions[4]);
+        Assert.Equal("v4", currentDetails.Version);
+        Assert.True(vm.HasPendingTaskFieldDelete);
+        Assert.Equal("The task changed while you were editing", vm.TaskCardActionMessage);
+        Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == tagsId);
+        Assert.False(vm.IsTaskFieldStructureSaving);
+
+        mode = "success";
+        await vm.ConfirmTaskFieldDeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(6, versions.Count);
+        Assert.Equal("v4", versions[5]);
+        Assert.False(vm.HasPendingTaskFieldDelete);
+        Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.FieldId == tagsId);
+        Assert.Equal("v5", currentDetails.Version);
+        Assert.Equal(string.Empty, vm.TaskCardActionMessage);
+        Assert.False(vm.IsTaskFieldStructureSaving);
+    }
+
+    [Fact]
+    public async Task Custom_field_form_validates_name_type_value_and_keeps_draft_on_api_error()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var typeFieldId = Guid.NewGuid();
+        var enumId = Guid.NewGuid();
+        var highId = Guid.NewGuid();
+        var lowId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(typeId, "Task", Guid.NewGuid(), [typeFieldId])],
+            [new TaskerFieldDefinition(typeFieldId, "Summary", "string", false, null)],
+            [new TaskerFieldEnum(enumId, "Priority", [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")])]);
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(typeFieldId, "Summary", "string", false, true, "type", ["Keep"], ["Keep"]),
+            ],
+        };
+        var mode = "api-error";
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateFieldChanges = (_, changes, _) =>
+            {
+                if (mode == "api-error")
+                {
+                    throw new TaskerApiException("definition rejected", "validation.invalid", 400);
+                }
+
+                currentDetails = ApplyFieldChanges(currentDetails, changes, vocabulary);
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+
+        Assert.True(vm.CanCreateOwnField);
+        vm.BeginCreateOwnFieldCommand.Execute(null);
+
+        Assert.True(vm.IsEditingOwnField);
+        Assert.False(vm.OwnFieldEditingExisting);
+        Assert.Equal("Custom task field", vm.OwnFieldEditHeading);
+        Assert.Equal(["string", "int", "float", "bool", "date", "enum"],
+            vm.OwnFieldTypeOptions.Select(option => option.Value));
+        Assert.Equal("string", vm.OwnFieldSelectedTypeOption!.Value);
+        Assert.Equal("Integer", vm.OwnFieldTypeOptions.Single(option => option.Value == "int").Name);
+        Assert.Equal("Priority", Assert.Single(vm.OwnFieldEnumOptions).Name);
+        Assert.False(vm.OwnFieldMultipleDraft);
+        Assert.False(vm.OwnFieldRequiredDraft);
+
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsEditingOwnField);
+        Assert.True(vm.HasOwnFieldValidationMessage);
+        Assert.Contains("Field name", vm.OwnFieldValidationMessage);
+        Assert.Empty(source.FieldChangesUpdates);
+
+        vm.OwnFieldNameDraft = "Bad name";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal("Name: letters and digits only", vm.OwnFieldValidationMessage);
+        Assert.Empty(source.FieldChangesUpdates);
+
+        vm.OwnFieldNameDraft = "Estimate";
+        vm.OwnFieldSelectedTypeOption = vm.OwnFieldTypeOptions.Single(option => option.Value == "int");
+        Assert.True(vm.OwnFieldUsesValueText);
+        Assert.False(vm.OwnFieldIsBool);
+        vm.OwnFieldValueDraft = "abc";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal("Invalid value", vm.OwnFieldValidationMessage);
+        Assert.Empty(source.FieldChangesUpdates);
+
+        vm.OwnFieldValueDraft = " 42 ";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        var failed = Assert.Single(source.FieldChangesUpdates);
+        Assert.Equal("v1", failed.Version);
+        var attemptedOwn = Assert.Single(failed.Changes.NewOwnFields!);
+        Assert.Equal("Estimate", attemptedOwn.Name);
+        Assert.Equal("int", attemptedOwn.Type);
+        Assert.Equal(["42"], attemptedOwn.Values!);
+        Assert.False(attemptedOwn.Required);
+        Assert.False(attemptedOwn.Multiple);
+        Assert.Null(attemptedOwn.EnumId);
+        Assert.Contains("definition rejected", vm.TaskCardActionMessage);
+        Assert.False(vm.IsOwnFieldSaving);
+        Assert.True(vm.IsEditingOwnField);
+        Assert.Equal("Estimate", vm.OwnFieldNameDraft);
+        Assert.Equal("int", vm.OwnFieldSelectedTypeOption!.Value);
+        Assert.Equal(" 42 ", vm.OwnFieldValueDraft);
+        Assert.False(vm.HasOwnFieldValidationMessage);
+
+        mode = "success";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, source.FieldChangesUpdates.Count);
+        Assert.Equal("v1", source.FieldChangesUpdates[1].Version);
+        Assert.Equal("v2", currentDetails.Version);
+        Assert.False(vm.IsEditingOwnField);
+        Assert.False(vm.IsOwnFieldSaving);
+        Assert.Equal(string.Empty, vm.TaskCardActionMessage);
+        var created = vm.TaskCardFieldEditors.Single(item => item.Name == "Estimate");
+        Assert.Equal("42", created.Value);
+        Assert.Equal("own", created.Source);
+        Assert.True(created.CanEditDefinition);
+        Assert.True(created.CanRemove);
+
+        vm.BeginCreateOwnFieldCommand.Execute(null);
+        vm.OwnFieldNameDraft = "Estimate";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+        Assert.Equal("A field with this name already exists", vm.OwnFieldValidationMessage);
+        Assert.Equal(2, source.FieldChangesUpdates.Count);
+        Assert.True(vm.IsEditingOwnField);
+        vm.CancelOwnFieldEditCommand.Execute(null);
+        Assert.False(vm.IsEditingOwnField);
+    }
+
+    [Fact]
+    public async Task Custom_enum_multiple_required_field_validates_selection_and_sends_enum_id()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var enumId = Guid.NewGuid();
+        var highId = Guid.NewGuid();
+        var lowId = Guid.NewGuid();
+        var high = highId.ToString("D");
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(typeId, "Task", Guid.NewGuid(), [])],
+            [],
+            [new TaskerFieldEnum(enumId, "Priority", [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")])]);
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews = [],
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateFieldChanges = (_, changes, _) =>
+            {
+                currentDetails = ApplyFieldChanges(currentDetails, changes, vocabulary);
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        vm.BeginCreateOwnFieldCommand.Execute(null);
+        vm.OwnFieldNameDraft = "Risks";
+        vm.OwnFieldSelectedTypeOption = vm.OwnFieldTypeOptions.Single(option => option.Value == "enum");
+
+        Assert.True(vm.OwnFieldIsEnum);
+        Assert.True(vm.OwnFieldIsSingleEnum);
+        Assert.False(vm.OwnFieldIsMultipleEnum);
+        Assert.Equal("Priority", Assert.Single(vm.OwnFieldEnumOptions).Name);
+        Assert.Null(vm.OwnFieldSelectedEnumOption);
+        vm.OwnFieldSelectedEnumOption = Assert.Single(vm.OwnFieldEnumOptions);
+        Assert.NotNull(vm.OwnFieldSelectedEnumValueOption);
+        Assert.Equal(string.Empty, vm.OwnFieldSelectedEnumValueOption!.Value);
+        Assert.Equal(["", high, lowId.ToString("D")], vm.OwnFieldEnumValueOptions.Select(option => option.Value));
+
+        vm.OwnFieldRequiredDraft = true;
+        vm.OwnFieldMultipleDraft = true;
+
+        Assert.True(vm.OwnFieldIsMultipleEnum);
+        Assert.False(vm.OwnFieldIsSingleEnum);
+        Assert.Equal(2, vm.OwnFieldEnumValueChoices.Count);
+        Assert.All(vm.OwnFieldEnumValueChoices, choice => Assert.False(choice.IsSelected));
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasOwnFieldValidationMessage);
+        Assert.Equal("Required", vm.OwnFieldValidationMessage);
+        Assert.Empty(source.FieldChangesUpdates);
+
+        vm.OwnFieldEnumValueChoices.Single(choice => choice.Value == high).IsSelected = true;
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        var update = Assert.Single(source.FieldChangesUpdates);
+        Assert.Equal("v1", update.Version);
+        var own = Assert.Single(update.Changes.NewOwnFields!);
+        Assert.Equal("Risks", own.Name);
+        Assert.Equal("enum", own.Type);
+        Assert.Equal(enumId, own.EnumId);
+        Assert.True(own.Required);
+        Assert.True(own.Multiple);
+        Assert.Equal([high], own.Values!);
+        Assert.False(vm.IsEditingOwnField);
+        var created = vm.TaskCardFieldEditors.Single(item => item.Name == "Risks");
+        Assert.Equal("High", created.Value);
+        Assert.Equal("own", created.Source);
+
+        vm.BeginCreateOwnFieldCommand.Execute(null);
+        vm.OwnFieldNameDraft = "Mode";
+        vm.OwnFieldSelectedTypeOption = vm.OwnFieldTypeOptions.Single(option => option.Value == "enum");
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+        Assert.True(vm.HasOwnFieldValidationMessage);
+        Assert.Equal("Choose an enum (create one first if there are none)", vm.OwnFieldValidationMessage);
+        Assert.Single(source.FieldChangesUpdates);
+        vm.CancelOwnFieldEditCommand.Execute(null);
+        Assert.False(vm.IsEditingOwnField);
+    }
+
+    [Fact]
+    public async Task Own_field_edit_keeps_id_for_value_change_and_replaces_definition_with_new_field()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var ownId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(ownId, "Score", "int", false, false, "own", ["5"], ["5"]),
+            ],
+        };
+        var vocabulary = TaskerTaskVocabulary.Empty;
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateFieldChanges = (_, changes, _) =>
+            {
+                currentDetails = ApplyFieldChanges(currentDetails, changes, vocabulary);
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        TaskCardFieldEditorItem Item(Guid id) =>
+            vm.TaskCardFieldEditors.Single(item => item.FieldId == id);
+
+        Assert.True(Item(ownId).CanEditDefinition);
+        Assert.True(Item(ownId).CanRemove);
+        vm.BeginEditOwnFieldCommand.Execute(Item(ownId));
+
+        Assert.True(vm.IsEditingOwnField);
+        Assert.True(vm.OwnFieldEditingExisting);
+        Assert.Equal("Edit custom field", vm.OwnFieldEditHeading);
+        Assert.True(vm.ShowOwnFieldReplaceHint);
+        Assert.Equal("Score", vm.OwnFieldNameDraft);
+        Assert.Equal("int", vm.OwnFieldSelectedTypeOption!.Value);
+        Assert.Equal("5", vm.OwnFieldValueDraft);
+        Assert.False(vm.OwnFieldMultipleDraft);
+        Assert.False(vm.OwnFieldRequiredDraft);
+
+        vm.OwnFieldValueDraft = "7";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        var valueUpdate = Assert.Single(source.FieldChangesUpdates);
+        Assert.Equal("v1", valueUpdate.Version);
+        Assert.Null(valueUpdate.Changes.AddFields);
+        Assert.Null(valueUpdate.Changes.RemoveFields);
+        Assert.Null(valueUpdate.Changes.NewOwnFields);
+        var valueChange = Assert.Single(valueUpdate.Changes.Values!);
+        Assert.Equal(ownId, valueChange.FieldId);
+        Assert.Equal(["7"], valueChange.Values);
+        Assert.Equal("v2", currentDetails.Version);
+        Assert.False(vm.IsEditingOwnField);
+        Assert.Equal(ownId, Item(ownId).FieldId);
+        Assert.Equal("7", Item(ownId).Value);
+
+        vm.BeginEditOwnFieldCommand.Execute(Item(ownId));
+        vm.OwnFieldNameDraft = "Points";
+        vm.OwnFieldSelectedTypeOption = vm.OwnFieldTypeOptions.Single(option => option.Value == "float");
+        vm.OwnFieldMultipleDraft = true;
+        vm.OwnFieldValueDraft = "1.5\n2.5";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, source.FieldChangesUpdates.Count);
+        var replacement = source.FieldChangesUpdates[1];
+        Assert.Equal("v2", replacement.Version);
+        Assert.Equal([ownId], replacement.Changes.RemoveFields!);
+        var newOwn = Assert.Single(replacement.Changes.NewOwnFields!);
+        Assert.Equal("Points", newOwn.Name);
+        Assert.Equal("float", newOwn.Type);
+        Assert.True(newOwn.Multiple);
+        Assert.False(newOwn.Required);
+        Assert.Null(newOwn.EnumId);
+        Assert.Equal(["1.5", "2.5"], newOwn.Values!);
+        Assert.Equal("v3", currentDetails.Version);
+        Assert.False(vm.IsEditingOwnField);
+        Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.FieldId == ownId);
+        var points = vm.TaskCardFieldEditors.Single(item => item.Name == "Points");
+        Assert.NotEqual(ownId, points.FieldId);
+        Assert.Equal("1.5, 2.5", points.Value);
+        Assert.Equal("own", points.Source);
+        Assert.True(points.CanEditDefinition);
+
+        vm.RequestTaskFieldDeleteCommand.Execute(points);
+        Assert.True(vm.HasPendingTaskFieldDelete);
+        Assert.Contains("Points", vm.TaskFieldDeleteMessage);
+        await vm.ConfirmTaskFieldDeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(3, source.FieldChangesUpdates.Count);
+        Assert.Equal([points.FieldId], source.FieldChangesUpdates[2].Changes.RemoveFields!);
+        Assert.Equal("v3", source.FieldChangesUpdates[2].Version);
+        Assert.False(vm.HasPendingTaskFieldDelete);
+        Assert.Empty(vm.TaskCardFieldEditors);
+        Assert.Equal("v4", currentDetails.Version);
+        Assert.Equal(string.Empty, vm.TaskCardActionMessage);
+        Assert.True(vm.ShowTaskFieldsEmpty);
+    }
+
+    [Fact]
+    public async Task Own_field_edit_error_and_conflict_keep_draft_and_retry_uses_fresh_version()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var ownId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(ownId, "Score", "int", false, false, "own", ["5"], ["5"]),
+            ],
+        };
+        var vocabulary = TaskerTaskVocabulary.Empty;
+        var mode = "error";
+        var versions = new List<string>();
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateFieldChanges = (_, changes, version) =>
+            {
+                versions.Add(version);
+                if (mode == "error")
+                {
+                    throw new TaskerApiException("bad definition", "validation.invalid", 400);
+                }
+
+                if (mode == "conflict")
+                {
+                    currentDetails = currentDetails with { Version = "v2" };
+                    throw new TaskerApiException("Task changed", "entity.modified", 409);
+                }
+
+                currentDetails = ApplyFieldChanges(currentDetails, changes, vocabulary);
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        vm.BeginEditOwnFieldCommand.Execute(vm.TaskCardFieldEditors.Single());
+        vm.OwnFieldNameDraft = "Points";
+        vm.OwnFieldValueDraft = "9";
+
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        var failed = Assert.Single(source.FieldChangesUpdates);
+        Assert.Equal("v1", failed.Version);
+        Assert.Equal([ownId], failed.Changes.RemoveFields!);
+        Assert.Equal("Points", Assert.Single(failed.Changes.NewOwnFields!).Name);
+        Assert.Contains("bad definition", vm.TaskCardActionMessage);
+        Assert.True(vm.IsEditingOwnField);
+        Assert.False(vm.IsOwnFieldSaving);
+        Assert.Equal("Points", vm.OwnFieldNameDraft);
+        Assert.Equal("9", vm.OwnFieldValueDraft);
+        Assert.Equal("int", vm.OwnFieldSelectedTypeOption!.Value);
+        Assert.False(vm.HasOwnFieldValidationMessage);
+        Assert.Equal(1, source.TaskDetailCalls);
+
+        mode = "conflict";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, versions.Count);
+        Assert.Equal("v1", versions[1]);
+        Assert.Equal("v2", currentDetails.Version);
+        Assert.Equal(2, source.TaskDetailCalls);
+        Assert.Equal("The task changed while you were editing", vm.TaskCardActionMessage);
+        Assert.True(vm.IsEditingOwnField);
+        Assert.True(vm.OwnFieldEditingExisting);
+        Assert.False(vm.IsOwnFieldSaving);
+        Assert.Equal("Points", vm.OwnFieldNameDraft);
+        Assert.Equal("9", vm.OwnFieldValueDraft);
+        Assert.Equal(2, source.FieldChangesUpdates.Count);
+
+        mode = "success";
+        await vm.SaveOwnFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal(3, versions.Count);
+        Assert.Equal("v2", versions[2]);
+        Assert.Equal("v3", currentDetails.Version);
+        Assert.False(vm.IsEditingOwnField);
+        Assert.False(vm.IsOwnFieldSaving);
+        Assert.Equal(string.Empty, vm.TaskCardActionMessage);
+        var points = vm.TaskCardFieldEditors.Single(item => item.Name == "Points");
+        Assert.Equal("9", points.Value);
+        Assert.Equal("own", points.Source);
+        Assert.Equal(3, source.FieldChangesUpdates.Count);
+    }
+
+    [Fact]
     public async Task Type_change_switches_directly_when_current_status_is_valid()
     {
         var projectId = Guid.NewGuid();
@@ -3320,6 +3978,101 @@ public sealed class MainWindowViewModelTests : IDisposable
             taskList);
     }
 
+    private static TaskerTaskDetails ApplyFieldChanges(
+        TaskerTaskDetails details,
+        TaskerTaskFieldChanges changes,
+        TaskerTaskVocabulary vocabulary)
+    {
+        var views = details.FieldViews.ToList();
+        string[] Texts(string type, Guid? enumId, IReadOnlyList<string> values)
+        {
+            if (type == "enum" &&
+                enumId is Guid id &&
+                vocabulary.Enums.FirstOrDefault(item => item.Id == id) is { } enumeration)
+            {
+                return values.Select(value =>
+                    enumeration.Values.FirstOrDefault(entry => entry.Id.ToString("D") == value)?.Name ?? value).ToArray();
+            }
+
+            return values.ToArray();
+        }
+
+        if (changes.Values is not null)
+        {
+            foreach (var change in changes.Values)
+            {
+                var index = views.FindIndex(field => field.FieldId == change.FieldId);
+                if (index < 0)
+                {
+                    continue;
+                }
+
+                var field = views[index];
+                views[index] = field with
+                {
+                    Values = change.Values.ToArray(),
+                    Texts = Texts(field.Type, field.EnumId, change.Values),
+                };
+            }
+        }
+
+        if (changes.AddFields is not null)
+        {
+            foreach (var id in changes.AddFields)
+            {
+                if (views.Any(field => field.FieldId == id))
+                {
+                    continue;
+                }
+
+                var definition = vocabulary.Fields.FirstOrDefault(field => field.Id == id);
+                if (definition is not null)
+                {
+                    views.Add(new TaskerTaskFieldView(
+                        id,
+                        definition.Name,
+                        definition.Type,
+                        definition.Multiple,
+                        false,
+                        "extra",
+                        [],
+                        [],
+                        definition.EnumId));
+                }
+            }
+        }
+
+        if (changes.RemoveFields is not null)
+        {
+            views.RemoveAll(field => changes.RemoveFields.Contains(field.FieldId));
+        }
+
+        if (changes.NewOwnFields is not null)
+        {
+            foreach (var own in changes.NewOwnFields)
+            {
+                var values = own.Values?.ToArray() ?? [];
+                views.Add(new TaskerTaskFieldView(
+                    Guid.NewGuid(),
+                    own.Name,
+                    own.Type,
+                    own.Multiple,
+                    own.Required,
+                    "own",
+                    values,
+                    Texts(own.Type, own.EnumId, values),
+                    own.EnumId));
+            }
+        }
+
+        var version = int.TryParse(details.Version.TrimStart('v'), out var parsed) ? parsed + 1 : 1;
+        return details with
+        {
+            Version = "v" + version,
+            FieldViews = views.ToArray(),
+        };
+    }
+
     private static TaskerTaskComment Comment(
         Guid taskId,
         Guid id,
@@ -3384,6 +4137,8 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public Func<Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails>? OnUpdateFields { get; set; }
 
+        public Func<Guid, TaskerTaskFieldChanges, string, TaskerTaskDetails>? OnUpdateFieldChanges { get; set; }
+
         public Func<Guid, Guid, Guid?, string, TaskerTaskDetails>? OnUpdateType { get; set; }
 
         public Func<Guid, string, Task>? OnDeleteTask { get; set; }
@@ -3415,6 +4170,8 @@ public sealed class MainWindowViewModelTests : IDisposable
         public List<(Guid TaskId, Guid CommentId, string Version)> CommentDeletes { get; } = [];
 
         public List<(Guid TaskId, IReadOnlyList<TaskerTaskFieldChange> Changes, string Version)> FieldUpdates { get; } = [];
+
+        public List<(Guid TaskId, TaskerTaskFieldChanges Changes, string Version)> FieldChangesUpdates { get; } = [];
 
         public List<(Guid TaskId, Guid TypeId, Guid? StatusId, string Version)> TypeUpdates { get; } = [];
 
@@ -3575,6 +4332,19 @@ public sealed class MainWindowViewModelTests : IDisposable
         {
             FieldUpdates.Add((taskId, changes, version));
             var handler = OnUpdateFields ?? throw new TaskerApiException("No field update handler");
+            return Task.FromResult(handler(taskId, changes, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            TaskerTaskFieldChanges changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            FieldChangesUpdates.Add((taskId, changes, version));
+            var handler = OnUpdateFieldChanges ?? throw new TaskerApiException("No field changes handler");
             return Task.FromResult(handler(taskId, changes, version));
         }
 

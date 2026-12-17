@@ -48,7 +48,30 @@ public sealed class TaskCardFieldEditorItem
     public bool IsSelected { get; init; }
 
     public ICommand? EditCommand { get; init; }
+
+    public string Source { get; init; } = string.Empty;
+
+    public bool CanEditDefinition { get; init; }
+
+    public bool CanRemove { get; init; }
+
+    public string EditDefinitionLabel { get; init; } = string.Empty;
+
+    public string RemoveLabel { get; init; } = string.Empty;
+
+    public ICommand? EditDefinitionCommand { get; init; }
+
+    public ICommand? RemoveCommand { get; init; }
 }
+
+public sealed record TaskFieldCatalogOption(Guid Id, string Name, string TypeLabel)
+{
+    public string MenuLabel => $"{Name} · {TypeLabel}";
+}
+
+public sealed record TaskFieldTypeOption(string Value, string Name);
+
+public sealed record TaskFieldEnumOption(Guid Id, string Name);
 
 public sealed record TaskFieldEditEnumOption(string Value, string Name)
 {

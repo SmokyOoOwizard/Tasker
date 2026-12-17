@@ -1523,6 +1523,17 @@ public sealed class BoardViewModelTests : IDisposable
             throw new TaskerApiException("No fields update handler");
         }
 
+        public Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            TaskerTaskFieldChanges changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            throw new TaskerApiException("No field changes handler");
+        }
+
         public Task<TaskerTaskDetails> UpdateTaskTypeAsync(
             string workspaceKey,
             Guid projectId,

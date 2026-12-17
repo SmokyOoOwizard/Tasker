@@ -165,6 +165,20 @@ public sealed record TaskerTaskDetails(
 
 public sealed record TaskerTaskFieldChange(Guid FieldId, IReadOnlyList<string> Values);
 
+public sealed record TaskerNewOwnField(
+    string Name,
+    string Type,
+    IReadOnlyList<string>? Values = null,
+    bool Required = false,
+    bool Multiple = false,
+    Guid? EnumId = null);
+
+public sealed record TaskerTaskFieldChanges(
+    IReadOnlyList<TaskerTaskFieldChange>? Values = null,
+    IReadOnlyList<Guid>? AddFields = null,
+    IReadOnlyList<TaskerNewOwnField>? NewOwnFields = null,
+    IReadOnlyList<Guid>? RemoveFields = null);
+
 public sealed record TaskerTaskTypeField(Guid FieldId, bool Required);
 
 public sealed record TaskerTaskTypeSummary(

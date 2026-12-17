@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Tasker.Desktop.Services;
 
@@ -820,9 +821,12 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         CancellationToken cancellationToken = default)
     {
         var fields = request.Fields is { Count: > 0 }
-            ? new TaskFieldChangesRequest(request.Fields.Select(change => new TaskFieldValueRequest(
-                change.FieldId,
-                change.Values.ToArray())).ToArray())
+            ? new TaskFieldChangesRequest
+            {
+                Values = request.Fields.Select(change => new TaskFieldValueRequest(
+                    change.FieldId,
+                    change.Values.ToArray())).ToArray(),
+            }
             : null;
         var payload = new CreateTaskRequestPayload(
             request.Title,
@@ -951,12 +955,42 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         string version,
         CancellationToken cancellationToken = default)
     {
+        return await UpdateTaskFieldChangesAsync(
+            workspaceKey,
+            projectId,
+            taskId,
+            new TaskerTaskFieldChanges(Values: changes),
+            version,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        TaskerTaskFieldChanges changes,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
         var requestJson = JsonSerializer.Serialize(
             new UpdateTaskFieldsRequest(
-                new TaskFieldChangesRequest(
-                    changes.Select(change => new TaskFieldValueRequest(
-                        change.FieldId,
-                        change.Values.ToArray())).ToArray()),
+                new TaskFieldChangesRequest
+                {
+                    Values = changes.Values?
+                        .Select(change => new TaskFieldValueRequest(change.FieldId, change.Values.ToArray()))
+                        .ToArray(),
+                    AddFields = changes.AddFields?.ToArray(),
+                    NewOwnFields = changes.NewOwnFields?
+                        .Select(field => new NewOwnFieldRequest(
+                            field.Name,
+                            field.Type,
+                            field.Values?.ToArray(),
+                            field.Required,
+                            field.Multiple,
+                            field.EnumId))
+                        .ToArray(),
+                    RemoveFields = changes.RemoveFields?.ToArray(),
+                },
                 version),
             JsonOptions);
         return await PatchTaskAsync(workspaceKey, projectId, taskId, requestJson, cancellationToken).ConfigureAwait(false);
@@ -1805,7 +1839,28 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
 
     private sealed record UpdateTaskContentRequest(string Title, string Description, string Version);
 
-    private sealed record TaskFieldChangesRequest(TaskFieldValueRequest[] Values);
+    private sealed record TaskFieldChangesRequest
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TaskFieldValueRequest[]? Values { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid[]? AddFields { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public NewOwnFieldRequest[]? NewOwnFields { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Guid[]? RemoveFields { get; init; }
+    }
+
+    private sealed record NewOwnFieldRequest(
+        string Name,
+        string Type,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Values,
+        bool Required,
+        bool Multiple,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EnumId);
 
     private sealed record TaskFieldValueRequest(Guid FieldId, string[] Values);
 
