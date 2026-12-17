@@ -1,7 +1,7 @@
 import Foundation
 import TaskerAPI
 
-struct DraftLink: Hashable, Sendable, Identifiable {
+struct DraftLink: Hashable, Sendable, Identifiable, Codable {
     var typeId: UUID
     var outward: Bool
     var task: TaskLinkedBrief
