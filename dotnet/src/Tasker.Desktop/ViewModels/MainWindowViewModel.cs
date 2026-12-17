@@ -506,6 +506,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public event EventHandler<AppTheme>? ThemeChanged;
 
+    /// <summary>
+    /// Raised after an accessible (menu/keyboard) card move finished and the board was
+    /// refreshed, so the view can put keyboard focus back on the moved card.
+    /// </summary>
+    public event Action<Guid>? BoardCardFocusRequested;
+
     public Language CurrentLanguage => _localization.Language;
 
     public string LanguageLabel => _localization.LanguageCode;
@@ -1897,12 +1903,17 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         var column = _boardColumns.FirstOrDefault(candidate => candidate.Id == columnId);
-        if (column is null)
-        {
-            return false;
-        }
+        return column is not null &&
+            TryResolveBoardDropStatus(location.Card, column, _boardData, out statusId);
+    }
 
-        var card = location.Card;
+    private static bool TryResolveBoardDropStatus(
+        BoardCardItem card,
+        BoardColumnItem column,
+        TaskerBoardData? boardData,
+        out Guid statusId)
+    {
+        statusId = default;
         var rules = column.DropStatuses;
         if (card.StatusSetId is Guid statusSetId)
         {
@@ -1926,10 +1937,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 return true;
             }
 
-            if (_boardData is { StatusSetIds.Count: 1 })
+            if (boardData is { StatusSetIds.Count: 1 })
             {
                 var rule = rules.FirstOrDefault(candidate =>
-                    candidate.StatusSetId == _boardData.StatusSetIds[0]);
+                    candidate.StatusSetId == boardData.StatusSetIds[0]);
                 if (rule is not null)
                 {
                     statusId = rule.StatusId;
@@ -1958,6 +1969,26 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         return location.Column.Id != columnId && TryResolveBoardDropStatus(taskId, columnId, out _);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMoveBoardCard))]
+    private async Task MoveBoardCardAsync(BoardMoveTargetItem? target)
+    {
+        if (target is null || !target.IsEnabled || target.TaskId == Guid.Empty ||
+            target.ColumnId == Guid.Empty)
+        {
+            return;
+        }
+
+        await DropBoardCardAsync(target.TaskId, target.ColumnId, restoreFocus: true);
+    }
+
+    private bool CanMoveBoardCard(BoardMoveTargetItem? target)
+    {
+        return target is { IsEnabled: true, ColumnId: var columnId } &&
+            columnId != Guid.Empty &&
+            !_isBoardMoveInProgress &&
+            CanDropBoardCard(target.TaskId, columnId);
     }
 
     public void BeginBoardDrag(Guid taskId)
@@ -2016,8 +2047,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         ResumeDeferredLiveRefresh();
     }
 
-    public async Task DropBoardCardAsync(Guid taskId, Guid columnId)
+    public async Task DropBoardCardAsync(Guid taskId, Guid columnId, bool restoreFocus = false)
     {
+        var moveAttempted = false;
         if (_isBoardMoveInProgress)
         {
             ClearBoardDragState();
@@ -2073,9 +2105,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _isBoardMoveInProgress = true;
+        moveAttempted = true;
         location.Card.IsMoving = true;
         _boardMoveMessage = string.Empty;
         _isBoardMoveError = false;
+        UpdateBoardMoveAvailability();
         NotifyBoardChanged();
         try
         {
@@ -2103,6 +2137,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _boardMoveMessage = string.Format(T(L10nKeys.BoardMoved), reference, statusName);
             _isBoardMoveError = false;
             _isBoardMoveInProgress = false;
+            UpdateBoardMoveAvailability();
             NotifyBoardChanged();
             await RefreshNowAsync(refreshBoard: true, keepBoardVisible: true);
         }
@@ -2120,6 +2155,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _isBoardMoveInProgress = false;
             _boardMoveMessage = string.Format(T(L10nKeys.BoardMoveFailed), reference, exception.Message);
             _isBoardMoveError = true;
+            UpdateBoardMoveAvailability();
             NotifyBoardChanged();
             if (exception is TaskerApiException apiException && IsTaskConflict(apiException))
             {
@@ -2133,7 +2169,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 location.Card.IsMoving = false;
                 _isBoardMoveInProgress = false;
                 _draggingBoardTaskId = null;
+                UpdateBoardMoveAvailability();
                 NotifyBoardChanged();
+            }
+
+            if (restoreFocus && moveAttempted && IsBoardReady)
+            {
+                BoardCardFocusRequested?.Invoke(taskId);
             }
 
             ResumeDeferredLiveRefresh();
@@ -4149,6 +4191,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             foreach (var task in column.Tasks)
             {
                 var hasStatus = statusById.TryGetValue(task.StatusId, out var status);
+                var reference = FormatReference(task.SeriesNumbers, task.Id, prefixes);
                 cards.Add(new BoardCardItem
                 {
                     TaskId = task.Id,
@@ -4158,9 +4201,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                         .FirstOrDefault(type => type.Id == task.TypeId)?.StatusSetId,
                     Version = task.Version ?? string.Empty,
                     CreatedAt = task.CreatedAt ?? task.UpdatedAt,
-                    Reference = FormatReference(task.SeriesNumbers, task.Id, prefixes),
+                    Reference = reference,
                     Title = task.Title,
                     DateText = FormatShortDate(task.UpdatedAt, CurrentLanguage),
+                    MoveLabel = string.Format(T(L10nKeys.BoardMoveCard), reference, task.Title),
                     StatusColorHex = hasStatus ? status.Status.Color : "#8B8F99",
                     StatusGlyph = hasStatus
                         ? ResolveStatusGlyph(status.Status, status.Index, statusList.Length)
@@ -4184,8 +4228,98 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _boardColumns = columns;
+        RebuildBoardMoveTargets();
+        UpdateBoardMoveAvailability();
         _boardName = data.Name;
         _boardCardsCountText = string.Format(T(L10nKeys.BoardCards), totalCards);
+    }
+
+    /// <summary>
+    /// Recomputes the move menu of every card from the current columns and drop rules.
+    /// The menu, the keyboard command and the pointer drop all share the same status
+    /// resolution, so an entry never promises a move the server-facing drop would reject.
+    /// </summary>
+    private void RebuildBoardMoveTargets()
+    {
+        IReadOnlyList<BoardColumnItem> columns = _boardColumns;
+        foreach (var column in columns)
+        {
+            foreach (var card in column.Cards)
+            {
+                card.MoveTargets = BuildBoardMoveTargets(card, column, columns, _boardData);
+            }
+        }
+    }
+
+    private IReadOnlyList<BoardMoveTargetItem> BuildBoardMoveTargets(
+        BoardCardItem card,
+        BoardColumnItem sourceColumn,
+        IReadOnlyList<BoardColumnItem> columns,
+        TaskerBoardData? boardData)
+    {
+        var targets = new List<BoardMoveTargetItem>(columns.Count);
+        for (var index = 0; index < columns.Count; index++)
+        {
+            var column = columns[index];
+            if (column.Id == sourceColumn.Id ||
+                !TryResolveBoardDropStatus(card, column, boardData, out _))
+            {
+                continue;
+            }
+
+            var label = column.Name;
+            var namesakes = 0;
+            foreach (var candidate in columns)
+            {
+                if (string.Equals(candidate.Name, column.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    namesakes++;
+                }
+            }
+
+            if (namesakes > 1)
+            {
+                // Same-titled columns are told apart by their position on the board:
+                // screen readers and the menu itself announce the same unambiguous text.
+                label = string.Format(
+                    T(L10nKeys.BoardMoveTargetDuplicate),
+                    column.Name,
+                    index + 1,
+                    columns.Count);
+            }
+
+            targets.Add(new BoardMoveTargetItem(
+                card.TaskId,
+                column.Id,
+                label,
+                MoveBoardCardCommand,
+                IsEnabled: true));
+        }
+
+        if (targets.Count == 0)
+        {
+            targets.Add(new BoardMoveTargetItem(
+                card.TaskId,
+                Guid.Empty,
+                T(L10nKeys.BoardNoMoveTargets),
+                Command: null,
+                IsEnabled: false));
+        }
+
+        return targets;
+    }
+
+    private void UpdateBoardMoveAvailability()
+    {
+        foreach (var column in _boardColumns)
+        {
+            foreach (var card in column.Cards)
+            {
+                card.IsMoveEnabled = !_isBoardMoveInProgress && card.HasMoveTargets;
+            }
+        }
+
+        MoveBoardCardCommand.NotifyCanExecuteChanged();
     }
 
     private void CancelBoardRequest()
@@ -4245,6 +4379,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 card.IsMoving = false;
             }
         }
+
+        UpdateBoardMoveAvailability();
     }
 
     private void ResumeDeferredLiveRefresh()
@@ -4316,6 +4452,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _boardColumns = updated;
+        RebuildBoardMoveTargets();
+        UpdateBoardMoveAvailability();
         _boardCardsCountText = string.Format(
             T(L10nKeys.BoardCards),
             _boardColumns.Sum(column => column.Cards.Count));

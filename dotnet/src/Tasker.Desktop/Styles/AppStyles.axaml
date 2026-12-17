@@ -483,7 +483,7 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
     <Setter Property="Padding" Value="11,10" />
-    <Setter Property="Margin" Value="0,0,0,8" />
+    <Setter Property="Margin" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Stretch" />
@@ -496,6 +496,34 @@
   <Style Selector="Button.board-card:pressed">
     <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="Button.board-card-move">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="Margin" Value="0,5,5,0" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.board-card-move:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.board-card-move:pressed">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.board-card-move:disabled">
+    <Setter Property="Opacity" Value="0.4" />
   </Style>
 
   <Style Selector="Button.board-retry">

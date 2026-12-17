@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Headless;
@@ -2174,6 +2176,452 @@ public sealed class MainWindowHeadlessTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task Board_card_move_menu_is_keyboard_and_uia_accessible_and_restores_focus()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-board-move-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var boardId = Guid.NewGuid();
+            var setId = Guid.NewGuid();
+            var otherSetId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var todoStatus = Guid.NewGuid();
+            var doneStatus = Guid.NewGuid();
+            var todoColumn = Guid.NewGuid();
+            var doneColumn = Guid.NewGuid();
+            var secondDoneColumn = Guid.NewGuid();
+            var otherColumn = Guid.NewGuid();
+            var firstTaskId = Guid.NewGuid();
+            var secondTaskId = Guid.NewGuid();
+            var statuses = new[]
+            {
+                new TaskerStatusSummary(todoStatus, "Todo", "#2684FF", "dashed"),
+                new TaskerStatusSummary(doneStatus, "Done", "#36B37E", "done"),
+            };
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(2, 1, 2, 1, 1, 1, 6),
+                    [new TaskerBoardSummary(boardId, "Main board")]),
+                null,
+                new TaskerTaskListData(
+                    statuses,
+                    [new TaskerStatusSetSummary(setId, "Default", [todoStatus, doneStatus])],
+                    [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                    []));
+            var details = new TaskerTaskDetails(
+                firstTaskId,
+                projectId,
+                "Board card task",
+                "Board card description",
+                typeId,
+                todoStatus,
+                [new TaskerSeriesNumber(seriesId, 7)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            var createdAt = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
+            var firstTask = new TaskerTaskSummary(
+                firstTaskId,
+                "First visible board card",
+                todoStatus,
+                typeId,
+                [new TaskerSeriesNumber(seriesId, 7)],
+                createdAt,
+                Version: "v7",
+                CreatedAt: createdAt);
+            var secondTask = new TaskerTaskSummary(
+                secondTaskId,
+                "Second visible board card",
+                todoStatus,
+                typeId,
+                [new TaskerSeriesNumber(seriesId, 8)],
+                createdAt.AddHours(1),
+                Version: "v3",
+                CreatedAt: createdAt.AddHours(1));
+            var moved = false;
+            TaskerBoardData CurrentBoard()
+            {
+                var firstInDone = new TaskerTaskSummary(
+                    firstTaskId,
+                    "First visible board card",
+                    doneStatus,
+                    typeId,
+                    [new TaskerSeriesNumber(seriesId, 7)],
+                    createdAt,
+                    Version: "v2",
+                    CreatedAt: createdAt);
+                return new TaskerBoardData(
+                    boardId,
+                    projectId,
+                    "Main board",
+                    [setId],
+                    [
+                        new TaskerBoardColumnData(
+                            todoColumn,
+                            "Todo",
+                            [todoStatus],
+                            null,
+                            moved ? [secondTask] : [firstTask, secondTask],
+                            [new TaskerBoardDropStatus(setId, todoStatus)]),
+                        new TaskerBoardColumnData(
+                            doneColumn,
+                            "Done",
+                            [doneStatus],
+                            null,
+                            moved ? [firstInDone] : [],
+                            [new TaskerBoardDropStatus(setId, doneStatus)]),
+                        new TaskerBoardColumnData(
+                            secondDoneColumn,
+                            "Done",
+                            [doneStatus],
+                            null,
+                            [],
+                            [new TaskerBoardDropStatus(setId, doneStatus)]),
+                        new TaskerBoardColumnData(
+                            otherColumn,
+                            "Other",
+                            [doneStatus],
+                            null,
+                            [],
+                            [new TaskerBoardDropStatus(otherSetId, doneStatus)]),
+                    ]);
+            }
+
+            var moveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var moveGate = new TaskCompletionSource<TaskerBoardMoveResult>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var source = new FixedWorkspaceSource(snapshot, details)
+            {
+                Vocabulary = new TaskerTaskVocabulary(
+                    [new TaskerTaskTypeSummary(typeId, "Task", setId, [])],
+                    [],
+                    []),
+                BoardHandler = (_, _, _) => CurrentBoard(),
+                MoveHandlerAsync = (_, columnId, taskId, version) =>
+                {
+                    Assert.Equal(doneColumn, columnId);
+                    Assert.Equal(firstTaskId, taskId);
+                    Assert.Equal("v7", version);
+                    moved = true;
+                    moveStarted.TrySetResult();
+                    return moveGate.Task;
+                },
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Boards,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                boardSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm, Width = 1200, Height = 800 };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            Button FindCard(Guid taskId) => window.GetVisualDescendants()
+                .OfType<Button>()
+                .Single(button => button.Classes.Contains("board-card") &&
+                                  button.DataContext is BoardCardItem card &&
+                                  card.TaskId == taskId);
+            Button FindMoveButton(Guid taskId) => window.GetVisualDescendants()
+                .OfType<Button>()
+                .Single(button => button.Classes.Contains("board-card-move") &&
+                                  button.DataContext is BoardCardItem card &&
+                                  card.TaskId == taskId);
+
+            var moveButton = FindMoveButton(firstTaskId);
+            Assert.True(moveButton.IsEffectivelyVisible);
+            Assert.True(moveButton.IsEffectivelyEnabled);
+            Assert.True(moveButton.Focusable);
+            Assert.Equal("Move card TSK-7 “First visible board card”…", AutomationProperties.GetName(moveButton));
+            var movePeer = ControlAutomationPeer.CreatePeerForElement(moveButton);
+            Assert.Equal("Move card TSK-7 “First visible board card”…", movePeer.GetName());
+            Assert.Equal(AutomationControlType.Button, movePeer.GetAutomationControlType());
+            Assert.True(movePeer.IsControlElement());
+
+            var contextFlyout = Assert.IsType<MenuFlyout>(FindCard(firstTaskId).ContextFlyout);
+            Assert.Equal(2, contextFlyout.Items.Count);
+
+            // Shift+F10 opens the same move choices as a keyboard context menu on the card.
+            Assert.True(FindCard(firstTaskId).Focus());
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(contextFlyout.IsOpen);
+            var contextPresenter = Assert.IsType<MenuFlyoutPresenter>(contextFlyout.Popup.Child);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(
+                ["Done — column 2 of 4", "Done — column 3 of 4"],
+                Enumerable.Range(0, contextPresenter.ItemCount)
+                    .Select(index => Assert.IsType<MenuItem>(contextPresenter.ContainerFromIndex(index)).Header));
+            contextFlyout.Hide();
+            Dispatcher.UIThread.RunJobs();
+
+            var moveFlyout = Assert.IsType<MenuFlyout>(moveButton.Flyout);
+            Assert.False(moveFlyout.IsOpen);
+
+            // Keyboard: Tab reaches the move button and Enter opens its menu.
+            Assert.True(moveButton.Focus());
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(moveFlyout.IsOpen);
+            var presenter = Assert.IsType<MenuFlyoutPresenter>(moveFlyout.Popup.Child);
+            Dispatcher.UIThread.RunJobs();
+            var menuItems = Enumerable.Range(0, presenter.ItemCount)
+                .Select(index => Assert.IsType<MenuItem>(presenter.ContainerFromIndex(index)))
+                .ToArray();
+            Assert.Equal(
+                ["Done — column 2 of 4", "Done — column 3 of 4"],
+                menuItems.Select(item => item.Header));
+            Assert.All(menuItems, item =>
+            {
+                Assert.True(item.IsEffectivelyEnabled);
+                Assert.Same(vm.MoveBoardCardCommand, item.Command);
+                Assert.IsType<BoardMoveTargetItem>(item.CommandParameter);
+                Assert.Equal(item.Header, ControlAutomationPeer.CreatePeerForElement(item).GetName());
+            });
+            Assert.DoesNotContain(menuItems, item => Equals(item.Header, "Todo"));
+            Assert.DoesNotContain(menuItems, item => Equals(item.Header, "Other"));
+
+            // Choosing a column from the menu goes through the VM move command.
+            menuItems[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            // The real menu interaction handler closes the menu right after the click;
+            // the synthetic click above only raises the event, so close it explicitly.
+            moveFlyout.Hide();
+            Dispatcher.UIThread.RunJobs();
+            await moveStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // While the request is in flight both the buttons and the menus are disabled.
+            Assert.True(vm.IsBoardMoveInProgress);
+            Assert.False(moveButton.IsEffectivelyEnabled);
+            Assert.False(FindMoveButton(secondTaskId).IsEffectivelyEnabled);
+            Assert.True(FindCard(firstTaskId).Focus());
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(contextFlyout.IsOpen);
+            var busyPresenter = Assert.IsType<MenuFlyoutPresenter>(contextFlyout.Popup.Child);
+            Dispatcher.UIThread.RunJobs();
+            var busyItems = Enumerable.Range(0, busyPresenter.ItemCount)
+                .Select(index => Assert.IsType<MenuItem>(busyPresenter.ContainerFromIndex(index)))
+                .ToArray();
+            Assert.Equal(2, busyItems.Length);
+            Assert.All(busyItems, item => Assert.False(item.IsEffectivelyEnabled));
+            contextFlyout.Hide();
+            Dispatcher.UIThread.RunJobs();
+
+            moveGate.SetResult(new TaskerBoardMoveResult(firstTaskId, doneStatus, "v2", typeId));
+            await WaitUntilAsync(() =>
+                !vm.IsBoardMoveInProgress &&
+                vm.BoardColumns[1].Cards.Any(card => card.TaskId == firstTaskId));
+
+            var boardMove = Assert.Single(source.BoardMoves);
+            Assert.Equal((boardId, doneColumn, firstTaskId, "v7"), boardMove);
+            Assert.False(vm.IsBoardMoveError);
+            Assert.Equal("TSK-7 → “Done”", vm.BoardMoveMessage);
+            Assert.Equal("1", vm.BoardColumns[0].CountText);
+            Assert.Equal("1", vm.BoardColumns[1].CountText);
+            Assert.Equal("Cards 2", vm.BoardCardsCountText);
+            var movedCard = vm.BoardColumns[1].Cards.Single(card => card.TaskId == firstTaskId);
+            Assert.Equal(doneStatus, movedCard.StatusId);
+            Assert.Equal("v2", movedCard.Version);
+            Assert.False(movedCard.IsMoving);
+            Assert.True(movedCard.IsMoveEnabled);
+            Assert.DoesNotContain(movedCard.MoveTargets, target => target.ColumnId == doneColumn);
+
+            // After the refresh the card is a new control; keyboard focus follows the card.
+            var movedButton = FindMoveButton(firstTaskId);
+            await WaitUntilAsync(() => movedButton.IsFocused);
+            Assert.True(movedButton.IsEffectivelyEnabled);
+
+            // The main area of the card is still a plain "open" click.
+            var mainButton = FindCard(firstTaskId);
+            var mainPoint = mainButton.TranslatePoint(
+                new Point(mainButton.Bounds.Width / 2, mainButton.Bounds.Height / 2),
+                window);
+            Assert.NotNull(mainPoint);
+            window.MouseDown(mainPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(mainPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => vm.IsTaskCardOpen);
+            Assert.Equal("Board card task", vm.TaskCardTitle);
+            Assert.False(vm.IsBoardDragActive);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Board_card_without_move_targets_disables_the_button_and_explains_in_menu()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-board-no-move-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var boardId = Guid.NewGuid();
+            var setId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var todoStatus = Guid.NewGuid();
+            var todoColumn = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var createdAt = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(1, 1, 1, 1, 1, 1, 6),
+                    [new TaskerBoardSummary(boardId, "Main board")]),
+                null,
+                new TaskerTaskListData(
+                    [new TaskerStatusSummary(todoStatus, "Todo", "#2684FF", "dashed")],
+                    [new TaskerStatusSetSummary(setId, "Default", [todoStatus])],
+                    [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                    []));
+            var task = new TaskerTaskSummary(
+                taskId,
+                "Lonely board card",
+                todoStatus,
+                typeId,
+                [new TaskerSeriesNumber(seriesId, 9)],
+                createdAt,
+                Version: "v1",
+                CreatedAt: createdAt);
+            var board = new TaskerBoardData(
+                boardId,
+                projectId,
+                "Main board",
+                [setId],
+                [
+                    new TaskerBoardColumnData(
+                        todoColumn,
+                        "Todo",
+                        [todoStatus],
+                        null,
+                        [task],
+                        [new TaskerBoardDropStatus(setId, todoStatus)]),
+                ]);
+            var source = new FixedWorkspaceSource(snapshot)
+            {
+                Vocabulary = new TaskerTaskVocabulary(
+                    [new TaskerTaskTypeSummary(typeId, "Task", setId, [])],
+                    [],
+                    []),
+                BoardHandler = (_, _, _) => board,
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Light,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Boards,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                boardSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm, Width = 1200, Height = 800 };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var card = Assert.Single(Assert.Single(vm.BoardColumns).Cards);
+            Assert.False(card.IsMoveEnabled);
+            Assert.False(card.HasMoveTargets);
+            var explanation = Assert.Single(card.MoveTargets);
+            Assert.False(explanation.IsEnabled);
+            Assert.Null(explanation.Command);
+            Assert.Equal("No columns available to move to", explanation.Label);
+            Assert.False(vm.MoveBoardCardCommand.CanExecute(explanation));
+
+            var moveButton = window.GetVisualDescendants()
+                .OfType<Button>()
+                .Single(button => button.Classes.Contains("board-card-move") &&
+                                  button.DataContext is BoardCardItem item &&
+                                  item.TaskId == taskId);
+            Assert.True(moveButton.IsEffectivelyVisible);
+            Assert.False(moveButton.IsEffectivelyEnabled);
+            Assert.Equal("Move card TSK-9 “Lonely board card”…", AutomationProperties.GetName(moveButton));
+
+            var flyout = Assert.IsType<MenuFlyout>(moveButton.Flyout);
+            flyout.ShowAt(moveButton);
+            Dispatcher.UIThread.RunJobs();
+            var presenter = Assert.IsType<MenuFlyoutPresenter>(flyout.Popup.Child);
+            Dispatcher.UIThread.RunJobs();
+            var placeholder = Assert.IsType<MenuItem>(presenter.ContainerFromIndex(0));
+            Assert.Equal(1, presenter.ItemCount);
+            Assert.Equal("No columns available to move to", placeholder.Header);
+            Assert.False(placeholder.IsEffectivelyEnabled);
+            Assert.Null(placeholder.Command);
+            Assert.Equal(
+                "No columns available to move to",
+                ControlAutomationPeer.CreatePeerForElement(placeholder).GetName());
+            flyout.Hide();
+
+            Assert.False(vm.IsBoardMoveInProgress);
+            Assert.Empty(source.BoardMoves);
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 100 && !condition(); attempt++)
@@ -2211,6 +2659,8 @@ public sealed class MainWindowHeadlessTests
         public Func<string, Guid, Guid, TaskerBoardData?>? BoardHandler { get; set; }
 
         public Func<Guid, Guid, Guid, string?, TaskerBoardMoveResult>? MoveHandler { get; set; }
+
+        public Func<Guid, Guid, Guid, string?, Task<TaskerBoardMoveResult>>? MoveHandlerAsync { get; set; }
 
         public List<(Guid BoardId, Guid ColumnId, Guid TaskId, string? Version)> BoardMoves { get; } = [];
 
@@ -2287,6 +2737,11 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             BoardMoves.Add((boardId, columnId, taskId, version));
+            if (MoveHandlerAsync is not null)
+            {
+                return MoveHandlerAsync(boardId, columnId, taskId, version);
+            }
+
             var handler = MoveHandler ?? throw new TaskerApiException("No board move handler");
             return Task.FromResult(handler(boardId, columnId, taskId, version));
         }

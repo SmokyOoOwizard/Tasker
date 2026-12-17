@@ -643,6 +643,9 @@ public static class L10nKeys
     public const string BoardEditHelp = "board.editHelp";
     public const string BoardDropHint = "board.dropHint";
     public const string BoardDropNoRule = "board.dropNoRule";
+    public const string BoardMoveCard = "board.moveCard";
+    public const string BoardMoveTargetDuplicate = "board.moveTargetDuplicate";
+    public const string BoardNoMoveTargets = "board.noMoveTargets";
     public const string PaletteBoardOpen = "palette.boardOpen";
     public const string PaletteSettingsPage = "palette.settingsPage";
     public const string SettingsLoading = "settings.loading";
@@ -1813,6 +1816,9 @@ internal static class L10nData
         [L10nKeys.BoardEditHelp] = "Колонки, их запросы и правила переноса доски",
         [L10nKeys.BoardDropHint] = "Карточка переносится…",
         [L10nKeys.BoardDropNoRule] = "Нет правила переноса в эту колонку",
+        [L10nKeys.BoardMoveCard] = "Переместить карточку {0} «{1}»…",
+        [L10nKeys.BoardMoveTargetDuplicate] = "{0} — колонка {1} из {2}",
+        [L10nKeys.BoardNoMoveTargets] = "Нет доступных колонок для переноса",
         [L10nKeys.PaletteBoardOpen] = "Доска: {0}",
         [L10nKeys.PaletteSettingsPage] = "Настройки: {0}",
         [L10nKeys.SettingsLoading] = "Загружаю настройки…",
@@ -2981,6 +2987,9 @@ internal static class L10nData
         [L10nKeys.BoardEditHelp] = "Columns, their queries and drop rules of the board",
         [L10nKeys.BoardDropHint] = "Moving the card…",
         [L10nKeys.BoardDropNoRule] = "There is no drop rule for this column",
+        [L10nKeys.BoardMoveCard] = "Move card {0} “{1}”…",
+        [L10nKeys.BoardMoveTargetDuplicate] = "{0} — column {1} of {2}",
+        [L10nKeys.BoardNoMoveTargets] = "No columns available to move to",
         [L10nKeys.PaletteBoardOpen] = "Board: {0}",
         [L10nKeys.PaletteSettingsPage] = "Settings: {0}",
         [L10nKeys.SettingsLoading] = "Loading settings…",
