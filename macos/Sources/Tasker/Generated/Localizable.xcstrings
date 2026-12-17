@@ -2696,6 +2696,23 @@
         }
       }
     },
+    "board.moveCard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move card %1$@ “%2$@”…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить карточку %1$@ «%2$@»…"
+          }
+        }
+      }
+    },
     "board.moveFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2709,6 +2726,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось перенести %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "board.moveTargetDuplicate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ — column %2$@ of %3$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ — колонка %2$@ из %3$@"
           }
         }
       }
@@ -2828,6 +2862,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В проекте пока нет досок"
+          }
+        }
+      }
+    },
+    "board.noMoveTargets" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No columns available to move to"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступных колонок для переноса"
           }
         }
       }

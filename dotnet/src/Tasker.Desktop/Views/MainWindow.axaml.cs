@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<Guid, double> _commentContentTops = [];
     private CommentScrollRestore? _pendingCommentScrollRestore;
     private bool _applyingCommentScrollRestore;
+    private Guid? _pendingBoardFocusTaskId;
 
     public MainWindow()
     {
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         {
             _viewModel = viewModel;
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            viewModel.BoardCardFocusRequested += OnBoardCardFocusRequested;
             viewModel.Start();
             RebuildProjectMenu(viewModel);
             RebuildTypeMenu(viewModel);
@@ -54,6 +56,8 @@ public partial class MainWindow : Window
         if (DataContext is MainWindowViewModel viewModel)
         {
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            viewModel.BoardCardFocusRequested -= OnBoardCardFocusRequested;
+            ClearPendingBoardFocus();
             _viewModel = null;
             _ = viewModel.DisposeAsync();
         }
@@ -362,6 +366,20 @@ public partial class MainWindow : Window
             }
         }
 
+        // Windows opens a context menu with Shift+F10 or the Menu key. Avalonia does
+        // not raise ContextRequested for every headless/Linux key configuration, so
+        // handle the gesture here for the focused board card as well.
+        if ((e.Key == Key.Apps ||
+             (e.Key == Key.F10 && e.KeyModifiers.HasFlag(KeyModifiers.Shift))) &&
+            FocusManager?.GetFocusedElement() is Button focusedBoardCard &&
+            focusedBoardCard.Classes.Contains("board-card") &&
+            focusedBoardCard.ContextFlyout is { } boardCardFlyout)
+        {
+            e.Handled = true;
+            boardCardFlyout.ShowAt(focusedBoardCard);
+            return;
+        }
+
         var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
             e.KeyModifiers.HasFlag(KeyModifiers.Meta);
         if (e.Source is TextBox commentEditor &&
@@ -434,7 +452,8 @@ public partial class MainWindow : Window
         }
 
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ||
-            e.Source is not StyledElement { DataContext: BoardCardItem card })
+            e.Source is not StyledElement { DataContext: BoardCardItem card } ||
+            IsBoardCardMoveButtonSource(e.Source))
         {
             return;
         }
@@ -442,6 +461,104 @@ public partial class MainWindow : Window
         _boardDragCard = card;
         _boardDragStart = e.GetPosition(this);
         _boardDragPointer = e.Pointer;
+    }
+
+    private static bool IsBoardCardMoveButtonSource(object? source)
+    {
+        if (source is not Visual visual)
+        {
+            return false;
+        }
+
+        foreach (var ancestor in visual.GetSelfAndVisualAncestors())
+        {
+            if (ancestor is not Button button)
+            {
+                continue;
+            }
+
+            if (button.Classes.Contains("board-card-move"))
+            {
+                return true;
+            }
+
+            if (button.Classes.Contains("board-card"))
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private void OnBoardCardFocusRequested(Guid taskId)
+    {
+        _pendingBoardFocusTaskId = taskId;
+        BoardColumns.LayoutUpdated -= OnBoardColumnsLayoutUpdated;
+        BoardColumns.LayoutUpdated += OnBoardColumnsLayoutUpdated;
+        Dispatcher.UIThread.Post(TryRestorePendingBoardFocus, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(TryRestorePendingBoardFocus, DispatcherPriority.Background);
+    }
+
+    private void OnBoardColumnsLayoutUpdated(object? sender, EventArgs e)
+    {
+        TryRestorePendingBoardFocus();
+    }
+
+    private void TryRestorePendingBoardFocus()
+    {
+        if (_pendingBoardFocusTaskId is not Guid taskId)
+        {
+            return;
+        }
+
+        if (_viewModel is not { IsBoardReady: true } viewModel)
+        {
+            ClearPendingBoardFocus();
+            return;
+        }
+
+        if (!viewModel.BoardColumns.Any(column =>
+                column.Cards.Any(card => card.TaskId == taskId)))
+        {
+            ClearPendingBoardFocus();
+            return;
+        }
+
+        Button? target = null;
+        foreach (var button in BoardColumns.GetVisualDescendants().OfType<Button>())
+        {
+            if (button.DataContext is not BoardCardItem card ||
+                card.TaskId != taskId ||
+                (!button.Classes.Contains("board-card") && !button.Classes.Contains("board-card-move")))
+            {
+                continue;
+            }
+
+            if (button.Classes.Contains("board-card-move") && button.IsEffectivelyEnabled)
+            {
+                target = button;
+                break;
+            }
+
+            if (button.IsEffectivelyEnabled)
+            {
+                target ??= button;
+            }
+        }
+
+        if (target is null || !target.Focus())
+        {
+            return;
+        }
+
+        ClearPendingBoardFocus();
+    }
+
+    private void ClearPendingBoardFocus()
+    {
+        _pendingBoardFocusTaskId = null;
+        BoardColumns.LayoutUpdated -= OnBoardColumnsLayoutUpdated;
     }
 
     private void OnBoardPointerMoved(object? sender, PointerEventArgs e)

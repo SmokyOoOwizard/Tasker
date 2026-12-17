@@ -799,6 +799,261 @@ public sealed class BoardViewModelTests : IDisposable
         Assert.True(vm.IsBoardReady);
     }
 
+    [Fact]
+    public async Task Board_card_move_menu_lists_only_columns_allowed_by_drop_rules()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        var todo = vm.BoardColumns[0];
+        var cardA = todo.Cards.Single(card => card.TaskId == fixture.TaskA);
+        var cardB = todo.Cards.Single(card => card.TaskId == fixture.TaskB);
+
+        Assert.True(cardA.HasMoveTargets);
+        Assert.True(cardA.IsMoveEnabled);
+        Assert.Equal(["Done", "Only A"], cardA.MoveTargets.Select(target => target.Label));
+        Assert.Equal(
+            [fixture.DoneColumn, fixture.OnlyAColumn],
+            cardA.MoveTargets.Select(target => target.ColumnId));
+        Assert.All(cardA.MoveTargets, target =>
+        {
+            Assert.True(target.IsEnabled);
+            Assert.Equal(fixture.TaskA, target.TaskId);
+            Assert.Same(vm.MoveBoardCardCommand, target.Command);
+            Assert.True(vm.MoveBoardCardCommand.CanExecute(target));
+        });
+        Assert.Equal("Move card TSK-7 “Task A”…", cardA.MoveLabel);
+
+        Assert.Equal(["Done"], cardB.MoveTargets.Select(target => target.Label));
+        var targetB = Assert.Single(cardB.MoveTargets);
+        Assert.Equal(fixture.DoneColumn, targetB.ColumnId);
+        Assert.True(vm.MoveBoardCardCommand.CanExecute(targetB));
+
+        var disallowed = new BoardMoveTargetItem(
+            fixture.TaskB,
+            fixture.OnlyAColumn,
+            "Only A",
+            vm.MoveBoardCardCommand);
+        Assert.False(vm.MoveBoardCardCommand.CanExecute(disallowed));
+        Assert.False(vm.MoveBoardCardCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Board_card_without_allowed_targets_gets_disabled_explanation_instead_of_menu()
+    {
+        var fixture = new DragBoardFixture();
+        var full = fixture.Board();
+        var board = full with { Columns = [full.Columns[0], full.Columns[2]] };
+        var source = fixture.CreateSource(board);
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        var todo = vm.BoardColumns[0];
+        var cardA = todo.Cards.Single(card => card.TaskId == fixture.TaskA);
+        var cardB = todo.Cards.Single(card => card.TaskId == fixture.TaskB);
+
+        Assert.Equal([fixture.OnlyAColumn], cardA.MoveTargets.Select(target => target.ColumnId));
+        Assert.True(cardA.IsMoveEnabled);
+        Assert.True(vm.MoveBoardCardCommand.CanExecute(Assert.Single(cardA.MoveTargets)));
+
+        var explanation = Assert.Single(cardB.MoveTargets);
+        Assert.False(explanation.IsEnabled);
+        Assert.Null(explanation.Command);
+        Assert.Equal(Guid.Empty, explanation.ColumnId);
+        Assert.Equal("No columns available to move to", explanation.Label);
+        Assert.False(cardB.HasMoveTargets);
+        Assert.False(cardB.IsMoveEnabled);
+        Assert.False(vm.MoveBoardCardCommand.CanExecute(explanation));
+        Assert.Empty(source.BoardMoves);
+    }
+
+    [Fact]
+    public async Task Board_card_move_menu_disambiguates_columns_with_the_same_name()
+    {
+        var fixture = new DragBoardFixture();
+        var full = fixture.Board();
+        var secondDone = new TaskerBoardColumnData(
+            Guid.NewGuid(),
+            "Done",
+            [fixture.ADone, fixture.BDone],
+            null,
+            [],
+            [
+                new TaskerBoardDropStatus(fixture.SetA, fixture.ADone),
+                new TaskerBoardDropStatus(fixture.SetB, fixture.BDone),
+            ]);
+        var board = full with
+        {
+            Columns = [full.Columns[0], full.Columns[1], secondDone, full.Columns[2]],
+        };
+        var source = fixture.CreateSource(board);
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        var cardA = vm.BoardColumns[0].Cards.Single(card => card.TaskId == fixture.TaskA);
+        Assert.Equal(
+            ["Done — column 2 of 4", "Done — column 3 of 4", "Only A"],
+            cardA.MoveTargets.Select(target => target.Label));
+        Assert.Equal(
+            [fixture.DoneColumn, secondDone.Id, fixture.OnlyAColumn],
+            cardA.MoveTargets.Select(target => target.ColumnId));
+        Assert.Equal(3, cardA.MoveTargets.Select(target => target.Label).Distinct().Count());
+
+        var cardB = vm.BoardColumns[0].Cards.Single(card => card.TaskId == fixture.TaskB);
+        Assert.Equal(
+            ["Done — column 2 of 4", "Done — column 3 of 4"],
+            cardB.MoveTargets.Select(target => target.Label));
+    }
+
+    [Fact]
+    public async Task Board_card_move_command_uses_drop_rules_updates_board_and_requests_focus()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<TaskerBoardMoveResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        source.MoveHandler = (boardId, columnId, taskId, version) =>
+        {
+            Assert.Equal(fixture.BoardId, boardId);
+            Assert.Equal(fixture.DoneColumn, columnId);
+            Assert.Equal(fixture.TaskA, taskId);
+            Assert.Equal("v7", version);
+            started.TrySetResult();
+            return gate.Task;
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        var focusRequests = new List<Guid>();
+        vm.BoardCardFocusRequested += taskId => focusRequests.Add(taskId);
+        var cardA = vm.BoardColumns[0].Cards.Single(card => card.TaskId == fixture.TaskA);
+        var target = cardA.MoveTargets.Single(item => item.ColumnId == fixture.DoneColumn);
+
+        var move = vm.MoveBoardCardCommand.ExecuteAsync(target);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(vm.IsBoardMoveInProgress);
+        Assert.True(cardA.IsMoving);
+        Assert.Empty(focusRequests);
+        Assert.All(
+            vm.BoardColumns.SelectMany(column => column.Cards),
+            card => Assert.False(card.IsMoveEnabled));
+        Assert.False(vm.MoveBoardCardCommand.CanExecute(target));
+        Assert.False(vm.MoveBoardCardCommand.CanExecute(new BoardMoveTargetItem(
+            fixture.TaskB,
+            fixture.DoneColumn,
+            "Done",
+            vm.MoveBoardCardCommand)));
+
+        fixture.CurrentBoard = fixture.Board(aInDone: true, aDoneVersion: "v2");
+        gate.SetResult(new TaskerBoardMoveResult(fixture.TaskA, fixture.ADone, "v2", fixture.TypeA));
+        await move.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal([fixture.TaskA], focusRequests);
+        Assert.False(vm.IsBoardMoveInProgress);
+        Assert.True(vm.IsBoardReady);
+        Assert.Equal(2, source.BoardCalls.Count);
+        Assert.Equal("1", vm.BoardColumns[0].CountText);
+        Assert.Equal("1", vm.BoardColumns[1].CountText);
+        Assert.Equal("Cards 2", vm.BoardCardsCountText);
+        Assert.Equal("TSK-7 → “Done A”", vm.BoardMoveMessage);
+        Assert.False(vm.IsBoardMoveError);
+        var moved = Assert.Single(vm.BoardColumns[1].Cards);
+        Assert.Equal(fixture.TaskA, moved.TaskId);
+        Assert.Equal(fixture.ADone, moved.StatusId);
+        Assert.Equal("v2", moved.Version);
+        Assert.False(moved.IsMoving);
+        Assert.True(moved.IsMoveEnabled);
+        Assert.Equal(["Todo", "Only A"], moved.MoveTargets.Select(item => item.Label));
+        Assert.DoesNotContain(moved.MoveTargets, item => item.ColumnId == fixture.DoneColumn);
+        Assert.True(vm.MoveBoardCardCommand.CanExecute(moved.MoveTargets[0]));
+        var cardB = vm.BoardColumns[0].Cards.Single(card => card.TaskId == fixture.TaskB);
+        Assert.True(cardB.IsMoveEnabled);
+        var boardMove = Assert.Single(source.BoardMoves);
+        Assert.Equal((fixture.BoardId, fixture.DoneColumn, fixture.TaskA, "v7"), boardMove);
+    }
+
+    [Fact]
+    public async Task Board_card_move_command_keeps_card_on_error_and_conflict_and_retry_succeeds()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var attempts = 0;
+        source.MoveHandler = (_, _, _, _) =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                return Task.FromException<TaskerBoardMoveResult>(new TaskerApiException("offline"));
+            }
+
+            if (attempts == 2)
+            {
+                fixture.CurrentBoard = fixture.Board(aVersion: "v2");
+                return Task.FromException<TaskerBoardMoveResult>(
+                    new TaskerApiException("The task was changed", "entity.modified", 409));
+            }
+
+            fixture.CurrentBoard = fixture.Board(aInDone: true, aDoneVersion: "v3");
+            return Task.FromResult(new TaskerBoardMoveResult(fixture.TaskA, fixture.ADone, "v3", fixture.TypeA));
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        var focusRequests = new List<Guid>();
+        vm.BoardCardFocusRequested += taskId => focusRequests.Add(taskId);
+
+        BoardMoveTargetItem DoneTarget()
+        {
+            var card = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA);
+            return card.MoveTargets.Single(item => item.ColumnId == fixture.DoneColumn);
+        }
+
+        await vm.MoveBoardCardCommand.ExecuteAsync(DoneTarget());
+
+        Assert.Equal(1, attempts);
+        Assert.Single(source.BoardCalls);
+        Assert.True(vm.IsBoardMoveError);
+        Assert.Equal("Could not move TSK-7: offline", vm.BoardMoveMessage);
+        Assert.False(vm.IsBoardMoveInProgress);
+        var kept = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA);
+        Assert.Equal(fixture.ATodo, kept.StatusId);
+        Assert.Equal("v7", kept.Version);
+        Assert.True(kept.IsMoveEnabled);
+        Assert.Equal("2", vm.BoardColumns[0].CountText);
+        Assert.Equal("0", vm.BoardColumns[1].CountText);
+        Assert.Equal([fixture.TaskA], focusRequests);
+
+        await vm.MoveBoardCardCommand.ExecuteAsync(DoneTarget());
+
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, source.BoardCalls.Count);
+        Assert.True(vm.IsBoardReady);
+        Assert.False(vm.IsBoardMoveInProgress);
+        Assert.True(vm.IsBoardMoveError);
+        Assert.Equal("Could not move TSK-7: The task was changed", vm.BoardMoveMessage);
+        var refreshed = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA);
+        Assert.Equal("v2", refreshed.Version);
+        Assert.Equal(fixture.ATodo, refreshed.StatusId);
+        Assert.True(refreshed.IsMoveEnabled);
+        Assert.Equal([fixture.TaskA, fixture.TaskA], focusRequests);
+
+        await vm.MoveBoardCardCommand.ExecuteAsync(DoneTarget());
+
+        Assert.Equal(3, attempts);
+        Assert.Equal(["v7", "v7", "v2"], source.BoardMoves.Select(move => move.Version));
+        Assert.False(vm.IsBoardMoveError);
+        Assert.False(vm.IsBoardMoveInProgress);
+        Assert.True(vm.IsBoardReady);
+        var moved = Assert.Single(vm.BoardColumns[1].Cards);
+        Assert.Equal(fixture.TaskA, moved.TaskId);
+        Assert.Equal(fixture.ADone, moved.StatusId);
+        Assert.Equal("v3", moved.Version);
+        Assert.Equal("TSK-7 → “Done A”", vm.BoardMoveMessage);
+        Assert.Equal([fixture.TaskA, fixture.TaskA, fixture.TaskA], focusRequests);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200 && !condition(); attempt++)

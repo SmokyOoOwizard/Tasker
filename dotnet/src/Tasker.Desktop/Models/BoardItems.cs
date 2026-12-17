@@ -11,6 +11,17 @@ public sealed record BoardChoiceItem(
     bool IsSelected,
     ICommand? SelectCommand = null);
 
+/// <summary>
+/// One entry of the keyboard/accessibility move menu of a board card. Disabled entries
+/// explain why a card cannot be moved instead of leaving the menu empty.
+/// </summary>
+public sealed record BoardMoveTargetItem(
+    Guid TaskId,
+    Guid ColumnId,
+    string Label,
+    ICommand? Command = null,
+    bool IsEnabled = true);
+
 public sealed record BoardStatusItem(
     Guid Id,
     string Name,
@@ -21,6 +32,8 @@ public sealed class BoardCardItem : INotifyPropertyChanged
 {
     private bool _isDragging;
     private bool _isMoving;
+    private bool _isMoveEnabled;
+    private IReadOnlyList<BoardMoveTargetItem> _moveTargets = [];
 
     public Guid TaskId { get; init; }
 
@@ -40,11 +53,53 @@ public sealed class BoardCardItem : INotifyPropertyChanged
 
     public string DateText { get; init; } = string.Empty;
 
+    /// <summary>Accessible name and tooltip of the "move card" button.</summary>
+    public string MoveLabel { get; init; } = string.Empty;
+
     public string StatusColorHex { get; set; } = "#8B8F99";
 
     public TaskStatusGlyph? StatusGlyph { get; set; }
 
     public ICommand? OpenCommand { get; init; }
+
+    /// <summary>
+    /// Target columns for the move menu, computed from the same drop rules the pointer
+    /// drag uses. When no column accepts the card the list contains one disabled entry
+    /// with the explanation.
+    /// </summary>
+    public IReadOnlyList<BoardMoveTargetItem> MoveTargets
+    {
+        get => _moveTargets;
+        set
+        {
+            if (ReferenceEquals(_moveTargets, value))
+            {
+                return;
+            }
+
+            _moveTargets = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasMoveTargets));
+        }
+    }
+
+    public bool HasMoveTargets => _moveTargets.Any(target => target.IsEnabled);
+
+    /// <summary>False while a move is in flight or when the drop rules allow no target.</summary>
+    public bool IsMoveEnabled
+    {
+        get => _isMoveEnabled;
+        set
+        {
+            if (_isMoveEnabled == value)
+            {
+                return;
+            }
+
+            _isMoveEnabled = value;
+            OnPropertyChanged();
+        }
+    }
 
     public bool IsDragging
     {
