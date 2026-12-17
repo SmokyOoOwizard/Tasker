@@ -70,7 +70,7 @@ jobs:
         if: runner.os == 'Windows'
         run: >-
           dotnet publish dotnet/src/Tasker.Desktop/Tasker.Desktop.csproj -c Release -r win-x64
-          --self-contained true --no-restore -p:DebugType=None -p:DebugSymbols=false
+          --self-contained true -p:DebugType=None -p:DebugSymbols=false
           -o artifacts/desktop/win-x64
       - name: Smoke test Windows
         if: runner.os == 'Windows'
@@ -88,7 +88,7 @@ jobs:
         if: runner.os == 'Linux'
         run: >-
           dotnet publish dotnet/src/Tasker.Desktop/Tasker.Desktop.csproj -c Release -r linux-x64
-          --self-contained true --no-restore -p:DebugType=None -p:DebugSymbols=false
+          --self-contained true -p:DebugType=None -p:DebugSymbols=false
           -o artifacts/desktop/linux-x64
       - name: Smoke test Linux under Xvfb
         if: runner.os == 'Linux'
