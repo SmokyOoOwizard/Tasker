@@ -530,6 +530,7 @@
     "taskDetail.ownFieldReplaceHint": {"ru": "Определение изменится: поле будет заменено новым (новый id); значения переносятся, если подходят новому типу.", "en": "The definition will change: the field is replaced by a new one (new id); values carry over when they fit the new type."},
     "taskDetail.enumPick": {"ru": "Список значений", "en": "Value list"},
     "taskDetail.required": {"ru": "Обязательное", "en": "Required"},
+    "taskDetail.noLineBreaks": {"ru": "Значение не может содержать перенос строки", "en": "A value cannot contain a line break"},
     "taskDetail.type.string": {"ru": "Строка", "en": "String"},
     "taskDetail.type.int": {"ru": "Целое число", "en": "Integer"},
     "taskDetail.type.float": {"ru": "Дробное число", "en": "Decimal"},

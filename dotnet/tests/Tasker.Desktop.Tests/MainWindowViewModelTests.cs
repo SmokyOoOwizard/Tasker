@@ -8,7 +8,7 @@ using Tasker.Desktop.ViewModels;
 
 namespace Tasker.Desktop.Tests;
 
-public sealed class MainWindowViewModelTests : IDisposable
+public sealed partial class MainWindowViewModelTests : IDisposable
 {
     private readonly string _directory =
         Path.Combine(Path.GetTempPath(), "tasker-desktop-vm-tests-" + Guid.NewGuid().ToString("N"));

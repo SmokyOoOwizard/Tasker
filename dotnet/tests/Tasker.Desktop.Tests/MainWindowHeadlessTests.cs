@@ -21,7 +21,7 @@ using Tasker.Desktop.Views;
 
 namespace Tasker.Desktop.Tests;
 
-public sealed class MainWindowHeadlessTests
+public sealed partial class MainWindowHeadlessTests
 {
     private static string? TextOf(TextBlock text)
     {
@@ -1836,7 +1836,7 @@ public sealed class MainWindowHeadlessTests
 
             vm.BeginTaskFieldEditCommand.Execute(vm.TaskCardFieldEditors.Single(item => item.FieldId == flagId));
             Dispatcher.UIThread.RunJobs();
-            var boolCheck = window.FindControl<CheckBox>("TaskFieldEditBoolCheckBox")!;
+            var boolCheck = window.FindControl<ToggleSwitch>("TaskFieldEditBoolCheckBox")!;
             Assert.True(boolCheck.IsVisible);
             Assert.False(enumBox.IsVisible);
             vm.FieldEditBoolDraft = true;
@@ -3036,7 +3036,11 @@ public sealed class MainWindowHeadlessTests
             Assert.Contains("Priority", texts);
             Assert.Contains("Tags", texts);
             Assert.Contains(window.GetVisualDescendants().OfType<TextBox>(), box => box.PlaceholderText == "yyyy-MM-dd");
-            Assert.True(window.GetVisualDescendants().OfType<CheckBox>().Count() >= 3);
+            Assert.True(window.GetVisualDescendants().OfType<ToggleSwitch>().Count() >= 3);
+            var seriesToggle = window.GetVisualDescendants().OfType<ToggleSwitch>()
+                .Single(toggle => Equals(toggle.Content, "TSK"));
+            Assert.True(seriesToggle.IsChecked == true);
+            Assert.NotNull(seriesToggle.Theme);
             Assert.True(window.GetVisualDescendants().OfType<ComboBox>().Count() >= 3);
 
             titleBox.Text = "Headless task";
@@ -3048,14 +3052,14 @@ public sealed class MainWindowHeadlessTests
             var noteBox = window.GetVisualDescendants().OfType<TextBox>()
                 .Single(box => box.IsVisible && box.PlaceholderText == "Value");
             noteBox.Text = "  hello  ";
-            var flagCheck = window.GetVisualDescendants().OfType<CheckBox>()
+            var flagCheck = window.GetVisualDescendants().OfType<ToggleSwitch>()
                 .Single(box => Equals(box.Content, "Flag"));
             flagCheck.IsChecked = true;
             var priorityCombo = window.GetVisualDescendants().OfType<ComboBox>()
                 .Single(box => box.IsVisible && box.ItemsSource is IReadOnlyList<TaskFieldEditEnumOption>);
             var priorityField = vm.CreateTaskFields.Single(field => field.Name == "Priority");
             priorityCombo.SelectedItem = priorityField.EnumOptions.Single(option => option.Name == "High");
-            var tagCheck = window.GetVisualDescendants().OfType<CheckBox>()
+            var tagCheck = window.GetVisualDescendants().OfType<ToggleSwitch>()
                 .Single(box => Equals(box.Content, "A"));
             tagCheck.IsChecked = true;
             Dispatcher.UIThread.RunJobs();

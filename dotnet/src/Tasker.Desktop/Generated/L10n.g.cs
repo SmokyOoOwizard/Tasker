@@ -535,6 +535,7 @@ public static class L10nKeys
     public const string TaskDetailOwnFieldReplaceHint = "taskDetail.ownFieldReplaceHint";
     public const string TaskDetailEnumPick = "taskDetail.enumPick";
     public const string TaskDetailRequired = "taskDetail.required";
+    public const string TaskDetailNoLineBreaks = "taskDetail.noLineBreaks";
     public const string TaskDetailTypeString = "taskDetail.type.string";
     public const string TaskDetailTypeInt = "taskDetail.type.int";
     public const string TaskDetailTypeFloat = "taskDetail.type.float";
@@ -1757,6 +1758,7 @@ internal static class L10nData
         [L10nKeys.TaskDetailOwnFieldReplaceHint] = "Определение изменится: поле будет заменено новым (новый id); значения переносятся, если подходят новому типу.",
         [L10nKeys.TaskDetailEnumPick] = "Список значений",
         [L10nKeys.TaskDetailRequired] = "Обязательное",
+        [L10nKeys.TaskDetailNoLineBreaks] = "Значение не может содержать перенос строки",
         [L10nKeys.TaskDetailTypeString] = "Строка",
         [L10nKeys.TaskDetailTypeInt] = "Целое число",
         [L10nKeys.TaskDetailTypeFloat] = "Дробное число",
@@ -2977,6 +2979,7 @@ internal static class L10nData
         [L10nKeys.TaskDetailOwnFieldReplaceHint] = "The definition will change: the field is replaced by a new one (new id); values carry over when they fit the new type.",
         [L10nKeys.TaskDetailEnumPick] = "Value list",
         [L10nKeys.TaskDetailRequired] = "Required",
+        [L10nKeys.TaskDetailNoLineBreaks] = "A value cannot contain a line break",
         [L10nKeys.TaskDetailTypeString] = "String",
         [L10nKeys.TaskDetailTypeInt] = "Integer",
         [L10nKeys.TaskDetailTypeFloat] = "Decimal",

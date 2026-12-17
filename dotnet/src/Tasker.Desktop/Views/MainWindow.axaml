@@ -80,6 +80,74 @@
         <Setter Property="Opacity" Value="0.5" />
       </Style>
     </ControlTheme>
+    <ControlTheme x:Key="TaskerSwitchTheme" TargetType="ToggleSwitch">
+      <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+      <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="KnobTransitions">
+        <Transitions>
+          <DoubleTransition Easing="CubicEaseOut"
+                            Property="Canvas.Left"
+                            Duration="0:0:0.16" />
+        </Transitions>
+      </Setter>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Grid Width="30"
+                    Height="16"
+                    VerticalAlignment="Center">
+                <Border x:Name="TaskerSwitchTrack"
+                        CornerRadius="8"
+                        BorderThickness="0"
+                        Background="{DynamicResource DesignLine2Brush}" />
+                <Canvas x:Name="PART_SwitchKnob"
+                        Width="15"
+                        Height="16"
+                        HorizontalAlignment="Left">
+                  <Grid x:Name="PART_MovingKnobs"
+                        Width="15"
+                        Height="16">
+                    <Ellipse x:Name="TaskerSwitchThumb"
+                             Width="12"
+                             Height="12"
+                             Fill="{DynamicResource DesignPanelBrush}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center" />
+                  </Grid>
+                </Canvas>
+              </Grid>
+              <ContentPresenter Grid.Column="1"
+                                Margin="0"
+                                VerticalAlignment="Center"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#TaskerSwitchTrack">
+        <Setter Property="Background" Value="{DynamicResource DesignMutBrush}" />
+      </Style>
+      <Style Selector="^:checked /template/ Border#TaskerSwitchTrack">
+        <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+      </Style>
+      <Style Selector="^:checked:pointerover /template/ Border#TaskerSwitchTrack">
+        <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+      </Style>
+      <Style Selector="^:checked /template/ Ellipse#TaskerSwitchThumb">
+        <Setter Property="Fill" Value="{DynamicResource DesignOnAccBrush}" />
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#TaskerSwitchTrack">
+        <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+      </Style>
+      <Style Selector="^:disabled">
+        <Setter Property="Opacity" Value="0.5" />
+      </Style>
+    </ControlTheme>
   </Window.Resources>
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource DesignBgBrush}">
     <!-- The 34 px workspace strip is the first row of the macOS window. Padding is 12 px on
@@ -2572,13 +2640,22 @@
                                          MaxHeight="140"
                                          IsEnabled="{Binding CanEditTaskFieldValue}"
                                          KeyDown="OnTaskFieldEditKeyDown" />
-                                <CheckBox x:Name="TaskFieldEditBoolCheckBox"
-                                          IsVisible="{Binding FieldEditIsBool}"
-                                          IsChecked="{Binding FieldEditBoolDraft, Mode=TwoWay}"
-                                          Content="{Binding FieldEditBoolDisplay}"
-                                          Foreground="{DynamicResource DesignTxBrush}"
-                                          IsEnabled="{Binding CanEditTaskFieldValue}" />
+                                <ToggleSwitch x:Name="TaskFieldEditBoolCheckBox"
+                                              Theme="{StaticResource TaskerSwitchTheme}"
+                                              IsVisible="{Binding FieldEditIsBool}"
+                                              IsChecked="{Binding FieldEditBoolDraft, Mode=TwoWay}"
+                                              Content="{Binding FieldEditBoolDisplay}"
+                                              Foreground="{DynamicResource DesignTxBrush}"
+                                              IsEnabled="{Binding CanEditTaskFieldValue}" />
+                                <CalendarDatePicker x:Name="TaskFieldEditDatePicker"
+                                                    IsVisible="{Binding FieldEditIsSingleDate}"
+                                                    SelectedDate="{Binding FieldEditDate, Mode=TwoWay}"
+                                                    SelectedDateFormat="Custom"
+                                                    CustomDateFormatString="yyyy-MM-dd"
+                                                    IsEnabled="{Binding CanEditTaskFieldValue}"
+                                                    HorizontalAlignment="Stretch" />
                                 <ComboBox x:Name="TaskFieldEditEnumComboBox"
+                                          Classes="create-task-menu"
                                           IsVisible="{Binding FieldEditIsSingleEnum}"
                                           ItemsSource="{Binding FieldEditEnumOptions}"
                                           SelectedItem="{Binding FieldEditSelectedEnumOption, Mode=TwoWay}"
@@ -2590,12 +2667,69 @@
                                               ItemsSource="{Binding FieldEditEnumChoices}">
                                   <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:TaskFieldEnumChoice">
-                                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                Content="{Binding Name}"
-                                                Foreground="{DynamicResource DesignTxBrush}" />
+                                      <ToggleSwitch Theme="{StaticResource TaskerSwitchTheme}"
+                                                    IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                    Content="{Binding Name}"
+                                                    Foreground="{DynamicResource DesignTxBrush}"
+                                                    Margin="0,1,0,1" />
                                     </DataTemplate>
                                   </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                <StackPanel x:Name="TaskFieldEditMultipleDraftsPanel"
+                                            IsVisible="{Binding FieldEditIsMultipleDraft}"
+                                            Spacing="4">
+                                  <ItemsControl x:Name="TaskFieldEditDraftsList"
+                                                ItemsSource="{Binding FieldEditDrafts}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate x:DataType="models:TaskFieldEditDraftItem">
+                                        <Grid ColumnDefinitions="*,Auto"
+                                              ColumnSpacing="4"
+                                              Margin="0,0,0,4">
+                                          <CalendarDatePicker IsVisible="{Binding IsDate}"
+                                                              SelectedDate="{Binding DateValue, Mode=TwoWay}"
+                                                              SelectedDateFormat="Custom"
+                                                              CustomDateFormatString="yyyy-MM-dd"
+                                                              IsEnabled="{Binding $parent[Window].DataContext.CanEditTaskFieldValue}"
+                                                              HorizontalAlignment="Stretch" />
+                                          <TextBox IsVisible="{Binding !IsDate}"
+                                                   Classes="field-input"
+                                                   Text="{Binding Value, Mode=TwoWay}"
+                                                   PlaceholderText="{Binding Placeholder}"
+                                                   AcceptsReturn="False"
+                                                   TextWrapping="NoWrap"
+                                                   IsEnabled="{Binding $parent[Window].DataContext.CanEditTaskFieldValue}" />
+                                          <Button Grid.Column="1"
+                                                  Classes="comment-icon field-row-action"
+                                                  Command="{Binding RemoveCommand}"
+                                                  CommandParameter="{Binding}"
+                                                  IsEnabled="{Binding $parent[Window].DataContext.CanEditTaskFieldValue}"
+                                                  ToolTip.Tip="{Binding $parent[Window].DataContext.FieldEditRemoveValueLabel}"
+                                                  AutomationProperties.Name="{Binding $parent[Window].DataContext.FieldEditRemoveValueLabel}">
+                                            <controls:MockupIcon Kind="X"
+                                                                 Width="10"
+                                                                 Height="10"
+                                                                 Foreground="{Binding $parent[Button].Foreground}" />
+                                          </Button>
+                                        </Grid>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                  <Button x:Name="AddTaskFieldDraftButton"
+                                          Classes="comment-action"
+                                          Command="{Binding AddTaskFieldDraftCommand}"
+                                          IsEnabled="{Binding CanEditTaskFieldValue}"
+                                          HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                      <controls:MockupIcon Kind="Plus"
+                                                           Width="10"
+                                                           Height="10"
+                                                           Foreground="{Binding $parent[Button].Foreground}"
+                                                           VerticalAlignment="Center" />
+                                      <TextBlock Text="{Binding FieldEditAddValueLabel}"
+                                                 VerticalAlignment="Center" />
+                                    </StackPanel>
+                                  </Button>
+                                </StackPanel>
                                 <TextBlock x:Name="TaskFieldEditValidationText"
                                            IsVisible="{Binding HasTaskFieldValidationMessage}"
                                            Text="{Binding TaskFieldValidationMessage}"
@@ -3038,11 +3172,12 @@
                                          TextWrapping="Wrap"
                                          MinHeight="24"
                                          MaxHeight="100" />
-                                <CheckBox IsVisible="{Binding IsBool}"
-                                          Classes="create-task-check"
-                                          IsChecked="{Binding BoolValue, Mode=TwoWay}"
-                                          Content="{Binding Name}"
-                                          Foreground="{DynamicResource DesignTxBrush}" />
+                                <ToggleSwitch Theme="{StaticResource TaskerSwitchTheme}"
+                                              IsVisible="{Binding IsBool}"
+                                              IsChecked="{Binding BoolValue, Mode=TwoWay}"
+                                              Content="{Binding Name}"
+                                              Foreground="{DynamicResource DesignTxBrush}"
+                                              Margin="0,1,0,1" />
                                 <ComboBox IsVisible="{Binding IsSingleEnum}"
                                           Classes="create-task-menu"
                                           ItemsSource="{Binding EnumOptions}"
@@ -3057,11 +3192,11 @@
                                   </ItemsControl.ItemsPanel>
                                   <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:TaskFieldEnumChoice">
-                                      <CheckBox Classes="create-task-check"
-                                                IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                Content="{Binding Name}"
-                                                Foreground="{DynamicResource DesignTxBrush}"
-                                                Margin="0,1,12,1" />
+                                      <ToggleSwitch Theme="{StaticResource TaskerSwitchTheme}"
+                                                    IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                    Content="{Binding Name}"
+                                                    Foreground="{DynamicResource DesignTxBrush}"
+                                                    Margin="0,1,0,1" />
                                     </DataTemplate>
                                   </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -3088,11 +3223,11 @@
                           </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="models:TaskCreateSeriesItem">
-                              <CheckBox Classes="create-task-check"
-                                        IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                        Content="{Binding Name}"
-                                        Foreground="{DynamicResource DesignTxBrush}"
-                                        Margin="0,1,12,1" />
+                              <ToggleSwitch Theme="{StaticResource TaskerSwitchTheme}"
+                                            IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                            Content="{Binding Name}"
+                                            Foreground="{DynamicResource DesignTxBrush}"
+                                            Margin="0,1,0,1" />
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
