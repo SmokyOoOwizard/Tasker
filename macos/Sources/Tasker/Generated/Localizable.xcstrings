@@ -15904,6 +15904,74 @@
         }
       }
     },
+    "taskDetail.liveChangedBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New data is available. “Load latest” discards local drafts; “Keep draft” preserves them and loads the new data once drafts are cleared."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Есть новые данные. «Загрузить актуальное» сбросит локальные черновики; «Оставить черновик» сохранит ввод и подгрузит новое после его снятия."
+          }
+        }
+      }
+    },
+    "taskDetail.liveChangedKeep" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep draft"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить черновик"
+          }
+        }
+      }
+    },
+    "taskDetail.liveChangedReload" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load latest"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузить актуальное"
+          }
+        }
+      }
+    },
+    "taskDetail.liveChangedTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task changed elsewhere"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача изменилась в другом месте"
+          }
+        }
+      }
+    },
     "taskDetail.loadFailed" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -533,6 +533,10 @@ public static class L10nKeys
     public const string TaskDetailOwnFieldEdit = "taskDetail.ownFieldEdit";
     public const string TaskDetailOwnFieldEditTitle = "taskDetail.ownFieldEditTitle";
     public const string TaskDetailOwnFieldReplaceHint = "taskDetail.ownFieldReplaceHint";
+    public const string TaskDetailLiveChangedTitle = "taskDetail.liveChangedTitle";
+    public const string TaskDetailLiveChangedBody = "taskDetail.liveChangedBody";
+    public const string TaskDetailLiveChangedReload = "taskDetail.liveChangedReload";
+    public const string TaskDetailLiveChangedKeep = "taskDetail.liveChangedKeep";
     public const string TaskDetailEnumPick = "taskDetail.enumPick";
     public const string TaskDetailRequired = "taskDetail.required";
     public const string TaskDetailTypeString = "taskDetail.type.string";
@@ -1758,6 +1762,10 @@ internal static class L10nData
         [L10nKeys.TaskDetailOwnFieldEdit] = "Изменить своё поле…",
         [L10nKeys.TaskDetailOwnFieldEditTitle] = "Изменить своё поле",
         [L10nKeys.TaskDetailOwnFieldReplaceHint] = "Определение изменится: поле будет заменено новым (новый id); значения переносятся, если подходят новому типу.",
+        [L10nKeys.TaskDetailLiveChangedTitle] = "Задача изменилась в другом месте",
+        [L10nKeys.TaskDetailLiveChangedBody] = "Есть новые данные. «Загрузить актуальное» сбросит локальные черновики; «Оставить черновик» сохранит ввод и подгрузит новое после его снятия.",
+        [L10nKeys.TaskDetailLiveChangedReload] = "Загрузить актуальное",
+        [L10nKeys.TaskDetailLiveChangedKeep] = "Оставить черновик",
         [L10nKeys.TaskDetailEnumPick] = "Список значений",
         [L10nKeys.TaskDetailRequired] = "Обязательное",
         [L10nKeys.TaskDetailTypeString] = "Строка",
@@ -2981,6 +2989,10 @@ internal static class L10nData
         [L10nKeys.TaskDetailOwnFieldEdit] = "Edit custom field…",
         [L10nKeys.TaskDetailOwnFieldEditTitle] = "Edit custom field",
         [L10nKeys.TaskDetailOwnFieldReplaceHint] = "The definition will change: the field is replaced by a new one (new id); values carry over when they fit the new type.",
+        [L10nKeys.TaskDetailLiveChangedTitle] = "Task changed elsewhere",
+        [L10nKeys.TaskDetailLiveChangedBody] = "New data is available. “Load latest” discards local drafts; “Keep draft” preserves them and loads the new data once drafts are cleared.",
+        [L10nKeys.TaskDetailLiveChangedReload] = "Load latest",
+        [L10nKeys.TaskDetailLiveChangedKeep] = "Keep draft",
         [L10nKeys.TaskDetailEnumPick] = "Value list",
         [L10nKeys.TaskDetailRequired] = "Required",
         [L10nKeys.TaskDetailTypeString] = "String",
