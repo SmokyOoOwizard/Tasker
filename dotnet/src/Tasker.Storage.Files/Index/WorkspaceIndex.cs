@@ -347,19 +347,26 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     private Task<T> Cache<T>(Func<SqliteConnection, Task<T>> action, CancellationToken ct)
     {
         var started = PerfTrace.Start();
-        return FileLock.Run(directory.IndexLock, async () =>
+        // Между EnsureReady у вызывающего и запросом мог упасть другой процесс с
+        // незавершённой публикацией. Проверяем журнал ещё раз под той же блокировкой,
+        // которую удерживаем до окончания запроса. Порядок всегда write → index.
+        return FileLock.Run(directory.WriteLock, async () =>
         {
-            await using var connection = await Open(ct);
-            var opened = PerfTrace.Start();
-            PerfTrace.Count("cache.open", started);
-            try
+            await EnsureReady();
+            return await FileLock.Run(directory.IndexLock, async () =>
             {
-                return await action(connection);
-            }
-            finally
-            {
-                PerfTrace.Count("cache.action", opened);
-            }
+                await using var connection = await Open(ct);
+                var opened = PerfTrace.Start();
+                PerfTrace.Count("cache.open", started);
+                try
+                {
+                    return await action(connection);
+                }
+                finally
+                {
+                    PerfTrace.Count("cache.action", opened);
+                }
+            }, ct);
         }, ct);
     }
 

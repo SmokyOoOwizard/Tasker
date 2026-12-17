@@ -12,10 +12,17 @@ internal class TaskStorage(TaskerDirectory directory, WorkspaceIndex index) : IT
     private readonly EntityFiles<TaskItem> files = new(directory, index, EntityFolders.Tasks,
         x => x.Id, x => x.ProjectId, x => x.Title, TaskFile.Read, TaskFile.Write, TaskFile.Update);
 
-    public Task<TaskItem?> GetById(Guid projectId, Guid id, CancellationToken ct = default) => files.GetById(projectId, id, ct);
+    public Task<TaskItem?> GetById(Guid projectId, Guid id, CancellationToken ct = default) =>
+        FileLock.Run(directory.WriteLock, async () =>
+        {
+            await index.EnsureReady();
+            return await files.GetById(projectId, id, ct);
+        }, ct);
 
-    public async Task<TaskItem[]> FindByIdPrefix(Guid projectId, string idKey, CancellationToken ct = default)
+    public Task<TaskItem[]> FindByIdPrefix(Guid projectId, string idKey, CancellationToken ct = default) =>
+        FileLock.Run(directory.WriteLock, async () =>
     {
+        await index.EnsureReady();
         var found = await index.All<TaskItem>(new IndexQuery(IndexKind.Task) { ProjectId = projectId, IdPrefix = idKey }, ct);
         if (found.Length == 0)
         {
@@ -23,7 +30,7 @@ internal class TaskStorage(TaskerDirectory directory, WorkspaceIndex index) : IT
                 await TaskFile.Read(projectId, path, ct);
         }
         return found;
-    }
+    }, ct);
 
     public Task<ListDto<TaskItem>> GetRange(Guid projectId, TaskFilter? filter, Page page, CancellationToken ct = default) =>
         index.GetRange<TaskItem>(Query(projectId, filter), page, ct);
