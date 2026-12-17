@@ -17,9 +17,11 @@ public sealed class SettingsCrudViewModelTests : IDisposable
         }
     }
 
-    private async Task<(MainWindowViewModel Vm, SettingsCrudStore Store, SettingsCrudTestSource Source)> ReadyAsync()
+    private async Task<(MainWindowViewModel Vm, SettingsCrudStore Store, SettingsCrudTestSource Source)> ReadyAsync(
+        Action<SettingsCrudStore>? configure = null)
     {
         var store = new SettingsCrudStore();
+        configure?.Invoke(store);
         var source = new SettingsCrudTestSource(store);
         var vm = new MainWindowViewModel(
             new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Settings },
@@ -364,10 +366,11 @@ public sealed class SettingsCrudViewModelTests : IDisposable
         vm.EditSettingsRowCommand.Execute(Row(vm, 6, "Blocks"));
         vm.SettingsLinkInwardDraft = string.Empty;
         await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
-        Assert.Equal("The inward side of a directed link type cannot be cleared after creation.", vm.SettingsEditorError);
-        Assert.True(vm.IsSettingsEditorOpen);
-        vm.CloseSettingsEditorCommand.Execute(null);
-        Assert.Empty(store.Calls);
+        Assert.False(vm.IsSettingsEditorOpen);
+        Assert.Equal("Link type saved", vm.SettingsActionMessage);
+        Assert.True(store.Settings.LinkTypes.Single(link => link.Id == store.LinkBlocks).IsSymmetric);
+        var linkInput = Assert.IsType<TaskerSettingsLinkTypeEdit>(Assert.Single(store.Calls).Input);
+        Assert.Equal(("Blocks", "blocks", "blocks"), (linkInput.Name, linkInput.OutwardName, linkInput.InwardName));
     }
 
     [Fact]
@@ -453,5 +456,226 @@ public sealed class SettingsCrudViewModelTests : IDisposable
         await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
         Assert.False(vm.IsSettingsEditorOpen);
         Assert.Equal("Blocking", store.Settings.LinkTypes.Single(link => link.Id == store.LinkBlocks).Name);
+    }
+
+    [Fact]
+    public async Task Field_enum_conversion_conflict_opens_choice_and_applies_mapping_without_losing_draft()
+    {
+        var stageId = Guid.NewGuid();
+        var openId = Guid.NewGuid();
+        var closedId = Guid.NewGuid();
+        var (vm, store, _) = await ReadyAsync(store => store.Configure(settings => settings with
+        {
+            Enums =
+            [
+                .. settings.Enums,
+                new TaskerSettingsEnum(
+                    stageId,
+                    "Stage",
+                    [new TaskerFieldEnumValue(openId, "Open"), new TaskerFieldEnumValue(closedId, "Closed")],
+                    "e2"),
+            ],
+        }));
+        store.BeforeMutationDetailed = (operation, _, input, _) =>
+            operation == "UpdateField" &&
+            input is TaskerSettingsFieldEdit { Choice: null }
+                ? new TaskerApiException(
+                    "Field “Priority” cannot be changed: 1 task has values that do not fit the new definition",
+                    "field.conversionBlocked",
+                    409)
+                : null;
+
+        vm.EditSettingsRowCommand.Execute(Row(vm, 4, "Priority"));
+        Assert.True(vm.IsSettingsEditorOpen);
+        vm.SettingsSelectedFieldEnumOption = vm.SettingsFieldEnumOptions.Single(option => option.Id == stageId);
+        await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsSettingsEditorOpen);
+        Assert.True(vm.IsSettingsCascadeOpen);
+        Assert.True(vm.IsSettingsCascadeFieldConversion);
+        Assert.Contains("Priority", vm.SettingsCascadeTitle);
+        Assert.Contains("conversion decision", vm.SettingsCascadeMessage);
+        Assert.Equal(["clear", "map"], vm.SettingsCascadeModeOptions.Select(option => option.Value));
+        Assert.Equal("clear", vm.SettingsCascadeSelectedMode?.Value);
+        Assert.False(vm.IsSettingsCascadeMappingVisible);
+        Assert.True(vm.CanCancelSettingsCascade);
+        Assert.Equal(stageId, vm.SettingsSelectedFieldEnumOption?.Id);
+        Assert.NotEqual(string.Empty, vm.SettingsEditorError);
+        Assert.Equal(1, store.Calls.Count(call => call.Operation == "UpdateField"));
+
+        vm.CancelSettingsCascadeCommand.Execute(null);
+        Assert.False(vm.IsSettingsCascadeOpen);
+        Assert.True(vm.IsSettingsEditorOpen);
+        Assert.Equal(stageId, vm.SettingsSelectedFieldEnumOption?.Id);
+        Assert.Equal("Could not save: " + "Field “Priority” cannot be changed: 1 task has values that do not fit the new definition", vm.SettingsEditorError);
+
+        await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
+        Assert.True(vm.IsSettingsCascadeOpen);
+        Assert.Equal(["High", "Low"], vm.SettingsFieldMappingDrafts.Select(row => row.FromText));
+        Assert.All(vm.SettingsFieldMappingDrafts, row =>
+            Assert.Equal("by name, otherwise clear", row.SelectedTarget.Name));
+        var highRow = vm.SettingsFieldMappingDrafts[0];
+        Assert.Contains(highRow.TargetOptions, option => option.Name == "Open");
+        Assert.Contains(highRow.TargetOptions, option => option.Name == "Closed");
+        vm.SettingsCascadeSelectedMode = vm.SettingsCascadeModeOptions.Single(option => option.Value == "map");
+        Assert.True(vm.IsSettingsCascadeMappingVisible);
+        highRow.SelectedTarget = highRow.TargetOptions.Single(option => option.Name == "Open");
+        await vm.ApplySettingsCascadeCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsSettingsCascadeOpen);
+        Assert.False(vm.IsSettingsEditorOpen);
+        Assert.Equal("Field saved", vm.SettingsActionMessage);
+        var updatedField = store.Settings.Fields.Single(field => field.Id == store.FieldPriority);
+        Assert.Equal((stageId, false), (updatedField.EnumId, updatedField.Multiple));
+        var updates = store.Calls.Where(call => call.Operation == "UpdateField").ToArray();
+        Assert.Equal(3, updates.Length);
+        Assert.Null(Assert.IsType<TaskerSettingsFieldEdit>(updates[0].Input).Choice);
+        Assert.Null(Assert.IsType<TaskerSettingsFieldEdit>(updates[1].Input).Choice);
+        var appliedInput = Assert.IsType<TaskerSettingsFieldEdit>(updates[2].Input);
+        Assert.NotNull(appliedInput.Choice);
+        Assert.True(appliedInput.Choice!.ClearUnconvertible);
+        Assert.Null(appliedInput.Choice.Several);
+        var mapping = Assert.Single(appliedInput.Choice.Mapping!);
+        Assert.Equal(store.EnumHigh.ToString("D"), mapping.From);
+        Assert.Equal(openId.ToString("D"), mapping.To);
+    }
+
+    [Theory]
+    [InlineData("clear")]
+    [InlineData("keepFirst")]
+    public async Task Field_multiple_to_single_conflict_applies_selected_several_choice(string choice)
+    {
+        var (vm, store, _) = await ReadyAsync(store => store.Configure(settings => settings with
+        {
+            Fields = settings.Fields
+                .Select(field => field.Id == store.FieldPriority ? field with { Multiple = true } : field)
+                .ToArray(),
+        }));
+        store.BeforeMutationDetailed = (operation, _, input, _) =>
+            operation == "UpdateField" &&
+            input is TaskerSettingsFieldEdit { Choice: null }
+                ? new TaskerApiException(
+                    "Field “Priority” cannot be changed: 2 tasks have several values, but the field will hold one",
+                    "field.conversionBlocked",
+                    409)
+                : null;
+
+        vm.EditSettingsRowCommand.Execute(Row(vm, 4, "Priority"));
+        Assert.True(vm.SettingsFieldMultipleDraft);
+        vm.SettingsSelectedFieldTypeOption = vm.SettingsFieldTypeOptions.Single(option => option.Value == "string");
+        vm.SettingsFieldMultipleDraft = false;
+        await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsSettingsCascadeOpen);
+        Assert.Equal(["clear", "keepFirst"], vm.SettingsCascadeModeOptions.Select(option => option.Value));
+        Assert.False(vm.IsSettingsCascadeMappingVisible);
+        vm.SettingsCascadeSelectedMode = vm.SettingsCascadeModeOptions.Single(option => option.Value == choice);
+        await vm.ApplySettingsCascadeCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsSettingsCascadeOpen);
+        Assert.False(vm.IsSettingsEditorOpen);
+        var appliedInput = Assert.IsType<TaskerSettingsFieldEdit>(
+            store.Calls.Where(call => call.Operation == "UpdateField").Last().Input);
+        Assert.NotNull(appliedInput.Choice);
+        Assert.True(appliedInput.Choice!.ClearUnconvertible);
+        Assert.Equal(choice == "keepFirst" ? "keepFirst" : "clear", appliedInput.Choice.Several);
+        Assert.Null(appliedInput.Choice.Mapping);
+        var updatedField = store.Settings.Fields.Single(field => field.Id == store.FieldPriority);
+        Assert.Equal(("string", false, (Guid?)null), (updatedField.Type, updatedField.Multiple, updatedField.EnumId));
+    }
+
+    [Theory]
+    [InlineData("keep")]
+    [InlineData("clear")]
+    public async Task Task_type_removal_conflict_applies_keep_or_clear_removed_fields(string choice)
+    {
+        var (vm, store, _) = await ReadyAsync();
+        store.BeforeMutationDetailed = (operation, _, input, _) =>
+            operation == "UpdateTaskType" &&
+            input is TaskerSettingsTaskTypeEdit { RemovedFields: null }
+                ? new TaskerApiException(
+                    "Tasks of type “Task” have values in the fields being removed (Priority): 2 tasks.",
+                    "taskType.fieldsHaveValues",
+                    409)
+                : null;
+
+        vm.EditSettingsRowCommand.Execute(Row(vm, 2, "Task"));
+        Assert.Single(vm.SettingsTypeFieldSelected);
+        vm.RemoveSettingsTypeFieldCommand.Execute(vm.SettingsTypeFieldSelected[0]);
+        await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsSettingsEditorOpen);
+        Assert.True(vm.IsSettingsCascadeOpen);
+        Assert.True(vm.IsSettingsCascadeTaskTypeRemoval);
+        Assert.Equal("Field removed from type", vm.SettingsCascadeTitle);
+        Assert.Contains("Priority", vm.SettingsCascadeMessage);
+        Assert.Contains("What should be done", vm.SettingsCascadeMessage);
+        Assert.Equal(["keep", "clear"], vm.SettingsCascadeModeOptions.Select(option => option.Value));
+        Assert.Equal("keep", vm.SettingsCascadeSelectedMode?.Value);
+        vm.SettingsCascadeSelectedMode = vm.SettingsCascadeModeOptions.Single(option => option.Value == choice);
+        await vm.ApplySettingsCascadeCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsSettingsCascadeOpen);
+        Assert.False(vm.IsSettingsEditorOpen);
+        Assert.Equal("Type saved", vm.SettingsActionMessage);
+        Assert.Empty(store.Settings.TaskTypes.Single(type => type.Id == store.TypeTask).Fields);
+        var updates = store.Calls.Where(call => call.Operation == "UpdateTaskType").ToArray();
+        Assert.Equal(2, updates.Length);
+        Assert.Null(Assert.IsType<TaskerSettingsTaskTypeEdit>(updates[0].Input).RemovedFields);
+        Assert.Equal(choice, Assert.IsType<TaskerSettingsTaskTypeEdit>(updates[1].Input).RemovedFields);
+    }
+
+    [Theory]
+    [InlineData("clear")]
+    [InlineData("reassign")]
+    public async Task Enum_removal_conflict_applies_clear_or_reassign_choice(string choice)
+    {
+        var (vm, store, _) = await ReadyAsync();
+        store.BeforeMutationDetailed = (operation, _, input, _) =>
+            operation == "UpdateEnum" &&
+            input is TaskerSettingsEnumEdit { Removed: null }
+                ? new TaskerApiException(
+                    "Values of enum “Priority” are in use and cannot be removed: Low.",
+                    "enum.valuesInUse",
+                    409)
+                : null;
+
+        vm.EditSettingsRowCommand.Execute(Row(vm, 5, "Priority"));
+        vm.RemoveSettingsEnumValueCommand.Execute(vm.SettingsEnumValues.Single(value => value.Id == store.EnumLow));
+        await vm.SaveSettingsEditorCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsSettingsEditorOpen);
+        Assert.True(vm.IsSettingsCascadeOpen);
+        Assert.True(vm.IsSettingsCascadeEnumValueRemoval);
+        Assert.Equal("Removed values are in use", vm.SettingsCascadeTitle);
+        Assert.Contains("Low", vm.SettingsCascadeMessage);
+        Assert.Equal(["clear", "reassign"], vm.SettingsCascadeModeOptions.Select(option => option.Value));
+        Assert.Equal("clear", vm.SettingsCascadeSelectedMode?.Value);
+        Assert.False(vm.IsSettingsEnumRemovalReassign);
+        Assert.Single(vm.SettingsEnumRemovalTargetOptions);
+        Assert.Equal(store.EnumHigh, vm.SettingsEnumRemovalTargetOptions[0].Id);
+        Assert.False(vm.ShowSettingsEnumRemovalNoTarget);
+
+        vm.SettingsCascadeSelectedMode = vm.SettingsCascadeModeOptions.Single(option => option.Value == choice);
+        Assert.Equal(choice == "reassign", vm.IsSettingsEnumRemovalReassign);
+        if (choice == "reassign")
+        {
+            vm.SettingsSelectedEnumRemovalTarget = vm.SettingsEnumRemovalTargetOptions.Single(option => option.Id == store.EnumHigh);
+            Assert.True(vm.CanApplySettingsCascade);
+        }
+
+        await vm.ApplySettingsCascadeCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsSettingsCascadeOpen);
+        Assert.False(vm.IsSettingsEditorOpen);
+        Assert.Equal("Enum saved", vm.SettingsActionMessage);
+        Assert.Equal(["High"], store.Settings.Enums.Single(item => item.Id == store.EnumPriority).Values.Select(value => value.Name));
+        var updates = store.Calls.Where(call => call.Operation == "UpdateEnum").ToArray();
+        Assert.Equal(2, updates.Length);
+        Assert.Null(Assert.IsType<TaskerSettingsEnumEdit>(updates[0].Input).Removed);
+        var appliedInput = Assert.IsType<TaskerSettingsEnumEdit>(updates[1].Input);
+        Assert.NotNull(appliedInput.Removed);
+        Assert.Equal(choice == "clear", appliedInput.Removed!.Clear);
+        Assert.Equal(choice == "clear" ? (Guid?)null : store.EnumHigh, appliedInput.Removed.ReassignTo);
     }
 }

@@ -3057,6 +3057,126 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("?version=v1", Assert.Single(handler.Requests).Query);
     }
 
+    [Fact]
+    public async Task Settings_catalog_client_sends_cascade_choice_payloads()
+    {
+        var projectId = Guid.NewGuid();
+        var fieldId = Guid.NewGuid();
+        var taskTypeId = Guid.NewGuid();
+        var enumId = Guid.NewGuid();
+        var linkId = Guid.NewGuid();
+        var oldValueId = Guid.NewGuid();
+        var newValueId = Guid.NewGuid();
+        var targetId = Guid.NewGuid();
+        StubHandler? handler = null;
+        handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("PATCH", method);
+            var path = handler!.Requests[^1].Path;
+            if (path.Contains("/fields/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{fieldId}}","name":"Priority","type":"enum","multiple":false,"enumId":"{{enumId}}","version":"v2"}""");
+            }
+
+            if (path.Contains("/task-types/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{taskTypeId}}","name":"Task","description":"","statusSetId":"{{Guid.NewGuid()}}","fields":[],"version":"v2","affectedTasks":2}""");
+            }
+
+            if (path.Contains("/enums/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{enumId}}","name":"Priority","values":[{"id":"{{targetId}}","name":"High"}],"version":"v2","affectedTasks":2}""");
+            }
+
+            if (path.Contains("/link-types/", StringComparison.Ordinal))
+            {
+                return JsonResponse($$"""{"id":"{{linkId}}","name":"Blocks","outwardName":"relates to","inwardName":"relates to","allowCycles":false,"hierarchical":false,"isSymmetric":true,"version":"v2"}""");
+            }
+
+            throw new Xunit.Sdk.XunitException($"Unexpected request {path}");
+        });
+        var client = CreateClient(handler, "control-token");
+        const string workspace = "TaskerNew";
+        JsonElement Body()
+        {
+            var body = handler.Requests[^1].Body;
+            Assert.NotNull(body);
+            using var document = JsonDocument.Parse(body!);
+            return document.RootElement.Clone();
+        }
+
+        await client.UpdateFieldAsync(
+            workspace,
+            projectId,
+            fieldId,
+            new TaskerSettingsFieldEdit(
+                "Priority",
+                "enum",
+                false,
+                enumId,
+                new TaskerSettingsFieldChangeChoice(
+                    true,
+                    "keepFirst",
+                    [new TaskerSettingsFieldMapping(oldValueId.ToString("D"), newValueId.ToString("D"))])),
+            "v1");
+        var body = Body();
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+        var choice = body.GetProperty("choice");
+        Assert.True(choice.GetProperty("clearUnconvertible").GetBoolean());
+        Assert.Equal("keepFirst", choice.GetProperty("several").GetString());
+        var mapping = Assert.Single(choice.GetProperty("mapping").EnumerateArray());
+        Assert.Equal(oldValueId.ToString("D"), mapping.GetProperty("from").GetString());
+        Assert.Equal(newValueId.ToString("D"), mapping.GetProperty("to").GetString());
+
+        await client.UpdateTaskTypeAsync(
+            workspace,
+            projectId,
+            taskTypeId,
+            new TaskerSettingsTaskTypeEdit("Task", "", Guid.NewGuid(), [], "keep"),
+            "v1");
+        body = Body();
+        Assert.Equal("keep", body.GetProperty("removedFields").GetString());
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+
+        await client.UpdateEnumAsync(
+            workspace,
+            projectId,
+            enumId,
+            new TaskerSettingsEnumEdit(
+                "Priority",
+                [new TaskerSettingsEnumValueEdit(targetId, "High")],
+                new TaskerSettingsEnumRemoval(false, targetId)),
+            "v1");
+        body = Body();
+        var removed = body.GetProperty("removed");
+        Assert.False(removed.GetProperty("clear").GetBoolean());
+        Assert.Equal(targetId, removed.GetProperty("reassignTo").GetGuid());
+        Assert.Equal("v1", body.GetProperty("version").GetString());
+
+        await client.UpdateEnumAsync(
+            workspace,
+            projectId,
+            enumId,
+            new TaskerSettingsEnumEdit(
+                "Priority",
+                [new TaskerSettingsEnumValueEdit(targetId, "High")],
+                new TaskerSettingsEnumRemoval(true)),
+            "v2");
+        removed = Body().GetProperty("removed");
+        Assert.True(removed.GetProperty("clear").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, removed.GetProperty("reassignTo").ValueKind);
+
+        var updatedLink = await client.UpdateLinkTypeAsync(
+            workspace,
+            projectId,
+            linkId,
+            new TaskerSettingsLinkTypeEdit("Blocks", "relates to", "", false, false),
+            "v1");
+        Assert.True(updatedLink.IsSymmetric);
+        Assert.Equal("relates to", Body().GetProperty("inwardName").GetString());
+        Assert.Equal("relates to", updatedLink.InwardName);
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<string, string?, HttpResponseMessage> _responder;

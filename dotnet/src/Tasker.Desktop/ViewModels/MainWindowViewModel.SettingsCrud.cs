@@ -499,6 +499,7 @@ public partial class MainWindowViewModel
             return false;
         }
 
+        ResetSettingsCascadeState(clearPendingChoices: true);
         var version = string.Empty;
         var name = string.Empty;
         var description = string.Empty;
@@ -672,6 +673,7 @@ public partial class MainWindowViewModel
         _settingsStatusSetAvailable = [];
         _settingsTypeFieldSelected = [];
         _settingsTypeFieldAvailable = [];
+        ResetSettingsCascadeState(clearPendingChoices: true);
     }
 
     private void ClearSettingsEditorError()
@@ -710,6 +712,8 @@ public partial class MainWindowViewModel
         {
             OnPropertyChanged(propertyName);
         }
+
+        NotifySettingsCascadeProperties();
     }
 
     private static readonly string[] SettingsCrudPropertyNames =
@@ -1128,7 +1132,8 @@ public partial class MainWindowViewModel
                         _settingsSelectedStatusSetOption!.Id,
                         _settingsTypeFieldDrafts
                             .Select(draft => new TaskerSettingsTaskTypeField(draft.FieldId, draft.Required))
-                            .ToArray());
+                            .ToArray(),
+                        _pendingSettingsTaskTypeRemovedFields);
                     if (editingId is Guid typeId)
                     {
                         await source.UpdateTaskTypeAsync(
@@ -1159,7 +1164,8 @@ public partial class MainWindowViewModel
                         name,
                         selectedType,
                         _settingsFieldMultipleDraft,
-                        selectedType == "enum" ? _settingsSelectedFieldEnumOption?.Id : null);
+                        selectedType == "enum" ? _settingsSelectedFieldEnumOption?.Id : null,
+                        _pendingSettingsFieldChoice);
                     if (editingId is Guid fieldId)
                     {
                         await source.UpdateFieldAsync(
@@ -1176,7 +1182,8 @@ public partial class MainWindowViewModel
                         name,
                         _settingsEnumValues
                             .Select(item => new TaskerSettingsEnumValueEdit(item.Id, item.Name.Trim()))
-                            .ToArray());
+                            .ToArray(),
+                        _pendingSettingsEnumRemoval);
                     if (editingId is Guid enumId)
                     {
                         await source.UpdateEnumAsync(
@@ -1190,10 +1197,16 @@ public partial class MainWindowViewModel
                     break;
                 case SettingsCatalog.LinkTypes:
                     var hierarchical = _settingsLinkHierarchicalDraft;
+                    var linkInward = _settingsLinkInwardDraft.Trim();
+                    if (linkInward.Length == 0)
+                    {
+                        linkInward = _settingsLinkOutwardDraft.Trim();
+                    }
+
                     var linkInput = new TaskerSettingsLinkTypeEdit(
                         name,
                         _settingsLinkOutwardDraft.Trim(),
-                        _settingsLinkInwardDraft.Trim(),
+                        linkInward,
                         !hierarchical && _settingsLinkAllowCyclesDraft,
                         hierarchical);
                     if (editingId is Guid linkId)
@@ -1222,6 +1235,7 @@ public partial class MainWindowViewModel
             _settingsStatusSetAvailable = [];
             _settingsTypeFieldSelected = [];
             _settingsTypeFieldAvailable = [];
+            ResetSettingsCascadeState(clearPendingChoices: true);
             _settingsActionMessage = SettingsSavedMessage(catalog);
             OnPropertyChanged(nameof(IsSettingsEditorOpen));
             OnPropertyChanged(nameof(SettingsEditorKind));
@@ -1255,6 +1269,51 @@ public partial class MainWindowViewModel
 
     private async Task HandleSettingsEditorApiErrorAsync(TaskerApiException exception)
     {
+        var cascadeKind = exception.Code switch
+        {
+            "field.conversionBlocked" when _settingsEditorKind == SettingsCatalog.Fields =>
+                SettingsCascadeKind.FieldConversion,
+            "taskType.fieldsHaveValues" when _settingsEditorKind == SettingsCatalog.TaskTypes =>
+                SettingsCascadeKind.TaskTypeFieldRemoval,
+            "enum.valuesInUse" when _settingsEditorKind == SettingsCatalog.Enums =>
+                SettingsCascadeKind.EnumValueRemoval,
+            _ => SettingsCascadeKind.None,
+        };
+        if (cascadeKind != SettingsCascadeKind.None && _settingsEditingId is Guid cascadeId)
+        {
+            await ReloadProjectSettingsAfterMutationAsync();
+            if (TryGetSettingsEntityVersion(_settingsEditorKind, cascadeId, out var freshVersion))
+            {
+                _settingsEditingVersion = freshVersion;
+            }
+
+            switch (cascadeKind)
+            {
+                case SettingsCascadeKind.FieldConversion
+                    when _settingsData?.Fields.FirstOrDefault(item => item.Id == cascadeId) is { } originalField:
+                    OpenFieldConversionCascade(originalField, exception.Message);
+                    break;
+                case SettingsCascadeKind.TaskTypeFieldRemoval
+                    when _settingsData?.TaskTypes.FirstOrDefault(item => item.Id == cascadeId) is { } originalType:
+                    OpenTaskTypeRemovalCascade(originalType, exception.Message);
+                    break;
+                case SettingsCascadeKind.EnumValueRemoval
+                    when _settingsData?.Enums.FirstOrDefault(item => item.Id == cascadeId) is { } originalEnum:
+                    OpenEnumRemovalCascade(originalEnum, exception.Message);
+                    break;
+                default:
+                    cascadeKind = SettingsCascadeKind.None;
+                    break;
+            }
+
+            if (cascadeKind != SettingsCascadeKind.None)
+            {
+                _settingsEditorError = string.Format(T(L10nKeys.SettingsFailed), exception.Message);
+                NotifySettingsEditorChanged();
+                return;
+            }
+        }
+
         if (exception.StatusCode == 409 || exception.Code == "entity.modified")
         {
             await ReloadProjectSettingsAfterMutationAsync();
@@ -1438,11 +1497,6 @@ public partial class MainWindowViewModel
                     (inward.Length == 0 || string.Equals(inward, outward, StringComparison.OrdinalIgnoreCase)))
                 {
                     return FailSettingsEditor(T(L10nKeys.SettingsLinkHierarchicalSides));
-                }
-
-                if (editingId is not null && inward.Length == 0)
-                {
-                    return FailSettingsEditor(T(L10nKeys.SettingsLinkInwardCannotClear));
                 }
 
                 break;
@@ -1739,6 +1793,7 @@ public partial class MainWindowViewModel
         _settingsTypeFieldSelected = [];
         _settingsTypeFieldAvailable = [];
         _settingsEnumNewValueDraft = string.Empty;
+        ResetSettingsCascadeState(clearPendingChoices: true);
         NotifySettingsCrudChanged();
     }
 }

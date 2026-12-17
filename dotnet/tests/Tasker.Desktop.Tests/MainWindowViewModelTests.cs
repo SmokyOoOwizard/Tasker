@@ -3847,7 +3847,7 @@ public sealed partial class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Live_refresh_preserves_local_task_drafts_and_reloads_a_clean_card()
+    public async Task Live_refresh_preserves_local_task_drafts_shows_notice_and_reloads_after_keeping_draft()
     {
         var projectId = Guid.NewGuid();
         var statusId = Guid.NewGuid();
@@ -3885,23 +3885,245 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             Assert.Equal(1, source.TaskDetailCalls);
 
             vm.NewCommentDraft = "unsaved local draft";
+            currentDetails = currentDetails with { Title = "Updated while drafting", Version = "v2" };
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("task", projectId, taskId, null)));
-            await WaitUntilAsync(() => refreshCalls >= 2);
-            await Task.Delay(160);
+            await WaitUntilAsync(() => vm.HasTaskCardExternalChangeNotice);
 
             Assert.True(vm.IsTaskCardOpen);
             Assert.Equal("Original title", vm.TaskCardTitle);
             Assert.Equal("unsaved local draft", vm.NewCommentDraft);
-            Assert.Equal(1, source.TaskDetailCalls);
+            Assert.Equal(2, source.TaskDetailCalls);
+            Assert.True(vm.HasPendingExternalTaskCardChange);
+            Assert.Contains("Load latest", vm.TaskCardExternalChangeReloadLabel);
+            Assert.Contains("Keep draft", vm.TaskCardExternalChangeKeepLabel);
+
+            vm.KeepTaskCardDraftFromExternalChangeCommand.Execute(null);
+            Assert.False(vm.HasTaskCardExternalChangeNotice);
+            Assert.True(vm.HasPendingExternalTaskCardChange);
+            Assert.Equal("unsaved local draft", vm.NewCommentDraft);
+            Assert.Equal("Original title", vm.TaskCardTitle);
 
             vm.NewCommentDraft = string.Empty;
-            currentDetails = currentDetails with { Title = "Updated from live", Version = "v2" };
+            await WaitUntilAsync(() => vm.TaskCardTitle == "Updated while drafting");
+            Assert.False(vm.HasTaskCardExternalChangeNotice);
+            Assert.False(vm.HasPendingExternalTaskCardChange);
+            Assert.True(vm.IsTaskCardOpen);
+            Assert.True(source.TaskDetailCalls >= 3);
+
+            currentDetails = currentDetails with { Title = "Updated from live", Version = "v3" };
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("task", projectId, taskId, null)));
-            await WaitUntilAsync(() => source.TaskDetailCalls >= 2);
+            await WaitUntilAsync(() => vm.TaskCardTitle == "Updated from live");
             Assert.True(vm.IsTaskCardOpen);
-            Assert.Equal("Updated from live", vm.TaskCardTitle);
+            Assert.False(vm.HasPendingExternalTaskCardChange);
+            Assert.False(vm.HasTaskCardExternalChangeNotice);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_refresh_notice_load_latest_discards_local_draft_only_after_choice()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Task"));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Original title");
+        var refreshCalls = 0;
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            refreshCalls++;
+            return Task.FromResult(snapshot);
+        })
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromHours(1),
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            Assert.Equal("Original title", vm.TaskCardTitle);
+            vm.NewCommentDraft = "local draft must survive until explicit reload";
+            currentDetails = currentDetails with { Title = "Remote title", Version = "v2" };
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, taskId, null)));
+            await WaitUntilAsync(() => vm.HasTaskCardExternalChangeNotice);
+            Assert.Equal("Original title", vm.TaskCardTitle);
+            Assert.Equal("local draft must survive until explicit reload", vm.NewCommentDraft);
+
+            await vm.ReloadTaskCardFromExternalChangeCommand.ExecuteAsync(null);
+
+            Assert.True(vm.IsTaskCardOpen);
+            Assert.Equal("Remote title", vm.TaskCardTitle);
+            Assert.Equal(string.Empty, vm.NewCommentDraft);
+            Assert.False(vm.HasPendingExternalTaskCardChange);
+            Assert.False(vm.HasTaskCardExternalChangeNotice);
+            Assert.True(source.TaskDetailCalls >= 3);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_refresh_notice_keeps_title_edit_and_reloads_after_cancel_clears_draft()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Task"));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Original title");
+        var refreshCalls = 0;
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            refreshCalls++;
+            return Task.FromResult(snapshot);
+        })
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromHours(1),
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            vm.BeginEditTaskCommand.Execute(null);
+            vm.TaskTitleDraft = "My local title";
+            currentDetails = currentDetails with { Title = "Remote title", Version = "v2" };
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, taskId, null)));
+            await WaitUntilAsync(() => vm.HasTaskCardExternalChangeNotice);
+
+            Assert.True(vm.IsEditingTaskCard);
+            Assert.Equal("My local title", vm.TaskTitleDraft);
+            Assert.Equal("Original title", vm.TaskCardTitle);
+
+            vm.CancelEditTaskCommand.Execute(null);
+            await WaitUntilAsync(() => vm.TaskCardTitle == "Remote title");
+            Assert.False(vm.IsEditingTaskCard);
+            Assert.False(vm.HasPendingExternalTaskCardChange);
+            Assert.False(vm.HasTaskCardExternalChangeNotice);
+            Assert.True(vm.IsTaskCardOpen);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_refresh_notice_detects_new_comments_while_comment_draft_is_kept()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var firstCommentId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Task"));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Original title");
+        var timestamp = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var comments = new List<TaskerTaskComment>
+        {
+            new(
+                firstCommentId,
+                taskId,
+                null,
+                0,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Bob", "human"),
+                "Existing comment",
+                timestamp,
+                null,
+                false,
+                false,
+                "c1"),
+        };
+        var refreshCalls = 0;
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            refreshCalls++;
+            return Task.FromResult(snapshot);
+        })
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskCommentsAsync = (_, _, _, _) => Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(comments.ToArray()),
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromHours(1),
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            await WaitUntilAsync(() => vm.AreTaskCommentsLoaded);
+            Assert.Single(vm.TaskComments);
+            vm.NewCommentDraft = "draft reply";
+            comments.Add(new TaskerTaskComment(
+                Guid.NewGuid(),
+                taskId,
+                null,
+                0,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Alice", "human"),
+                "New remote comment",
+                timestamp,
+                null,
+                false,
+                false,
+                "c2"));
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("comment", projectId, comments[1].Id, null)));
+            await WaitUntilAsync(() => vm.HasTaskCardExternalChangeNotice);
+            Assert.Equal("draft reply", vm.NewCommentDraft);
+            Assert.Single(vm.TaskComments);
+            Assert.True(vm.HasPendingExternalTaskCardChange);
+            Assert.Equal("Original title", vm.TaskCardTitle);
+
+            vm.NewCommentDraft = string.Empty;
+            await WaitUntilAsync(() => vm.TaskComments.Count == 2);
+            Assert.False(vm.HasPendingExternalTaskCardChange);
+            Assert.False(vm.HasTaskCardExternalChangeNotice);
+            Assert.Contains(vm.TaskComments, comment => comment.Body == "New remote comment");
         }
         finally
         {

@@ -2068,8 +2068,43 @@
                                  Foreground="{Binding $parent[Button].Foreground}" />
                     </Button>
                   </StackPanel>
-                  <Grid IsVisible="{Binding IsTaskCardReady}" ColumnDefinitions="*,260">
-                    <ScrollViewer Grid.Column="0"
+                  <Grid IsVisible="{Binding IsTaskCardReady}" RowDefinitions="Auto,*" ColumnDefinitions="*,260">
+                    <Border x:Name="TaskCardExternalChangeBanner"
+                            Grid.Row="0"
+                            Grid.ColumnSpan="2"
+                            IsVisible="{Binding HasTaskCardExternalChangeNotice}"
+                            Background="{DynamicResource DesignPanelBrush}"
+                            BorderBrush="{DynamicResource DesignAccBrush}"
+                            BorderThickness="0,0,0,1"
+                            Padding="16,10">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                          <TextBlock Text="{Binding TaskCardExternalChangeTitle}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource DesignTxBrush}" />
+                          <TextBlock Text="{Binding TaskCardExternalChangeBody}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                x:Name="KeepTaskCardDraftButton"
+                                Classes="comment-secondary"
+                                Command="{Binding KeepTaskCardDraftFromExternalChangeCommand}"
+                                IsEnabled="{Binding CanKeepTaskCardDraftFromExternalChange}"
+                                Content="{Binding TaskCardExternalChangeKeepLabel}"
+                                VerticalAlignment="Center" />
+                        <Button Grid.Column="2"
+                                x:Name="ReloadTaskCardExternalButton"
+                                Classes="comment-primary"
+                                Command="{Binding ReloadTaskCardFromExternalChangeCommand}"
+                                IsEnabled="{Binding CanReloadTaskCardFromExternalChange}"
+                                Content="{Binding TaskCardExternalChangeReloadLabel}"
+                                VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" Grid.Column="0"
                                   x:Name="TaskCardScrollViewer"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
@@ -2431,7 +2466,7 @@
                       </StackPanel>
                     </ScrollViewer>
 
-                    <Border Grid.Column="1"
+                    <Border Grid.Row="1" Grid.Column="1"
                             BorderBrush="{DynamicResource DesignLineBrush}"
                             BorderThickness="1,0,0,0">
                       <ScrollViewer VerticalScrollBarVisibility="Auto"
@@ -4607,6 +4642,142 @@
                     Command="{Binding CloseAppSettingsCommand}"
                     Content="{Binding AppSettingsCloseLabel}"
                     HorizontalAlignment="Right" />
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+
+    <Border x:Name="SettingsCascadeOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsSettingsCascadeOpen}"
+            ZIndex="50">
+      <Border x:Name="SettingsCascadePanel"
+              Classes="own-field-sheet"
+              IsVisible="{Binding IsSettingsCascadeOpen}"
+              Width="520"
+              MaxHeight="560"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              AutomationProperties.Name="{Binding SettingsCascadeTitle}">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Row="0" Spacing="6" Margin="20,16,20,8">
+            <TextBlock x:Name="SettingsCascadeTitleText"
+                       Text="{Binding SettingsCascadeTitle}"
+                       FontSize="{StaticResource DesignFontSizeTitle}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DesignTxBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock x:Name="SettingsCascadeMessageText"
+                       Text="{Binding SettingsCascadeMessage}"
+                       FontSize="{StaticResource DesignFontSizeSmall}"
+                       Foreground="{DynamicResource DesignMutBrush}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+          <ScrollViewer Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,4,20,14" Spacing="10">
+              <ComboBox x:Name="SettingsCascadeModeBox"
+                        Classes="create-task-menu"
+                        ItemsSource="{Binding SettingsCascadeModeOptions}"
+                        SelectedItem="{Binding SettingsCascadeSelectedMode, Mode=TwoWay}"
+                        IsEnabled="{Binding CanCancelSettingsCascade}"
+                        HorizontalAlignment="Stretch"
+                        MinHeight="28"
+                        AutomationProperties.Name="{Binding SettingsCascadeTitle}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="models:SettingsCascadeModeOption">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <StackPanel IsVisible="{Binding IsSettingsCascadeMappingVisible}" Spacing="6">
+                <TextBlock Text="{Binding SettingsCascadeMappingHint}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           TextWrapping="Wrap" />
+                <ItemsControl x:Name="SettingsFieldMappingList"
+                              ItemsSource="{Binding SettingsFieldMappingDrafts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:SettingsFieldMappingDraft">
+                      <Grid ColumnDefinitions="*,Auto,190" ColumnSpacing="8" Margin="0,0,0,4">
+                        <TextBlock Text="{Binding FromText}"
+                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                   Foreground="{DynamicResource DesignTxBrush}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1"
+                                   Text="→"
+                                   Foreground="{DynamicResource DesignDimBrush}"
+                                   VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="2"
+                                  Classes="create-task-menu"
+                                  ItemsSource="{Binding TargetOptions}"
+                                  SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
+                                  IsEnabled="{Binding $parent[Window].DataContext.CanCancelSettingsCascade}"
+                                  HorizontalAlignment="Stretch"
+                                  MinHeight="28">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:SettingsMappingTargetOption">
+                              <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding IsSettingsEnumRemovalReassign}" Spacing="4">
+                <TextBlock Text="{Binding SettingsEnumRemovalReplaceLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <ComboBox x:Name="SettingsEnumRemovalTargetBox"
+                          Classes="create-task-menu"
+                          ItemsSource="{Binding SettingsEnumRemovalTargetOptions}"
+                          SelectedItem="{Binding SettingsSelectedEnumRemovalTarget, Mode=TwoWay}"
+                          IsEnabled="{Binding CanCancelSettingsCascade}"
+                          HorizontalAlignment="Stretch"
+                          MinHeight="28"
+                          AutomationProperties.Name="{Binding SettingsEnumRemovalReplaceLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:SettingsOptionItem">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="{Binding SettingsEnumRemovalNoTargetText}"
+                           IsVisible="{Binding ShowSettingsEnumRemovalNoTarget}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignRedBrush}" />
+              </StackPanel>
+              <TextBlock x:Name="SettingsCascadeErrorText"
+                         IsVisible="{Binding HasSettingsCascadeError}"
+                         Text="{Binding SettingsCascadeError}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         Foreground="{DynamicResource DesignRedBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="2"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0"
+                  Padding="16,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+              <Button x:Name="CancelSettingsCascadeButton"
+                      Classes="comment-secondary"
+                      Command="{Binding CancelSettingsCascadeCommand}"
+                      IsEnabled="{Binding CanCancelSettingsCascade}"
+                      Content="{Binding SettingsCascadeCancelLabel}" />
+              <Button x:Name="ApplySettingsCascadeButton"
+                      Classes="comment-primary"
+                      Command="{Binding ApplySettingsCascadeCommand}"
+                      IsEnabled="{Binding CanApplySettingsCascade}"
+                      Content="{Binding SettingsCascadeApplyLabel}" />
+            </StackPanel>
           </Border>
         </Grid>
       </Border>

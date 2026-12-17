@@ -22,6 +22,63 @@ public sealed record SettingsStatusIconOption(string Value, string Name);
 
 public sealed record SettingsOptionItem(Guid Id, string Name);
 
+public enum SettingsCascadeKind
+{
+    None,
+    FieldConversion,
+    TaskTypeFieldRemoval,
+    EnumValueRemoval,
+}
+
+public sealed record SettingsCascadeModeOption(string Value, string Name);
+
+public sealed record SettingsMappingTargetOption(string Value, string Name);
+
+public sealed class SettingsFieldMappingDraft : INotifyPropertyChanged
+{
+    private SettingsMappingTargetOption _selectedTarget;
+
+    public SettingsFieldMappingDraft(
+        string from,
+        string fromText,
+        IReadOnlyList<SettingsMappingTargetOption> targetOptions,
+        SettingsMappingTargetOption selectedTarget)
+    {
+        From = from;
+        FromText = fromText;
+        TargetOptions = targetOptions;
+        _selectedTarget = selectedTarget;
+    }
+
+    public string From { get; }
+
+    public string FromText { get; }
+
+    public IReadOnlyList<SettingsMappingTargetOption> TargetOptions { get; }
+
+    public SettingsMappingTargetOption SelectedTarget
+    {
+        get => _selectedTarget;
+        set
+        {
+            if (ReferenceEquals(_selectedTarget, value) ||
+                string.Equals(_selectedTarget.Value, value.Value, StringComparison.Ordinal))
+            {
+                _selectedTarget = value;
+                return;
+            }
+
+            _selectedTarget = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
+
 public sealed class SettingsTypeFieldDraftItem : INotifyPropertyChanged
 {
     private bool _required;

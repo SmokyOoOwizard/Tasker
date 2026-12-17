@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private bool _applyingCommentScrollRestore;
     private Guid? _pendingBoardFocusTaskId;
     private bool _wasSettingsEditorOpen;
+    private bool _wasSettingsCascadeOpen;
     private Control? _adminFocusBeforeDialog;
     private Control? _createTaskFocusBeforeDiscard;
     private const double TaskListAutoLoadThreshold = 120;
@@ -194,6 +195,17 @@ public partial class MainWindow : Window
             _viewModel?.IsSettingsDeleteOpen == true)
         {
             Dispatcher.UIThread.Post(() => CancelSettingsDeleteButton.Focus());
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsSettingsCascadeOpen) && _viewModel is not null)
+        {
+            var isCascadeOpen = _viewModel.IsSettingsCascadeOpen;
+            if (isCascadeOpen && !_wasSettingsCascadeOpen)
+            {
+                Dispatcher.UIThread.Post(() => SettingsCascadeModeBox.Focus());
+            }
+
+            _wasSettingsCascadeOpen = isCascadeOpen;
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingTaskCard) &&
@@ -629,6 +641,34 @@ public partial class MainWindow : Window
 
             return;
         }
+
+        if (viewModel.IsSettingsCascadeOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (viewModel.CanCancelSettingsCascade)
+                {
+                    e.Handled = true;
+                    viewModel.CancelSettingsCascadeCommand.Execute(null);
+                }
+
+                return;
+            }
+
+            if (e.Key == Key.Enter && primary)
+            {
+                if (viewModel.CanApplySettingsCascade)
+                {
+                    e.Handled = true;
+                    viewModel.ApplySettingsCascadeCommand.Execute(null);
+                }
+
+                return;
+            }
+
+            return;
+        }
+
 
         if (viewModel.IsSettingsDeleteOpen)
         {

@@ -9812,6 +9812,57 @@
         }
       }
     },
+    "settings.changeMapHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a new value for each old enum value; “by name” keeps a matching name, otherwise the value is cleared."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для старых значений enum выберите новое значение; «по названию» оставит совпадение по имени, иначе значение очистится."
+          }
+        }
+      }
+    },
+    "settings.changePrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasks have values that need a conversion decision. Nothing changes until you choose."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У задач есть значения, для которых нужно выбрать преобразование. Без выбора операция не изменит поле."
+          }
+        }
+      }
+    },
+    "settings.changeSeveralClear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For “several → one”: clear all values"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для «несколько → одно»: очистить все значения"
+          }
+        }
+      }
+    },
     "settings.changeTitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16104,6 +16155,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Связи"
+          }
+        }
+      }
+    },
+    "taskDetail.liveChangedBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New data is available. “Load latest” discards local drafts; “Keep draft” preserves them and loads the new data once drafts are cleared."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Есть новые данные. «Загрузить актуальное» сбросит локальные черновики; «Оставить черновик» сохранит ввод и подгрузит новое после его снятия."
+          }
+        }
+      }
+    },
+    "taskDetail.liveChangedKeep" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep draft"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить черновик"
+          }
+        }
+      }
+    },
+    "taskDetail.liveChangedReload" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load latest"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузить актуальное"
+          }
+        }
+      }
+    },
+    "taskDetail.liveChangedTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task changed elsewhere"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача изменилась в другом месте"
           }
         }
       }

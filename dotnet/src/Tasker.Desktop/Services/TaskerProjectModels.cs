@@ -318,7 +318,8 @@ public sealed record TaskerSettingsTaskTypeEdit(
     string Name,
     string Description,
     Guid StatusSetId,
-    IReadOnlyList<TaskerSettingsTaskTypeField> Fields);
+    IReadOnlyList<TaskerSettingsTaskTypeField> Fields,
+    string? RemovedFields = null);
 
 public sealed record TaskerSettingsSeriesEdit(string Name, string Prefix);
 
@@ -326,13 +327,24 @@ public sealed record TaskerSettingsFieldEdit(
     string Name,
     string Type,
     bool Multiple,
-    Guid? EnumId);
+    Guid? EnumId,
+    TaskerSettingsFieldChangeChoice? Choice = null);
+
+public sealed record TaskerSettingsFieldChangeChoice(
+    bool ClearUnconvertible,
+    string? Several = null,
+    IReadOnlyList<TaskerSettingsFieldMapping>? Mapping = null);
+
+public sealed record TaskerSettingsFieldMapping(string From, string To);
 
 public sealed record TaskerSettingsEnumValueEdit(Guid? Id, string Name);
 
 public sealed record TaskerSettingsEnumEdit(
     string Name,
-    IReadOnlyList<TaskerSettingsEnumValueEdit> Values);
+    IReadOnlyList<TaskerSettingsEnumValueEdit> Values,
+    TaskerSettingsEnumRemoval? Removed = null);
+
+public sealed record TaskerSettingsEnumRemoval(bool Clear = false, Guid? ReassignTo = null);
 
 public sealed record TaskerSettingsLinkTypeEdit(
     string Name,

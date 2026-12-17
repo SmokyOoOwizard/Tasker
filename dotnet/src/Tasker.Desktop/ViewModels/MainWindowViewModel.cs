@@ -497,6 +497,14 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(TaskDeleteTitle),
         nameof(TaskDeleteMessage),
         nameof(TaskDeleteBusyText),
+        nameof(HasPendingExternalTaskCardChange),
+        nameof(HasTaskCardExternalChangeNotice),
+        nameof(TaskCardExternalChangeTitle),
+        nameof(TaskCardExternalChangeBody),
+        nameof(TaskCardExternalChangeReloadLabel),
+        nameof(TaskCardExternalChangeKeepLabel),
+        nameof(CanReloadTaskCardFromExternalChange),
+        nameof(CanKeepTaskCardDraftFromExternalChange),
     ];
 
     private static readonly string[] BoardPropertyNames =
@@ -3074,6 +3082,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public async ValueTask DisposeAsync()
     {
         CancelTaskCardRequest();
+        CancelExternalTaskCardProbe();
         CancelBoardRequest();
         CancelCreateTaskRequest();
         CancelCreateTaskReferenceRequest();
@@ -6328,16 +6337,22 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             _liveRefreshInProgress = true;
             try
             {
-                var cardTaskId = IsTaskCardOpen && CanLiveReloadTaskCard()
-                    ? _selectedTaskId
-                    : null;
+                var cardTaskId = IsTaskCardOpen ? _selectedTaskId : null;
                 await RefreshNowAsync(refreshBoard: SelectedSection == AppSection.Boards);
                 if (cardTaskId is Guid taskId &&
                     _selectedTaskId == taskId &&
-                    IsTaskCardOpen &&
-                    CanLiveReloadTaskCard())
+                    IsTaskCardOpen)
                 {
-                    await LoadTaskCardAsync(taskId);
+                    if (HasLocalTaskCardDraft())
+                    {
+                        await FetchExternalTaskCardUpdateAsync(taskId);
+                    }
+                    else if (CanLiveReloadTaskCard())
+                    {
+                        ResetTaskCardExternalChangeState(cancelProbe: true);
+                        NotifyTaskCardExternalChangeChanged();
+                        await LoadTaskCardAsync(taskId);
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -8414,6 +8429,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _addableTaskFields = [];
         _isConfirmingTaskDelete = false;
         _isTaskDeleting = false;
+        ResetTaskCardExternalChangeState(cancelProbe: true);
         ResetTaskComments();
     }
 

@@ -4695,6 +4695,142 @@ public sealed partial class MainWindowHeadlessTests
         };
     }
 
+    [AvaloniaFact]
+    public async Task Live_card_change_notice_keeps_drafts_and_updates_after_draft_is_cleared_or_reloaded()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-live-card-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var timestamp = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+                [],
+                [new TaskerTaskSummary(taskId, "Live task", statusId, typeId, [], timestamp)]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 1, 1, 1, 1, 1), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot)
+            {
+                Details = new TaskerTaskDetails(
+                    taskId,
+                    projectId,
+                    "Original title",
+                    null,
+                    typeId,
+                    statusId,
+                    [],
+                    timestamp,
+                    timestamp,
+                    "v1",
+                    [],
+                    []),
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            try
+            {
+                await vm.RefreshNowAsync();
+                Dispatcher.UIThread.RunJobs();
+                source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.Connected());
+                await WaitUntilAsync(() => vm.IsLiveConnected);
+                await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(vm.IsTaskCardReady);
+                var banner = window.FindControl<Border>("TaskCardExternalChangeBanner")!;
+                var keepButton = window.FindControl<Button>("KeepTaskCardDraftButton")!;
+                var reloadButton = window.FindControl<Button>("ReloadTaskCardExternalButton")!;
+                Assert.False(banner.IsEffectivelyVisible);
+
+                vm.NewCommentDraft = "local draft";
+                vm.TaskTitleDraft = "My local title";
+                source.Details = source.Details! with { Title = "Remote title", Version = "v2" };
+                source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                    new TaskerWorkspaceChange("task", projectId, taskId, null)));
+                await WaitUntilAsync(() => vm.HasTaskCardExternalChangeNotice);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.True(banner.IsEffectivelyVisible);
+                Assert.True(keepButton.IsEffectivelyVisible);
+                Assert.True(reloadButton.IsEffectivelyVisible);
+                Assert.Contains("Task changed elsewhere", banner.GetVisualDescendants().OfType<TextBlock>().Select(TextOf));
+                Assert.Contains("Load latest", window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf));
+                Assert.Contains("Keep draft", keepButton.Content?.ToString());
+                Assert.Equal("Original title", vm.TaskCardTitle);
+                Assert.Equal("My local title", vm.TaskTitleDraft);
+                Assert.Equal("local draft", vm.NewCommentDraft);
+                Assert.True(vm.HasPendingExternalTaskCardChange);
+
+                keepButton.Command!.Execute(keepButton.CommandParameter);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(banner.IsEffectivelyVisible);
+                Assert.True(vm.HasPendingExternalTaskCardChange);
+                Assert.Equal("My local title", vm.TaskTitleDraft);
+                Assert.Equal("local draft", vm.NewCommentDraft);
+                Assert.Equal("Original title", vm.TaskCardTitle);
+
+                vm.TaskTitleDraft = "Original title";
+                vm.NewCommentDraft = string.Empty;
+                await WaitUntilAsync(() => vm.TaskCardTitle == "Remote title");
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(banner.IsEffectivelyVisible);
+                Assert.False(vm.HasPendingExternalTaskCardChange);
+                Assert.Equal(string.Empty, vm.NewCommentDraft);
+                Assert.True(vm.IsTaskCardReady);
+
+                vm.NewCommentDraft = "another local draft";
+                source.Details = source.Details! with { Title = "Remote title v3", Version = "v3" };
+                source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                    new TaskerWorkspaceChange("task", projectId, taskId, null)));
+                await WaitUntilAsync(() => vm.HasTaskCardExternalChangeNotice);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(banner.IsEffectivelyVisible);
+                reloadButton = window.FindControl<Button>("ReloadTaskCardExternalButton")!;
+                reloadButton.Command!.Execute(reloadButton.CommandParameter);
+                await WaitUntilAsync(() => vm.TaskCardTitle == "Remote title v3");
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(banner.IsEffectivelyVisible);
+                Assert.False(vm.HasPendingExternalTaskCardChange);
+                Assert.Equal(string.Empty, vm.NewCommentDraft);
+                Assert.Equal("Remote title v3", vm.TaskCardTitle);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     private sealed class FixedWorkspaceSource :
         ITaskerWorkspaceSource,
         ITaskerTaskDetailSource,
