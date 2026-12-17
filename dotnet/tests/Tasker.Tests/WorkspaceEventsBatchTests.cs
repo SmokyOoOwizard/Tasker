@@ -13,6 +13,7 @@ public class WorkspaceEventsBatchTests
         public event Action<IReadOnlyList<WorkspaceFileChange>>? Changed;
         public void Emit(params WorkspaceFileChange[] changes) => Changed?.Invoke(changes);
         public Task Rescan(CancellationToken ct = default) => Task.CompletedTask;
+        public Task RescanInBatches(CancellationToken ct = default) => Task.CompletedTask;
         public Task<ListDto<WorkspaceProblem>> GetProblems(Page page, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
@@ -73,8 +74,14 @@ public class WorkspaceEventsBatchTests
         await using var stream = events.Watch(stop.Token).GetAsyncEnumerator();
         var tasks = Enumerable.Range(1, 201).Select(i => h.NewTask($"Batch task {i}")).ToArray();
         await h.Scope.Exclusive(h.ProjectId, () => h.Tasks.AddMany(tasks));
-        Assert.True(await stream.MoveNextAsync());
-        Assert.Equal("unknown", stream.Current.Entity);
+        // После слияния с main перед записью приходит уведомление о проверенной папке (task без id),
+        // а большой пакет — отдельным событием полной перезагрузки.
+        while (true)
+        {
+            Assert.True(await stream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+            if (stream.Current.Entity == "unknown")
+                break;
+        }
         Assert.Equal(201, await h.Tasks.Count(h.ProjectId, new Tasker.Core.Tasks.TaskFilter()));
     }
 

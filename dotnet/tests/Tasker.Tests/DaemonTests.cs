@@ -35,6 +35,18 @@ public class DaemonTests : IDisposable
     }
 
     [Fact]
+    public async Task Status_reports_cache_reconcile_time_and_pending_watcher_events()
+    {
+        await _daemon.Workspace("a", "Alpha");
+
+        var workspace = Assert.Single((await _daemon.Start()).Workspaces);
+
+        Assert.Equal(WorkspaceState.Open, workspace.State);
+        Assert.NotNull(workspace.LastCacheReconcileAt);
+        Assert.Equal(0, workspace.PendingWatcherEvents);
+    }
+
+    [Fact]
     public async Task Old_sqlite_entry_does_not_stop_the_daemon_and_can_be_removed_on_the_fly()
     {
         var folder = await _daemon.Workspace("a", "Alpha");

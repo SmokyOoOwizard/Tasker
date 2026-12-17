@@ -67,7 +67,15 @@ internal static class SyncCommands
         await index.Rescan(ctx.Ct);
         var problems = await index.GetProblems(Page.Of(0, SyncResult.ProblemsShown), ctx.Ct);
         var series = await SeriesReports.Compute(session.Get<IProjectStorage>(), session.Get<ITaskStorage>(), session.Get<ISeriesStorage>(), session.Get<Tasker.Core.Links.ILinkTypeStorage>(), session.Get<Tasker.Core.TaskSeries.IWriteScope>(), ctx.Ct);
-        return (new SyncResult(location.Path, problems.TotalCount, problems.Data) { Series = series }, "direct");
+        var formats = session.GetOptional<IFileMigration>() is { } migration
+            ? await migration.Run(new MigrationOptions(DryRun: true), ctx.Ct)
+            : null;
+        return (new SyncResult(location.Path, problems.TotalCount, problems.Data)
+        {
+            Series = series,
+            OldFormatCount = formats?.Migrated.Length ?? 0,
+            NewerFormatCount = formats?.Newer.Length ?? 0
+        }, "direct");
     }
 
     private static void Show(Context ctx, SyncResult result, string via, bool quiet)
@@ -75,6 +83,10 @@ internal static class SyncCommands
         var lines = new List<string>();
         if (!quiet)
             lines.Add($"Synced {result.Path} (via {via})");
+        if (result.OldFormatCount > 0)
+            lines.Add($"{result.OldFormatCount} file(s) are in an old format: run 'tasker migrate'");
+        if (result.NewerFormatCount > 0)
+            lines.Add($"{result.NewerFormatCount} file(s) use a newer format: update Tasker");
         if (result.ProblemCount > 0)
         {
             lines.Add($"{result.ProblemCount} file(s) cannot be read and are missing from the lists until fixed:");
@@ -99,8 +111,17 @@ internal static class SyncCommands
             }
         }
 
-        if (quiet && result.ProblemCount == 0 && result.Series.Length == 0)
+        if (quiet && result.ProblemCount == 0 && result.Series.Length == 0 && result.OldFormatCount == 0 && result.NewerFormatCount == 0)
             return;
-        ctx.Print(new { path = result.Path, via, problemCount = result.ProblemCount, problems = result.Problems, series = result.Series }, string.Join('\n', lines));
+        ctx.Print(new
+        {
+            path = result.Path,
+            via,
+            problemCount = result.ProblemCount,
+            problems = result.Problems,
+            series = result.Series,
+            oldFormatCount = result.OldFormatCount,
+            newerFormatCount = result.NewerFormatCount
+        }, string.Join('\n', lines));
     }
 }

@@ -498,3 +498,4 @@ tasker.db-shm
 tasker.db-wal
 *.sqlite
 
+.openclaw

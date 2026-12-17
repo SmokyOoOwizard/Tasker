@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Tasker.Core;
 using Tasker.Core.IO;
+using Tasker.Core.Workspace;
 using Tasker.Storage.Files.Storages;
 
 namespace Tasker.Storage.Files.Index;
@@ -27,7 +28,7 @@ internal sealed class IndexOnlyLifecycle(TaskerDirectory directory, WorkspaceInd
 /// </para>
 /// </summary>
 internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex index, ILogger<WorkspaceWatcher> log)
-    : IStorageLifecycle, IDisposable
+    : IStorageLifecycle, IWorkspaceWatchStatus, IDisposable
 {
     private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(2);
@@ -42,6 +43,12 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
     private Task? loop;
     private long eventCount;
     private int fullRescan;
+
+    // Очередь содержит пути, а не сырые уведомления: несколько Changed одного файла до обработки — одна
+    // будущая проверка. Ошибка watcher-а добавляет один маркер полной сверки.
+    public int PendingEvents => dirty.Count + Volatile.Read(ref fullRescan);
+
+    public event Action? PendingEventsChanged;
 
     public async Task Start(CancellationToken ct)
     {
@@ -70,7 +77,8 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
         watcher.Error += (_, e) =>
         {
             log.LogWarning(e.GetException(), "File watcher lost events, rescanning the workspace");
-            Interlocked.Exchange(ref fullRescan, 1);
+            if (Interlocked.Exchange(ref fullRescan, 1) == 0)
+                PendingEventsChanged?.Invoke();
             Signal();
         };
         watcher.EnableRaisingEvents = true;
@@ -107,7 +115,8 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
         if (PathRules.IsInside(directory.Cache, path))
             return;
 
-        dirty[path] = 0;
+        if (dirty.TryAdd(path, 0))
+            PendingEventsChanged?.Invoke();
         Interlocked.Increment(ref eventCount);
         Signal();
     }
@@ -146,8 +155,10 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
                     if (dirty.TryRemove(path, out _))
                         paths.Add(path);
                 }
-
-                if (Interlocked.Exchange(ref fullRescan, 0) == 1 || paths.Count > FullRescanThreshold)
+                var rescan = Interlocked.Exchange(ref fullRescan, 0) == 1;
+                if (rescan || paths.Count > 0)
+                    PendingEventsChanged?.Invoke();
+                if (rescan || paths.Count > FullRescanThreshold)
                     await index.RescanExternal(ct);
                 else if (paths.Count > 0)
                     await index.RefreshExternal(paths, ct);
