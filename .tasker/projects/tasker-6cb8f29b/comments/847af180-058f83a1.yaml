@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 058f83a1-c166-48bb-882b-2f23175d6fb4
+taskId: 847af180-cf32-45c0-84ba-58a1a5b97442
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:33:12.8946983+00:00
+body: 'TSK-290 готова к проверке. Commit `ec6e2d00`; merge `4d2c4e8f`. В `DesktopSettings` добавлен `TaskListStates: Dictionary<projectGuid, TaskListState>`: GroupMode, SortMode, SortDescending, StatusFilterId, TypeFilterId, SearchQuery, CollapsedGroups. Состояние пишется при каждом изменении контролов/применённом поиске/уходе с проекта/Dispose и восстанавливается при возврате/новом VM. Тест: состояние A (свернутая группа, поиск, сортировка Title ↓, статус/тип-фильтры) переживает новый VM и переключения A↔B. Ограничение: количество загруженных страниц не сохраняется (после перезапуска снова первая страница). Задача — Review.'

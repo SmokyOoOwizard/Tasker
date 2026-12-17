@@ -1,0 +1,13 @@
+formatVersion: 13
+id: c4a9a39f-5fe4-4319-8046-07b5652a0fe3
+taskId: e9fdde92-0903-4fad-be04-da0202a9d78b
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T08:32:33.7395176+00:00
+body: |-
+  TSK-293 готова к проверке. Commit `bf206011`; merge `f1bfcc5a`; после замечания пользователя по виду формы — редизайн `ec75fb86` (merge `bcde7f14`, «форма создания в стиле macOS»). Финальный эпик — 540/540 тестов, 1184 ключа.
+
+  Реализовано: `TaskVocabulary` читает `linkTypes` с пагинацией (`TaskerLinkTypeSummary`: outward/inward/allowCycles/hierarchical/isSymmetric); POST create получил `links [{typeId,taskId,direction}]`. В форме: «Родитель» (поиск по ключу/id через `resolveTasks`, один иерархический тип, inward-связь, показан `PREFIX-N — title` с крестиком), «Связи» (ComboBox направлений неиерархических типов, target, несколько связей, дубликаты/not found/ошибки, удаление); валидация, busy, сохранение/сброс черновика, после создания открывается карточка со связями. Тесты: 2 client, 8 VM, 1 headless (+1 headless на стиль) — 540 в эпике.
+
+  По вашему замечанию форма переработана: sheet до 880×600 / 290 px правая колонка, заголовок и описание — plain без рамок; status/type/links ComboBox — menu-style без тяжёлых рамок/фонов, только шеврон; свойства — компактные property rows; Parent/Links — inline-строки и Acc-пилюли; Cancel — plain secondary, Create — Acc primary; обе темы и 640×420, вертикальные скроллы. Автотест проверяет вычисленные стили/размеры. Живой просмотр финального окна: sheet выглядит компактно, без «коробочек», скриншот `live-tsk293-create-sheet-macos.png`. В живом прогоне родитель TSK-273 разрешился и отобразился в форме; окно закрылось пользователем до завершения add-link/submit, поэтому полный живой submit не завершён (headless-тест с 3 links зелёный). Ограничения: один родитель через первый иерархический тип; target только по ключу/id, без выпадающего поиска; циклы/валидацию связей проверяет сервер; bool/multiple остаются Avalonia CheckBox (не SwiftUI ToggleSwitch) — при желании можно файлом.

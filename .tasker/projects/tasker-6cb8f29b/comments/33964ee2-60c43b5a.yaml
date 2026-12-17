@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 60c43b5a-c829-4a3d-b962-98b81671a2c5
+taskId: 33964ee2-8a85-4a98-b542-07081a7da81c
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T09:57:57.5958731+00:00
+body: |-
+  TSK-300 готова к проверке. Commit `2152a1a0`; merge `501d024f`; после merge TSK-302 финальный эпик — 585/585 тестов, 1216 ключей. Доп. фикс вёрстки `c4f67189`: подсказка каталога больше не наезжает на «Обновить» (ClipToBounds у header StackPanel, замечено живьём).
+
+  Реализовано: REST-мутации (`POST/PATCH/DELETE`) для статусов, наборов статусов, типов задач, серий, полей, перечислений, типов связей; `ITaskerSettingsCatalogEditor` + 21 метод клиента/connection; GraphQL ProjectSettings остаётся чтением. Модальные Tasker-редакторы `SettingsEditorOverlay`/`SettingsDeleteOverlay` со scrim/фокусом/Esc/Ctrl+Enter; CRUD-кнопки у секций/строк; валидация (имя/цвет/иконка, статус-сеты/порядок, поля типа/required, серии prefix, type/multiple/enum, enum values с сохранением id, link sides/flags), in-use ошибки, 409 с перечитыванием и сохранением черновика, success banner, обновление каталога/кэша. 9 новых тестов (4 VM, 2 client, 1 connection, 2 headless) → 549 на ветке. Ограничения: каскадные choice-шаги API не реализованы (clear/mapping при смене типа поля, удалении in-use, keep as extra/clear) — показывается серверная ошибка; направленный link type нельзя превратить в undirected; удаление in-use не форсируется. Заведён **TSK-308**.
+
+  Живой прогон (финальный published, временный проект «GUI-проверка CRUD (временный)», удалён после): настройки показывают все 7 секций с кнопками создания; создал статус «GUI-тестовый статус» через модальный редактор → success banner «Статус сохранён», строка с цветом #2684FF, счётчик 1; `SettingsMembersServerOnlyText` и live-индикатор видны; скриншоты `live-tsk300-status-editor.png`, `live-tsk300-status-created.png`. Задачу и последствия убрал, рабочее дерево clean.

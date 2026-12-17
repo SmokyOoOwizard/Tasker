@@ -1,0 +1,23 @@
+formatVersion: 13
+id: 2a581878-da44-463d-86cc-1cb2cf9e7fda
+taskId: 6cef90eb-3b3e-4886-91e4-340ffb6052ee
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T05:02:04.4757105+00:00
+body: |-
+  TSK-268 готово к проверке (2026-12-17).
+
+  **Что добавлено**
+  - Порт `MarkdownParser` из `MarkdownBlocks.swift` в `Models/MarkdownBlocks.cs`: heading 1–6, paragraph, listItem (bullet, `☐`/`☑`, номера, уровни по пробелам/табам), quote, fenced code ```/~~~, rule, GFM-таблицы с выравниванием, экранированием `\|`, обрезкой/дополнением ячеек.
+  - Inline-парсер: `**bold**`, `__bold__`, `*italic*`, `_italic_`, `` `code` ``, `~~strike~~`, ссылки; распознавание `PREFIX-N` по префиксам проекта (regex macOS) с accent-подсветкой.
+  - `Controls/MarkdownView` (StackPanel, StyledProperty Text/Prefixes): рендер блоков с метриками macOS — spacing 8, heading title/base+3-level semibold + top6, списки indent level*16+4 с muted-маркером, quote полоса 3px + mut-text отступ gap10, code hov-фон radius control padding10 mono, rule divider, таблица с line2-border/radius control, header hov, ячейки padding 10/6 max width 260 и выравниванием.
+  - Описание в карточке заменено с plain TextBlock на `MarkdownView`; в редакторе остаётся исходный Markdown в TextBox. Клик по описанию теперь Border с PointerPressed (без hover-фона), чтобы не было UI-отличий от macOS.
+
+  **Проверка**
+  - Release: **70/70 тестов**. Новые: `MarkdownParserTests` (блоки, вложенные списки, чекбоксы, цитаты, code, rule, tables, escaped pipes, inline/task refs); headless `MarkdownView` рисует заголовок, абзац, маркер списка, code, таблицу и bold/code Run, а не сырой Markdown.
+  - Полная сборка — 0 ошибок; генераторы, `git diff --check` проходят; публикация win-x64/linux-x64 обновлена, Windows smoke — 0.
+  - Живой TaskerNew: TSK-267 показывает списки, inline-code, accent `TSK-261`/`TSK-266`; DentaCRM DENT-11 — заголовки «Проблема», «Где», «Что сделать», ненумерованные/нумерованные списки и inline-code. Скриншоты: `artifacts/desktop/screenshots/live-task-markdown-tasker-dark-ru.png`, `live-task-markdown-dentacrm-dark-ru.png`.
+
+  **Ограничения**
+  Переходы по клику на `TSK-N` пока не подключены (ссылки подсвечиваются, но не навигируют; в macOS есть resolve+navigator). Inline-парсер покрывает практически используемые конструкции, но не является полным CommonMark/AttributedString-портом. Это следующие шаги.

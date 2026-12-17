@@ -1,0 +1,8 @@
+formatVersion: 13
+id: c2075581-af87-46dc-8f71-1d395e940744
+taskId: dbbffb15-8571-4f4f-950b-b2e778bdc81e
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:33:12.6434011+00:00
+body: 'TSK-297 готова к проверке. Commit `ec6e2d00`; merge `4d2c4e8f`. Добавлен window-level ScrollViewer.ScrollChanged: при offset в пределах 120px от низа и наличии реального скролла вызывается LoadMoreTasksCommand через Dispatcher; защита от дублей/повторов после ошибки, после ухода от низа сбрасывается. Кнопка «Загрузить ещё» осталась fallback для списков, помещающихся в viewport. Headless: 60/120 → autoload 120, ровно 1 вызов под gate, 120 строк, контейнеров <120 (виртуализация), повторный скролл не добавляет вызовов. Задача — Review.'

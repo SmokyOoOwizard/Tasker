@@ -1,0 +1,24 @@
+formatVersion: 13
+id: 21272433-aacc-46eb-a604-1f872b10576c
+taskId: 1750d8ab-a5e2-4dd2-8cbd-1c084ef00880
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T04:45:08.3447523+00:00
+body: |-
+  TSK-266 готово к проверке (2026-12-17).
+
+  **Что добавлено**
+  - `ITaskerDaemonClient.UpdateTaskStatusAsync`: `PATCH /w/{key}/api/projects/{projectId}/tasks/{id}` с `{statusId, version}`; разбор `TaskDetails`, ApiError парсится в `TaskerApiException.Code/StatusCode`.
+  - `ITaskerTaskDetailSource.UpdateTaskStatusAsync` в `TaskerWorkspaceConnection`; после успеха кэш списка задач сбрасывается.
+  - VM: `TaskStatusOptions` (порядок статусов, иконки/цвета, текущий), `ChangeTaskStatusAsync`, `IsTaskStatusUpdating`, `TaskCardActionMessage`; при 409 `entity.modified` карточка автоматически перечитывается и показывается сообщение о конфликте; после успеха карточка обновляется из PATCH-ответа, затем `RefreshNowAsync` перестраивает список/счётчики.
+  - UI: статус в карточке — кнопка с `MenuFlyout` (все 6 статусов, текущий отмечен), блокировка на время запроса; красное сообщение об ошибке. Также добавлена кнопка Retry для ошибки загрузки карточки (команда была в TSK-265, кнопки не было).
+
+  **Проверка**
+  - Release: **64/64 теста** (PATCH + тело/путь, ApiError 409 с code/status, успешная смена статуса в VM с ожидаемой версией, headless: меню статусов из 2 вариантов и переключение на Done).
+  - `dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false` — 0 ошибок (84 существующих предупреждения, включая NuGet audit); генераторы и `git diff --check` проходят.
+  - Живой демон: TSK-266 в карточке «В работе» → меню из 6 статусов → выбран **Review**; карточка показала янтарную иконку Review и новую дату обновления; CLI подтвердил `statusId=4ce1556d…` и новый version. Затем через UI возвращён **В работе**, CLI подтвердил исходный `statusId=19d3f76d…`, version `6c5e28e330f9ee3e`. Скриншоты: `artifacts/desktop/screenshots/live-task-status-review-dark-ru.png`, `live-task-status-restored-dark-ru.png`.
+  - Публикация: win-x64 106,45 МБ, linux-x64 103,81 МБ; Windows smoke — код 0.
+
+  **Ограничения**
+  Меняется только статус. Заголовок, описание, поля, тип, комментарии, создание/удаление и переходы по связям — следующими задачами. Смена статуса использует version карточки; при конфликте карточка перечитывается, но пользовательскую правку автоматически не переносит.

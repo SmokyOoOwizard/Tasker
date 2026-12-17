@@ -1,0 +1,25 @@
+formatVersion: 13
+id: 92fe297b-38fa-4237-8f7a-511511fa8677
+title: 'Avalonia: read-only карточка задачи по выбору строки'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+createdAt: 2026-12-17T04:33:23.3118067+00:00
+updatedAt: 2026-12-17T04:39:50.1017615+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 265
+description: |-
+  Родитель: TSK-261. Продолжение TSK-264.
+
+  Цель
+  По выбору строки списка открывать в основной области read-only карточку задачи по данным GraphQL: заголовок, описание, значения полей, связи, статус, серии, даты. Без редактирования и комментариев — они в следующих задачах.
+
+  Что сделать
+  - Добавить `GetTaskAsync(workspace, project, task)` в `ITaskerDaemonClient`: GraphQL `project(id).task(id)` с id/projectId/title/description/typeId/statusId/seriesNumbers/createdAt/updatedAt/version/fieldViews/linkViews.
+  - Модели `TaskerTaskDetails`, `TaskerTaskFieldView`, `TaskerTaskLinkView`, `TaskerLinkedTask`; источник деталей `ITaskerTaskDetailSource` реализовать в `TaskerWorkspaceConnection`.
+  - ViewModel: команда открытия по `TaskListRow.TaskId`, состояния loading/ready/error/missing, отмена устаревшего запроса, закрытие карточки и возврат к списку; при смене проекта/раздела/ошибке закрывать или сбрасывать карточку; локальный retry.
+  - UI: клик по строке списка открывает карточку; верхняя полоса с кнопкой «Назад» и моно-ссылкой; заголовок 17 px, описание с переносами; поля (имя → текстовое значение), связи (имя/ссылка/заголовок), боковая панель свойств: статус с иконкой, серии, создано/обновлено. Светлая/тёмная темы, RU/EN, пустые состояния, прокрутка.
+  - Тесты: GraphQL-запрос деталей и DTO на поддельном HttpMessageHandler; открытие/закрытие/ошибка/отмена в VM; headless-рендер карточки по клику/выбору строки; живая проверка TaskerNew (TSK-264/263 и задача с полями/связями) и DentaCRM.
+
+  Готово, когда
+  Карточка открывается из списка, совпадает с `tasker task get`/GraphQL, закрывается назад, не ломает список и тему, тесты и полная сборка зелёные.

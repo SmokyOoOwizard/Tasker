@@ -1,0 +1,13 @@
+formatVersion: 13
+id: ce3330b1-639f-43cd-8e2b-9762b8a7bb19
+taskId: 38c598fc-9c8d-490d-a938-959da1e55e10
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T09:57:46.3006229+00:00
+body: |-
+  TSK-299 готова к проверке. Commit `ff17a819`; fast-forward в эпик; после merge остальных задач финальный эпик — 585/585 тестов, 1216 ключей.
+
+  Реализовано: в топбаре `LiveStatusIndicator` (точка + подпись, tooltip, AutomationProperties.Name): connected — зелёный «live», fallback/polling — янтарные «подключение…»/«переподключение…»/«опрос», offline — красный «нет связи с демоном». `IsLiveFallback/IsLiveOffline/LiveStatusText/LiveStatusTooltip`; обновление при Connected/Disconnected/старте-стопе/смене снимка/языка. Polling теперь только fallback: `PollAsync` пропускает HTTP-тики при `_isLiveConnected`, после обрыва/ошибки возобновляет 2-секундный опрос, после Connected снова пауза; отмена/смена workspace/dispose сохранены. `TaskerDaemonClient` получил `liveIdleTimeout` (60с по умолчанию, heartbeat `: ping` каждые 20с сбрасывает таймер; тишина → OCE → разрыв → fallback + реконнект). 7 новых тестов (VM polling pause/resume/reconnect/status, headless-индикатор, client idle timeout + heartbeat) — 547 на ветке.
+
+  Живой контроль: в финальном клиенте на TaskerNew/временном проекте индикатор в топбаре показывает зелёную точку и `live`; скриншот `live-tsk299-live-indicator.png`. Ограничения: индикатор виден всегда (до первого снимка — «подключение…»), после Disconnected polling возобновляется на ближайшем тике (до 2с), таймаут 60с настраивается только конструктором. Задача — Review.

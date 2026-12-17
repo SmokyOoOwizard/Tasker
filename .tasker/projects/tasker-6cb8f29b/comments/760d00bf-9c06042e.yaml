@@ -1,0 +1,24 @@
+formatVersion: 13
+id: 9c06042e-3404-4efa-8424-36e616dc3043
+taskId: 760d00bf-e812-4304-a3bf-5d784bea590b
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T04:54:35.5863446+00:00
+body: |-
+  TSK-267 готово к проверке (2026-12-17).
+
+  Поведение редактирования приведено к macOS-клиенту один-в-один, без отдельной кнопки «Изменить» и без режима Save/Cancel:
+  - заголовок в карточке — всегда TextField (крупный, без рамки): Enter или потеря фокуса сохраняют, Esc откатывает к текущему title, пустой title откатывается без запроса;
+  - описание показывается текстом (или плейсхолдером), по клику становится многострочным TextEditor с рамкой accent: потеря фокуса сохраняет, Esc отменяет; в обычном виде фокусируемого Button нет;
+  - `PATCH` с `{title, description, version}`; после успеха карточка обновляется из ответа, список — через `RefreshNowAsync`; конфликт 409 перечитывает карточку и показывает сообщение; ошибка остаётся в карточке.
+
+  **Изменения, которые не прошли в коммит:** удалены кнопка «Изменить», Save/Cancel, прежний режим просмотра; `TaskTitleDraft`/`TaskDescriptionDraft` живут как черновики inline-полей. В API добавлен `UpdateTaskContentAsync` (client + detail-source + сброс кэша списка).
+
+  **Проверка**
+  - Release: **65/65 тестов**. Headless проверяет: кнопки `TaskCardEditButton` нет, `TaskTitleEditBox` всегда виден, title сохраняется через `CommitTaskTitleAsync`, описание открывается `BeginEditTaskCommand` и сохраняется через `CommitTaskDescriptionAsync`. Client-тест проверяет PATCH body `{title, description, version}`.
+  - Полная сборка — 0 ошибок; генераторы и `git diff --check` проходят.
+  - Живой TSK-267: заголовок изменён через inline-поле + Enter → CLI подтвердил `… — inline`; описание изменено через клик по тексту → редактор (рамка accent) → Tab/потеря фокуса → CLI подтвердил добавленную строку и version; затем оба значения возвращены исходные, CLI подтвердил exact restore и version `16b6589f20fd3917`. Скриншоты: `artifacts/desktop/screenshots/live-task-inline-editor-dark-ru.png`, `live-task-inline-saved-dark-ru.png`.
+  - Публикация и Windows smoke — код 0.
+
+  **Ограничения:** по-прежнему нет редактирования полей/типа, комментариев, связей и удаления. Markdown-рендер описания macOS пока не портирован (описание показывается/редактируется как текст).

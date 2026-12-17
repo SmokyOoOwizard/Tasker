@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 5520e4bf-4f0e-4e93-a474-f6be63f5ab68
+title: 'Avalonia: клавиатурный и accessible перенос карточек на доске'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+createdAt: 2026-12-17T07:32:02.7973735+00:00
+updatedAt: 2026-12-17T08:32:41.9507261+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 306
+description: 'Родитель: TSK-261. Ограничение TSK-283: drag-and-drop работает только pointer events левой кнопкой мыши; нет клавиатурного/accessible переноса. Добавить доступный способ перемещения карточки между колонками (меню/клавиатура/UI Automation), тесты и live-проверку.'

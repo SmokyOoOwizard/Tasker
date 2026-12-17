@@ -1,0 +1,163 @@
+formatVersion: 13
+id: 3de817a9-9b9d-4be2-8096-7874712928dc
+title: 'Эпик: нативный клиент Tasker для Windows и Linux на Avalonia'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+createdAt: 2026-12-17T03:32:27.5250101+00:00
+updatedAt: 2026-12-17T12:44:10.7937463+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 261
+links:
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 9bc39c41-07c7-4f37-a025-f348aad179f4
+- typeId: 5ae2ca99-b66c-233d-902e-db9a37b115c0
+  taskId: 2abde188-1734-43c5-b0f2-58201d2806c3
+- typeId: 5ae2ca99-b66c-233d-902e-db9a37b115c0
+  taskId: b1044998-b100-47c9-a110-524c2d70a71e
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5a10ef8d-47f4-40f7-a473-2dc6cf83be55
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 9c545dab-3e73-43ef-807e-35fb3d0c3796
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5e89bb54-3a2b-4370-9fb7-cc62c8a7605d
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 92fe297b-38fa-4237-8f7a-511511fa8677
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1750d8ab-a5e2-4dd2-8cbd-1c084ef00880
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 760d00bf-e812-4304-a3bf-5d784bea590b
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 6cef90eb-3b3e-4886-91e4-340ffb6052ee
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 627aae76-ec23-4462-9296-41cdac1d55d1
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 15c7bc9e-0c81-484e-b9c7-27afae9eafe1
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 2bc8d621-3b57-40ff-b9b1-da7e6669dea2
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 59d3679a-ab05-42cb-8788-12ee1e877a12
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: c5af4323-406e-4a39-bc44-2ee9f6179c46
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: b5fd3f1f-c6d7-4f61-99b4-47096c2b358f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 7272dbc9-da1c-4c38-a19e-04e1d47d263f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: b5f68d78-61f6-4050-9006-ba5029d68218
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 0b5b7b93-150b-49d2-b83b-be8e26667f4f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: ca9bf25a-aad6-4447-9f66-d83c402efc41
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 2d2dcee8-fbaa-42a8-8f7b-154ad27b4340
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: a790e12a-5abb-4715-9d8d-04c11334c418
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: b628a607-82df-483b-9ecd-82c7d8cc263f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: c363cffe-0735-4dfc-b2c9-16ba3d84c550
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: a927a20b-9f00-4205-8558-06a1b743a362
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: ae4ee8e6-c776-4f1d-9865-11b98ed6819f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1ec5e2bf-2a43-49ea-a1fe-cd658f9765ba
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 723401ca-3315-4aa4-bf45-3281b517a5dc
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 6024adc9-069b-4349-9eec-6c252398481b
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 2e934150-b5fe-410b-8a76-1ab83fb56e94
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 54481659-a8c7-4e69-b1a9-9b49b1f72f8d
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 847af180-cf32-45c0-84ba-58a1a5b97442
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: c53253dc-53a1-45e7-b483-af42d0364586
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 8a683daf-46a6-4d85-a251-ecd31528f631
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: e9fdde92-0903-4fad-be04-da0202a9d78b
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5be655c1-7157-4541-a24c-936023a1aae8
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 8baa8e66-6c42-4be4-a977-d1877ecbcdea
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 8e11dd32-8ca1-40f9-86fe-6e94c7b1dacf
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: dbbffb15-8571-4f4f-950b-b2e778bdc81e
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 631655ae-3618-4d39-8979-c45804fc4789
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 38c598fc-9c8d-490d-a938-959da1e55e10
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 33964ee2-8a85-4a98-b542-07081a7da81c
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 8252e9e0-edef-4dd4-9158-aa8c986a953f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 24179112-5b5a-4774-b981-c577dd5cfb08
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1b4b9dc4-a5ea-46d6-8604-1056d2651ffe
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: cbd28115-58ed-4f23-97e6-1a91f9d3975e
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: c2771fad-6106-45c5-bee3-a710dbf9f2e7
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5520e4bf-4f0e-4e93-a474-f6be63f5ab68
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: d1127ca6-fbb5-4928-a9e6-0a4502c0b463
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: fc33bb76-586d-4c00-bc7a-2c95e9132533
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 84766e8f-b71e-420c-8715-250ac1d3acfe
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: cb5d33d6-0fc1-4f6e-bb76-b6bf075e0c82
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: e509e1a8-63da-45b0-aa23-a3480994ed86
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 007b46e1-0fc9-45b9-9827-dd98607fa887
+description: |-
+  Цель
+  Единый настольный клиент Tasker для Windows и Linux на Avalonia UI (C#, .NET 10, XAML): максимально быстрый и экономный по памяти, с паритетом функций macOS-приложения (TSK-178). Один UI-код на обе ОС; macOS остаётся SwiftUI + AppKit. Тонкий клиент демона (Local) и сервера (Server), доменная логика в ядре.
+
+  Решение (2026-12-17)
+  Пользователь выбрал Avalonia UI (TSK-260), чтобы не делать отдельный Linux-клиент. WinUI 3/WPF не используются: они закрывают только Windows. Ориентир — актуальная стабильная Avalonia 12.x; точную версию и минимальные ОС зафиксировать при каркасе. Предварительный замерный спайк не проводится: производительность измеряем на каркасе и MVP.
+
+  Платформы и ограничения
+  - Windows GUI: официально Windows 11 24H2+ (Tier 1), Windows 10 22H2 и Windows 11 22H2 (Tier 2). Windows 10 1809–21H2 вне Tier 1/2; консоль и демон по-прежнему поддерживают Windows 10 1809+. Если GUI на 1809 обязателен — отдельно оценить старую Avalonia или Tier 3.
+  - Linux GUI: десктопные glibc-дистрибутивы, X11; Wayland — через XWayland или opt-in native backend Avalonia 12.1+. Alpine/musl без отдельной сборки Skia не цель. Консоль/демон без изменений.
+  - .NET 10; поставка self-contained или NativeAOT (проверить). Windows x64/arm64; Linux x64, arm64 — по возможности.
+
+  Исходные данные
+  - В main .NET 10 (консоль, демон, сервер) и macOS-клиент. Демон Local отдаёт GraphQL (чтение/подписки), REST (изменения) и живые события; схемы graphql/schema.graphql и docs/api/openapi.json.
+  - Общие design/tokens.json, design/strings.json (RU/EN), docs/mockups/web/main-design.html.
+  - Пример архитектуры — macOS-клиент: тонкий слой API, нормализованный кэш, генерация клиентов, живые обновления, виртуализированные списки, AppKit для тяжёлых мест.
+
+  Объём паритета (Windows и Linux)
+  - Local/Server: вход, JWT, обновление токена, профиль, агенты, админ-панель, проблемы области.
+  - Рабочие области и проекты; вкладки/окна, восстановление раскладки.
+  - Задачи: списки по статусам, плоский, дерево; строка запроса, сортировка, карточка, peek, создание, редактирование, связи, комментарии, Markdown.
+  - Доски: колонки, drag-and-drop, редактор, условия колонок.
+  - Серии; настройки проекта (статусы, наборы, типы, поля, перечисления, участники); палитра команд, меню/горячие клавиши; RU/EN, светлая/тёмная темы.
+  - Живые обновления и переподключение, блокировки/версии, deep links tasker://, уведомления, трей, один экземпляр.
+  - Интеграции ОС за абстракцией: Win32 API на Windows, X11/Wayland на Linux; различия в трее, диалогах, автозапуске и ассоциациях.
+  - Поставка: Windows-установщик; Linux-пакет(ы) (tar.gz/AppImage/дистрибутивные — решить в задаче упаковки), обновление/удаление, подпись, CI, документация.
+
+  Принципы
+  - Тонкий клиент: чтение GraphQL, изменения REST, общий нормализованный кэш и точечные живые обновления, как в macOS.
+  - C# и один UI-код для Windows и Linux; платформенные различия прятать за сервисами.
+  - Тяжёлые списки и доска — виртуализация/переиспользование; при необходимости кастомные GPU-компоненты Avalonia.
+  - Дизайн и строки из общих источников; не расходиться с macOS/вебом.
+  - Маленькие проверяемые задачи; каждая даёт собираемое и запускаемое приложение.
+  - Производительность: замеры на каркасе и MVP, бюджеты старта/памяти/кадра — в CI или регулярном бенчмарке.
+
+  Порядок
+  1. Каркас Avalonia-решения и техническая проверка: окно, темы, локализация, GPU-рендер, публикация Windows/Linux, наличие контролов/виртуализации.
+  2. Слой API: C#-клиент GraphQL/REST из схем, нормализованный кэш, живые обновления, Local/Server.
+  3. MVP: рабочие области → список задач и строка запроса → карточка/peek/создание → доска → палитра команд → серии.
+  4. Остальное: настройки проекта, блокировки/версии, профиль/агенты/проблемы, Server/админ-панель, меню/клавиши, deep links/уведомления, системные интеграции Windows/Linux.
+  5. Поставка: установщики/пакеты, обновление, подпись, CI, документация.
+
+  Готово, когда
+  Один Avalonia-клиент устанавливается и работает на Windows x64/arm64 и Linux x64 (arm64 — если поддерживается), в Local и Server, покрывает функции macOS-клиента с учётом платформенных различий, укладывается в согласованные бюджеты скорости/памяти, проходит UI-тесты, собирается в CI и подписан; дизайн/строки из общих источников.

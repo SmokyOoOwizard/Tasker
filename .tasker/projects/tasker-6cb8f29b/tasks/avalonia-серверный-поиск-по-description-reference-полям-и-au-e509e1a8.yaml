@@ -1,0 +1,11 @@
+formatVersion: 13
+id: e509e1a8-63da-45b0-aa23-a3480994ed86
+title: 'Avalonia: серверный поиск по description/reference/полям и autocomplete TaskQuery'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-17T12:44:10.1713968+00:00
+updatedAt: 2026-12-17T12:44:10.1713968+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 311
+description: 'Родитель: TSK-261. Ограничение TSK-289: серверный search ищет только title; поиск по description/reference/полям только через TaskQuery; suggestions из taskQueryAnalysis не отрисовываются; field enum вводится текстом. Добавить полноценный серверный поиск/подсказки и enum-выбор в query/field-фильтре.'

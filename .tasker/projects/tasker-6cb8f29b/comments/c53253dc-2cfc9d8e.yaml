@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 2cfc9d8e-6ca5-4694-a851-0255c2414e6d
+taskId: c53253dc-53a1-45e7-b483-af42d0364586
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:33:13.1238997+00:00
+body: 'TSK-291 готова к проверке. Commit `ec6e2d00`; merge `4d2c4e8f`. Сверено с macOS: отдельной группировки по сериям нет, фильтр по seriesIds membership-based. Реализовано: задача с несколькими сериями показывается в каждой своей известной серии (внутри группы один раз, дубли seriesNumbers не плодят строки); «Без серии» — задачи без единой известной серии; счётчик группы = участия, «Найдено» = уникальные задачи. Тест: AAA=3, BBB=2 (Both series в обеих), No series=2, Found=6; сворачивание AAA оставляет Both series в BBB. Задача — Review.'

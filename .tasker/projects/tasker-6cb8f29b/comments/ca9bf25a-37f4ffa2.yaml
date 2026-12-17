@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 37f4ffa2-4784-44b5-bb61-a7620b0953d5
+taskId: ca9bf25a-aad6-4447-9f66-d83c402efc41
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:34:12.5708668+00:00
+body: 'TSK-278 готова к проверке. Commit `044e685d`; merge `b95cb5f0`; финальный эпик — 663 теста, 1257 ключей. Реализованы: палитра команд Ctrl/Cmd+K (PaletteMatcher, команды/переходы/проекты/доски/темы/язык/создание/настройки/открытие папки; серверный taskSearch + локальный fallback), реальный folder picker + TaskerWorkspaceRegistrar, трей TrayIcon/NativeMenu, Windows balloon/Linux notify-send уведомления с in-app toast fallback, Windows/Linux автозапуск, настройки приложения, zip/tar-пакет и install-desktop.ps1. 28 новых тестов (включая headless Ctrl+K/оверлеи, matcher, registrar), скрипты, README. Живой контроль: финальный клиент запущен, палитра Ctrl+K открыта визуально, список и live-индикатор работают. Ограничения: NativeAOT/trimmming и MSI/MSIX не сделаны, закрытие окна не сворачивает в трей, Linux StatusNotifier smoke/подписи, balloon-уведомления ограничены — вынесено в TSK-309. Задача — Review.'

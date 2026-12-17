@@ -5,6 +5,7 @@
     <Project Path="src/Tasker.Core/Tasker.Core.csproj" />
     <Project Path="src/Tasker.Daemon/Tasker.Daemon.csproj" />
     <Project Path="src/Tasker.Daemon.Host/Tasker.Daemon.Host.csproj" />
+    <Project Path="src/Tasker.Desktop/Tasker.Desktop.csproj" />
     <Project Path="src/Tasker.Global/Tasker.Global.csproj" />
     <Project Path="src/Tasker.Mcp/Tasker.Mcp.csproj" />
     <Project Path="src/Tasker.Search.Lucene/Tasker.Search.Lucene.csproj" />
@@ -18,6 +19,7 @@
     <Project Path="tools/Tasker.Stress/Tasker.Stress.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Tasker.Desktop.Tests/Tasker.Desktop.Tests.csproj" />
     <Project Path="tests/Tasker.Tests/Tasker.Tests.csproj" />
   </Folder>
 </Solution>
