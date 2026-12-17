@@ -12,6 +12,9 @@ namespace Tasker.Core.TaskSeries;
 /// </summary>
 public interface IWriteScope
 {
+    /// <summary>Этот поток выполнения уже внутри <see cref="Exclusive{T}"/>: запись и так сериализована, вторичные очереди брать нельзя.</summary>
+    bool IsInside { get; }
+
     /// <summary>Согласованное логическое чтение там, где backend поддерживает такую границу.
     /// Файловый backend исключает кооперативные записи; внешние YAML/Git изменения не входят в гарантию.
     /// БД сейчас выполняет действие без дополнительной изоляции и не гарантирует snapshot.</summary>

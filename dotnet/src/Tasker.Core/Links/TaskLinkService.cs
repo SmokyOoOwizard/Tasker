@@ -85,10 +85,20 @@ public class TaskLinkService(
 
         // Тип без циклов: проверка и запись — одна секция записи проекта, иначе две встречные связи («A blocks B» и «B blocks A»), каждая из
         // которых по отдельности безвредна, обе прошли бы проверку до записи другой. Внутри секции файлы сверены с диском (git pull), БД — транзакция.
+        // Порядок захвата как у Change: очередь по задаче-источнику — до секции записи, а не под ней.
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return await WithSourceGate(taskId, () => writes.Exclusive(projectId, async () =>
+            {
+                await EnsureNoCycle(projectId, type, taskId, target, ct);
+                return await ModifySource(task, add, ct);
+            }, ct), ct);
+        }
+
         return await writes.Exclusive(projectId, async () =>
         {
             await EnsureNoCycle(projectId, type, taskId, target, ct);
-            return await Change(task, version, add, ct);
+            return await ApplyChange(task, version, add, ct);
         }, ct);
     }
 
@@ -203,24 +213,21 @@ public class TaskLinkService(
     private async Task<TaskItem?> Change(TaskItem task, string? version, Func<TaskItem, TaskItem?> change, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(version))
-        {
-            // Параллельные связи от одной задачи в одном процессе (демон: десять агентов) ставим в очередь по задаче-источнику:
-            // иначе каждый круг записи выигрывает один из десяти, остальные перечитывают задачу и снова проигрывают — кому-то не везёт
-            // много кругов подряд. Очередь берётся вне секции записи и не вложена в другие: взаимной блокировки с каскадами нет.
-            // Процессы (консоль) между собой разводит версия с повтором и паузой.
-            var gate = Stripes[(task.Id.GetHashCode() & int.MaxValue) % Stripes.Length];
-            await gate.WaitAsync(ct);
-            try
-            {
-                var current = await tasks.GetById(task.ProjectId, task.Id, ct);
-                return current == null ? null : await TaskRewrites.Modify(tasks, time, current, change, Attempts, ct);
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }
+            return await WithSourceGate(task.Id, () => ModifySource(task, change, ct), ct);
 
+        return await ApplyChange(task, version, change, ct);
+    }
+
+    /// <summary>Перечитывает задачу и применяет изменение с повтором при гонке (версия клиента не задана).</summary>
+    private async Task<TaskItem?> ModifySource(TaskItem task, Func<TaskItem, TaskItem?> change, CancellationToken ct)
+    {
+        var current = await tasks.GetById(task.ProjectId, task.Id, ct);
+        return current == null ? null : await TaskRewrites.Modify(tasks, time, current, change, Attempts, ct);
+    }
+
+    /// <summary>Применяет изменение к прочитанной задаче, проверяя версию клиента.</summary>
+    private async Task<TaskItem?> ApplyChange(TaskItem task, string? version, Func<TaskItem, TaskItem?> change, CancellationToken ct)
+    {
         var expected = Versioning.Check(task.Version, version, Subject(task));
         if (change(task) is not { } changed)
             return task;
@@ -228,6 +235,31 @@ public class TaskLinkService(
         var updated = changed with { UpdatedAt = time.GetUtcNow() };
         var newVersion = await tasks.Update(updated, expected, ct) ?? throw Versioning.Modified(Subject(task));
         return updated with { Version = newVersion };
+    }
+
+    /// <summary>
+    /// Очередь изменений связей по задаче-источнику: параллельные связи от одной задачи в одном процессе (демон: десять агентов) иначе
+    /// каждый круг записи выигрывает один из десяти, остальные перечитывают задачу и снова проигрывают — кому-то не везёт много кругов подряд.
+    /// Очередь берётся до секции записи (<c>write.lock</c> / транзакция БД): у типа без циклов секция записи идёт после очереди, у типа
+    /// с циклами запись файла берёт секцию под очередью. Обратный порядок взаимно блокировал бы их до таймаута FileLock.
+    /// Внутри уже открытой секции записи (например, создание задачи со связями) очередь не берётся: там запись и так сериализована,
+    /// а ожидание полосы под секцией дало бы тот же обратный порядок. Процессы (консоль) между собой разводит версия с повтором и паузой.
+    /// </summary>
+    private async Task<T> WithSourceGate<T>(Guid taskId, Func<Task<T>> action, CancellationToken ct)
+    {
+        if (writes.IsInside)
+            return await action();
+
+        var gate = Stripes[(taskId.GetHashCode() & int.MaxValue) % Stripes.Length];
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private static LinkedTask Linked(TaskItem task) => new(task.Id, task.Title, task.StatusId, task.SeriesNumbers);

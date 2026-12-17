@@ -151,15 +151,21 @@ public abstract class LinkStorageContract : IAsyncLifetime
         Assert.Empty(await Run(x => x.Resolve<ITaskStorage>().GetIds(s.Project, new TaskFilter { Ids = [] })));
     }
 
-    private Task<T> Linking<T>(Func<TaskLinkService, LinkTypeService, Task<T>> action) => Run(async scope =>
+    private Task<T> Linking<T>(Func<TaskLinkService, LinkTypeService, Task<T>> action) => Run(scope =>
+    {
+        var (links, types) = LinkServices(scope);
+        return action(links, types);
+    });
+
+    private static (TaskLinkService Links, LinkTypeService Types) LinkServices(ILifetimeScope scope)
     {
         var tasks = scope.Resolve<ITaskStorage>();
         var locks = new Tasker.Core.Locks.EditLockService(scope.Resolve<Tasker.Core.Locks.IEditLockStorage>(), new FakeEditor(), TimeProvider.System);
         var types = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), tasks, locks, TestGuards.Open);
         var links = new TaskLinkService(tasks, types, TimeProvider.System, locks, scope.Resolve<Tasker.Core.TaskSeries.ISeriesStorage>(),
             scope.Resolve<Tasker.Core.TaskSeries.IWriteScope>(), TestGuards.Open);
-        return await action(links, types);
-    });
+        return (links, types);
+    }
 
     [Fact]
     public async Task A_link_closing_a_cycle_is_rejected_by_the_service_over_the_real_storage()
@@ -215,6 +221,99 @@ public abstract class LinkStorageContract : IAsyncLifetime
             Assert.Single(results.Where(x => x is TaskerValidationException));
             var stored = (await Get(s, a.Id))!.Links.Count + (await Get(s, b.Id))!.Links.Count;
             Assert.Equal(1, stored);
+        }
+    }
+
+    [Fact]
+    public async Task Parallel_links_from_one_source_with_strict_cyclic_and_symmetric_types_finish_without_deadlock_or_loss()
+    {
+        // TSK-147: связь без версии с типом без циклов держала секцию записи (write.lock / транзакция БД) и внутри брала
+        // очередь по задаче-источнику (полосу Stripes). Связь с типом, допускающим циклы или симметричным, брала ту же
+        // полосу до секции записи и под ней писала файл. Порядок захвата был противоположным — параллельные вызовы одной
+        // задачи замирали до таймаута FileLock (30 с) и падали. Здесь оба вида связей от одного источника идут вперемешку
+        // в несколько кругов; до исправления тест падает по таймауту, после — все связи на месте.
+        var s = await NewProject();
+        var strict = await AddType(s.Project, "Strict");
+        var cyclic = await Run(async scope =>
+        {
+            var type = NewLinkType(s.Project, "Free") with { AllowCycles = true };
+            return type with { Version = await scope.Resolve<ILinkTypeStorage>().Add(type) };
+        });
+        var symmetric = await AddType(s.Project, "Relates", "relates to", "relates to");
+        var typeIds = new[] { strict.Id, cyclic.Id, symmetric.Id };
+
+        const int rounds = 3;
+        const int perRound = 24;
+        const int workers = 8;
+        for (var round = 0; round < rounds; round++)
+        {
+            var source = await AddTask(NewTask(s, "Source " + round, 1));
+            var targets = new List<TaskItem>();
+            for (var i = 0; i < perRound; i++)
+                targets.Add(await AddTask(NewTask(s, "Target " + round + "-" + i, 2 + i)));
+
+            var next = -1;
+            var tasks = Enumerable.Range(0, workers).Select(_ => Task.Run(async () =>
+            {
+                while (true)
+                {
+                    var i = Interlocked.Increment(ref next);
+                    if (i >= perRound)
+                        break;
+                    await Linking((links, _) => links.Add(s.Project, source.Id, typeIds[i % typeIds.Length], targets[i].Id, null));
+                }
+            })).ToArray();
+
+            // Предел больше таймаута FileLock: взаимная блокировка не должна пройти как «просто медленно».
+            await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(90));
+
+            var expected = Enumerable.Range(0, perRound)
+                .Select(i => new TaskLink(typeIds[i % typeIds.Length], targets[i].Id))
+                .OrderBy(x => x.TypeId).ThenBy(x => x.TargetId).ToArray();
+            var stored = (await Get(s, source.Id))!.Links.OrderBy(x => x.TypeId).ThenBy(x => x.TargetId).ToArray();
+            Assert.Equal(expected, stored);
+        }
+    }
+
+    [Fact]
+    public async Task Adding_a_link_inside_an_open_write_scope_does_not_wait_for_the_source_queue()
+    {
+        // Создание задачи со связями (TaskService.Create) держит секцию записи и вызывает Add под ней. Если бы Add и тогда брал
+        // очередь по задаче-источнику, связь с циклическим типом, уже держащая эту очередь и ждущая write.lock, замерла бы
+        // до таймаута FileLock (30 с). Внутри секции записи очередь не нужна: запись и так сериализована.
+        var s = await NewProject();
+        var strict = await AddType(s.Project, "Strict");
+        var cyclic = await Run(async scope =>
+        {
+            var type = NewLinkType(s.Project, "Free") with { AllowCycles = true };
+            return type with { Version = await scope.Resolve<ILinkTypeStorage>().Add(type) };
+        });
+
+        for (var round = 0; round < 4; round++)
+        {
+            var source = await AddTask(NewTask(s, "Source " + round, 1));
+            var first = await AddTask(NewTask(s, "First " + round, 2));
+            var second = await AddTask(NewTask(s, "Second " + round, 3));
+            var locked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var inside = Run(async scope =>
+            {
+                var (links, _) = LinkServices(scope);
+                return await scope.Resolve<Tasker.Core.TaskSeries.IWriteScope>().Exclusive(s.Project, async () =>
+                {
+                    locked.SetResult();
+                    await Task.Delay(150);
+                    return await links.Add(s.Project, source.Id, strict.Id, first.Id, null);
+                });
+            });
+
+            await locked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var outside = Linking((links, _) => links.Add(s.Project, source.Id, cyclic.Id, second.Id, null));
+
+            await Task.WhenAll(inside, outside).WaitAsync(TimeSpan.FromSeconds(45));
+            var stored = (await Get(s, source.Id))!;
+            Assert.Contains(new TaskLink(strict.Id, first.Id), stored.Links);
+            Assert.Contains(new TaskLink(cyclic.Id, second.Id), stored.Links);
         }
     }
 
