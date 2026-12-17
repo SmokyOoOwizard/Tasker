@@ -1324,7 +1324,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         !IsTaskDeleteConfirmVisible &&
         !HasPendingTaskTypeChange;
 
-    public bool CanAddTaskField => CanManageTaskFields && _addableTaskFields.Count > 0;
+    public bool CanAddTaskField => CanManageTaskFields;
 
     public bool CanCreateOwnField => CanManageTaskFields;
 

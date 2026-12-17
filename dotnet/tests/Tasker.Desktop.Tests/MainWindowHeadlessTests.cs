@@ -1483,7 +1483,7 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
-    public async Task Task_field_panel_adds_and_removes_catalog_fields_and_edits_own_fields_inline()
+    public async Task Task_field_panel_adds_and_removes_catalog_fields_and_edits_own_fields_in_popup()
     {
         var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-field-management-" + Guid.NewGuid().ToString("N"));
         var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
@@ -1568,14 +1568,20 @@ public sealed class MainWindowHeadlessTests
 
             var section = window.FindControl<StackPanel>("TaskCardFieldsEditorSection")!;
             var addButton = window.FindControl<Button>("AddTaskFieldButton")!;
-            var ownButton = window.FindControl<Button>("CreateOwnFieldButton")!;
             var addMenu = Assert.IsType<MenuFlyout>(addButton.Flyout);
             Assert.True(section.IsVisible);
             Assert.True(addButton.IsVisible);
             Assert.True(addButton.IsEnabled);
-            Assert.True(ownButton.IsVisible);
-            Assert.True(ownButton.IsEnabled);
-            var addItem = Assert.IsType<MenuItem>(Assert.Single(addMenu.Items));
+            Assert.True(vm.HasTaskCardFields);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<ItemsControl>(),
+                control => ReferenceEquals(control.ItemsSource, vm.TaskCardFields));
+            var initialMenuItems = addMenu.Items.OfType<MenuItem>().ToArray();
+            Assert.Equal(2, initialMenuItems.Length);
+            Assert.Contains("Tags", initialMenuItems[0].Header?.ToString());
+            Assert.Equal(vm.CreateOwnFieldLabel, initialMenuItems[1].Header?.ToString());
+            Assert.IsType<Separator>(addMenu.Items[1]);
+            Assert.Equal(vm.BeginCreateOwnFieldCommand, initialMenuItems[1].Command);
+            var addItem = initialMenuItems[0];
             Assert.Contains("Tags", addItem.Header?.ToString());
             var addOption = Assert.IsType<TaskFieldCatalogOption>(addItem.CommandParameter);
             Assert.Equal(tagsId, addOption.Id);
@@ -1585,8 +1591,11 @@ public sealed class MainWindowHeadlessTests
             Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == tagsId && item.Source == "extra");
             Assert.Equal("not set", vm.TaskCardFieldEditors.Single(item => item.FieldId == tagsId).Value);
             Assert.Empty(vm.AddableTaskFields);
-            Assert.False(addButton.IsEnabled);
-            Assert.False(vm.CanAddTaskField);
+            Assert.True(addButton.IsEnabled);
+            Assert.True(vm.CanAddTaskField);
+            var ownMenuItem = Assert.IsType<MenuItem>(Assert.Single(addMenu.Items));
+            Assert.Equal(vm.CreateOwnFieldLabel, ownMenuItem.Header?.ToString());
+            Assert.Equal(vm.BeginCreateOwnFieldCommand, ownMenuItem.Command);
             var removeButtons = window.GetVisualDescendants().OfType<Button>()
                 .Where(button => button.IsEffectivelyVisible &&
                                  button.Command is not null &&
@@ -1631,18 +1640,42 @@ public sealed class MainWindowHeadlessTests
             Assert.False(deletePanel.IsVisible);
             Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.FieldId == noteId);
 
-            ownButton.Command!.Execute(ownButton.CommandParameter);
+            ownMenuItem = addMenu.Items.OfType<MenuItem>().Single(item =>
+                ReferenceEquals(item.Command, vm.BeginCreateOwnFieldCommand));
+            ownMenuItem.Command!.Execute(ownMenuItem.CommandParameter);
             Dispatcher.UIThread.RunJobs();
+            var overlay = window.FindControl<Border>("OwnFieldOverlay")!;
             var ownPanel = window.FindControl<Border>("OwnFieldEditorPanel")!;
             var ownNameBox = window.FindControl<TextBox>("OwnFieldNameTextBox")!;
             var ownValueBox = window.FindControl<TextBox>("OwnFieldValueTextBox")!;
             var ownTypeBox = window.FindControl<ComboBox>("OwnFieldTypeComboBox")!;
             var saveOwn = window.FindControl<Button>("SaveOwnFieldButton")!;
+            Assert.True(overlay.IsVisible);
             Assert.True(ownPanel.IsVisible);
+            Assert.Contains(ownPanel, overlay.GetVisualDescendants());
+            Assert.True(overlay.Bounds.Width >= window.Bounds.Width - 1);
+            Assert.True(overlay.Bounds.Height >= window.Bounds.Height - 1);
             Assert.True(ownNameBox.IsFocused);
             Assert.Equal(string.Empty, ownNameBox.Text);
             Assert.Equal("string", Assert.IsType<TaskFieldTypeOption>(ownTypeBox.SelectedItem).Value);
             Assert.True(ownValueBox.IsVisible);
+            Assert.Equal(vm.OwnFieldEditHeading, AutomationProperties.GetName(ownPanel));
+            Assert.Equal(vm.OwnFieldNameLabel, AutomationProperties.GetName(ownNameBox));
+            Assert.Equal(vm.OwnFieldTypeLabel, AutomationProperties.GetName(ownTypeBox));
+            var namePeer = ControlAutomationPeer.CreatePeerForElement(ownNameBox);
+            Assert.NotNull(namePeer);
+            Assert.Equal(vm.OwnFieldNameLabel, namePeer!.GetName());
+            Assert.Equal(AutomationControlType.Edit, namePeer.GetAutomationControlType());
+            var backButton = window.FindControl<Button>("TaskCardBackButton")!;
+            var backPoint = backButton.TranslatePoint(
+                new Point(backButton.Bounds.Width / 2, backButton.Bounds.Height / 2), window);
+            Assert.NotNull(backPoint);
+            window.MouseDown(backPoint!.Value, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(backPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsEditingOwnField);
+            Assert.True(ownPanel.IsVisible);
+            Assert.True(ownNameBox.IsFocused);
 
             vm.OwnFieldNameDraft = "Estimate";
             vm.OwnFieldSelectedTypeOption = vm.OwnFieldTypeOptions.Single(option => option.Value == "int");
@@ -1655,6 +1688,7 @@ public sealed class MainWindowHeadlessTests
             Assert.True(saveOwn.IsEnabled);
             saveOwn.Command!.Execute(saveOwn.CommandParameter);
             Dispatcher.UIThread.RunJobs();
+            Assert.False(overlay.IsVisible);
             Assert.False(ownPanel.IsVisible);
             var estimate = vm.TaskCardFieldEditors.Single(item => item.Name == "Estimate");
             Assert.Equal("7", estimate.Value);
@@ -1662,6 +1696,9 @@ public sealed class MainWindowHeadlessTests
             Assert.True(estimate.CanEditDefinition);
             Assert.True(estimate.CanRemove);
             Assert.Equal(["7"], source.Details!.FieldViews.Single(field => field.Name == "Estimate").Values);
+            Assert.True(vm.HasTaskCardFields);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<ItemsControl>(),
+                control => ReferenceEquals(control.ItemsSource, vm.TaskCardFields));
             var ownEditButtons = window.GetVisualDescendants().OfType<Button>()
                 .Where(button => button.IsEffectivelyVisible &&
                                  button.DataContext is TaskCardFieldEditorItem &&
@@ -1670,7 +1707,9 @@ public sealed class MainWindowHeadlessTests
             var estimateEdit = Assert.Single(ownEditButtons);
             estimateEdit.Command!.Execute(estimateEdit.CommandParameter);
             Dispatcher.UIThread.RunJobs();
+            Assert.True(overlay.IsVisible);
             Assert.True(ownPanel.IsVisible);
+            Assert.Contains(ownPanel, overlay.GetVisualDescendants());
             Assert.Contains("Edit custom field", ownPanel.GetVisualDescendants().OfType<TextBlock>().Select(TextOf));
             Assert.Equal("Estimate", ownNameBox.Text);
             Assert.Equal("7", vm.OwnFieldValueDraft);
@@ -1684,6 +1723,7 @@ public sealed class MainWindowHeadlessTests
             Dispatcher.UIThread.RunJobs();
             saveOwn.Command!.Execute(saveOwn.CommandParameter);
             Dispatcher.UIThread.RunJobs();
+            Assert.False(overlay.IsVisible);
             Assert.False(ownPanel.IsVisible);
             Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.Name == "Estimate");
             var points = vm.TaskCardFieldEditors.Single(item => item.Name == "Points");
@@ -1691,17 +1731,35 @@ public sealed class MainWindowHeadlessTests
             Assert.Equal("own", points.Source);
             Assert.NotEqual(estimate.FieldId, points.FieldId);
 
-            ownButton.Command!.Execute(ownButton.CommandParameter);
+            ownMenuItem = addMenu.Items.OfType<MenuItem>().Single(item =>
+                ReferenceEquals(item.Command, vm.BeginCreateOwnFieldCommand));
+            ownMenuItem.Command!.Execute(ownMenuItem.CommandParameter);
             Dispatcher.UIThread.RunJobs();
+            Assert.True(overlay.IsVisible);
             Assert.True(ownPanel.IsVisible);
             vm.OwnFieldNameDraft = "Temporary";
             Dispatcher.UIThread.RunJobs();
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Dispatcher.UIThread.RunJobs();
             Assert.False(vm.IsEditingOwnField);
+            Assert.False(overlay.IsVisible);
             Assert.False(ownPanel.IsVisible);
             Assert.Equal(string.Empty, vm.OwnFieldNameDraft);
             Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.Name == "Temporary");
+
+            ownMenuItem = addMenu.Items.OfType<MenuItem>().Single(item =>
+                ReferenceEquals(item.Command, vm.BeginCreateOwnFieldCommand));
+            ownMenuItem.Command!.Execute(ownMenuItem.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(overlay.IsVisible);
+            Assert.True(ownNameBox.IsFocused);
+            vm.OwnFieldNameDraft = "Hotkey";
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() =>
+                !vm.IsEditingOwnField && vm.TaskCardFieldEditors.Any(item => item.Name == "Hotkey"));
+            Assert.False(overlay.IsVisible);
+            Assert.False(ownPanel.IsVisible);
 
             window.Close();
             await vm.DisposeAsync();

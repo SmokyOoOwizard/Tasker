@@ -561,6 +561,23 @@
   <Style Selector="Button.field-row:disabled">
     <Setter Property="Opacity" Value="0.7" />
   </Style>
+  <Style Selector="Button.field-row-action">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="Button.field-row-action:pointerover">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.field-add-button">
+    <Setter Property="Padding" Value="6,4" />
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+  <Style Selector="Border.own-field-sheet">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusDialog}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
 
   <Style Selector="Button.type-status-choice">
     <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
