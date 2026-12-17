@@ -112,6 +112,37 @@ public abstract class TaskFieldsContract : IAsyncLifetime
     private static TaskFieldChanges Set(params (FieldDefinition Field, string[] Values)[] values) =>
         new() { Values = values.Select(x => new TaskFieldValueInput(x.Field.Id, x.Values)).ToArray() };
 
+    [Theory]
+    [InlineData(BatchMode.Atomic)]
+    [InlineData(BatchMode.Continue)]
+    public async Task Import_existing_declaration_writes_mixed_graph_in_real_storage(BatchMode mode)
+    {
+        var ctx = await NewProject();
+        var type = await NewType(ctx, "Import");
+        var linkType = await Run(async scope =>
+        {
+            var locks = new EditLockService(scope.Resolve<IEditLockStorage>(), _editor, TimeProvider.System);
+            var service = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), scope.Resolve<ITaskStorage>(), locks, TestGuards.Open);
+            return (await service.Find(ctx.Project, "Blocks"))!;
+        });
+        var old = (await With(s => s.Tasks.ImportBatch(ctx.Project,
+            [new("old", new("Old", null, type.Id, null), ExternalId: "old")]))).Items[0].Task!;
+        CreateBatchTask[] batch = [
+            new("old", new("Ignored", null, type.Id, null), [new(linkType.Id, "new")], "old"),
+            new("new", new("New", null, type.Id, null), ExternalId: "new")
+        ];
+        var dry = await With(s => s.Tasks.ImportBatch(ctx.Project, batch, mode, true));
+        Assert.Equal(BatchItemStatus.Validated, dry.Items[1].Status);
+        Assert.Empty((await Reload(ctx, old)).Links);
+        var result = await With(s => s.Tasks.ImportBatch(ctx.Project, batch, mode));
+        Assert.Equal(BatchItemStatus.Created, result.Items[1].Status);
+        var reloaded = await Reload(ctx, old);
+        Assert.Equal(result.Items[1].Task!.Id, Assert.Single(reloaded.Links).TargetId);
+        Assert.NotEqual(old.Version, reloaded.Version);
+        Assert.All((await With(s => s.Tasks.ImportBatch(ctx.Project, batch, mode))).Items,
+            x => Assert.Equal(BatchItemStatus.Existing, x.Status));
+    }
+
     private static string[] Values(TaskFieldView[] view, string name) => view.Single(x => x.Name == name).Values.ToArray();
 
     private static async Task<TaskerConflictException> Conflict(Task task) => await Assert.ThrowsAnyAsync<TaskerConflictException>(() => task);

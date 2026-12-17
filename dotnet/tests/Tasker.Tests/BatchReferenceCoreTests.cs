@@ -29,9 +29,59 @@ public class BatchReferenceCoreTests
             new("a", new("A", null, env.TypeId, null), [new(type.Id, "c")], "a"),
             new("c", new("C", null, env.TypeId, null), ExternalId: "c")
         ]);
-        Assert.Equal(BatchItemStatus.Error, missing.Items[0].Status);
-        Assert.Equal(BatchItemStatus.NotCreated, missing.Items[1].Status);
-        Assert.Equal(2, env.Tasks.All().Length);
+        Assert.Equal(BatchItemStatus.Existing, missing.Items[0].Status);
+        Assert.Equal(BatchItemStatus.Created, missing.Items[1].Status);
+        Assert.Equal(3, env.Tasks.All().Length);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Existing_declaration_respects_lock_and_cycle(bool dryRun)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var old = (await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")])).Items[0].Task!;
+        env.Editor.Holder = FakeEditor.Anna;
+        await env.Locks.Acquire(LockedEntity.Task, old.Id, ErrorSubject.Task("Old"));
+        env.Editor.Holder = FakeEditor.Ivan;
+        var locked = await env.TaskSvc.ImportBatch(env.Project, [
+            new("old", new("Old", null, env.TypeId, null), [new(type.Id, "new")], "old"),
+            new("new", new("New", null, env.TypeId, null)),
+            new("independent", new("Independent", null, env.TypeId, null))
+        ], BatchMode.Continue, dryRun);
+        Assert.Equal(BatchItemStatus.Error, locked.Items[0].Status);
+        Assert.Equal(BatchItemStatus.Error, locked.Items[1].Status);
+        Assert.Equal(dryRun ? BatchItemStatus.Validated : BatchItemStatus.Created, locked.Items[2].Status);
+        var cycle = await env.TaskSvc.ImportBatch(env.Project, [
+            new("old", new("Old", null, env.TypeId, null), [new(type.Id, "new")], "old"),
+            new("new", new("New", null, env.TypeId, null), [new(type.Id, "old")])
+        ], BatchMode.Atomic, dryRun);
+        Assert.All(cycle.Items, x => Assert.Equal(BatchItemStatus.Error, x.Status));
+        Assert.Empty(env.Get(old.Id).Links);
+    }
+
+    [Theory]
+    [InlineData(BatchMode.Atomic, false, LinkDirection.Outward)]
+    [InlineData(BatchMode.Continue, false, LinkDirection.Outward)]
+    [InlineData(BatchMode.Atomic, true, LinkDirection.Inward)]
+    [InlineData(BatchMode.Continue, true, LinkDirection.Inward)]
+    public async Task Existing_row_declares_link_to_new(BatchMode mode, bool dryRun, LinkDirection direction)
+    {
+        var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
+        var old = (await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")])).Items[0].Task!;
+        CreateBatchTask[] batch = [
+            new("old", new("Ignored", null, env.TypeId, null), [new(type.Id, "new", direction)], "old"),
+            new("new", new("New", null, env.TypeId, null), ExternalId: "new")
+        ];
+        var result = await env.TaskSvc.ImportBatch(env.Project, batch, mode, dryRun);
+        Assert.Equal(BatchItemStatus.Existing, result.Items[0].Status);
+        Assert.Equal(dryRun ? BatchItemStatus.Validated : BatchItemStatus.Created, result.Items[1].Status);
+        if (direction == LinkDirection.Outward && !dryRun)
+            Assert.Equal(result.Items[1].Task!.Id, Assert.Single(env.Get(old.Id).Links).TargetId);
+        if (direction == LinkDirection.Inward)
+            Assert.Equal(old.Id, Assert.Single(result.Items[1].Task!.Links).TargetId);
+        if (dryRun) Assert.Single(env.Tasks.All());
+        else Assert.All((await env.TaskSvc.ImportBatch(env.Project, batch, mode)).Items, x => Assert.Equal(BatchItemStatus.Existing, x.Status));
     }
 
     [Theory]
@@ -98,7 +148,7 @@ public class BatchReferenceCoreTests
             new("allowed", new("Allowed", null, env.TypeId, null), [new(type.Id, "old")]),
             new("rejected", new("Rejected", null, env.TypeId, null), [new(type.Id, "old", LinkDirection.Inward)])
         ], BatchMode.Continue);
-        Assert.Equal(BatchItemStatus.Created, result.Items[1].Status);
+        Assert.Equal(BatchItemStatus.Error, result.Items[1].Status); // same graph component
         Assert.Equal(BatchItemStatus.Error, result.Items[2].Status);
         Assert.Equal(original.Version, env.Get(original.Id).Version);
         Assert.Empty(env.Get(original.Id).Links);
