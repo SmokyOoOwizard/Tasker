@@ -335,6 +335,8 @@ public class DaemonUpgradeTests : IDisposable
 
         await Eventually(() =>
         {
+            if (DaemonFiles.IsRunning())
+                return Task.FromResult(false);
             try
             {
                 var listener = new TcpListener(IPAddress.Loopback, _daemon.Port);

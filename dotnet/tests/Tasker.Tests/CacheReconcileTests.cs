@@ -102,13 +102,18 @@ public class CacheReconcileTests
             var projectFile = Assert.Single(Directory.EnumerateFiles(Path.Combine(folder, ".tasker", "projects"), "project.yaml", SearchOption.AllDirectories));
             File.Delete(projectFile);
 
+            var key = Assert.Single((await daemon.Status())!.Workspaces).Key;
             await Eventually(async () =>
             {
                 var current = Assert.Single((await daemon.Status())!.Workspaces).LastCacheReconcileAt;
-                return current > initial;
+                if (current <= initial)
+                    return false;
+                // Сверка с интервалом в секунду могла начаться ещё до удаления файла и завершиться
+                // уже после него: время обновится, но её снимок ещё содержал проект. Ждём именно
+                // сверку, которая увидела удаление.
+                return DaemonFixture.ProjectNames(await daemon.CallTool(key, "list_projects")).Length == 0;
             });
 
-            var key = Assert.Single((await daemon.Status())!.Workspaces).Key;
             Assert.Empty(DaemonFixture.ProjectNames(await daemon.CallTool(key, "list_projects")));
         }
         finally
