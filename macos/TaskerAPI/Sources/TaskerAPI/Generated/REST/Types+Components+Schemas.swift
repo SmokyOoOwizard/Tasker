@@ -2889,21 +2889,33 @@ extension Components {
             public var sequence: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem/entry`.
             public var entry: Components.Schemas.TaskActivityEntry
+            /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem/projectName`.
+            public var projectName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskActivityPageItem/taskTitle`.
+            public var taskTitle: Swift.String?
             /// Creates a new `TaskActivityPageItem`.
             ///
             /// - Parameters:
             ///   - sequence:
             ///   - entry:
+            ///   - projectName:
+            ///   - taskTitle:
             public init(
                 sequence: Swift.Int64,
-                entry: Components.Schemas.TaskActivityEntry
+                entry: Components.Schemas.TaskActivityEntry,
+                projectName: Swift.String? = nil,
+                taskTitle: Swift.String? = nil
             ) {
                 self.sequence = sequence
                 self.entry = entry
+                self.projectName = projectName
+                self.taskTitle = taskTitle
             }
             public enum CodingKeys: String, CodingKey {
                 case sequence
                 case entry
+                case projectName
+                case taskTitle
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskCommentView`.

@@ -9,6 +9,8 @@ struct AgentActivityEvent: Identifiable, Equatable, Sendable {
     let operation: String
     let outcome: String
     let date: Date
+    var projectName: String? = nil
+    var taskTitle: String? = nil
     var tool: String? = nil
     var entityKind: String? = nil
     var entityId: UUID? = nil
@@ -28,7 +30,7 @@ struct RESTAgentActivitySource: AgentActivitySource {
     let client: TaskerAPIClient
     func activity(agent: UUID, cursor: Int64?, limit: Int) async throws -> AgentActivityPage {
         let items = try await client.agentActivity(agent: agent, beforeSequence: cursor, limit: limit)
-        let events = items.map { AgentActivityEvent(id: $0.sequence, project: $0.entry.projectId, task: $0.entry.taskId, operation: $0.entry.operation, outcome: $0.entry.outcome, date: $0.entry.at, tool: $0.entry.tool, entityKind: $0.entry.entityKind, entityId: $0.entry.entityId, commentBefore: $0.entry.commentBefore, commentAfter: $0.entry.commentAfter, before: $0.entry.before, after: $0.entry.after) }
+        let events = items.map { AgentActivityEvent(id: $0.sequence, project: $0.entry.projectId, task: $0.entry.taskId, operation: $0.entry.operation, outcome: $0.entry.outcome, date: $0.entry.at, projectName: $0.projectName, taskTitle: $0.taskTitle, tool: $0.entry.tool, entityKind: $0.entry.entityKind, entityId: $0.entry.entityId, commentBefore: $0.entry.commentBefore, commentAfter: $0.entry.commentAfter, before: $0.entry.before, after: $0.entry.after) }
         return AgentActivityPage(events: events, nextCursor: items.count == limit ? items.last?.sequence : nil)
     }
 }

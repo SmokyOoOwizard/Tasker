@@ -393,7 +393,7 @@ public sealed class DbAgentRightsTests : AgentRightsContract
         async Task<IReadOnlyList<Tasker.Core.AgentActivity.TaskActivityPageItem>?> Read(Guid actor) => await Run(async scope => {
             var core = As(scope, actor);
             var access = new MemberProjectAccess(core.CurrentUser, scope.Resolve<IUserStorage>(), scope.Resolve<IProjectMemberStorage>());
-            return await new Tasker.Core.AgentActivity.AgentActivityReader(core.Agents, access, scope.Resolve<IProjectStorage>(), store).Read(agent, null, 100);
+            return await new Tasker.Core.AgentActivity.AgentActivityReader(core.Agents, access, scope.Resolve<IProjectStorage>(), scope.Resolve<ITaskStorage>(), store).Read(agent, null, 100);
         });
         Assert.Single((await Read(setup.Human))!);
         Assert.Null(await Read(foreign));

@@ -20,7 +20,7 @@ public static class TaskActivitySnapshotPolicy
          && before.Links is { } oldLinks && after.Links is { } newLinks && !oldLinks.SequenceEqual(newLinks));
 }
 
-public sealed record TaskActivityPageItem(long Sequence, TaskActivityEntry Entry);
+public sealed record TaskActivityPageItem(long Sequence, TaskActivityEntry Entry, string? ProjectName = null, string? TaskTitle = null);
 
 public interface IAgentActivityStorage
 {

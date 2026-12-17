@@ -81,18 +81,26 @@ private struct ActivityEventRow: View {
     var body: some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 12) {
-                if let text = event.commentBefore { Text(l.string(.agentActivityBefore)).fontWeight(.semibold); Text(verbatim: text).fixedSize(horizontal: false, vertical: true) }
-                if let text = event.commentAfter { Text(l.string(.agentActivityAfter)).fontWeight(.semibold); Text(verbatim: text).fixedSize(horizontal: false, vertical: true) }
-                if let snapshot = event.before { ActivitySnapshotView(title: l.string(.agentActivityBefore), snapshot: snapshot) }
-                if let snapshot = event.after { ActivitySnapshotView(title: l.string(.agentActivityAfter), snapshot: snapshot) }
+                if event.commentBefore != nil || event.commentAfter != nil {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading) { Text(l.string(.agentActivityBefore)).fontWeight(.semibold); Text(verbatim: event.commentBefore ?? "—").fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading) { Text(l.string(.agentActivityAfter)).fontWeight(.semibold); Text(verbatim: event.commentAfter ?? "—").fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if event.before != nil || event.after != nil {
+                    HStack(alignment: .top, spacing: 16) {
+                        Group { if let snapshot = event.before { ActivitySnapshotView(title: l.string(.agentActivityBefore), snapshot: snapshot) } else { Text(l.string(.agentActivityBefore)); Text(verbatim: "—") } }.frame(maxWidth: .infinity, alignment: .topLeading)
+                        Group { if let snapshot = event.after { ActivitySnapshotView(title: l.string(.agentActivityAfter), snapshot: snapshot) } else { Text(l.string(.agentActivityAfter)); Text(verbatim: "—") } }.frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                }
                 if event.before == nil && event.after == nil && event.commentBefore == nil && event.commentAfter == nil { Text(l.string(.agentActivityNoSnapshot)).foregroundStyle(DesignColor.mut.color) }
             }.padding(.top, 8).textSelection(.enabled)
         } label: {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack { Text(operation).fontWeight(.semibold); Text(outcome) }
-                if let project = event.project { Text(l.string(.agentActivityProject, project.uuidString.lowercased())) }
-                if let task = event.task { Text(l.string(.agentActivityTask, task.uuidString.lowercased())) }
+                if event.project != nil { Text(l.string(.agentActivityProject, event.projectName ?? "—")) }
+                if event.task != nil { Text(l.string(.agentActivityTask, event.taskTitle ?? "—")) }
                 if let kind = event.entityKind, let id = event.entityId, kind != "task" { Text(verbatim: "\(kind): \(id.uuidString.lowercased())") }
                 if let tool = event.tool { Text(verbatim: tool).foregroundStyle(DesignColor.mut.color) }
             }

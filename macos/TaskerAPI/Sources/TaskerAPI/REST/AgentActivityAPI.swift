@@ -44,6 +44,8 @@ public struct AgentActivityItem: Decodable, Sendable {
     }
     public let sequence: Int64
     public let entry: Entry
+    public let projectName: String?
+    public let taskTitle: String?
 }
 
 public extension TaskerAPIClient {

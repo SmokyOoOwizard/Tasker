@@ -175,6 +175,10 @@ public sealed class TaskActivityMcpTests : IDisposable
         Assert.True(failed.IsError);
         await Call("remove_task_from_series", new { series = "AUD", taskId = Id(task)[..8], version = added["version"]!.GetValue<string>() });
         var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agent + "/activity"))!.AsArray();
+        Assert.All(activity.Where(x => x!["entry"]!["taskId"]?.GetValue<string>() == Id(task)), x => {
+            Assert.Equal("Audit", x!["projectName"]!.GetValue<string>());
+            Assert.Equal(x["entry"]!["outcome"]!.GetValue<string>() == "success" ? "test" : null, x["taskTitle"]?.GetValue<string>());
+        });
         var entries = activity.Select(x => x!["entry"]!).Where(x => x["tool"]!.GetValue<string>() is "add_task_to_series" or "remove_task_from_series").ToArray();
         Assert.Equal(3, entries.Length);
         Assert.Equal(Id(series), entries[0]["before"]!["seriesNumbers"]![0]!["seriesId"]!.GetValue<string>());

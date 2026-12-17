@@ -100,6 +100,8 @@ public sealed class AgentActivityApiTests : IAsyncLifetime
         Assert.Empty(ownerPage.Body!.AsArray());
         var adminPage = await Send(HttpMethod.Get, $"/api/agents/{agent}/activity", adminToken);
         Assert.Single(adminPage.Body!.AsArray());
+        Assert.Equal("Private", adminPage.Body![0]!["projectName"]!.GetValue<string>());
+        Assert.Equal("confidential title", adminPage.Body![0]!["taskTitle"]!.GetValue<string>());
         Assert.Equal("confidential title", adminPage.Body![0]!["entry"]!["after"]!["title"]!.GetValue<string>());
         Assert.Equal("confidential comment", adminPage.Body![0]!["entry"]!["commentAfter"]!.GetValue<string>());
     }

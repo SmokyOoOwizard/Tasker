@@ -10353,6 +10353,14 @@
           },
           "entry": {
             "$ref": "#/components/schemas/TaskActivityEntry"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true
+          },
+          "taskTitle": {
+            "type": "string",
+            "nullable": true
           }
         }
       },
