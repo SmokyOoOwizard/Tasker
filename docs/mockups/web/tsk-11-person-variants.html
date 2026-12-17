@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TSK-11 · Поле «Персона» — пять вариантов · Tasker</title>
+<title>TSK-11 · Поле «Персона» — выбран вариант 03 · Tasker</title>
 <style>
 :root{--bg:#0f1013;--side:#0c0d10;--panel:#14151a;--hov:#17181e;--sel:#1c1e26;--line:#202228;--line2:#2c2f38;--tx:#e4e5e9;--mut:#8b8f99;--dim:#5d616b;--acc:#7b83f5;--accbg:rgba(123,131,245,.14);--red:#e5604d;--green:#4cb782;--amber:#e0a23b;--shadow:0 16px 48px rgba(0,0,0,.55)}
 *{box-sizing:border-box}
@@ -21,6 +21,11 @@ h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 9px}
 .topnotes{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
 .topnote{border:1px solid var(--line);border-radius:8px;color:var(--mut);background:var(--panel);padding:5px 10px;font-size:11.5px}
 .topnote b{color:var(--tx);font-weight:550}
+.chosen-banner{display:flex;align-items:center;gap:9px;margin-top:15px;border:1px solid color-mix(in srgb,var(--acc) 45%,var(--line));background:var(--accbg);color:var(--tx);border-radius:9px;padding:8px 12px;font-size:12.5px;line-height:1.45}
+.chosen-banner b{color:var(--acc)}
+.chosen-banner .dot{width:7px;height:7px;border-radius:50%;background:var(--acc);flex:none}
+.variant.chosen{border-color:color-mix(in srgb,var(--acc) 65%,var(--line));box-shadow:0 0 0 1px var(--acc),var(--shadow)}
+.vtag.chosen-tag{border-color:color-mix(in srgb,var(--acc) 50%,var(--line2));background:var(--accbg);color:var(--acc);font-weight:600}
 .nav{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 0;padding-bottom:20px;border-bottom:1px solid var(--line)}
 .nav a{color:var(--mut);text-decoration:none;border:1px solid var(--line2);border-radius:7px;padding:3px 8px;font-size:11.5px}
 .nav a:hover{color:var(--tx);background:var(--hov)}
@@ -135,7 +140,7 @@ h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 9px}
 <div class="page">
   <header class="hero">
     <div>
-      <div class="eyebrow">TSK-11 · сравнение вариантов · для выбора владельцем</div>
+      <div class="eyebrow">TSK-11 · сравнение вариантов · решение владельца</div>
       <h1>Поле «Персона»: пять вариантов в карточке и форме</h1>
       <p class="lead">Один интерфейс для веба и macOS. Во всех вариантах нет технического бейджа типа, зелёных «person» и пунктирных коробок: пустое состояние — спокойное «—» или «Назначить». Тип поля виден только в настройках каталога полей. Ниже у каждого варианта: выбранное значение, пустое необязательное, несколько значений, обязательное и открытый список участников.</p>
     </div>
@@ -146,6 +151,7 @@ h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 9px}
     <span class="topnote"><b>Тип «Персона»</b> — обычное поле каталога, без системной колонки в списке</span>
     <span class="topnote"><b>Данные:</b> Анна Петрова (вы), Иван Петров, Мария Соколова, Сборщик (агент)</span>
   </div>
+  <div class="chosen-banner"><span class="dot"></span><span><b>Владелец выбрал вариант 03 «Комбобокс-поиск».</b> Именно он финализируется в общем интерфейсе Web и macOS. Остальные варианты оставлены на листе для сравнения.</span></div>
   <nav class="nav">
     <a href="#v1">01 · только человек</a><a href="#v2">02 · чип-пилюля</a><a href="#v3">03 · комбобокс-поиск</a><a href="#v4">04 · стек аватаров</a><a href="#v5">05 · интегрированный ряд</a>
   </nav>
@@ -257,11 +263,11 @@ h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 9px}
   </section>
 
   <!-- 03 -->
-  <section class="variant" id="v3">
+  <section class="variant chosen" id="v3">
     <div class="vhead">
       <span class="vnum">03</span>
       <div class="vtitle"><h2>Комбобокс-поиск прямо в строке</h2><p>Поле выглядит как поле ввода: клик открывает список и фокус в поиске. Для нескольких значений — токены в том же контроле и ввод продолжает искать. Обычный элемент формы, привычный по формам и фильтрам.</p></div>
-      <span class="vtag">много людей</span>
+      <span class="vtag chosen-tag">выбран владельцем</span>
     </div>
     <div class="vmain">
       <div class="states">
@@ -425,7 +431,7 @@ h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 9px}
     <p><b>Общее для всех вариантов.</b> Аватар с инициалом и имя; поиск; пометки «вы» и «агент»; «Без исполнителя» первым пунктом открытого списка; при включённом required пустое значение — ошибка валидации. Ошибки: «Пользователь не найден» / «Не участвует в проекте».</p>
     <p><b>Чего во всех вариантах нет.</b> Технического зелёного бейджа «person» у имени, пунктирных коробок, отдельной системной колонки «Исполнитель» в списке. В списке поле фильтруется общим фильтром по полю. Автор — отдельный системный read-only блок карточки.</p>
   </section>
-  <div class="footer">TSK-11 · сравнение вариантов отображения поля «Персона» (тип FieldType.Person) · Web + macOS · выбор за владельцем · UI-код не менялся.</div>
+  <div class="footer">TSK-11 · выбран вариант 03 «Комбобокс-поиск» · один интерфейс Web + macOS · финальная реализация.</div>
 </div>
 </body>
 </html>
