@@ -1125,6 +1125,239 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Task_field_panel_adds_and_removes_catalog_fields_and_edits_own_fields_inline()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-field-management-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var typeFieldId = Guid.NewGuid();
+            var noteId = Guid.NewGuid();
+            var tagsId = Guid.NewGuid();
+            var enumId = Guid.NewGuid();
+            var highId = Guid.NewGuid();
+            var lowId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(statusSetId, "Default", [statusId])],
+                [],
+                [new TaskerTaskSummary(taskId, "Field management", statusId, typeId, [], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 2, 0, 1, 1, 6), []),
+                null,
+                taskList);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "Field management",
+                "Description",
+                typeId,
+                statusId,
+                [],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [
+                    new TaskerTaskFieldView(typeFieldId, "Summary", "string", false, true, "type", ["Keep"], ["Keep"]),
+                    new TaskerTaskFieldView(noteId, "Note", "string", false, false, "extra", ["old"], ["old"]),
+                ],
+                []);
+            var vocabulary = new TaskerTaskVocabulary(
+                [new TaskerTaskTypeSummary(typeId, "Task", statusSetId, [typeFieldId])],
+                [
+                    new TaskerFieldDefinition(typeFieldId, "Summary", "string", false, null),
+                    new TaskerFieldDefinition(noteId, "Note", "string", false, null),
+                    new TaskerFieldDefinition(tagsId, "Tags", "string", true, null),
+                ],
+                [new TaskerFieldEnum(enumId, "Priority", [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")])]);
+            FixedWorkspaceSource? source = null;
+            source = new FixedWorkspaceSource(snapshot, details)
+            {
+                Vocabulary = vocabulary,
+                OnUpdateFieldChanges = (_, changes, _) =>
+                {
+                    source!.Details = ApplyFieldChanges(source.Details!, changes, vocabulary);
+                    return source.Details;
+                },
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            Dispatcher.UIThread.RunJobs();
+
+            var section = window.FindControl<StackPanel>("TaskCardFieldsEditorSection")!;
+            var addButton = window.FindControl<Button>("AddTaskFieldButton")!;
+            var ownButton = window.FindControl<Button>("CreateOwnFieldButton")!;
+            var addMenu = Assert.IsType<MenuFlyout>(addButton.Flyout);
+            Assert.True(section.IsVisible);
+            Assert.True(addButton.IsVisible);
+            Assert.True(addButton.IsEnabled);
+            Assert.True(ownButton.IsVisible);
+            Assert.True(ownButton.IsEnabled);
+            var addItem = Assert.IsType<MenuItem>(Assert.Single(addMenu.Items));
+            Assert.Contains("Tags", addItem.Header?.ToString());
+            var addOption = Assert.IsType<TaskFieldCatalogOption>(addItem.CommandParameter);
+            Assert.Equal(tagsId, addOption.Id);
+            addItem.Command!.Execute(addItem.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == tagsId && item.Source == "extra");
+            Assert.Equal("not set", vm.TaskCardFieldEditors.Single(item => item.FieldId == tagsId).Value);
+            Assert.Empty(vm.AddableTaskFields);
+            Assert.False(addButton.IsEnabled);
+            Assert.False(vm.CanAddTaskField);
+            var removeButtons = window.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.IsEffectivelyVisible &&
+                                 button.Command is not null &&
+                                 ReferenceEquals(button.Command, vm.RequestTaskFieldDeleteCommand))
+                .ToArray();
+            Assert.DoesNotContain(removeButtons, button =>
+                button.DataContext is TaskCardFieldEditorItem { FieldId: var id } && id == typeFieldId);
+            Assert.Contains(removeButtons, button =>
+                button.DataContext is TaskCardFieldEditorItem { FieldId: var id } && id == noteId);
+            Assert.Contains(removeButtons, button =>
+                button.DataContext is TaskCardFieldEditorItem { FieldId: var id } && id == tagsId);
+
+            var deleteNote = removeButtons.Single(button =>
+                button.DataContext is TaskCardFieldEditorItem { FieldId: var id } && id == noteId);
+            deleteNote.Command!.Execute(deleteNote.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            var deletePanel = window.FindControl<Border>("TaskFieldDeleteConfirmPanel")!;
+            Assert.True(deletePanel.IsVisible);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Remove the field?", texts);
+            Assert.Contains(texts, text => text is not null && text.Contains("Note") && text.Contains("removed"));
+            var cancelDelete = window.FindControl<Button>("CancelTaskFieldDeleteButton")!;
+            var confirmDelete = window.FindControl<Button>("ConfirmTaskFieldDeleteButton")!;
+            Assert.True(cancelDelete.IsEnabled);
+            Assert.True(confirmDelete.IsEnabled);
+            cancelDelete.Command!.Execute(cancelDelete.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(deletePanel.IsVisible);
+            Assert.Contains(vm.TaskCardFieldEditors, item => item.FieldId == noteId);
+
+            deleteNote = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible &&
+                button.DataContext is TaskCardFieldEditorItem { FieldId: var id } &&
+                id == noteId &&
+                ReferenceEquals(button.Command, vm.RequestTaskFieldDeleteCommand));
+            deleteNote.Command!.Execute(deleteNote.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(deletePanel.IsVisible);
+            confirmDelete = window.FindControl<Button>("ConfirmTaskFieldDeleteButton")!;
+            confirmDelete.Command!.Execute(confirmDelete.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(deletePanel.IsVisible);
+            Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.FieldId == noteId);
+
+            ownButton.Command!.Execute(ownButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            var ownPanel = window.FindControl<Border>("OwnFieldEditorPanel")!;
+            var ownNameBox = window.FindControl<TextBox>("OwnFieldNameTextBox")!;
+            var ownValueBox = window.FindControl<TextBox>("OwnFieldValueTextBox")!;
+            var ownTypeBox = window.FindControl<ComboBox>("OwnFieldTypeComboBox")!;
+            var saveOwn = window.FindControl<Button>("SaveOwnFieldButton")!;
+            Assert.True(ownPanel.IsVisible);
+            Assert.True(ownNameBox.IsFocused);
+            Assert.Equal(string.Empty, ownNameBox.Text);
+            Assert.Equal("string", Assert.IsType<TaskFieldTypeOption>(ownTypeBox.SelectedItem).Value);
+            Assert.True(ownValueBox.IsVisible);
+
+            vm.OwnFieldNameDraft = "Estimate";
+            vm.OwnFieldSelectedTypeOption = vm.OwnFieldTypeOptions.Single(option => option.Value == "int");
+            vm.OwnFieldValueDraft = "7";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Estimate", ownNameBox.Text);
+            Assert.Equal("int", Assert.IsType<TaskFieldTypeOption>(ownTypeBox.SelectedItem).Value);
+            Assert.True(ownValueBox.IsVisible);
+            Assert.Equal("7", ownValueBox.Text);
+            Assert.True(saveOwn.IsEnabled);
+            saveOwn.Command!.Execute(saveOwn.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(ownPanel.IsVisible);
+            var estimate = vm.TaskCardFieldEditors.Single(item => item.Name == "Estimate");
+            Assert.Equal("7", estimate.Value);
+            Assert.Equal("own", estimate.Source);
+            Assert.True(estimate.CanEditDefinition);
+            Assert.True(estimate.CanRemove);
+            Assert.Equal(["7"], source.Details!.FieldViews.Single(field => field.Name == "Estimate").Values);
+            var ownEditButtons = window.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.IsEffectivelyVisible &&
+                                 button.DataContext is TaskCardFieldEditorItem &&
+                                 ReferenceEquals(button.Command, vm.BeginEditOwnFieldCommand))
+                .ToArray();
+            var estimateEdit = Assert.Single(ownEditButtons);
+            estimateEdit.Command!.Execute(estimateEdit.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(ownPanel.IsVisible);
+            Assert.Contains("Edit custom field", ownPanel.GetVisualDescendants().OfType<TextBlock>().Select(TextOf));
+            Assert.Equal("Estimate", ownNameBox.Text);
+            Assert.Equal("7", vm.OwnFieldValueDraft);
+            Assert.True(ownValueBox.IsVisible);
+            Assert.Equal("7", ownValueBox.Text);
+
+            vm.OwnFieldNameDraft = "Points";
+            vm.OwnFieldSelectedTypeOption = vm.OwnFieldTypeOptions.Single(option => option.Value == "float");
+            vm.OwnFieldMultipleDraft = true;
+            vm.OwnFieldValueDraft = "1.5\n2.5";
+            Dispatcher.UIThread.RunJobs();
+            saveOwn.Command!.Execute(saveOwn.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(ownPanel.IsVisible);
+            Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.Name == "Estimate");
+            var points = vm.TaskCardFieldEditors.Single(item => item.Name == "Points");
+            Assert.Equal("1.5, 2.5", points.Value);
+            Assert.Equal("own", points.Source);
+            Assert.NotEqual(estimate.FieldId, points.FieldId);
+
+            ownButton.Command!.Execute(ownButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(ownPanel.IsVisible);
+            vm.OwnFieldNameDraft = "Temporary";
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsEditingOwnField);
+            Assert.False(ownPanel.IsVisible);
+            Assert.Equal(string.Empty, vm.OwnFieldNameDraft);
+            Assert.DoesNotContain(vm.TaskCardFieldEditors, item => item.Name == "Temporary");
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Task_list_renders_controls_chips_collapses_groups_searches_sorts_and_filters()
     {
         var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-controls-" + Guid.NewGuid().ToString("N"));
@@ -2186,6 +2419,91 @@ public sealed class MainWindowHeadlessTests
         Assert.True(condition());
     }
 
+    private static TaskerTaskDetails ApplyFieldChanges(
+        TaskerTaskDetails details,
+        TaskerTaskFieldChanges changes,
+        TaskerTaskVocabulary vocabulary)
+    {
+        var views = details.FieldViews.ToList();
+        string[] Texts(string type, Guid? enumId, IReadOnlyList<string> values)
+        {
+            if (type == "enum" &&
+                enumId is Guid id &&
+                vocabulary.Enums.FirstOrDefault(item => item.Id == id) is { } enumeration)
+            {
+                return values.Select(value =>
+                    enumeration.Values.FirstOrDefault(entry => entry.Id.ToString("D") == value)?.Name ?? value).ToArray();
+            }
+
+            return values.ToArray();
+        }
+
+        if (changes.Values is not null)
+        {
+            foreach (var change in changes.Values)
+            {
+                var index = views.FindIndex(field => field.FieldId == change.FieldId);
+                if (index >= 0)
+                {
+                    var field = views[index];
+                    views[index] = field with
+                    {
+                        Values = change.Values.ToArray(),
+                        Texts = Texts(field.Type, field.EnumId, change.Values),
+                    };
+                }
+            }
+        }
+
+        if (changes.AddFields is not null)
+        {
+            foreach (var id in changes.AddFields)
+            {
+                if (views.Any(field => field.FieldId == id))
+                {
+                    continue;
+                }
+
+                var definition = vocabulary.Fields.FirstOrDefault(field => field.Id == id);
+                if (definition is not null)
+                {
+                    views.Add(new TaskerTaskFieldView(
+                        id, definition.Name, definition.Type, definition.Multiple, false, "extra", [], [], definition.EnumId));
+                }
+            }
+        }
+
+        if (changes.RemoveFields is not null)
+        {
+            views.RemoveAll(field => changes.RemoveFields.Contains(field.FieldId));
+        }
+
+        if (changes.NewOwnFields is not null)
+        {
+            foreach (var own in changes.NewOwnFields)
+            {
+                var values = own.Values?.ToArray() ?? [];
+                views.Add(new TaskerTaskFieldView(
+                    Guid.NewGuid(),
+                    own.Name,
+                    own.Type,
+                    own.Multiple,
+                    own.Required,
+                    "own",
+                    values,
+                    Texts(own.Type, own.EnumId, values),
+                    own.EnumId));
+            }
+        }
+
+        var version = int.TryParse(details.Version.TrimStart('v'), out var parsed) ? parsed + 1 : 1;
+        return details with
+        {
+            Version = "v" + version,
+            FieldViews = views.ToArray(),
+        };
+    }
+
     private sealed class FixedWorkspaceSource :
         ITaskerWorkspaceSource,
         ITaskerTaskDetailSource,
@@ -2221,6 +2539,8 @@ public sealed class MainWindowHeadlessTests
         public TaskerTaskVocabulary? Vocabulary { get; set; }
 
         public Func<Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails>? OnUpdateFields { get; set; }
+
+        public Func<Guid, TaskerTaskFieldChanges, string, TaskerTaskDetails>? OnUpdateFieldChanges { get; set; }
 
         public Func<Guid, Guid, Guid?, string, TaskerTaskDetails>? OnUpdateType { get; set; }
 
@@ -2386,6 +2706,18 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             var handler = OnUpdateFields ?? throw new TaskerApiException("No field update handler");
+            return Task.FromResult(handler(taskId, changes, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            TaskerTaskFieldChanges changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            var handler = OnUpdateFieldChanges ?? throw new TaskerApiException("No field changes handler");
             return Task.FromResult(handler(taskId, changes, version));
         }
 

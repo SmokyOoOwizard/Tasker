@@ -956,6 +956,118 @@ public sealed class TaskerDaemonClientTests
     }
 
     [Fact]
+    public async Task Update_task_field_changes_patches_values_add_remove_and_new_own_fields()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("1750d8ab-a5e2-4dd2-8cbd-1c084ef00880");
+        var valueFieldId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var addId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var removeId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var ownId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        var enumId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+        var enumValueId = Guid.Parse("66666666-6666-6666-6666-666666666666");
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("PATCH", method);
+            return JsonResponse(
+                $$"""
+                {"id":"{{taskId}}","projectId":"{{projectId}}","title":"Task","description":null,"typeId":"52c69d59-658f-467b-8e64-0eb42c3dd961","statusId":"19d3f76d-e068-4e23-83c9-cebd1c982ca3","seriesNumbers":[],"links":[],"fields":[],"fieldViews":[{"fieldId":"{{valueFieldId}}","name":"Note","type":"string","multiple":false,"enumId":null,"required":false,"source":"extra","values":["new"],"texts":["new"]},{"fieldId":"{{ownId}}","name":"Risk","type":"enum","multiple":true,"enumId":"{{enumId}}","required":true,"source":"own","values":["{{enumValueId}}"],"texts":["High"]}],"linkViews":[],"linkCount":0,"createdAt":"2026-12-17T04:41:25Z","updatedAt":"2026-12-17T04:42:30Z","version":"v2"}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.UpdateTaskFieldChangesAsync(
+            "TaskerNew",
+            projectId,
+            taskId,
+            new TaskerTaskFieldChanges(
+                Values: [new TaskerTaskFieldChange(valueFieldId, ["new"])],
+                AddFields: [addId],
+                NewOwnFields: [new TaskerNewOwnField("Risk", "enum", [enumValueId.ToString("D")], true, true, enumId)],
+                RemoveFields: [removeId]),
+            "v1");
+
+        Assert.Equal("v2", details.Version);
+        Assert.Equal(["Note", "Risk"], details.FieldViews.Select(view => view.Name));
+        var ownView = details.FieldViews[1];
+        Assert.Equal(ownId, ownView.FieldId);
+        Assert.Equal("enum", ownView.Type);
+        Assert.True(ownView.Multiple);
+        Assert.True(ownView.Required);
+        Assert.Equal(enumId, ownView.EnumId);
+        Assert.Equal("own", ownView.Source);
+        Assert.Equal([enumValueId.ToString("D")], ownView.Values);
+        Assert.Equal(["High"], ownView.Texts);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("PATCH", request.Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}", request.Path);
+        using var body = JsonDocument.Parse(request.Body!);
+        Assert.Equal("v1", body.RootElement.GetProperty("version").GetString());
+        var fields = body.RootElement.GetProperty("fields");
+        var value = Assert.Single(fields.GetProperty("values").EnumerateArray());
+        Assert.Equal(valueFieldId, value.GetProperty("fieldId").GetGuid());
+        Assert.Equal(["new"], value.GetProperty("values").EnumerateArray().Select(item => item.GetString()));
+        Assert.Equal([addId], fields.GetProperty("addFields").EnumerateArray().Select(item => item.GetGuid()));
+        Assert.Equal([removeId], fields.GetProperty("removeFields").EnumerateArray().Select(item => item.GetGuid()));
+        var own = Assert.Single(fields.GetProperty("newOwnFields").EnumerateArray());
+        Assert.Equal("Risk", own.GetProperty("name").GetString());
+        Assert.Equal("enum", own.GetProperty("type").GetString());
+        Assert.True(own.GetProperty("required").GetBoolean());
+        Assert.True(own.GetProperty("multiple").GetBoolean());
+        Assert.Equal(enumId, own.GetProperty("enumId").GetGuid());
+        Assert.Equal([enumValueId.ToString("D")], own.GetProperty("values").EnumerateArray().Select(item => item.GetString()));
+        Assert.False(body.RootElement.TryGetProperty("title", out _));
+        Assert.False(body.RootElement.TryGetProperty("statusId", out _));
+    }
+
+    [Fact]
+    public async Task Update_task_field_changes_omits_unused_parts_and_surfaces_api_error()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var fieldId = Guid.NewGuid();
+        var handler = new StubHandler((_, _) => JsonResponse(
+            """
+            {"id":"1750d8ab-a5e2-4dd2-8cbd-1c084ef00880","projectId":"6cb8f29b-d6d5-4987-a61d-745df39b1ded","title":"Task","description":null,"typeId":"52c69d59-658f-467b-8e64-0eb42c3dd961","statusId":"19d3f76d-e068-4e23-83c9-cebd1c982ca3","seriesNumbers":[],"links":[],"fields":[],"fieldViews":[],"linkViews":[],"linkCount":0,"createdAt":"2026-12-17T04:41:25Z","updatedAt":"2026-12-17T04:42:30Z","version":"v2"}
+            """));
+        await using var client = CreateClient(handler, "token");
+
+        await client.UpdateTaskFieldChangesAsync(
+            "TaskerNew",
+            projectId,
+            taskId,
+            new TaskerTaskFieldChanges(AddFields: [fieldId]),
+            "v1");
+
+        var request = Assert.Single(handler.Requests);
+        using var body = JsonDocument.Parse(request.Body!);
+        var fields = body.RootElement.GetProperty("fields");
+        Assert.Equal([fieldId], fields.GetProperty("addFields").EnumerateArray().Select(item => item.GetGuid()));
+        Assert.False(fields.TryGetProperty("values", out _));
+        Assert.False(fields.TryGetProperty("newOwnFields", out _));
+        Assert.False(fields.TryGetProperty("removeFields", out _));
+
+        var failingHandler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"error":"RemoveFields: field is a field of the task type","code":"validation.invalid","params":{},"usages":[]}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var failingClient = CreateClient(failingHandler, "token");
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            failingClient.UpdateTaskFieldChangesAsync(
+                "TaskerNew",
+                projectId,
+                taskId,
+                new TaskerTaskFieldChanges(RemoveFields: [fieldId]),
+                "v1"));
+        Assert.Equal("RemoveFields: field is a field of the task type", exception.Message);
+        Assert.Equal("validation.invalid", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
+    }
+
+    [Fact]
     public async Task Update_fields_patches_values_with_version_and_maps_returned_task()
     {
         var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");

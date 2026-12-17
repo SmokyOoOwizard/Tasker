@@ -714,6 +714,52 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal(2, fake.TaskListCalls);
     }
 
+    [Fact]
+    public async Task Task_field_changes_delegate_and_invalidate_task_list_cache()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var taskId = Guid.NewGuid();
+        var fieldId = Guid.NewGuid();
+        var details = new TaskerTaskDetails(
+            taskId,
+            TaskerProjectId,
+            "Task",
+            null,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            [],
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            "v2",
+            [],
+            []);
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            UpdateFieldChanges = (_, _, _, _, _) => details,
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(1, fake.TaskListCalls);
+
+        var result = await connection.UpdateTaskFieldChangesAsync(
+            "TaskerNew",
+            TaskerProjectId,
+            taskId,
+            new TaskerTaskFieldChanges(AddFields: [fieldId]),
+            "v1");
+
+        Assert.Equal("v2", result.Version);
+        var update = Assert.Single(fake.FieldChangesUpdates);
+        Assert.Equal((TaskerProjectId, taskId, "v1"), (update.ProjectId, update.TaskId, update.Version));
+        Assert.Equal([fieldId], update.Changes.AddFields!);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(2, fake.TaskListCalls);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -779,6 +825,9 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails> UpdateFields { get; init; } =
             (_, _, _, _, _) => throw new TaskerApiException("No field update handler");
 
+        public Func<string, Guid, Guid, TaskerTaskFieldChanges, string, TaskerTaskDetails> UpdateFieldChanges { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No field changes handler");
+
         public Func<string, Guid, Guid, Guid, Guid?, string, TaskerTaskDetails> UpdateType { get; init; } =
             (_, _, _, _, _, _) => throw new TaskerApiException("No type update handler");
 
@@ -798,6 +847,8 @@ public sealed class TaskerWorkspaceConnectionTests
         public List<(Guid ProjectId, Guid TaskId, Guid CommentId, string Version)> CommentDeletes { get; } = [];
 
         public List<(Guid ProjectId, Guid TaskId, IReadOnlyList<TaskerTaskFieldChange> Changes, string Version)> FieldUpdates { get; } = [];
+
+        public List<(Guid ProjectId, Guid TaskId, TaskerTaskFieldChanges Changes, string Version)> FieldChangesUpdates { get; } = [];
 
         public List<(Guid ProjectId, Guid TaskId, Guid TypeId, Guid? StatusId, string Version)> TypeUpdates { get; } = [];
 
@@ -1038,6 +1089,18 @@ public sealed class TaskerWorkspaceConnectionTests
         {
             FieldUpdates.Add((projectId, taskId, changes, version));
             return Task.FromResult(UpdateFields(workspaceKey, projectId, taskId, changes, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskFieldChangesAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            TaskerTaskFieldChanges changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            FieldChangesUpdates.Add((projectId, taskId, changes, version));
+            return Task.FromResult(UpdateFieldChanges(workspaceKey, projectId, taskId, changes, version));
         }
 
         public Task<TaskerTaskDetails> UpdateTaskTypeAsync(

@@ -40,6 +40,7 @@ public partial class MainWindow : Window
             RebuildProjectMenu(viewModel);
             RebuildTypeMenu(viewModel);
             RebuildTaskListMenus(viewModel);
+            RebuildTaskFieldAddMenu(viewModel);
         }
     }
 
@@ -90,6 +91,20 @@ public partial class MainWindow : Window
             && _viewModel is not null)
         {
             RebuildTypeMenu(_viewModel);
+        }
+
+        if (e.PropertyName is nameof(MainWindowViewModel.AddableTaskFields)
+            or nameof(MainWindowViewModel.CanAddTaskField)
+            or nameof(MainWindowViewModel.AddTaskFieldEmptyText)
+            && _viewModel is not null)
+        {
+            RebuildTaskFieldAddMenu(_viewModel);
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsEditingOwnField) &&
+            _viewModel?.IsEditingOwnField == true)
+        {
+            Dispatcher.UIThread.Post(() => OwnFieldNameTextBox.Focus());
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingTaskCard) &&
@@ -164,7 +179,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (e.Key == Key.Enter && primary)
+        if (e.Key == Key.Enter && primary)
             {
                 e.Handled = true;
                 if (commentEditor.Tag is "comment-edit")
@@ -177,6 +192,33 @@ public partial class MainWindow : Window
                 else if (viewModel.CanSubmitCommentReply)
                 {
                     viewModel.SendCommentReplyCommand.Execute(null);
+                }
+
+                return;
+            }
+        }
+
+        if (viewModel.IsEditingOwnField &&
+            e.Source is Visual ownFieldSource &&
+            OwnFieldEditorPanel.GetVisualDescendants().Contains(ownFieldSource))
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (viewModel.CanCancelOwnFieldEdit)
+                {
+                    e.Handled = true;
+                    viewModel.CancelOwnFieldEditCommand.Execute(null);
+                }
+
+                return;
+            }
+
+            if (e.Key == Key.Enter && primary)
+            {
+                if (viewModel.CanSaveOwnField)
+                {
+                    e.Handled = true;
+                    viewModel.SaveOwnFieldCommand.Execute(null);
                 }
 
                 return;
@@ -537,6 +579,36 @@ public partial class MainWindow : Window
                 IsChecked = option.IsCurrent,
                 IsEnabled = viewModel.CanChangeTaskType,
                 Command = viewModel.ChangeTaskTypeCommand,
+                CommandParameter = option,
+            });
+        }
+    }
+
+    private void RebuildTaskFieldAddMenu(MainWindowViewModel viewModel)
+    {
+        if (AddTaskFieldButton.Flyout is not MenuFlyout menu)
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+        if (viewModel.AddableTaskFields.Count == 0)
+        {
+            menu.Items.Add(new MenuItem
+            {
+                Header = viewModel.AddTaskFieldEmptyText,
+                IsEnabled = false,
+            });
+            return;
+        }
+
+        foreach (var option in viewModel.AddableTaskFields)
+        {
+            menu.Items.Add(new MenuItem
+            {
+                Header = option.MenuLabel,
+                IsEnabled = viewModel.CanAddTaskField,
+                Command = viewModel.AddTaskFieldCommand,
                 CommandParameter = option,
             });
         }
