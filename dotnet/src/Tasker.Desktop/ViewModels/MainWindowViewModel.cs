@@ -122,6 +122,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _fieldEditUsesTextInput;
     private bool _fieldEditIsSingleEnum;
     private bool _fieldEditIsMultipleEnum;
+    private bool _fieldEditIsSingleDate;
+    private bool _fieldEditIsMultipleDraft;
+    private IReadOnlyList<TaskFieldEditDraftItem> _fieldEditDrafts = [];
+    private DateTime? _fieldEditDate;
+    private bool _syncingFieldEditDate;
+    private bool _syncingFieldEditDrafts;
     private bool _fieldEditAcceptsReturn;
     private IReadOnlyList<TaskFieldEditEnumOption> _fieldEditEnumOptions = [];
     private IReadOnlyList<TaskFieldEnumChoice> _fieldEditEnumChoices = [];
@@ -388,6 +394,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(FieldEditIsBool),
         nameof(FieldEditIsSingleEnum),
         nameof(FieldEditIsMultipleEnum),
+        nameof(FieldEditIsSingleDate),
+        nameof(FieldEditIsMultipleDraft),
+        nameof(FieldEditDrafts),
+        nameof(FieldEditDate),
+        nameof(FieldEditAddValueLabel),
+        nameof(FieldEditRemoveValueLabel),
         nameof(FieldEditUsesTextInput),
         nameof(FieldEditAcceptsReturn),
         nameof(FieldEditDraft),
@@ -1489,6 +1501,38 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public bool FieldEditIsMultipleEnum => _fieldEditIsMultipleEnum;
 
+    public bool FieldEditIsSingleDate => _fieldEditIsSingleDate;
+
+    public bool FieldEditIsMultipleDraft => _fieldEditIsMultipleDraft;
+
+    public IReadOnlyList<TaskFieldEditDraftItem> FieldEditDrafts => _fieldEditDrafts;
+
+    public string FieldEditAddValueLabel => T(L10nKeys.TaskDetailAddValue);
+
+    public string FieldEditRemoveValueLabel => T(L10nKeys.TaskDetailRemove);
+
+    public DateTime? FieldEditDate
+    {
+        get => _fieldEditDate;
+        set
+        {
+            if (!SetProperty(ref _fieldEditDate, value))
+            {
+                return;
+            }
+
+            if (!_syncingFieldEditDate)
+            {
+                _syncingFieldEditDate = true;
+                _fieldEditDraft = value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+                _syncingFieldEditDate = false;
+                OnPropertyChanged(nameof(FieldEditDraft));
+            }
+
+            ClearTaskFieldValidation();
+        }
+    }
+
     public bool FieldEditUsesTextInput => _fieldEditUsesTextInput;
 
     public bool FieldEditAcceptsReturn => _fieldEditAcceptsReturn;
@@ -1502,6 +1546,19 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             if (!SetProperty(ref _fieldEditDraft, text))
             {
                 return;
+            }
+
+            if (!_syncingFieldEditDate && _fieldEditIsSingleDate)
+            {
+                _syncingFieldEditDate = true;
+                _fieldEditDate = TryParseFieldDate(text);
+                _syncingFieldEditDate = false;
+                OnPropertyChanged(nameof(FieldEditDate));
+            }
+
+            if (!_syncingFieldEditDrafts && _fieldEditIsMultipleDraft)
+            {
+                RebuildFieldEditDraftsFromDraftText(text);
             }
 
             ClearTaskFieldValidation();
@@ -5467,7 +5524,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 ResolveStatusGlyph(status, index, allowedStatuses.Length),
                 ChooseTaskTypeStatusCommand))
             .ToArray();
-        ClearTaskFieldEditState();
         _isConfirmingTaskDelete = false;
         _taskCardActionMessage = string.Empty;
         _taskFieldValidationMessage = string.Empty;
@@ -8735,10 +8791,15 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _fieldEditBoolDraft = field.Values.Any(value =>
             string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
         _fieldEditIsBool = field.Type == "bool" && !field.Multiple;
-        _fieldEditUsesTextInput = field.Type is "string" or "int" or "float" or "date" ||
-                                  (field.Type == "bool" && field.Multiple);
+        _fieldEditUsesTextInput = !field.Multiple && field.Type is "string" or "int" or "float";
         _fieldEditIsSingleEnum = field.Type == "enum" && !field.Multiple;
         _fieldEditIsMultipleEnum = field.Type == "enum" && field.Multiple;
+        _fieldEditIsSingleDate = field.Type == "date" && !field.Multiple;
+        _fieldEditIsMultipleDraft = field.Multiple && field.Type != "enum";
+        _fieldEditDate = _fieldEditIsSingleDate ? TryParseFieldDate(field.Values.FirstOrDefault()) : null;
+        _fieldEditDrafts = _fieldEditIsMultipleDraft
+            ? field.Values.Select(CreateFieldEditDraft).ToArray()
+            : [];
         _fieldEditAcceptsReturn = field.Multiple || field.Type == "string";
         _fieldEditEnumOptions = [];
         _fieldEditEnumChoices = [];
@@ -8797,6 +8858,89 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             (field.Required ? null : options.FirstOrDefault(option => option.Value.Length == 0));
     }
 
+    private static DateTime? TryParseFieldDate(string? text)
+    {
+        return DateTime.TryParseExact(
+            (text ?? string.Empty).Trim(),
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date)
+            ? date
+            : null;
+    }
+
+    private TaskFieldEditDraftItem CreateFieldEditDraft(string value)
+    {
+        var isDate = EditingTaskField?.Type == "date";
+        var item = new TaskFieldEditDraftItem
+        {
+            IsDate = isDate,
+            Placeholder = isDate ? "yyyy-MM-dd" : T(L10nKeys.TaskDetailValue),
+            RemoveCommand = RemoveTaskFieldDraftCommand,
+            Changed = OnFieldEditDraftChanged,
+        };
+        item.InitializeValue(value);
+        return item;
+    }
+
+    private void RebuildFieldEditDraftsFromDraftText(string text)
+    {
+        _syncingFieldEditDrafts = true;
+        _fieldEditDrafts = text.Length == 0
+            ? []
+            : text
+                .Replace("\r\n", "\n")
+                .Replace('\r', '\n')
+                .Split('\n')
+                .Select(CreateFieldEditDraft)
+                .ToArray();
+        _syncingFieldEditDrafts = false;
+        OnPropertyChanged(nameof(FieldEditDrafts));
+    }
+
+    private void OnFieldEditDraftChanged()
+    {
+        if (_syncingFieldEditDrafts || !_fieldEditIsMultipleDraft)
+        {
+            return;
+        }
+
+        _syncingFieldEditDrafts = true;
+        _fieldEditDraft = string.Join("\n", _fieldEditDrafts.Select(item => item.Value));
+        _syncingFieldEditDrafts = false;
+        OnPropertyChanged(nameof(FieldEditDraft));
+        ClearTaskFieldValidation();
+    }
+
+    [RelayCommand]
+    private void AddTaskFieldDraft()
+    {
+        if (!IsEditingTaskField || _isTaskFieldSaving || !_fieldEditIsMultipleDraft)
+        {
+            return;
+        }
+
+        _fieldEditDrafts = [.. _fieldEditDrafts, CreateFieldEditDraft(string.Empty)];
+        OnPropertyChanged(nameof(FieldEditDrafts));
+        OnFieldEditDraftChanged();
+    }
+
+    [RelayCommand]
+    private void RemoveTaskFieldDraft(TaskFieldEditDraftItem? item)
+    {
+        if (item is null || !IsEditingTaskField || _isTaskFieldSaving || !_fieldEditIsMultipleDraft)
+        {
+            return;
+        }
+
+        _fieldEditDrafts = _fieldEditDrafts
+            .Where(candidate => !ReferenceEquals(candidate, item))
+            .ToArray();
+        OnPropertyChanged(nameof(FieldEditDrafts));
+        OnFieldEditDraftChanged();
+    }
+
     private void ClearTaskFieldEditState()
     {
         _editingFieldId = null;
@@ -8806,6 +8950,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _fieldEditUsesTextInput = false;
         _fieldEditIsSingleEnum = false;
         _fieldEditIsMultipleEnum = false;
+        _fieldEditIsSingleDate = false;
+        _fieldEditIsMultipleDraft = false;
+        _fieldEditDrafts = [];
+        _fieldEditDate = null;
         _fieldEditAcceptsReturn = false;
         _fieldEditEnumOptions = [];
         _fieldEditEnumChoices = [];
@@ -9207,9 +9355,16 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         if (field.Multiple)
         {
             var result = new List<string>();
-            foreach (var line in raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            foreach (var draft in _fieldEditDrafts)
             {
-                var text = line.Trim();
+                if (draft.Value.Contains('\n') || draft.Value.Contains('\r'))
+                {
+                    validation = T(L10nKeys.TaskDetailNoLineBreaks);
+                    values = [];
+                    return false;
+                }
+
+                var text = draft.Value.Trim();
                 if (text.Length == 0)
                 {
                     continue;
@@ -10014,7 +10169,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
             _pendingTaskTypeId = null;
             _taskTypeStatusChoices = [];
-            ClearTaskFieldEditState();
             PopulateTaskCard(updated);
             await RefreshNowAsync(refreshBoard: true);
         }

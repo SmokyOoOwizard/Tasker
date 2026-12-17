@@ -15938,6 +15938,23 @@
         }
       }
     },
+    "taskDetail.noLineBreaks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A value cannot contain a line break"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значение не может содержать перенос строки"
+          }
+        }
+      }
+    },
     "taskDetail.noLinks" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -531,6 +531,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskDetailOwnFieldReplaceHint = "taskDetail.ownFieldReplaceHint"
     case taskDetailEnumPick = "taskDetail.enumPick"
     case taskDetailRequired = "taskDetail.required"
+    case taskDetailNoLineBreaks = "taskDetail.noLineBreaks"
     case taskDetailTypeString = "taskDetail.type.string"
     case taskDetailTypeInt = "taskDetail.type.int"
     case taskDetailTypeFloat = "taskDetail.type.float"

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
@@ -106,6 +107,75 @@ public sealed class TaskFieldEnumChoice : INotifyPropertyChanged
             _isSelected = value;
             OnPropertyChanged();
         }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+}
+
+public sealed class TaskFieldEditDraftItem : INotifyPropertyChanged
+{
+    private string _value = string.Empty;
+    private DateTime? _dateValue;
+
+    public bool IsDate { get; init; }
+
+    public string Placeholder { get; init; } = string.Empty;
+
+    public ICommand? RemoveCommand { get; init; }
+
+    public Action? Changed { get; set; }
+
+    public string Value
+    {
+        get => _value;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (_value == text)
+            {
+                return;
+            }
+
+            _value = text;
+            OnPropertyChanged();
+            Changed?.Invoke();
+        }
+    }
+
+    public DateTime? DateValue
+    {
+        get => _dateValue;
+        set
+        {
+            if (_dateValue == value)
+            {
+                return;
+            }
+
+            _dateValue = value;
+            _value = value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+            OnPropertyChanged(nameof(DateValue));
+            OnPropertyChanged(nameof(Value));
+            Changed?.Invoke();
+        }
+    }
+
+    public void InitializeValue(string value)
+    {
+        _value = value ?? string.Empty;
+        _dateValue = DateTime.TryParseExact(
+            _value,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date)
+            ? date
+            : null;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
