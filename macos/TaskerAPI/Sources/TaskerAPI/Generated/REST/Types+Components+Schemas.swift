@@ -4277,6 +4277,10 @@ extension Components {
             public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/WorkspaceStatus/error`.
             public var error: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/WorkspaceStatus/lastCacheReconcileAt`.
+            public var lastCacheReconcileAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/WorkspaceStatus/pendingWatcherEvents`.
+            public var pendingWatcherEvents: Swift.Int32
             /// Creates a new `WorkspaceStatus`.
             ///
             /// - Parameters:
@@ -4285,18 +4289,24 @@ extension Components {
             ///   - state:
             ///   - key:
             ///   - error:
+            ///   - lastCacheReconcileAt:
+            ///   - pendingWatcherEvents:
             public init(
                 kind: Components.Schemas.WorkspaceKind,
                 path: Swift.String,
                 state: Components.Schemas.WorkspaceState,
                 key: Swift.String? = nil,
-                error: Swift.String? = nil
+                error: Swift.String? = nil,
+                lastCacheReconcileAt: Foundation.Date? = nil,
+                pendingWatcherEvents: Swift.Int32
             ) {
                 self.kind = kind
                 self.path = path
                 self.state = state
                 self.key = key
                 self.error = error
+                self.lastCacheReconcileAt = lastCacheReconcileAt
+                self.pendingWatcherEvents = pendingWatcherEvents
             }
             public enum CodingKeys: String, CodingKey {
                 case kind
@@ -4304,6 +4314,8 @@ extension Components {
                 case state
                 case key
                 case error
+                case lastCacheReconcileAt
+                case pendingWatcherEvents
             }
         }
     }

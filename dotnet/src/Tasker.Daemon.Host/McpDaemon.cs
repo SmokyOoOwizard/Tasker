@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Autofac;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -38,7 +39,11 @@ public static class McpDaemon
 
     /// <param name="detached">Запущен в фоне: отвязаться от терминала и писать только в файл.</param>
     /// <returns>Код выхода: 0 — остановлен штатно, 1 — не запустился.</returns>
-    public static async Task<int> Run(bool detached, TextWriter error, CancellationToken ct = default)
+    public static Task<int> Run(bool detached, TextWriter error, CancellationToken ct = default) =>
+        Run(detached, error, ct, configureContainer: null);
+
+    /// <summary>Внутренняя точка запуска для изолированных тестов: позволяет заменить зависимости контейнера до его сборки.</summary>
+    internal static async Task<int> Run(bool detached, TextWriter error, CancellationToken ct, Action<ContainerBuilder>? configureContainer)
     {
         using var instance = DaemonFiles.TryHold();
         if (instance == null)
@@ -67,6 +72,8 @@ public static class McpDaemon
             }
 
             var builder = TaskerWebApp.CreateBuilder<DaemonModule>([], TaskerMode.Local, localMcp: true);
+            if (configureContainer != null)
+                builder.Host.ConfigureContainer<ContainerBuilder>((_, container) => configureContainer(container));
             builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
             builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(5));
 
@@ -91,10 +98,13 @@ public static class McpDaemon
             DaemonFiles.WriteInfo(new DaemonInfo(state.Pid, port, token, state.StartedAt));
             Log.Information("MCP server is running: {Url}, the workspace is the 'workspace' argument of a tool (pid {Pid})", McpRegistration.LocalUrl(port), state.Pid);
 
+            await using var cacheReconcile = new CacheReconcileScheduler(sync.ReconcileCaches);
+            ScheduleCacheReconcile(cacheReconcile, settings.Mcp.CacheReconcileIntervalSeconds);
             using var watch = store.Watch(changed =>
             {
                 Log.Information("Settings changed: {Count} workspaces", changed.Mcp.Workspaces.Count);
                 _ = sync.Apply(changed.Mcp.Workspaces);
+                ScheduleCacheReconcile(cacheReconcile, changed.Mcp.CacheReconcileIntervalSeconds);
             });
             using var retry = new Timer(_ => _ = sync.Retry(), null, RetryEvery, RetryEvery);
             using var programWatch = WatchProgram(app.Lifetime);
@@ -109,6 +119,7 @@ public static class McpDaemon
                 // Ctrl+C в терминале — штатная остановка.
             }
             Log.Information("Stopping the MCP server");
+            await cacheReconcile.StopAsync();
             await sync.DisposeAsync();
             await app.StopAsync(CancellationToken.None);
             DaemonFiles.DeleteInfo(state.Pid);
@@ -124,6 +135,20 @@ public static class McpDaemon
         {
             await Log.CloseAndFlushAsync();
         }
+    }
+
+    private static void ScheduleCacheReconcile(CacheReconcileScheduler scheduler, int intervalSeconds)
+    {
+        if (intervalSeconds <= 0)
+        {
+            scheduler.Schedule(null);
+            Log.Information("Periodic workspace cache reconcile is disabled");
+            return;
+        }
+
+        var interval = TimeSpan.FromSeconds(intervalSeconds);
+        scheduler.Schedule(interval);
+        Log.Information("Periodic workspace cache reconcile every {Seconds} s", intervalSeconds);
     }
 
     /// <summary>Агент видит и области, которые разрешены, но ещё не открылись (list_workspaces), — их знает состояние демона.</summary>

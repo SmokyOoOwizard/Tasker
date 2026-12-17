@@ -18,8 +18,11 @@ namespace Tasker.Daemon.Host;
 /// не удалось (папку удалили, диск не подключён), не мешает остальным и пробуется снова при следующем
 /// изменении настроек и по таймеру.
 /// </summary>
-internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeState state, int port) : IAsyncDisposable
+internal sealed class WorkspaceSync : IAsyncDisposable
 {
+    private readonly WorkspaceRegistry registry;
+    private readonly DaemonRuntimeState state;
+    private readonly int port;
     internal Func<string, Task>? TestHook { get; set; }
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, (WorkspaceLease Lease, WorkspaceEntry Entry)> _open = new();
@@ -39,8 +42,19 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
     }
     private readonly Dictionary<string, FormatState> _formatChecks = new();
     private readonly HashSet<string> _unsupportedReported = new();
+    private readonly Dictionary<string, DateTimeOffset> _lastCacheReconciles = new();
+    private readonly Dictionary<string, IWorkspaceWatchStatus> _watchStatuses = new();
+    private readonly CoalescingTask _statusRefresh;
     private IReadOnlyList<WorkspaceEntry> _desired = [];
     private bool _disposed;
+
+    public WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeState state, int port)
+    {
+        this.registry = registry;
+        this.state = state;
+        this.port = port;
+        _statusRefresh = new CoalescingTask(RefreshStatusAsync, e => Log.Warning(e, "Cannot refresh daemon workspace status"));
+    }
 
     /// <summary>
     /// Сразу помечает области из настроек как открывающиеся — до того, как хост начнёт отвечать:
@@ -259,6 +273,62 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         }
     }
 
+    /// <summary>
+    /// Страховочная полная сверка: watcher может пропустить правку после сна, на сетевом томе или при
+    /// переполнении буфера. Снимок областей берём под блокировкой, саму долгую работу — без неё.
+    /// </summary>
+    public async Task ReconcileCaches(CancellationToken ct = default)
+    {
+        (string Id, WorkspaceLocation Location, WorkspaceLease Lease)[] open;
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (_disposed)
+                return;
+            open = _open.Select(x => (x.Key, x.Value.Entry.Location, x.Value.Lease)).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        foreach (var (id, location, lease) in open)
+        {
+            try
+            {
+                if (lease.ResolveOptional<IWorkspaceIndex>() is not { } index)
+                    continue;
+                await index.RescanInBatches(ct);
+                var series = await ComputeSeries(lease, ct);
+                Report(id, location.Path, series);
+
+                await _gate.WaitAsync(ct);
+                try
+                {
+                    // Пока сверяли, область могла быть закрыта или открыта заново.
+                    if (!_disposed && _open.TryGetValue(id, out var current) && ReferenceEquals(current.Lease, lease))
+                    {
+                        _lastCacheReconciles[id] = DateTimeOffset.UtcNow;
+                        Publish(opening: []);
+                    }
+                }
+                finally
+                {
+                    _gate.Release();
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                // Одна недоступная папка не отменяет страховочную сверку остальных.
+                Log.Warning(e, "Workspace {Path}: cache reconcile failed", location.Path);
+            }
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _gate.WaitAsync();
@@ -268,6 +338,8 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
                 return;
 
             _disposed = true;
+            foreach (var id in _watchStatuses.Keys.ToArray())
+                UnsubscribeWatchStatus(id);
             lock (_formatChecksGate)
             {
                 foreach (var generation in _formatChecks.Values) generation.Active = false;
@@ -294,12 +366,14 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         foreach (var id in _open.Keys.Where(x => !ids.Contains(x)).ToArray())
         {
             Log.Information("Workspace removed from MCP: {Path}", _open[id].Entry.Path);
+            UnsubscribeWatchStatus(id);
             lock (_formatChecksGate)
             {
                 if (_formatChecks.Remove(id, out var generation)) generation.Active = false;
             }
             await _open[id].Lease.DisposeAsync();
             _open.Remove(id);
+            _lastCacheReconciles.Remove(id);
             lock (_reported)
                 _reported.Remove(id);
             lock (_formatsReported)
@@ -325,6 +399,9 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
 
                 var lease = await registry.Open(location);
                 _open[location.Id] = (lease, entry);
+                SubscribeWatchStatus(location.Id, lease.ResolveOptional<IWorkspaceWatchStatus>());
+                // Lifecycle выполнил первую полную сверку до успешного открытия области.
+                _lastCacheReconciles[location.Id] = DateTimeOffset.UtcNow;
                 _failed.Remove(location.Id);
                 // Начинаем сразу, до публикации Open. GET /daemon/formats лишь ждёт этот single-flight task.
                 var formatCheck = CheckFormats(lease, CancellationToken.None);
@@ -367,9 +444,100 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
             .Select(x => x.Entry.Unsupported is { } unsupported
                 ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Failed, null, unsupported)
                 : _open.TryGetValue(x.Id, out var open)
-                ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Open, open.Lease.Key, null)
+                ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Open, open.Lease.Key, null,
+                    _lastCacheReconciles.GetValueOrDefault(x.Id), open.Lease.ResolveOptional<IWorkspaceWatchStatus>()?.PendingEvents ?? 0)
                 : _failed.TryGetValue(x.Id, out var error)
                     ? new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, WorkspaceState.Failed, null, error)
                     : new WorkspaceStatus(x.Entry.Kind, x.Entry.Path, opening.Contains(x.Id) ? WorkspaceState.Opening : WorkspaceState.Failed, null, null))
             .ToArray());
+
+    private void SubscribeWatchStatus(string id, IWorkspaceWatchStatus? watchStatus)
+    {
+        if (watchStatus == null)
+            return;
+        UnsubscribeWatchStatus(id);
+        _watchStatuses[id] = watchStatus;
+        watchStatus.PendingEventsChanged += ScheduleStatusRefresh;
+    }
+
+    private void UnsubscribeWatchStatus(string id)
+    {
+        if (_watchStatuses.Remove(id, out var watchStatus))
+            watchStatus.PendingEventsChanged -= ScheduleStatusRefresh;
+    }
+
+    private void ScheduleStatusRefresh()
+    {
+        _statusRefresh.Signal();
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (!_disposed)
+                Publish(opening: []);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+}
+
+/// <summary>
+/// Сводит частые сигналы к последовательным запускам. Сигнал во время публикации гарантирует
+/// следующий проход, включая узкое окно между последней проверкой и снятием флага running.
+/// </summary>
+internal sealed class CoalescingTask(Func<Task> action, Action<Exception>? onError = null, Action? afterIdleCheck = null)
+{
+    private readonly Action? _afterIdleCheck = afterIdleCheck;
+    private int _dirty;
+    private int _running;
+
+    public void Signal()
+    {
+        Volatile.Write(ref _dirty, 1);
+        StartIfNeeded();
+    }
+
+    private void StartIfNeeded()
+    {
+        if (Interlocked.Exchange(ref _running, 1) == 0)
+            _ = Run();
+    }
+
+    private async Task Run()
+    {
+        try
+        {
+            while (true)
+            {
+                Interlocked.Exchange(ref _dirty, 0);
+                try
+                {
+                    await action();
+                }
+                catch (Exception e)
+                {
+                    onError?.Invoke(e);
+                }
+
+                if (Volatile.Read(ref _dirty) != 0)
+                    continue;
+
+                // В тесте позволяет детерминированно подать сигнал в последнем окне перед
+                // снятием running; production не передаёт этот callback.
+                _afterIdleCheck?.Invoke();
+                break;
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _running, 0);
+            if (Volatile.Read(ref _dirty) != 0)
+                StartIfNeeded();
+        }
+    }
 }

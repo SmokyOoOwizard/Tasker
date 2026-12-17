@@ -146,7 +146,7 @@ internal static class McpCommands
         {
             lines.Add(workspace.State switch
             {
-                WorkspaceState.Open => $"  open    {workspace.Path}  workspace \"{workspace.Key}\"",
+                WorkspaceState.Open => $"  open    {workspace.Path}  workspace \"{workspace.Key}\"" + CacheStatus(workspace),
                 WorkspaceState.Opening => $"  opening {workspace.Path}",
                 _ => $"  failed  {workspace.Path}  {workspace.Error}"
             });
@@ -158,6 +158,9 @@ internal static class McpCommands
         span.TotalHours >= 1 ? $"{(int)span.TotalHours} h {span.Minutes} min"
         : span.TotalMinutes >= 1 ? $"{(int)span.TotalMinutes} min"
         : $"{Math.Max(0, (int)span.TotalSeconds)} s";
+
+    private static string CacheStatus(WorkspaceStatus workspace) =>
+        $"  cache {workspace.LastCacheReconcileAt?.ToString("O") ?? "not reconciled"}, watcher queue {workspace.PendingWatcherEvents}";
 
     private static Command Workspaces(GlobalOptions g, SettingsStore settings)
     {
