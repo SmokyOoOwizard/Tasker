@@ -55,6 +55,7 @@ public enum TaskListSortMode
 {
     Default,
     Title,
+    Created,
     Updated,
     Status,
     Type,

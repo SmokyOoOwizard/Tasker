@@ -43,6 +43,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private Guid? _taskListStatusFilterId;
     private Guid? _taskListTypeFilterId;
     private readonly HashSet<string> _collapsedTaskGroups = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TaskListState> _taskListStates = new(StringComparer.Ordinal);
     private IReadOnlyList<TaskListSortOption> _taskListSortOptions = [];
     private IReadOnlyList<TaskListGroupOption> _taskListGroupOptions = [];
     private IReadOnlyList<TaskListFilterOption> _taskStatusFilterOptions = [];
@@ -869,6 +870,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _selectedTheme = settings.Theme;
         _selectedLanguage = settings.Language;
         _sidebarVisible = settings.SidebarVisible;
+        if (settings.TaskListStates is { Count: > 0 } savedTaskListStates)
+        {
+            foreach (var pair in savedTaskListStates)
+            {
+                _taskListStates[pair.Key] = pair.Value;
+            }
+        }
     }
 
     public event EventHandler<AppTheme>? ThemeChanged;
@@ -2953,10 +2961,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         try
         {
+            var previousSnapshot = _snapshot;
             var snapshot = await _workspaceSource.RefreshAsync(
                 _fixedRequestedWorkspacePath ?? _selectedWorkspacePath,
                 _preferredProjectId,
                 cancellationToken);
+            snapshot = await PreserveLoadedTaskListPagesAsync(previousSnapshot, snapshot, cancellationToken);
             ApplySnapshot(snapshot);
             // Polling refreshes the task list continuously; the board can take seconds
             // to load (one request per column page). Re-reading it on every tick reset
@@ -2996,6 +3006,62 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
     }
 
+    /// <summary>
+    /// A refresh (live event, polling tick or TTL expiry of the daemon-client cache) returns only
+    /// the first page of the task list. When more pages were already loaded for the same project,
+    /// re-read them before the snapshot is applied, so the loaded count, local search matches and
+    /// the list position survive the invalidation.
+    /// </summary>
+    private async Task<TaskerWorkspaceSnapshot> PreserveLoadedTaskListPagesAsync(
+        TaskerWorkspaceSnapshot? previous,
+        TaskerWorkspaceSnapshot snapshot,
+        CancellationToken cancellationToken)
+    {
+        var incoming = snapshot.TaskList;
+        var loadedBefore = previous?.TaskList?.Tasks.Count ?? 0;
+        if (incoming is null ||
+            previous is null ||
+            loadedBefore <= incoming.Tasks.Count ||
+            !incoming.HasMoreTasks ||
+            _taskListPager is null ||
+            snapshot.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId ||
+            !string.Equals(previous.WorkspaceKey, workspaceKey, StringComparison.Ordinal) ||
+            previous.SelectedProject?.Id != projectId)
+        {
+            return snapshot;
+        }
+
+        var merged = incoming;
+        while (merged.Tasks.Count < loadedBefore && merged.HasMoreTasks)
+        {
+            TaskerTaskListData? next;
+            try
+            {
+                next = await _taskListPager.LoadMoreTasksAsync(workspaceKey, projectId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                break;
+            }
+
+            if (next is null || next.Tasks.Count <= merged.Tasks.Count)
+            {
+                break;
+            }
+
+            merged = next;
+        }
+
+        return merged.Tasks.Count == incoming.Tasks.Count
+            ? snapshot
+            : snapshot with { TaskList = merged };
+    }
+
     public async ValueTask DisposeAsync()
     {
         CancelTaskCardRequest();
@@ -3008,6 +3074,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         CancelAdminRequest();
         CancelMembersRequest();
         CancelMemberCandidatesRequest();
+        if (_taskListProjectId is not null)
+        {
+            // Persist a query typed just before closing, even if its debounce is still pending.
+            SaveTaskListState();
+        }
+
         CancelTaskSearchDebounce();
         CancelListVocabularyRequest();
         CancelTaskListLoadMoreRequest();
@@ -6365,9 +6437,15 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
              !string.Equals(_taskListWorkspaceKey, listWorkspaceKey, StringComparison.Ordinal));
         if (listContextChanged)
         {
-            ResetTaskListControls();
+            if (_taskListProjectId is Guid outgoingProjectId)
+            {
+                // Keep the controls of the project we are leaving before loading the next one.
+                _taskListStates[TaskListStateKey(outgoingProjectId)] = CurrentTaskListState();
+            }
+
             _taskListProjectId = listProjectId;
             _taskListWorkspaceKey = listWorkspaceKey;
+            RestoreTaskListControls(listProjectId!.Value);
             OnPropertyChanged(nameof(TaskListSearchQuery));
             OnPropertyChanged(nameof(HasTaskListSearchText));
         }
@@ -7266,6 +7344,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         if (_taskListGroupMode == TaskListGroupMode.Series)
         {
+            // Like the macOS series filter, a task belongs to every series it is numbered in.
+            // A task with several series is listed under each of its known series (never twice
+            // in the same group); tasks without any known series go to the trailing "No series".
+            var knownSeriesIds = data.Series.Select(series => series.Id).ToHashSet();
             var groups = new List<(TaskerSeriesSummary? Series, string Key, string Title)>();
             foreach (var series in data.Series)
             {
@@ -7275,9 +7357,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             groups.Add((null, "series:none", T(L10nKeys.TaskListGroupNoSeries)));
             foreach (var group in groups)
             {
-                var groupTasks = filtered
-                    .Where(task => ResolvePrimarySeriesId(task, prefixes) == group.Series?.Id)
-                    .ToList();
+                var groupTasks = group.Series is { } series
+                    ? filtered.Where(task => task.SeriesNumbers.Any(number => number.SeriesId == series.Id)).ToList()
+                    : filtered.Where(task => !task.SeriesNumbers.Any(number => knownSeriesIds.Contains(number.SeriesId))).ToList();
                 if (groupTasks.Count == 0)
                 {
                     continue;
@@ -7315,7 +7397,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         var dateGroups = filtered
-            .GroupBy(task => DateOnly.FromDateTime(task.UpdatedAt.ToLocalTime().Date))
+            .GroupBy(task => DateOnly.FromDateTime(TaskListCreatedAt(task).ToLocalTime().Date))
             .OrderByDescending(group => group.Key);
         foreach (var dateGroup in dateGroups)
         {
@@ -7631,20 +7713,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         return false;
     }
 
-    private static Guid? ResolvePrimarySeriesId(
-        TaskerTaskSummary task,
-        IReadOnlyDictionary<Guid, string> prefixes)
-    {
-        foreach (var number in task.SeriesNumbers)
-        {
-            if (prefixes.ContainsKey(number.SeriesId))
-            {
-                return number.SeriesId;
-            }
-        }
-
-        return null;
-    }
+    /// <summary>The list groups and sorts by creation time; payloads without it fall back to the update time.</summary>
+    private static DateTimeOffset TaskListCreatedAt(TaskerTaskSummary task) =>
+        task.CreatedAt ?? task.UpdatedAt;
 
     private IReadOnlyList<TaskerTaskSummary> SortTaskListTasks(
         IReadOnlyList<TaskerTaskSummary> tasks,
@@ -7667,6 +7738,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 case TaskListSortMode.Title:
                     primary = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
+                    break;
+                case TaskListSortMode.Created:
+                    primary = TaskListCreatedAt(left).CompareTo(TaskListCreatedAt(right));
                     break;
                 case TaskListSortMode.Updated:
                     primary = left.UpdatedAt.CompareTo(right.UpdatedAt);
@@ -7807,6 +7881,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         RebuildTaskListControlOptions();
         RebuildTaskListRows(force: true);
         NotifyTaskListChanged();
+        SaveTaskListState();
     }
 
     private void NotifyTaskListChanged()
@@ -7868,12 +7943,15 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var trimmed = value.Trim();
         if (string.Equals(_appliedTaskListSearchQuery, trimmed, StringComparison.Ordinal))
         {
+            // The raw query text may still have changed (for example it was cleared to spaces).
+            SaveTaskListState();
             return;
         }
 
         _appliedTaskListSearchQuery = trimmed;
         RebuildTaskListRows(force: true);
         NotifyTaskListChanged();
+        SaveTaskListState();
     }
 
     private void CancelTaskSearchDebounce()
@@ -7893,6 +7971,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         [
             new(TaskListSortMode.Default, T(L10nKeys.TaskListSortDefault), _taskListSortMode == TaskListSortMode.Default),
             new(TaskListSortMode.Title, T(L10nKeys.TaskListSortTitle), _taskListSortMode == TaskListSortMode.Title),
+            new(TaskListSortMode.Created, T(L10nKeys.TaskListSortCreated), _taskListSortMode == TaskListSortMode.Created),
             new(TaskListSortMode.Updated, T(L10nKeys.TaskListSortUpdated), _taskListSortMode == TaskListSortMode.Updated),
             new(TaskListSortMode.Status, T(L10nKeys.TaskListSortStatus), _taskListSortMode == TaskListSortMode.Status),
             new(TaskListSortMode.Type, T(L10nKeys.TaskListSortType), _taskListSortMode == TaskListSortMode.Type),
@@ -7928,25 +8007,59 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskTypeFilterOptions = typeOptions;
     }
 
-    private void ResetTaskListControls()
+    private static string TaskListStateKey(Guid projectId) => projectId.ToString("D");
+
+    private TaskListState CurrentTaskListState() => new()
+    {
+        GroupMode = _taskListGroupMode,
+        SortMode = _taskListSortMode,
+        SortDescending = _taskListSortDescending,
+        StatusFilterId = _taskListStatusFilterId,
+        TypeFilterId = _taskListTypeFilterId,
+        SearchQuery = _taskListSearchQuery,
+        CollapsedGroups = _collapsedTaskGroups.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
+    };
+
+    /// <summary>Persists the list controls (search, sort, grouping, filters, collapsed groups) per project.</summary>
+    private void SaveTaskListState()
+    {
+        var projectId = _taskListProjectId ?? _snapshot?.SelectedProject?.Id ?? _preferredProjectId;
+        if (projectId is not Guid id)
+        {
+            return;
+        }
+
+        _taskListStates[TaskListStateKey(id)] = CurrentTaskListState();
+        SaveSettings();
+    }
+
+    private void RestoreTaskListControls(Guid projectId)
     {
         CancelTaskSearchDebounce();
         CancelListVocabularyRequest();
         CancelTaskListLoadMoreRequest();
         _isLoadingMoreTasks = false;
         _taskListLoadMoreError = string.Empty;
-        _taskListSearchQuery = string.Empty;
-        _appliedTaskListSearchQuery = string.Empty;
-        _taskListSortMode = TaskListSortMode.Default;
-        _taskListSortDescending = false;
-        _taskListGroupMode = TaskListGroupMode.Status;
-        _taskListStatusFilterId = null;
-        _taskListTypeFilterId = null;
-        _collapsedTaskGroups.Clear();
         _listVocabulary = null;
         _listVocabularyKey = null;
         _liveVocabularyInvalidated = false;
         _taskListMatchedTaskCount = 0;
+
+        var state = _taskListStates.TryGetValue(TaskListStateKey(projectId), out var saved)
+            ? saved
+            : new TaskListState();
+        _taskListSearchQuery = state.SearchQuery ?? string.Empty;
+        _appliedTaskListSearchQuery = _taskListSearchQuery.Trim();
+        _taskListSortMode = state.SortMode;
+        _taskListSortDescending = state.SortDescending;
+        _taskListGroupMode = state.GroupMode;
+        _taskListStatusFilterId = state.StatusFilterId;
+        _taskListTypeFilterId = state.TypeFilterId;
+        _collapsedTaskGroups.Clear();
+        foreach (var groupKey in state.CollapsedGroups ?? [])
+        {
+            _collapsedTaskGroups.Add(groupKey);
+        }
     }
 
     private void EnsureTaskListVocabulary(string workspaceKey, Guid projectId)
@@ -11729,6 +11842,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             SidebarVisible = SidebarVisible,
             WorkspacePath = _selectedWorkspacePath,
             ProjectId = _preferredProjectId,
+            TaskListStates = _taskListStates.Count == 0
+                ? null
+                : new Dictionary<string, TaskListState>(_taskListStates, StringComparer.Ordinal),
         });
     }
 

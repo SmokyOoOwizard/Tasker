@@ -346,7 +346,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             item.Description,
             item.Fields?
                 .Select(field => new TaskerTaskFieldSummary(field.FieldId, field.Values))
-                .ToArray());
+                .ToArray(),
+            CreatedAt: item.CreatedAt);
     }
 
     public async Task<TaskerBoardData?> GetBoardAsync(
@@ -2278,6 +2279,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                     typeId
                     seriesNumbers { seriesId number }
                     fields { fieldId values }
+                    createdAt
                     updatedAt
                   }
                 }

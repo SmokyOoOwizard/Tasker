@@ -2435,7 +2435,7 @@ public sealed partial class MainWindowHeadlessTests
             Assert.True(typeFilterButton.IsVisible);
             Assert.Equal("Found 3", foundText.Text);
             Assert.False(emptyResult.IsVisible);
-            Assert.Equal(6, Assert.IsType<MenuFlyout>(sortButton.Flyout).Items.Count);
+            Assert.Equal(7, Assert.IsType<MenuFlyout>(sortButton.Flyout).Items.Count);
             Assert.Equal(4, Assert.IsType<MenuFlyout>(groupButton.Flyout).Items.Count);
             Assert.Equal(3, Assert.IsType<MenuFlyout>(statusFilterButton.Flyout).Items.Count);
             Assert.Equal(3, Assert.IsType<MenuFlyout>(typeFilterButton.Flyout).Items.Count);
@@ -2670,6 +2670,212 @@ public sealed partial class MainWindowHeadlessTests
                 ["Task A", "Task B", "Task C", "Task D", "Task E"],
                 vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
             Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Task_list_auto_loads_the_next_page_when_scrolled_to_the_bottom()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-infinite-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            var allTasks = Enumerable.Range(0, 120)
+                .Select(index => new TaskerTaskSummary(Guid.NewGuid(), $"Task {index:D3}", statusId, typeId, [], updated))
+                .ToArray();
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(statusSetId, "Default", [statusId])],
+                [],
+                allTasks.Take(60).ToArray(),
+                TotalCount: 120);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(120, 0, 120, 0, 0, 0, 0), []),
+                null,
+                taskList);
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var source = new FixedWorkspaceSource(snapshot)
+            {
+                OnLoadMoreTasks = async (_, _, _) =>
+                {
+                    await gate.Task;
+                    return taskList with { Tasks = allTasks.Take(120).ToArray() };
+                },
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Light, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                taskSearchDebounce: TimeSpan.Zero);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            for (var pass = 0; pass < 3; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var listBox = window.FindControl<ListBox>("TaskListBox")!;
+            var viewer = listBox.GetVisualDescendants().OfType<ScrollViewer>().First();
+            Assert.Equal(60, vm.TaskListLoadedCount);
+            Assert.True(
+                viewer.Extent.Height > viewer.Viewport.Height + 100,
+                $"the loaded page must be scrollable: extent {viewer.Extent.Height}, viewport {viewer.Viewport.Height}");
+            Assert.True(listBox.GetRealizedContainers().Count() < 60, "the task list must stay virtualized");
+            Assert.Equal(0, source.LoadMoreCalls);
+
+            // Reaching the bottom asks for the next page, and only once while it is in flight.
+            viewer.Offset = new Vector(0, viewer.ScrollBarMaximum.Y);
+            await WaitUntilAsync(() => source.LoadMoreCalls == 1);
+            Assert.Equal(1, source.LoadMoreCalls);
+            viewer.Offset = new Vector(0, viewer.ScrollBarMaximum.Y);
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(40);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, source.LoadMoreCalls);
+
+            gate.SetResult();
+            await WaitUntilAsync(() => vm.TaskListLoadedCount == 120);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(120, vm.TaskListLoadedCount);
+            Assert.Equal(120, vm.TaskListRows.Count(row => row.IsTask));
+            Assert.False(vm.CanLoadMoreTaskList);
+            Assert.False(window.FindControl<Button>("LoadMoreTasksButton")!.IsEnabled);
+            Assert.True(viewer.Extent.Height > viewer.Viewport.Height + 100);
+            // Loading more keeps the list controls and the virtualization.
+            Assert.Contains("No groups", vm.TaskListGroupLabel);
+            Assert.True(listBox.GetRealizedContainers().Count() < 120);
+            Assert.True(window.FindControl<Border>("TaskListPaginationBar")!.IsVisible);
+
+            // Scrolling again at the end of the complete list does not request anything.
+            viewer.Offset = new Vector(0, viewer.ScrollBarMaximum.Y);
+            for (var pass = 0; pass < 3; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(1, source.LoadMoreCalls);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Task_list_background_refresh_keeps_the_scroll_position()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-scroll-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            var tasks = Enumerable.Range(0, 120)
+                .Select(index => new TaskerTaskSummary(Guid.NewGuid(), $"Task {index:D3}", statusId, typeId, [], updated))
+                .ToArray();
+            TaskerWorkspaceSnapshot MakeSnapshot(TaskerTaskSummary[] items) => new(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(120, 0, 120, 0, 0, 0, 0), []),
+                null,
+                new TaskerTaskListData(
+                    [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                    [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+                    [],
+                    items,
+                    TotalCount: 120));
+            var source = new FixedWorkspaceSource(MakeSnapshot(tasks));
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Light, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                taskSearchDebounce: TimeSpan.Zero);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            for (var pass = 0; pass < 3; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var listBox = window.FindControl<ListBox>("TaskListBox")!;
+            var viewer = listBox.GetVisualDescendants().OfType<ScrollViewer>().First();
+            Assert.True(viewer.Extent.Height > viewer.Viewport.Height + 500);
+            viewer.Offset = new Vector(0, 800);
+            for (var pass = 0; pass < 2; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var scrolled = viewer.Offset.Y;
+            Assert.InRange(scrolled, 790, 810);
+            var changed = tasks.ToArray();
+            changed[14] = changed[14] with { Title = "Task 014 LIVE" };
+            source.Snapshot = MakeSnapshot(changed);
+            await vm.RefreshNowAsync();
+            for (var pass = 0; pass < 3; pass++)
+            {
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Assert.Equal("Task 014 LIVE", vm.TaskListRows.Single(row => row.Title.EndsWith("LIVE", StringComparison.Ordinal)).Title);
+            Assert.True(
+                Math.Abs(viewer.Offset.Y - scrolled) <= 4,
+                $"the background refresh moved the list from {scrolled} to {viewer.Offset.Y}");
+            Assert.True(listBox.GetRealizedContainers().Count() < 120);
 
             window.Close();
             await vm.DisposeAsync();
