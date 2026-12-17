@@ -822,14 +822,17 @@
                                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,3,0,0">
                                           <Button Classes="comment-action"
                                                   Command="{Binding ReplyCommand}"
+                                                  CommandParameter="{Binding}"
                                                   Content="{Binding ReplyLabel}" />
                                           <Button Classes="comment-action"
                                                   IsVisible="{Binding CanEdit}"
                                                   Command="{Binding EditCommand}"
+                                                  CommandParameter="{Binding}"
                                                   Content="{Binding EditLabel}" />
                                           <Button Classes="comment-action danger"
                                                   IsVisible="{Binding CanDelete}"
                                                   Command="{Binding DeleteCommand}"
+                                                  CommandParameter="{Binding}"
                                                   Content="{Binding DeleteLabel}" />
                                         </StackPanel>
                                       </StackPanel>
