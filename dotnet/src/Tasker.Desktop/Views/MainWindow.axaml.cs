@@ -18,10 +18,16 @@ public partial class MainWindow : Window
     private Point _boardDragStart;
     private bool _boardDragInProgress;
     private IPointer? _boardDragPointer;
+    private Guid? _scrollTaskId;
+    private IReadOnlyList<TaskCardCommentItem>? _observedTaskComments;
+    private readonly Dictionary<Guid, double> _commentContentTops = [];
+    private CommentScrollRestore? _pendingCommentScrollRestore;
+    private bool _applyingCommentScrollRestore;
 
     public MainWindow()
     {
         InitializeComponent();
+        TaskCommentsList.LayoutUpdated += OnTaskCommentsLayoutUpdated;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnBoardPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnBoardPointerMoved, RoutingStrategies.Tunnel);
@@ -63,9 +69,24 @@ public partial class MainWindow : Window
             RebuildProjectMenu(_viewModel);
         }
 
-        if (e.PropertyName == nameof(MainWindowViewModel.TaskCardTitle))
+        if (e.PropertyName == nameof(MainWindowViewModel.TaskCardTaskId))
         {
-            Dispatcher.UIThread.Post(() => TaskCardScrollViewer.Offset = default);
+            // NotifyTaskCardChanged raises every card property on each update, including comment
+            // rebuilds. Only a different open task (or closing the card) should reset the scroll.
+            var taskId = _viewModel?.TaskCardTaskId;
+            if (taskId != _scrollTaskId)
+            {
+                _scrollTaskId = taskId;
+                _pendingCommentScrollRestore = null;
+                _observedTaskComments = null;
+                _commentContentTops.Clear();
+                TaskCardScrollViewer.Offset = default;
+            }
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.TaskComments))
+        {
+            CaptureCommentScrollRestore();
         }
 
         if (e.PropertyName is nameof(MainWindowViewModel.TaskStatusOptions)
@@ -121,6 +142,204 @@ public partial class MainWindow : Window
             _viewModel?.IsCreateTaskReady == true)
         {
             Dispatcher.UIThread.Post(() => CreateTaskTitleTextBox.Focus());
+        }
+    }
+
+    private sealed record CommentScrollRestore(double OffsetY, Guid? AnchorId, double? AnchorContentTop);
+
+    private void OnTaskCommentsLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (_pendingCommentScrollRestore is not null)
+        {
+            ApplyPendingCommentScrollRestore();
+            return;
+        }
+
+        RememberCommentContentTops();
+    }
+
+    /// <summary>
+    /// Called when the view model replaced the comment item list. The outer card ScrollViewer is
+    /// the only scroll container around the tree (TaskCommentsList is a plain ItemsControl), so
+    /// its offset is captured here, before the rebuilt items are measured, and restored once the
+    /// new layout has been produced. When an inline composer opened, closed or changed, the
+    /// comment it belongs to is used as an anchor so its position in the viewport is kept even
+    /// when rows above it change height.
+    /// </summary>
+    private void CaptureCommentScrollRestore()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        var newItems = _viewModel.TaskComments;
+        var oldItems = _observedTaskComments;
+        if (ReferenceEquals(newItems, oldItems))
+        {
+            return;
+        }
+
+        _observedTaskComments = newItems;
+        var viewer = TaskCardScrollViewer;
+        if (!viewer.IsEffectivelyVisible || viewer.Viewport.Height <= 0)
+        {
+            // The card is hidden or has not been laid out yet (opening a task): there is no
+            // position worth preserving, and the new task starts at the top.
+            _pendingCommentScrollRestore = null;
+            return;
+        }
+
+        var anchorId = FindCommentScrollAnchor(newItems, oldItems) ??
+                       _pendingCommentScrollRestore?.AnchorId;
+        double? anchorContentTop = null;
+        if (anchorId is Guid id)
+        {
+            anchorContentTop = GetCommentContentTop(id, oldItems);
+        }
+
+        var offset = _pendingCommentScrollRestore?.OffsetY ?? viewer.Offset.Y;
+        _pendingCommentScrollRestore = new CommentScrollRestore(offset, anchorId, anchorContentTop);
+        Dispatcher.UIThread.Post(
+            TryApplyPendingCommentScrollRestore,
+            DispatcherPriority.Loaded);
+    }
+
+    private void TryApplyPendingCommentScrollRestore()
+    {
+        if (_pendingCommentScrollRestore is not null)
+        {
+            ApplyPendingCommentScrollRestore();
+        }
+    }
+
+    private void ApplyPendingCommentScrollRestore()
+    {
+        if (_pendingCommentScrollRestore is not { } restore || _applyingCommentScrollRestore)
+        {
+            return;
+        }
+
+        var viewer = TaskCardScrollViewer;
+        if (!viewer.IsEffectivelyVisible || viewer.Viewport.Height <= 0)
+        {
+            _pendingCommentScrollRestore = null;
+            return;
+        }
+
+        _applyingCommentScrollRestore = true;
+        try
+        {
+            var current = viewer.Offset.Y;
+            var target = restore.OffsetY;
+            if (restore is { AnchorId: Guid anchorId, AnchorContentTop: double anchorContentTop } &&
+                FindCommentContainer(anchorId)?.TranslatePoint(default, viewer)?.Y is double viewportTop)
+            {
+                // Keep the anchored comment at the same viewport position: its old viewport
+                // top was anchorContentTop - restore.OffsetY, its new content top is
+                // viewportTop + current, so the offset is their difference.
+                target = viewportTop + current - anchorContentTop + restore.OffsetY;
+            }
+
+            var maximum = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
+            target = Math.Clamp(target, 0, maximum);
+            if (Math.Abs(viewer.Offset.Y - target) > 0.01)
+            {
+                viewer.Offset = new Vector(viewer.Offset.X, target);
+            }
+        }
+        finally
+        {
+            _applyingCommentScrollRestore = false;
+            _pendingCommentScrollRestore = null;
+        }
+
+        RememberCommentContentTops();
+    }
+
+    private static Guid? FindCommentScrollAnchor(
+        IReadOnlyList<TaskCardCommentItem> newItems,
+        IReadOnlyList<TaskCardCommentItem>? oldItems)
+    {
+        // The reply composer row points at the comment it answers; the edit composer replaces
+        // the body of its own comment. After send/save the composer is gone, so look at the
+        // previous list to still know which comment the user worked on.
+        foreach (var item in newItems)
+        {
+            if (item.IsReplyComposer && item.ReplyTargetId is Guid targetId)
+            {
+                return targetId;
+            }
+
+            if (item.IsEditing)
+            {
+                return item.Id;
+            }
+        }
+
+        if (oldItems is not null)
+        {
+            foreach (var item in oldItems)
+            {
+                if (item.IsReplyComposer && item.ReplyTargetId is Guid targetId)
+                {
+                    return targetId;
+                }
+
+                if (item.IsEditing)
+                {
+                    return item.Id;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private double? GetCommentContentTop(Guid id, IReadOnlyList<TaskCardCommentItem>? oldItems)
+    {
+        var container = FindCommentContainer(id);
+        if (container is not null &&
+            container.DataContext is TaskCardCommentItem realized &&
+            oldItems is not null &&
+            oldItems.Contains(realized) &&
+            container.TranslatePoint(default, TaskCardScrollViewer)?.Y is double viewportTop)
+        {
+            return viewportTop + TaskCardScrollViewer.Offset.Y;
+        }
+
+        return _commentContentTops.TryGetValue(id, out var cached) ? cached : null;
+    }
+
+    private Control? FindCommentContainer(Guid id)
+    {
+        foreach (var container in TaskCommentsList.GetRealizedContainers())
+        {
+            if (container.DataContext is TaskCardCommentItem { IsReplyComposer: false } item && item.Id == id)
+            {
+                return container;
+            }
+        }
+
+        return null;
+    }
+
+    private void RememberCommentContentTops()
+    {
+        _commentContentTops.Clear();
+        if (!TaskCardScrollViewer.IsEffectivelyVisible)
+        {
+            return;
+        }
+
+        var offset = TaskCardScrollViewer.Offset.Y;
+        foreach (var container in TaskCommentsList.GetRealizedContainers())
+        {
+            if (container.DataContext is TaskCardCommentItem { IsReplyComposer: false } item &&
+                container.TranslatePoint(default, TaskCardScrollViewer)?.Y is double viewportTop)
+            {
+                _commentContentTops[item.Id] = viewportTop + offset;
+            }
         }
     }
 

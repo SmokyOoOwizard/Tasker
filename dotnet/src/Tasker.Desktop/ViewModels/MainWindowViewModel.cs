@@ -180,6 +180,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private static readonly string[] TaskCardPropertyNames =
     [
         nameof(IsTaskCardOpen),
+        nameof(TaskCardTaskId),
         nameof(IsTaskCardVisible),
         nameof(IsTaskCardReady),
         nameof(IsTaskCardLoadingVisible),
@@ -716,6 +717,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public bool IsLiveConnected => _isLiveConnected;
 
     public bool IsTaskCardOpen => _selectedTaskId is not null;
+
+    /// <summary>The task id whose card is open; the view resets scroll only when this changes.</summary>
+    public Guid? TaskCardTaskId => _selectedTaskId;
 
     public bool IsTaskCardVisible =>
         SelectedSection == _taskCardOriginSection && IsTaskCardOpen;

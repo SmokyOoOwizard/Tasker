@@ -874,6 +874,362 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Task_comments_keep_card_scroll_position_through_inline_reply_and_edit()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-comment-scroll-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todo = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var otherTaskId = Guid.NewGuid();
+            var rootLastId = Guid.NewGuid();
+            var ownTargetId = Guid.NewGuid();
+            var childId = Guid.NewGuid();
+            var newReplyId = Guid.Empty;
+            var longBody = string.Join(
+                " ",
+                Enumerable.Repeat("Long comment body that wraps across several lines in the card.", 4));
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(todo, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [
+                    new TaskerTaskSummary(taskId, "Scrollable comments", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 304)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                    new TaskerTaskSummary(otherTaskId, "Other task", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 305)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                ]);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "Scrollable comments",
+                "Description",
+                Guid.NewGuid(),
+                todo,
+                [new TaskerSeriesNumber(seriesId, 304)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            var otherDetails = details with { Id = otherTaskId, Title = "Other task" };
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(2, 0, 4, 2, 1, 1, 6), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot, details)
+            {
+                DetailsById = new Dictionary<Guid, TaskerTaskDetails>
+                {
+                    [taskId] = details,
+                    [otherTaskId] = otherDetails,
+                },
+            };
+            var created = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+            var alice = new TaskerCommentAuthor(Guid.NewGuid(), "Alice", "human");
+            for (var index = 0; index < 12; index++)
+            {
+                source.Comments.Add(new TaskerTaskComment(
+                    Guid.NewGuid(), taskId, null, 0, alice, $"Root {index}: {longBody}", created, null, false, false, "c0"));
+            }
+
+            source.Comments.Add(new TaskerTaskComment(
+                rootLastId, taskId, null, 0, alice, $"Root last: {longBody}", created, null, false, false, "c1"));
+            source.Comments.Add(new TaskerTaskComment(
+                ownTargetId, taskId, rootLastId, 1, new TaskerCommentAuthor(Guid.NewGuid(), "Me", "human"),
+                $"My editable nested reply: {longBody}", created, null, false, true, "c2"));
+            source.Comments.Add(new TaskerTaskComment(
+                childId, taskId, ownTargetId, 2, new TaskerCommentAuthor(Guid.NewGuid(), "Review Bot", "agent"),
+                $"Nested bot reply: {longBody}", created, null, false, false, "c3"));
+            for (var index = 0; index < 3; index++)
+            {
+                source.Comments.Add(new TaskerTaskComment(
+                    Guid.NewGuid(), taskId, null, 0, alice, $"Trailing root {index}: {longBody}", created, null, false, false, "c4"));
+            }
+
+            source.OnAddComment = (_, _, _, body, parentId) =>
+            {
+                var parent = parentId is Guid parentGuid
+                    ? source.Comments.FirstOrDefault(comment => comment.Id == parentGuid)
+                    : null;
+                var added = new TaskerTaskComment(
+                    Guid.NewGuid(),
+                    taskId,
+                    parentId,
+                    parent is null ? 0 : parent.Depth + 1,
+                    new TaskerCommentAuthor(Guid.NewGuid(), "Me", "human"),
+                    body,
+                    new DateTimeOffset(2026, 12, 17, 11, 0, 0, TimeSpan.Zero),
+                    null,
+                    false,
+                    true,
+                    "c5");
+                // Keep the flattened tree threaded: the fresh reply follows its parent directly.
+                var insertAt = parent is null
+                    ? source.Comments.Count
+                    : source.Comments.FindIndex(comment => comment.Id == parent.Id) + 1;
+                source.Comments.Insert(insertAt, added);
+                newReplyId = added.Id;
+                return Task.FromResult(added);
+            };
+            source.OnUpdateComment = (_, _, _, commentId, body, version) =>
+            {
+                var index = source.Comments.FindIndex(comment => comment.Id == commentId);
+                var updated = source.Comments[index] with
+                {
+                    Body = body,
+                    Version = "c6",
+                    EditedAt = new DateTimeOffset(2026, 12, 17, 11, 30, 0, TimeSpan.Zero),
+                };
+                source.Comments[index] = updated;
+                source.CommentUpdates.Add((commentId, body, version));
+                return Task.FromResult(updated);
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.TaskId == taskId));
+            Dispatcher.UIThread.RunJobs();
+
+            var viewer = window.FindControl<ScrollViewer>("TaskCardScrollViewer")!;
+            var list = window.FindControl<ItemsControl>("TaskCommentsList")!;
+
+            void Settle()
+            {
+                for (var pass = 0; pass < 3; pass++)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
+
+            Control Container(Guid commentId)
+            {
+                return list.GetRealizedContainers().Single(container =>
+                    container.DataContext is TaskCardCommentItem { IsReplyComposer: false } item &&
+                    item.Id == commentId);
+            }
+
+            double TopOf(Guid commentId)
+            {
+                return Container(commentId).TranslatePoint(default, viewer)!.Value.Y;
+            }
+
+            Button ActionButton(ICommand command, Guid commentId)
+            {
+                return list.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible &&
+                    ReferenceEquals(button.Command, command) &&
+                    button.CommandParameter is TaskCardCommentItem item &&
+                    item.Id == commentId);
+            }
+
+            TextBox VisibleEditor(string tag)
+            {
+                return list.GetVisualDescendants().OfType<TextBox>()
+                    .Single(box => box.IsEffectivelyVisible && Equals(box.Tag, tag));
+            }
+
+            void AssertEditorVisible(Control editor, string step)
+            {
+                var top = editor.TranslatePoint(default, viewer)!.Value.Y;
+                Assert.True(top >= -1, $"{step}: editor top {top} is above the viewport");
+                Assert.True(
+                    top + editor.Bounds.Height <= viewer.Viewport.Height + 1,
+                    $"{step}: editor bottom {top + editor.Bounds.Height} exceeds viewport {viewer.Viewport.Height}");
+            }
+
+            void AssertAnchored(Guid commentId, double expectedTop, string step)
+            {
+                Assert.True(viewer.Offset.Y > 100, $"{step}: offset jumped to {viewer.Offset.Y}");
+                var top = TopOf(commentId);
+                Assert.True(
+                    Math.Abs(top - expectedTop) <= 4,
+                    $"{step}: anchored comment moved from {expectedTop} to {top} (offset {viewer.Offset.Y})");
+            }
+
+            Settle();
+            Assert.True(
+                viewer.Extent.Height > viewer.Viewport.Height + 300,
+                $"the card must be scrollable: extent {viewer.Extent.Height}, viewport {viewer.Viewport.Height}");
+            Assert.Equal(0, viewer.Offset.Y);
+
+            // Put the own nested comment near the top of the viewport so the reply and edit
+            // composers below it have room to appear without scrolling.
+            var scrollTo = TopOf(ownTargetId) + viewer.Offset.Y - 110;
+            var scrollMaximum = viewer.Extent.Height - viewer.Viewport.Height;
+            viewer.Offset = new Vector(0, Math.Clamp(scrollTo, 0, scrollMaximum));
+            Settle();
+            var scrolledOffset = viewer.Offset.Y;
+            var scrolledTop = TopOf(ownTargetId);
+            Assert.True(scrolledOffset > 300, $"expected a deep scroll position, got {scrolledOffset}");
+            Assert.InRange(scrolledTop, 108, 112);
+
+            // Reply: opening the composer keeps the target where it was and focuses a visible editor.
+            var replyButton = ActionButton(vm.BeginCommentReplyCommand, ownTargetId);
+            replyButton.Command!.Execute(replyButton.CommandParameter);
+            Settle();
+            Assert.True(vm.HasCommentReplyTarget);
+            Assert.Equal(ownTargetId, vm.TaskComments.Single(row => row.IsReplyComposer).ReplyTargetId);
+            var replyBox = VisibleEditor("comment-reply");
+            Assert.True(replyBox.IsFocused);
+            // Focus may bring the freshly opened composer into view, but only slightly: the tree
+            // stays where it was instead of jumping back to the top of the card.
+            AssertEditorVisible(replyBox, "begin reply");
+            var replyOffset = viewer.Offset.Y;
+            var replyTop = TopOf(ownTargetId);
+            Assert.InRange(replyOffset, scrolledOffset - 200, scrolledOffset + 1);
+            Assert.InRange(replyTop, 1, viewer.Viewport.Height - 1);
+
+            vm.CommentReplyDraft = "Draft to cancel";
+            Dispatcher.UIThread.RunJobs();
+
+            // Cancel with Esc must not jump either.
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Settle();
+            Assert.False(vm.HasCommentReplyTarget);
+            Assert.DoesNotContain(list.GetVisualDescendants().OfType<TextBox>(),
+                box => box.IsEffectivelyVisible && Equals(box.Tag, "comment-reply"));
+            AssertAnchored(ownTargetId, replyTop, "cancel reply");
+            Assert.True(Math.Abs(viewer.Offset.Y - replyOffset) <= 2);
+
+            // Send the reply with Ctrl+Enter.
+            replyButton = ActionButton(vm.BeginCommentReplyCommand, ownTargetId);
+            replyButton.Command!.Execute(replyButton.CommandParameter);
+            Settle();
+            replyBox = VisibleEditor("comment-reply");
+            Assert.True(replyBox.IsFocused);
+            var beforeReplyTop = TopOf(ownTargetId);
+            vm.CommentReplyDraft = "Reply from the scrolled tree";
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() =>
+                !vm.HasCommentReplyTarget &&
+                !vm.AreTaskCommentsLoading &&
+                vm.TaskComments.Any(row => row.Id == newReplyId));
+            Settle();
+
+            var addedReply = vm.TaskComments.Single(row => row.Id == newReplyId);
+            Assert.Equal(ownTargetId, addedReply.ParentId);
+            Assert.Equal("Reply from the scrolled tree", addedReply.Body);
+            Assert.Equal(
+                vm.TaskComments.ToList().IndexOf(vm.TaskComments.Single(row => row.Id == ownTargetId)) + 1,
+                vm.TaskComments.ToList().IndexOf(addedReply));
+            AssertAnchored(ownTargetId, beforeReplyTop, "send reply");
+            var addedContainer = Container(newReplyId);
+            var addedTop = addedContainer.TranslatePoint(default, viewer)!.Value.Y;
+            Assert.True(addedTop >= -1, $"new reply top {addedTop} is above the viewport");
+            Assert.True(
+                addedTop + addedContainer.Bounds.Height <= viewer.Viewport.Height + 1,
+                $"new reply bottom {addedTop + addedContainer.Bounds.Height} exceeds viewport {viewer.Viewport.Height}");
+
+            // Edit: opening the inline editor replaces the body but keeps the comment in place.
+            var beforeEditTop = TopOf(ownTargetId);
+            var editButton = ActionButton(vm.BeginCommentEditCommand, ownTargetId);
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Settle();
+            Assert.True(vm.IsEditingComment);
+            var editBox = VisibleEditor("comment-edit");
+            Assert.True(editBox.IsFocused);
+            Assert.Same(vm.TaskComments.Single(row => row.Id == ownTargetId), editBox.DataContext);
+            AssertAnchored(ownTargetId, beforeEditTop, "begin edit");
+            AssertEditorVisible(editBox, "begin edit");
+
+            vm.CommentEditDraft = "Draft to cancel the edit";
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Settle();
+            Assert.False(vm.IsEditingComment);
+            Assert.Empty(source.CommentUpdates);
+            Assert.StartsWith("My editable nested reply:", vm.TaskComments.Single(row => row.Id == ownTargetId).Body);
+            AssertAnchored(ownTargetId, beforeEditTop, "cancel edit");
+
+            // Save a shorter body: the anchor stays in the same place even though the row shrinks.
+            editButton = ActionButton(vm.BeginCommentEditCommand, ownTargetId);
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Settle();
+            editBox = VisibleEditor("comment-edit");
+            Assert.True(editBox.IsFocused);
+            vm.CommentEditDraft = "Edited inline after scrolling far down";
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() =>
+                !vm.IsEditingComment &&
+                !vm.AreTaskCommentsLoading &&
+                source.CommentUpdates.Count == 1);
+            Settle();
+
+            var update = Assert.Single(source.CommentUpdates);
+            Assert.Equal((ownTargetId, "Edited inline after scrolling far down", "c2"), update);
+            Assert.Equal("Edited inline after scrolling far down", vm.TaskComments.Single(row => row.Id == ownTargetId).Body);
+            AssertAnchored(ownTargetId, beforeEditTop, "save edit");
+            Assert.True(viewer.Offset.Y > 300, $"save edit: offset collapsed to {viewer.Offset.Y}");
+            Assert.Contains(
+                list.GetVisualDescendants().OfType<TextBlock>().Select(TextOf),
+                text => text is not null && text.Contains("Edited inline after scrolling far down", StringComparison.Ordinal));
+
+            // Switching the reply target from one nested comment to its child moves the composer
+            // but keeps the newly targeted comment under the cursor.
+            replyButton = ActionButton(vm.BeginCommentReplyCommand, ownTargetId);
+            replyButton.Command!.Execute(replyButton.CommandParameter);
+            Settle();
+            Assert.Equal(ownTargetId, vm.TaskComments.Single(row => row.IsReplyComposer).ReplyTargetId);
+            var childTop = TopOf(childId);
+            var otherReplyButton = ActionButton(vm.BeginCommentReplyCommand, childId);
+            otherReplyButton.Command!.Execute(otherReplyButton.CommandParameter);
+            Settle();
+            Assert.Equal(childId, vm.TaskComments.Single(row => row.IsReplyComposer).ReplyTargetId);
+            // Focusing the composer under the child pulls it into view, but the tree is not
+            // thrown back to the top: the child and its editor stay on screen.
+            var switchedReplyBox = VisibleEditor("comment-reply");
+            Assert.True(switchedReplyBox.IsFocused);
+            AssertEditorVisible(switchedReplyBox, "switch reply target");
+            Assert.True(viewer.Offset.Y > 100, $"switch reply target: offset collapsed to {viewer.Offset.Y}");
+            var switchedTop = TopOf(childId);
+            Assert.InRange(switchedTop, 1, viewer.Viewport.Height - 1);
+            Assert.InRange(childTop - switchedTop, -1, 260);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Settle();
+            Assert.False(vm.HasCommentReplyTarget);
+            AssertAnchored(childId, switchedTop, "cancel switched reply");
+
+            // Opening a different task still starts its card at the top.
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.TaskId == otherTaskId));
+            Settle();
+            Assert.True(vm.IsTaskCardReady);
+            Assert.Equal(otherTaskId, vm.TaskCardTaskId);
+            Assert.Equal(0, viewer.Offset.Y);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Task_card_side_panel_shows_field_type_and_delete_controls()
     {
         var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-properties-ui-" + Guid.NewGuid().ToString("N"));
@@ -2218,6 +2574,8 @@ public sealed class MainWindowHeadlessTests
 
         public TaskerTaskDetails? Details { get; set; }
 
+        public Dictionary<Guid, TaskerTaskDetails>? DetailsById { get; set; }
+
         public TaskerTaskVocabulary? Vocabulary { get; set; }
 
         public Func<Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails>? OnUpdateFields { get; set; }
@@ -2254,6 +2612,11 @@ public sealed class MainWindowHeadlessTests
             Guid taskId,
             CancellationToken cancellationToken = default)
         {
+            if (DetailsById is { } byId)
+            {
+                return Task.FromResult(byId.TryGetValue(taskId, out var details) ? details : null);
+            }
+
             return Task.FromResult(Details);
         }
 
