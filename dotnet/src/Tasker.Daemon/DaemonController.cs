@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Tasker.Daemon.Services;
 using Tasker.Global;
 
@@ -34,7 +35,7 @@ public sealed record UpgradeOutcome(UpgradeKind Kind, string Message, DaemonStat
 /// Если автозапуск включён, демоном владеет служба системы (launchd, systemd): её и просим запустить и остановить,
 /// иначе она бы тут же подняла его снова. Без автозапуска демон запускается фоновым процессом и останавливается запросом к нему.
 /// </summary>
-public sealed class DaemonController(
+public sealed partial class DaemonController(
     IServiceManager service,
     TimeSpan? readyTimeout = null,
     TimeSpan? stopTimeout = null,
@@ -206,8 +207,12 @@ public sealed class DaemonController(
         }
     }
 
+    /// <summary>Сколько строк и знаков ошибки из журнала попадает в сообщение о незапуске.</summary>
+    internal const int MaxLogTailLines = 40;
+    internal const int MaxLogTailChars = 6000;
+
     /// <summary>Последняя ошибка из журнала демона — почему он не запустился.</summary>
-    private static string? LogTail()
+    internal static string? LogTail()
     {
         try
         {
@@ -218,15 +223,86 @@ public sealed class DaemonController(
             using var stream = new FileStream(log.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(stream);
             // Только последний запуск: ошибки прошлых попыток к этой не относятся.
-            var text = reader.ReadToEnd();
-            var start = text.LastIndexOf("Starting the MCP server", StringComparison.Ordinal);
-            var line = (start < 0 ? text : text[start..]).Split('\n').LastOrDefault(x => x.Contains("[ERR]") || x.Contains("[FTL]"));
-            var at = line?.IndexOf(']') ?? -1;
-            return at >= 0 ? line![(at + 1)..].Trim() : null;
+            return LogTail(reader.ReadToEnd());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return null;
         }
     }
+
+    /// <summary>
+    /// Ошибка из текста журнала: сообщение последнего <c>[ERR]</c>/<c>[FTL]</c> последнего запуска и строки
+    /// исключения после него. Serilog пишет исключение следующими строками, без отметки времени, — до заголовка
+    /// следующего события журнала. Объём ограничен, а секреты в сообщении исключения заменяются на <c>[redacted]</c>.
+    /// </summary>
+    internal static string? LogTail(string text)
+    {
+        var start = text.LastIndexOf("Starting the MCP server", StringComparison.Ordinal);
+        var lines = (start < 0 ? text : text[start..]).Split('\n');
+        var index = Array.FindLastIndex(lines, x => x.Contains("[ERR]") || x.Contains("[FTL]"));
+        if (index < 0)
+            return null;
+
+        var at = lines[index].IndexOf(']');
+        if (at < 0)
+            return null;
+
+        var message = Redact(lines[index][(at + 1)..].Trim());
+        var truncated = message.Length > MaxLogTailChars;
+        var tail = new List<string> { Cut(message, MaxLogTailChars) };
+        var size = tail[0].Length;
+        for (var i = index + 1; i < lines.Length; i++)
+        {
+            var line = Redact(lines[i].TrimEnd('\r'));
+            if (LogEventStart().IsMatch(line))
+                break;
+
+            if (tail.Count >= MaxLogTailLines || size + 1 + line.Length > MaxLogTailChars)
+            {
+                truncated = true;
+                var room = MaxLogTailChars - size - 1;
+                if (tail.Count < MaxLogTailLines && room > 0)
+                    tail.Add(Cut(line, room));
+                break;
+            }
+
+            tail.Add(line);
+            size += 1 + line.Length;
+        }
+
+        var result = string.Join('\n', tail).TrimEnd();
+        return truncated && !result.EndsWith('…') ? result + "\n…" : result;
+    }
+
+    /// <summary>Лучшее, что можно сделать без знания формата сообщения: не показывать пароли и токены из текста исключения.</summary>
+    private static string Redact(string text) =>
+        SecretValue().Replace(
+            UrlPassword().Replace(
+                BearerToken().Replace(text, "$1 [redacted]"),
+                "$1:[redacted]@"),
+            match => match.Groups["key"].Value + match.Groups["quote"].Value + match.Groups["sep"].Value + "[redacted]");
+
+    private static string Cut(string text, int limit)
+    {
+        if (text.Length <= limit)
+            return text;
+        var cut = limit;
+        if (cut > 0 && char.IsHighSurrogate(text[cut - 1]))
+            cut--;
+        return text[..cut] + "…";
+    }
+
+    /// <summary>Заголовок события Serilog (с датой или старый, без неё) — граница блока исключения.</summary>
+    [GeneratedRegex(@"^(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?: ?(?:Z|[+-]\d{2}:?\d{2}))?\s+)?\[(?:VRB|DBG|INF|WRN|ERR|FTL)\]")]
+    private static partial Regex LogEventStart();
+
+    [GeneratedRegex("""(?i)(?<key>\b(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|authorization)\b)(?<quote>["']?)(?<sep>\s*[:=]\s*)(?<value>"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)""")]
+    private static partial Regex SecretValue();
+
+    [GeneratedRegex(@"(?i)\b(bearer)\s+[A-Za-z0-9\-._~+/]+=*")]
+    private static partial Regex BearerToken();
+
+    [GeneratedRegex(@"(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]+):([^/\s@]+)@")]
+    private static partial Regex UrlPassword();
 }

@@ -321,6 +321,21 @@ public class DaemonTests : IDisposable
     }
 
     [Fact]
+    public async Task A_crash_during_start_reports_the_exception_from_the_log()
+    {
+        await File.WriteAllTextAsync(_daemon.Home.SettingsFile, "not json");
+
+        var result = await _daemon.Mcp("start");
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("The MCP server crashed", result.Err);
+        Assert.Contains("SettingsException: Cannot read", result.Err);
+        Assert.Contains("JsonException", result.Err);
+        Assert.Contains("at Tasker.Global.SettingsStore.Load()", result.Err);
+        Assert.False(DaemonFiles.IsRunning());
+    }
+
+    [Fact]
     public async Task A_port_released_by_the_desktop_right_after_the_start_is_taken()
     {
         // Десктоп держит порт, но видит блокировку демона и отпускает его — демон ждёт, а не отказывается.
