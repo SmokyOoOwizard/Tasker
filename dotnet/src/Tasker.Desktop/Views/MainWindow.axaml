@@ -2157,6 +2157,127 @@
                                FontSize="{StaticResource DesignFontSizeSmall}"
                                Foreground="{DynamicResource DesignDimBrush}" />
                   </StackPanel>
+                  <StackPanel x:Name="CreateTaskParentSection" Spacing="6">
+                    <TextBlock Text="{Binding CreateTaskParentTitle}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}" />
+                    <TextBlock x:Name="CreateTaskNoHierarchyText"
+                               Text="{Binding CreateTaskNoHierarchicalTypeText}"
+                               IsVisible="{Binding ShowCreateTaskNoHierarchy}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignDimBrush}"
+                               TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="*,Auto"
+                          ColumnSpacing="6"
+                          IsVisible="{Binding HasCreateTaskHierarchy}">
+                      <TextBox x:Name="CreateTaskParentTextBox"
+                               Classes="field-input"
+                               Text="{Binding CreateTaskParentQuery, Mode=TwoWay}"
+                               PlaceholderText="{Binding CreateTaskReferencePlaceholder}"
+                               AcceptsReturn="False" />
+                      <Button Grid.Column="1"
+                              x:Name="AddCreateTaskParentButton"
+                              Classes="comment-secondary"
+                              Command="{Binding AddCreateTaskParentCommand}"
+                              IsEnabled="{Binding CanAddCreateTaskParent}"
+                              Content="{Binding CreateTaskAddLabel}" />
+                    </Grid>
+                    <Border x:Name="CreateTaskParentSelected"
+                            IsVisible="{Binding HasCreateTaskParent}"
+                            Background="{DynamicResource DesignPanelBrush}"
+                            BorderBrush="{DynamicResource DesignLineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource DesignCornerRadiusPanel}"
+                            Padding="10,8">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock x:Name="CreateTaskParentText"
+                                   Text="{Binding CreateTaskParentText}"
+                                   Foreground="{DynamicResource DesignTxBrush}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1"
+                                x:Name="RemoveCreateTaskParentButton"
+                                Classes="comment-secondary"
+                                Command="{Binding RemoveCreateTaskParentCommand}"
+                                Content="{Binding CreateTaskRemoveLabel}" />
+                      </Grid>
+                    </Border>
+                    <TextBlock x:Name="CreateTaskParentErrorText"
+                               Text="{Binding CreateTaskParentError}"
+                               IsVisible="{Binding HasCreateTaskParentError}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignRedBrush}"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel x:Name="CreateTaskLinksSection" Spacing="6">
+                    <TextBlock Text="{Binding CreateTaskLinksTitle}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}" />
+                    <TextBlock x:Name="CreateTaskNoLinkTypesText"
+                               Text="{Binding CreateTaskNoLinkTypesText}"
+                               IsVisible="{Binding ShowCreateTaskNoLinkTypes}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignDimBrush}"
+                               TextWrapping="Wrap" />
+                    <StackPanel x:Name="CreateTaskLinkEditor"
+                                Spacing="6"
+                                IsVisible="{Binding HasCreateTaskLinkOptions}">
+                      <TextBlock Text="{Binding CreateTaskLinkTypeLabel}"
+                                 FontSize="{StaticResource DesignFontSizeCaption}"
+                                 Foreground="{DynamicResource DesignDimBrush}" />
+                      <ComboBox x:Name="CreateTaskLinkTypeComboBox"
+                                ItemsSource="{Binding CreateTaskLinkOptions}"
+                                SelectedItem="{Binding SelectedCreateTaskLinkOption, Mode=TwoWay}"
+                                HorizontalAlignment="Stretch"
+                                MinHeight="28" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBox x:Name="CreateTaskLinkTargetTextBox"
+                                 Classes="field-input"
+                                 Text="{Binding CreateTaskLinkQuery, Mode=TwoWay}"
+                                 PlaceholderText="{Binding CreateTaskReferencePlaceholder}"
+                                 AcceptsReturn="False" />
+                        <Button Grid.Column="1"
+                                x:Name="AddCreateTaskLinkButton"
+                                Classes="comment-secondary"
+                                Command="{Binding AddCreateTaskLinkCommand}"
+                                IsEnabled="{Binding CanAddCreateTaskLink}"
+                                Content="{Binding CreateTaskAddLabel}" />
+                      </Grid>
+                    </StackPanel>
+                    <TextBlock x:Name="CreateTaskLinkErrorText"
+                               Text="{Binding CreateTaskLinkError}"
+                               IsVisible="{Binding HasCreateTaskLinkError}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignRedBrush}"
+                               TextWrapping="Wrap" />
+                    <ItemsControl x:Name="CreateTaskLinksList"
+                                  ItemsSource="{Binding CreateTaskLinks}"
+                                  IsVisible="{Binding HasCreateTaskLinks}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:TaskCreateLinkItem">
+                          <Border Background="{DynamicResource DesignPanelBrush}"
+                                  BorderBrush="{DynamicResource DesignLineBrush}"
+                                  BorderThickness="1"
+                                  CornerRadius="{StaticResource DesignCornerRadiusPanel}"
+                                  Padding="10,7"
+                                  Margin="0,0,0,5">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                              <TextBlock Text="{Binding DisplayText}"
+                                         Foreground="{DynamicResource DesignTxBrush}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         TextWrapping="Wrap"
+                                         VerticalAlignment="Center" />
+                              <Button Grid.Column="1"
+                                      Classes="comment-secondary"
+                                      Command="{Binding RemoveCommand}"
+                                      CommandParameter="{Binding}"
+                                      Content="{Binding $parent[Window].DataContext.CreateTaskRemoveLabel}" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
                 </StackPanel>
               </ScrollViewer>
 

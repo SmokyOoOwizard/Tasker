@@ -443,6 +443,529 @@ public sealed class TaskCreateViewModelTests : IDisposable
         Assert.Equal(7, vm.CreateTaskFields.Count);
     }
 
+    [Fact]
+    public async Task Create_form_builds_parent_and_link_options_from_link_types()
+    {
+        var ids = new CreateIds();
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasCreateTaskHierarchy);
+        Assert.False(vm.ShowCreateTaskNoHierarchy);
+        Assert.True(vm.HasCreateTaskLinkOptions);
+        Assert.False(vm.ShowCreateTaskNoLinkTypes);
+        Assert.Equal(["blocks →", "← is blocked by"], vm.CreateTaskLinkOptions.Select(option => option.Label));
+        Assert.Equal(ids.BlocksType, vm.CreateTaskLinkOptions[0].LinkTypeId);
+        Assert.Equal("blocks", vm.CreateTaskLinkOptions[0].LinkName);
+        Assert.True(vm.CreateTaskLinkOptions[0].Outward);
+        Assert.False(vm.CreateTaskLinkOptions[1].Outward);
+        Assert.Same(vm.CreateTaskLinkOptions[0], vm.SelectedCreateTaskLinkOption);
+        Assert.Empty(vm.CreateTaskLinks);
+        Assert.False(vm.HasCreateTaskLinks);
+        Assert.False(vm.HasCreateTaskParent);
+        Assert.Null(vm.CreateTaskParent);
+        Assert.Equal(string.Empty, vm.CreateTaskParentText);
+        Assert.False(vm.CanAddCreateTaskParent);
+        Assert.False(vm.CanAddCreateTaskLink);
+        Assert.False(vm.HasCreateTaskParentError);
+        Assert.False(vm.HasCreateTaskLinkError);
+        Assert.False(vm.IsCreateTaskParentResolving);
+        Assert.False(vm.IsCreateTaskLinkResolving);
+        Assert.Equal("Parent", vm.CreateTaskParentTitle);
+        Assert.Equal("Links", vm.CreateTaskLinksTitle);
+        Assert.Equal("Link type", vm.CreateTaskLinkTypeLabel);
+        Assert.Equal("Add", vm.CreateTaskAddLabel);
+        Assert.Equal("Remove", vm.CreateTaskRemoveLabel);
+        Assert.Equal("Task key (for example, TSK-5)", vm.CreateTaskReferencePlaceholder);
+    }
+
+    [Fact]
+    public async Task Create_form_shows_hints_when_link_types_are_missing()
+    {
+        var ids = new CreateIds();
+        var source = new CreateTaskTestSource
+        {
+            Snapshot = ids.Snapshot(),
+            Vocabulary = ids.Vocabulary() with { LinkTypes = [] },
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+
+        Assert.False(vm.HasCreateTaskHierarchy);
+        Assert.True(vm.ShowCreateTaskNoHierarchy);
+        Assert.Equal(
+            "The project has no hierarchical link type — a parent cannot be selected.",
+            vm.CreateTaskNoHierarchicalTypeText);
+        Assert.False(vm.HasCreateTaskLinkOptions);
+        Assert.True(vm.ShowCreateTaskNoLinkTypes);
+        Assert.Equal("The project has no link types to add.", vm.CreateTaskNoLinkTypesText);
+        Assert.Empty(vm.CreateTaskLinkOptions);
+        Assert.Null(vm.SelectedCreateTaskLinkOption);
+        Assert.False(vm.CanAddCreateTaskLink);
+
+        vm.CreateTaskParentQuery = "TSK-1";
+        Assert.False(vm.CanAddCreateTaskParent);
+        await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+        Assert.True(vm.HasCreateTaskParentError);
+        Assert.Equal(
+            "The project has no hierarchical link type — a parent cannot be selected.",
+            vm.CreateTaskParentError);
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+        Assert.True(vm.HasCreateTaskLinkError);
+        Assert.Equal("Choose a link type.", vm.CreateTaskLinkError);
+        Assert.Empty(source.ResolveCalls);
+        Assert.False(vm.HasCreateTaskParent);
+        Assert.Empty(vm.CreateTaskLinks);
+    }
+
+    [Fact]
+    public async Task Create_form_resolves_parent_and_removes_it()
+    {
+        var ids = new CreateIds();
+        var parentId = Guid.NewGuid();
+        var parentTask = new TaskerTaskSummary(
+            parentId,
+            "Parent task",
+            ids.StatusTodo,
+            ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 12)],
+            new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<TaskerTaskSummary?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.ResolveTaskAsync = async (_, _, reference, token) =>
+        {
+            Assert.Equal("TSK-12", reference);
+            started.TrySetResult();
+            return await gate.Task.WaitAsync(token);
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+
+        vm.CreateTaskParentQuery = "TSK-12";
+        Assert.True(vm.CanAddCreateTaskParent);
+        var add = vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(vm.IsCreateTaskParentResolving);
+        Assert.False(vm.CanEditCreateTask);
+        Assert.False(vm.CanSubmitCreateTask);
+        Assert.False(vm.CanAddCreateTaskParent);
+        Assert.True(vm.CanCloseCreateTask);
+        Assert.False(vm.HasCreateTaskParent);
+
+        gate.SetResult(parentTask);
+        await add.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(vm.IsCreateTaskParentResolving);
+        Assert.True(vm.CanEditCreateTask);
+        Assert.True(vm.CanSubmitCreateTask);
+        Assert.True(vm.HasCreateTaskParent);
+        Assert.NotNull(vm.CreateTaskParent);
+        Assert.Equal(parentId, vm.CreateTaskParent!.TaskId);
+        Assert.Equal("TSK-12 — Parent task", vm.CreateTaskParentText);
+        Assert.Equal("TSK-12 — Parent task", vm.CreateTaskParent!.DisplayText);
+        Assert.Equal(string.Empty, vm.CreateTaskParentQuery);
+        Assert.False(vm.HasCreateTaskParentError);
+        var call = Assert.Single(source.ResolveCalls);
+        Assert.Equal("TaskerNew", call.WorkspaceKey);
+        Assert.Equal(ids.ProjectId, call.ProjectId);
+        Assert.Equal("TSK-12", call.Reference);
+
+        vm.RemoveCreateTaskParentCommand.Execute(null);
+
+        Assert.False(vm.HasCreateTaskParent);
+        Assert.Null(vm.CreateTaskParent);
+        Assert.Equal(string.Empty, vm.CreateTaskParentText);
+        Assert.False(vm.HasCreateTaskParentError);
+        Assert.False(vm.IsCreateTaskParentResolving);
+    }
+
+    [Fact]
+    public async Task Create_form_parent_lookup_errors_keep_query_and_are_cleared_by_editing()
+    {
+        var ids = new CreateIds();
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        source.ResolveTaskAsync = (_, _, reference, _) =>
+        {
+            if (reference == "TSK-500")
+            {
+                return Task.FromException<TaskerTaskSummary?>(new TaskerApiException("offline"));
+            }
+
+            return Task.FromResult<TaskerTaskSummary?>(null);
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+
+        vm.CreateTaskParentQuery = "TSK-404";
+        await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsCreateTaskParentResolving);
+        Assert.False(vm.HasCreateTaskParent);
+        Assert.True(vm.HasCreateTaskParentError);
+        Assert.Equal("Task not found: TSK-404", vm.CreateTaskParentError);
+        Assert.Equal("TSK-404", vm.CreateTaskParentQuery);
+        Assert.True(vm.CanAddCreateTaskParent);
+        Assert.True(vm.CanSubmitCreateTask);
+
+        vm.CreateTaskParentQuery = "TSK-500";
+
+        Assert.False(vm.HasCreateTaskParentError);
+        Assert.Equal(string.Empty, vm.CreateTaskParentError);
+        await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasCreateTaskParentError);
+        Assert.Equal("Could not resolve the task: offline", vm.CreateTaskParentError);
+        Assert.Equal("TSK-500", vm.CreateTaskParentQuery);
+        Assert.False(vm.HasCreateTaskParent);
+        Assert.Equal(2, source.ResolveCalls.Count);
+    }
+
+    [Fact]
+    public async Task Create_form_adds_valid_links_validates_unknown_duplicate_and_removes()
+    {
+        var ids = new CreateIds();
+        var blockerId = Guid.NewGuid();
+        var parentId = Guid.NewGuid();
+        var blocker = new TaskerTaskSummary(
+            blockerId,
+            "Blocker task",
+            ids.StatusTodo,
+            ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 20)],
+            new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var parentTask = new TaskerTaskSummary(
+            parentId,
+            "Parent task",
+            ids.StatusTodo,
+            ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 12)],
+            new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        source.ResolveTaskAsync = (_, _, reference, _) =>
+        {
+            if (reference == "TSK-500")
+            {
+                return Task.FromException<TaskerTaskSummary?>(new TaskerApiException("offline"));
+            }
+
+            TaskerTaskSummary? task = reference switch
+            {
+                "TSK-20" => blocker,
+                "TSK-12" => parentTask,
+                _ => null,
+            };
+            return Task.FromResult(task);
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+        var outward = vm.CreateTaskLinkOptions.Single(option => option.Outward);
+        var inward = vm.CreateTaskLinkOptions.Single(option => !option.Outward);
+
+        vm.CreateTaskLinkQuery = "TSK-20";
+        Assert.True(vm.CanAddCreateTaskLink);
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+
+        var first = Assert.Single(vm.CreateTaskLinks);
+        Assert.True(vm.HasCreateTaskLinks);
+        Assert.Equal(ids.BlocksType, first.LinkTypeId);
+        Assert.Equal("blocks", first.LinkName);
+        Assert.True(first.Outward);
+        Assert.Equal("→", first.DirectionGlyph);
+        Assert.Equal(blockerId, first.Target.TaskId);
+        Assert.Equal("TSK-20", first.Target.Reference);
+        Assert.Equal("Blocker task", first.Target.Title);
+        Assert.Equal("blocks: TSK-20 — Blocker task", first.DisplayText);
+        Assert.Same(vm.RemoveCreateTaskLinkCommand, first.RemoveCommand);
+        Assert.Equal(string.Empty, vm.CreateTaskLinkQuery);
+        Assert.False(vm.HasCreateTaskLinkError);
+        Assert.Equal("TSK-20", source.ResolveCalls[^1].Reference);
+
+        vm.SelectedCreateTaskLinkOption = inward;
+        vm.CreateTaskLinkQuery = "TSK-12";
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.CreateTaskLinks.Count);
+        var second = vm.CreateTaskLinks[1];
+        Assert.Equal("is blocked by", second.LinkName);
+        Assert.False(second.Outward);
+        Assert.Equal("←", second.DirectionGlyph);
+        Assert.Equal(parentId, second.Target.TaskId);
+        Assert.Equal("TSK-12", second.Target.Reference);
+        Assert.Equal("is blocked by: TSK-12 — Parent task", second.DisplayText);
+
+        vm.SelectedCreateTaskLinkOption = outward;
+        vm.CreateTaskLinkQuery = "TSK-20";
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.CreateTaskLinks.Count);
+        Assert.True(vm.HasCreateTaskLinkError);
+        Assert.Equal("This link is already added.", vm.CreateTaskLinkError);
+        Assert.Equal("TSK-20", vm.CreateTaskLinkQuery);
+
+        vm.CreateTaskLinkQuery = "TSK-999";
+        Assert.False(vm.HasCreateTaskLinkError);
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.CreateTaskLinks.Count);
+        Assert.True(vm.HasCreateTaskLinkError);
+        Assert.Equal("Task not found: TSK-999", vm.CreateTaskLinkError);
+        Assert.Equal("TSK-999", vm.CreateTaskLinkQuery);
+
+        vm.CreateTaskLinkQuery = "TSK-500";
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.CreateTaskLinks.Count);
+        Assert.Equal("Could not resolve the task: offline", vm.CreateTaskLinkError);
+        Assert.Equal("TSK-500", vm.CreateTaskLinkQuery);
+
+        vm.CreateTaskLinkQuery = string.Empty;
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, vm.CreateTaskLinks.Count);
+        Assert.Equal("Enter a task to link.", vm.CreateTaskLinkError);
+
+        vm.CreateTaskLinkQuery = "TSK-20";
+        Assert.False(vm.HasCreateTaskLinkError);
+        vm.RemoveCreateTaskLinkCommand.Execute(vm.CreateTaskLinks[0]);
+
+        var remaining = Assert.Single(vm.CreateTaskLinks);
+        Assert.Equal("is blocked by", remaining.LinkName);
+        Assert.Equal(parentId, remaining.Target.TaskId);
+        Assert.False(vm.HasCreateTaskLinkError);
+
+        vm.RemoveCreateTaskLinkCommand.Execute(remaining);
+
+        Assert.Empty(vm.CreateTaskLinks);
+        Assert.False(vm.HasCreateTaskLinks);
+        Assert.True(vm.CanSubmitCreateTask);
+        Assert.False(vm.IsCreateTaskLinkResolving);
+    }
+
+    [Fact]
+    public async Task Create_form_submits_parent_and_links_and_opens_card_with_link_views()
+    {
+        var ids = new CreateIds();
+        var createdId = Guid.NewGuid();
+        var parentId = Guid.NewGuid();
+        var blockerId = Guid.NewGuid();
+        var blockedId = Guid.NewGuid();
+        var parentTask = new TaskerTaskSummary(
+            parentId, "Parent task", ids.StatusTodo, ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 12)], new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var blocker = new TaskerTaskSummary(
+            blockerId, "Blocker task", ids.StatusTodo, ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 20)], new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var blocked = new TaskerTaskSummary(
+            blockedId, "Blocked task", ids.StatusTodo, ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 21)], new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var created = ids.CreatedDetails(
+            createdId,
+            ids.TypeBug,
+            ids.StatusTodo,
+            "Linked child",
+            linkViews:
+            [
+                new TaskerTaskLinkView(
+                    ids.ParentType, "Parent/Child", "inward", "is part of",
+                    new TaskerLinkedTask(parentId, "Parent task", ids.StatusTodo, [new TaskerSeriesNumber(ids.SeriesA, 12)])),
+                new TaskerTaskLinkView(
+                    ids.BlocksType, "Blocks", "outward", "blocks",
+                    new TaskerLinkedTask(blockerId, "Blocker task", ids.StatusTodo, [new TaskerSeriesNumber(ids.SeriesA, 20)])),
+                new TaskerTaskLinkView(
+                    ids.BlocksType, "Blocks", "inward", "is blocked by",
+                    new TaskerLinkedTask(blockedId, "Blocked task", ids.StatusTodo, [new TaskerSeriesNumber(ids.SeriesA, 21)])),
+            ]);
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        source.ResolveTaskAsync = (_, _, reference, _) => Task.FromResult<TaskerTaskSummary?>(
+            reference switch
+            {
+                "TSK-12" => parentTask,
+                "TSK-20" => blocker,
+                "TSK-21" => blocked,
+                _ => null,
+            });
+        source.OnCreateTask = (_, _, _, _) => Task.FromResult(created);
+        source.TaskDetailsAsync = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(created);
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+        vm.SelectedCreateTaskType = vm.CreateTaskTypes.Single(option => option.Name == "Bug");
+        vm.CreateTaskTitle = "Linked child";
+        vm.CreateTaskParentQuery = "TSK-12";
+        await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+        vm.CreateTaskLinkQuery = "TSK-20";
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+        vm.SelectedCreateTaskLinkOption = vm.CreateTaskLinkOptions.Single(option => !option.Outward);
+        vm.CreateTaskLinkQuery = "TSK-21";
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+        Assert.True(vm.HasCreateTaskParent);
+        Assert.Equal(2, vm.CreateTaskLinks.Count);
+
+        await vm.SubmitCreateTaskCommand.ExecuteAsync(null);
+
+        var request = Assert.Single(source.CreateTaskRequests);
+        Assert.NotNull(request.Links);
+        Assert.Equal(3, request.Links!.Count);
+        Assert.Equal(ids.ParentType, request.Links[0].TypeId);
+        Assert.Equal(parentId, request.Links[0].TaskId);
+        Assert.False(request.Links[0].Outward);
+        Assert.Equal(ids.BlocksType, request.Links[1].TypeId);
+        Assert.Equal(blockerId, request.Links[1].TaskId);
+        Assert.True(request.Links[1].Outward);
+        Assert.Equal(ids.BlocksType, request.Links[2].TypeId);
+        Assert.Equal(blockedId, request.Links[2].TaskId);
+        Assert.False(request.Links[2].Outward);
+        Assert.False(vm.IsCreateTaskOpen);
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.Equal("Linked child", vm.TaskCardTitle);
+        Assert.Equal([createdId], source.TaskDetailIds);
+        Assert.Equal(["is part of", "blocks", "is blocked by"], vm.TaskCardLinks.Select(link => link.Name));
+        Assert.Equal(["TSK-12", "TSK-20", "TSK-21"], vm.TaskCardLinks.Select(link => link.Reference));
+        Assert.Null(vm.CreateTaskParent);
+        Assert.Empty(vm.CreateTaskLinks);
+    }
+
+    [Fact]
+    public async Task Create_form_409_keeps_parent_and_link_drafts_and_retries()
+    {
+        var ids = new CreateIds();
+        var parentId = Guid.NewGuid();
+        var blockerId = Guid.NewGuid();
+        var parentTask = new TaskerTaskSummary(
+            parentId, "Parent task", ids.StatusTodo, ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 12)], new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var blocker = new TaskerTaskSummary(
+            blockerId, "Blocker task", ids.StatusTodo, ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 20)], new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var created = ids.CreatedDetails(Guid.NewGuid(), ids.TypeTask, ids.StatusTodo, "Linked draft");
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        source.ResolveTaskAsync = (_, _, reference, _) => Task.FromResult<TaskerTaskSummary?>(
+            reference switch
+            {
+                "TSK-12" => parentTask,
+                "TSK-20" => blocker,
+                _ => null,
+            });
+        var attempts = 0;
+        source.OnCreateTask = (_, _, _, _) =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                throw new TaskerApiException("Task was changed", "entity.modified", 409);
+            }
+
+            return Task.FromResult(created);
+        };
+        source.TaskDetailsAsync = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(created);
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+        FillAllTaskFields(vm);
+        vm.CreateTaskTitle = "Linked draft";
+        vm.CreateTaskParentQuery = "TSK-12";
+        await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+        vm.CreateTaskLinkQuery = "TSK-20";
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+
+        await vm.SubmitCreateTaskCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, attempts);
+        Assert.True(vm.IsCreateTaskOpen);
+        Assert.True(vm.IsCreateTaskReady);
+        Assert.False(vm.IsCreateTaskSubmitting);
+        Assert.True(vm.CanSubmitCreateTask);
+        Assert.True(vm.HasCreateTaskMessage);
+        Assert.Equal("Could not create the task: Task was changed", vm.CreateTaskMessage);
+        Assert.Equal("Linked draft", vm.CreateTaskTitle);
+        Assert.True(vm.HasCreateTaskParent);
+        Assert.Equal(parentId, vm.CreateTaskParent!.TaskId);
+        var pending = Assert.Single(vm.CreateTaskLinks);
+        Assert.Equal(blockerId, pending.Target.TaskId);
+        Assert.Equal("blocks: TSK-20 — Blocker task", pending.DisplayText);
+        Assert.False(vm.IsTaskCardOpen);
+        Assert.Equal(2, Assert.Single(source.CreateTaskRequests).Links!.Count);
+
+        await vm.SubmitCreateTaskCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, attempts);
+        Assert.False(vm.IsCreateTaskOpen);
+        Assert.True(vm.IsTaskCardOpen);
+        var retryRequest = source.CreateTaskRequests[1];
+        Assert.Equal(2, retryRequest.Links!.Count);
+        Assert.Equal(ids.ParentType, retryRequest.Links[0].TypeId);
+        Assert.Equal(parentId, retryRequest.Links[0].TaskId);
+        Assert.False(retryRequest.Links[0].Outward);
+        Assert.Equal(ids.BlocksType, retryRequest.Links[1].TypeId);
+        Assert.Equal(blockerId, retryRequest.Links[1].TaskId);
+        Assert.True(retryRequest.Links[1].Outward);
+        Assert.Null(vm.CreateTaskParent);
+        Assert.Empty(vm.CreateTaskLinks);
+    }
+
+    [Fact]
+    public async Task Create_form_close_discards_parent_and_link_drafts()
+    {
+        var ids = new CreateIds();
+        var parentId = Guid.NewGuid();
+        var blockerId = Guid.NewGuid();
+        var parentTask = new TaskerTaskSummary(
+            parentId, "Parent task", ids.StatusTodo, ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 12)], new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var blocker = new TaskerTaskSummary(
+            blockerId, "Blocker task", ids.StatusTodo, ids.TypeTask,
+            [new TaskerSeriesNumber(ids.SeriesA, 20)], new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero));
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        source.ResolveTaskAsync = (_, _, reference, _) => Task.FromResult<TaskerTaskSummary?>(
+            reference switch
+            {
+                "TSK-12" => parentTask,
+                "TSK-20" => blocker,
+                _ => null,
+            });
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+        vm.CreateTaskParentQuery = "TSK-12";
+        await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+        vm.CreateTaskLinkQuery = "TSK-20";
+        await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+        Assert.True(vm.HasCreateTaskParent);
+        Assert.Single(vm.CreateTaskLinks);
+
+        vm.CloseCreateTaskCommand.Execute(null);
+
+        Assert.False(vm.IsCreateTaskOpen);
+        Assert.False(vm.HasCreateTaskParent);
+        Assert.Null(vm.CreateTaskParent);
+        Assert.Empty(vm.CreateTaskLinks);
+        Assert.Empty(vm.CreateTaskLinkOptions);
+        Assert.Null(vm.SelectedCreateTaskLinkOption);
+        Assert.False(vm.HasCreateTaskParentError);
+        Assert.False(vm.HasCreateTaskLinkError);
+        Assert.False(vm.IsCreateTaskParentResolving);
+        Assert.False(vm.IsCreateTaskLinkResolving);
+        Assert.Empty(source.CreateTaskRequests);
+
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsCreateTaskReady);
+        Assert.False(vm.HasCreateTaskParent);
+        Assert.Empty(vm.CreateTaskLinks);
+        Assert.Equal(["blocks →", "← is blocked by"], vm.CreateTaskLinkOptions.Select(option => option.Label));
+        Assert.Same(vm.CreateTaskLinkOptions[0], vm.SelectedCreateTaskLinkOption);
+    }
+
     private MainWindowViewModel CreateViewModel(CreateTaskTestSource source)
     {
         return new MainWindowViewModel(
@@ -518,6 +1041,10 @@ public sealed class TaskCreateViewModelTests : IDisposable
 
         public Guid TagBId { get; } = Guid.NewGuid();
 
+        public Guid BlocksType { get; } = Guid.NewGuid();
+
+        public Guid ParentType { get; } = Guid.NewGuid();
+
         public TaskerTaskVocabulary Vocabulary()
         {
             return new TaskerTaskVocabulary(
@@ -564,6 +1091,24 @@ public sealed class TaskCreateViewModelTests : IDisposable
                         TagEnum,
                         "Tags",
                         [new TaskerFieldEnumValue(TagAId, "A"), new TaskerFieldEnumValue(TagBId, "B")]),
+                ],
+                [
+                    new TaskerLinkTypeSummary(
+                        BlocksType,
+                        "Blocks",
+                        "blocks",
+                        "is blocked by",
+                        AllowCycles: true,
+                        Hierarchical: false,
+                        IsSymmetric: false),
+                    new TaskerLinkTypeSummary(
+                        ParentType,
+                        "Parent/Child",
+                        "includes",
+                        "is part of",
+                        AllowCycles: false,
+                        Hierarchical: true,
+                        IsSymmetric: false),
                 ]);
         }
 
@@ -609,7 +1154,8 @@ public sealed class TaskCreateViewModelTests : IDisposable
             Guid statusId,
             string title,
             string? description = null,
-            IReadOnlyList<TaskerSeriesNumber>? seriesNumbers = null)
+            IReadOnlyList<TaskerSeriesNumber>? seriesNumbers = null,
+            IReadOnlyList<TaskerTaskLinkView>? linkViews = null)
         {
             return new TaskerTaskDetails(
                 taskId,
@@ -623,7 +1169,7 @@ public sealed class TaskCreateViewModelTests : IDisposable
                 new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
                 "v1",
                 [],
-                []);
+                linkViews ?? []);
         }
     }
 
@@ -638,6 +1184,10 @@ public sealed class TaskCreateViewModelTests : IDisposable
         public Func<string, Guid, TaskerCreateTaskRequest, CancellationToken, Task<TaskerTaskDetails>>? OnCreateTask { get; set; }
 
         public Func<string, Guid, Guid, CancellationToken, Task<TaskerTaskDetails?>>? TaskDetailsAsync { get; set; }
+
+        public Func<string, Guid, string, CancellationToken, Task<TaskerTaskSummary?>>? ResolveTaskAsync { get; set; }
+
+        public List<(string WorkspaceKey, Guid ProjectId, string Reference)> ResolveCalls { get; } = [];
 
         public List<TaskerCreateTaskRequest> CreateTaskRequests { get; } = [];
 
@@ -755,7 +1305,10 @@ public sealed class TaskCreateViewModelTests : IDisposable
             string reference,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<TaskerTaskSummary?>(null);
+            ResolveCalls.Add((workspaceKey, projectId, reference));
+            return ResolveTaskAsync is not null
+                ? ResolveTaskAsync(workspaceKey, projectId, reference, cancellationToken)
+                : Task.FromResult<TaskerTaskSummary?>(null);
         }
 
         public Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(

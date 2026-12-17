@@ -186,7 +186,22 @@ public sealed record TaskerCreateTaskRequest(
     Guid TypeId,
     Guid? StatusId = null,
     IReadOnlyList<Guid>? SeriesIds = null,
-    IReadOnlyList<TaskerTaskFieldChange>? Fields = null);
+    IReadOnlyList<TaskerTaskFieldChange>? Fields = null,
+    IReadOnlyList<TaskerNewTaskLink>? Links = null);
+
+public sealed record TaskerNewTaskLink(
+    Guid TypeId,
+    Guid TaskId,
+    bool Outward);
+
+public sealed record TaskerLinkTypeSummary(
+    Guid Id,
+    string Name,
+    string OutwardName,
+    string InwardName,
+    bool AllowCycles,
+    bool Hierarchical,
+    bool IsSymmetric);
 
 public sealed record TaskerFieldDefinition(
     Guid Id,
@@ -205,9 +220,12 @@ public sealed record TaskerFieldEnum(
 public sealed record TaskerTaskVocabulary(
     IReadOnlyList<TaskerTaskTypeSummary> TaskTypes,
     IReadOnlyList<TaskerFieldDefinition> Fields,
-    IReadOnlyList<TaskerFieldEnum> Enums)
+    IReadOnlyList<TaskerFieldEnum> Enums,
+    IReadOnlyList<TaskerLinkTypeSummary>? LinkTypes = null)
 {
-    public static TaskerTaskVocabulary Empty { get; } = new([], [], []);
+    public static TaskerTaskVocabulary Empty { get; } = new([], [], [], []);
+
+    public IReadOnlyList<TaskerLinkTypeSummary> AllLinkTypes => LinkTypes ?? [];
 }
 
 public sealed record TaskerSettingsProject(Guid Id, string Name, DateTimeOffset CreatedAt, string Version);
