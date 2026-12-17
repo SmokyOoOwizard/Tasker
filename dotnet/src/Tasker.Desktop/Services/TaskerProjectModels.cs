@@ -302,6 +302,45 @@ public sealed record TaskerProjectSettings(
     IReadOnlyList<TaskerSettingsEnum> Enums,
     IReadOnlyList<TaskerSettingsLinkType> LinkTypes);
 
+public sealed record TaskerSettingsStatusEdit(
+    string Name,
+    string Color,
+    string Description,
+    string Icon);
+
+public sealed record TaskerSettingsStatusSetEdit(
+    string Name,
+    IReadOnlyList<Guid> StatusIds);
+
+public sealed record TaskerSettingsTaskTypeField(Guid FieldId, bool Required);
+
+public sealed record TaskerSettingsTaskTypeEdit(
+    string Name,
+    string Description,
+    Guid StatusSetId,
+    IReadOnlyList<TaskerSettingsTaskTypeField> Fields);
+
+public sealed record TaskerSettingsSeriesEdit(string Name, string Prefix);
+
+public sealed record TaskerSettingsFieldEdit(
+    string Name,
+    string Type,
+    bool Multiple,
+    Guid? EnumId);
+
+public sealed record TaskerSettingsEnumValueEdit(Guid? Id, string Name);
+
+public sealed record TaskerSettingsEnumEdit(
+    string Name,
+    IReadOnlyList<TaskerSettingsEnumValueEdit> Values);
+
+public sealed record TaskerSettingsLinkTypeEdit(
+    string Name,
+    string OutwardName,
+    string InwardName,
+    bool AllowCycles,
+    bool Hierarchical);
+
 public sealed record TaskerUserRights(
     bool EditTasks,
     bool DeleteTasks,

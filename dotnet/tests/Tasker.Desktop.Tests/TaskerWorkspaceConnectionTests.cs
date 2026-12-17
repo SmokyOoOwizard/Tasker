@@ -760,6 +760,45 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal(2, fake.TaskListCalls);
     }
 
+    [Fact]
+    public async Task Settings_catalog_mutations_delegate_and_invalidate_task_list_cache()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var createdId = Guid.NewGuid();
+        var input = new TaskerSettingsStatusEdit("Review", "#E0A23B", "Review step", "review");
+        var createArgs = default((string Workspace, Guid Project, TaskerSettingsStatusEdit Input));
+        var deleteArgs = default((string Workspace, Guid Project, Guid Id, string Version));
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            CreateStatus = (workspace, project, value) =>
+            {
+                createArgs = (workspace, project, value);
+                return new TaskerSettingsStatus(createdId, value.Name, value.Color, value.Description, value.Icon, "v2");
+            },
+            DeleteStatus = (workspace, project, id, version) =>
+            {
+                deleteArgs = (workspace, project, id, version);
+                return true;
+            },
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(1, fake.TaskListCalls);
+
+        var created = await connection.CreateStatusAsync("TaskerNew", TaskerProjectId, input);
+
+        Assert.Equal((createdId, "v2"), (created.Id, created.Version));
+        Assert.Equal(("TaskerNew", TaskerProjectId, input), createArgs);
+        await connection.DeleteStatusAsync("TaskerNew", TaskerProjectId, createdId, "v2");
+        Assert.Equal(("TaskerNew", TaskerProjectId, createdId, "v2"), deleteArgs);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(2, fake.TaskListCalls);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -1127,6 +1166,99 @@ public sealed class TaskerWorkspaceConnectionTests
             DeleteTask(workspaceKey, projectId, taskId, version);
             return Task.CompletedTask;
         }
+
+        public Func<string, Guid, TaskerSettingsStatusEdit, TaskerSettingsStatus> CreateStatus { get; init; } =
+            (_, _, _) => throw new TaskerApiException("No settings create status handler");
+
+        public Func<string, Guid, Guid, string, bool> DeleteStatus { get; init; } =
+            (_, _, _, _) => throw new TaskerApiException("No settings delete status handler");
+
+        public Task<TaskerSettingsStatus> CreateStatusAsync(
+            string workspaceKey, Guid projectId, TaskerSettingsStatusEdit input, CancellationToken cancellationToken = default) =>
+            Task.FromResult(CreateStatus(workspaceKey, projectId, input));
+
+        public Task<TaskerSettingsStatus> UpdateStatusAsync(
+            string workspaceKey, Guid projectId, Guid id, TaskerSettingsStatusEdit input, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings update status handler");
+
+        public Task DeleteStatusAsync(
+            string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default)
+        {
+            DeleteStatus(workspaceKey, projectId, id, version);
+            return Task.CompletedTask;
+        }
+
+        public Task<TaskerSettingsStatusSet> CreateStatusSetAsync(
+            string workspaceKey, Guid projectId, TaskerSettingsStatusSetEdit input, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings status set handler");
+
+        public Task<TaskerSettingsStatusSet> UpdateStatusSetAsync(
+            string workspaceKey, Guid projectId, Guid id, TaskerSettingsStatusSetEdit input, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings status set handler");
+
+        public Task DeleteStatusSetAsync(
+            string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings status set handler");
+
+        public Task<TaskerSettingsTaskType> CreateTaskTypeAsync(
+            string workspaceKey, Guid projectId, TaskerSettingsTaskTypeEdit input, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings task type handler");
+
+        public Task<TaskerSettingsTaskType> UpdateTaskTypeAsync(
+            string workspaceKey, Guid projectId, Guid id, TaskerSettingsTaskTypeEdit input, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings task type handler");
+
+        public Task DeleteTaskTypeAsync(
+            string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings task type handler");
+
+        public Task<TaskerSettingsSeries> CreateSeriesAsync(
+            string workspaceKey, Guid projectId, TaskerSettingsSeriesEdit input, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings series handler");
+
+        public Task<TaskerSettingsSeries> UpdateSeriesAsync(
+            string workspaceKey, Guid projectId, Guid id, TaskerSettingsSeriesEdit input, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings series handler");
+
+        public Task DeleteSeriesAsync(
+            string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings series handler");
+
+        public Task<TaskerSettingsField> CreateFieldAsync(
+            string workspaceKey, Guid projectId, TaskerSettingsFieldEdit input, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings field handler");
+
+        public Task<TaskerSettingsField> UpdateFieldAsync(
+            string workspaceKey, Guid projectId, Guid id, TaskerSettingsFieldEdit input, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings field handler");
+
+        public Task DeleteFieldAsync(
+            string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings field handler");
+
+        public Task<TaskerSettingsEnum> CreateEnumAsync(
+            string workspaceKey, Guid projectId, TaskerSettingsEnumEdit input, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings enum handler");
+
+        public Task<TaskerSettingsEnum> UpdateEnumAsync(
+            string workspaceKey, Guid projectId, Guid id, TaskerSettingsEnumEdit input, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings enum handler");
+
+        public Task DeleteEnumAsync(
+            string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings enum handler");
+
+        public Task<TaskerSettingsLinkType> CreateLinkTypeAsync(
+            string workspaceKey, Guid projectId, TaskerSettingsLinkTypeEdit input, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings link type handler");
+
+        public Task<TaskerSettingsLinkType> UpdateLinkTypeAsync(
+            string workspaceKey, Guid projectId, Guid id, TaskerSettingsLinkTypeEdit input, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings link type handler");
+
+        public Task DeleteLinkTypeAsync(
+            string workspaceKey, Guid projectId, Guid id, string version, CancellationToken cancellationToken = default) =>
+            throw new TaskerApiException("No settings link type handler");
 
         public ValueTask DisposeAsync()
         {
