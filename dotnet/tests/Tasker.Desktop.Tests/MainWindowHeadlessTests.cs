@@ -1064,6 +1064,138 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Task_list_shows_loaded_of_total_and_load_more_preserves_controls()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-pagination-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            TaskerTaskSummary MakeTask(string title) =>
+                new(Guid.NewGuid(), title, statusId, typeId, [], updated);
+
+            var first = MakeTask("Task B");
+            var second = MakeTask("Task A");
+            var third = MakeTask("Task D");
+            var fourth = MakeTask("Task C");
+            var fifth = MakeTask("Task E");
+            var allTasks = new[] { first, second, third, fourth, fifth };
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(statusSetId, "Default", [statusId])],
+                [],
+                [first, second],
+                TotalCount: 5);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(5, 0, 5, 0, 0, 0, 0), []),
+                null,
+                taskList);
+            var page = 0;
+            var source = new FixedWorkspaceSource(snapshot)
+            {
+                OnLoadMoreTasks = (_, _, _) =>
+                {
+                    page++;
+                    var loaded = page == 1 ? 4 : 5;
+                    return Task.FromResult<TaskerTaskListData?>(
+                        taskList with { Tasks = allTasks.Take(loaded).ToArray() });
+                },
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Light, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                taskSearchDebounce: TimeSpan.Zero);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var bar = window.FindControl<Border>("TaskListPaginationBar")!;
+            var text = window.FindControl<TextBlock>("TaskListPaginationText")!;
+            var button = window.FindControl<Button>("LoadMoreTasksButton")!;
+            var error = window.FindControl<TextBlock>("TaskListLoadMoreErrorText")!;
+            Assert.True(bar.IsVisible);
+            Assert.Equal("Loaded 2 of 5", text.Text);
+            Assert.True(button.IsEnabled);
+            Assert.False(error.IsVisible);
+
+            vm.TaskListSearchQuery = "Task";
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            vm.SetTaskListSortCommand.Execute(
+                vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
+            vm.SetTaskListStatusFilterCommand.Execute(
+                vm.TaskListStatusFilterOptions.Single(option => option.Id == statusId));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Task A", "Task B"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+
+            Assert.Same(vm.LoadMoreTasksCommand, button.Command);
+            button.Command!.Execute(button.CommandParameter);
+            var started = Environment.TickCount64;
+            while (source.LoadMoreCalls < 1 && Environment.TickCount64 - started < 2000)
+            {
+                await Task.Delay(10);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Assert.Equal(1, source.LoadMoreCalls);
+            Assert.Equal("Loaded 4 of 5", text.Text);
+            Assert.True(button.IsEnabled);
+            Assert.Equal(
+                ["Task A", "Task B", "Task C", "Task D"],
+                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+            Assert.Equal("Task", vm.TaskListSearchQuery);
+            Assert.Equal("Sort: Title ↑", vm.TaskListSortLabel);
+            Assert.Contains("No groups", vm.TaskListGroupLabel);
+            Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
+
+            button.Command!.Execute(button.CommandParameter);
+            started = Environment.TickCount64;
+            while (source.LoadMoreCalls < 2 && Environment.TickCount64 - started < 2000)
+            {
+                await Task.Delay(10);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Assert.Equal(2, source.LoadMoreCalls);
+            Assert.Equal("Loaded 5 of 5", text.Text);
+            Assert.False(button.IsEnabled);
+            Assert.True(bar.IsVisible);
+            Assert.Equal(
+                ["Task A", "Task B", "Task C", "Task D", "Task E"],
+                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+            Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public void Markdown_view_renders_blocks_and_inline_runs_as_controls()
     {
         var view = new MarkdownView
@@ -1509,7 +1641,11 @@ public sealed class MainWindowHeadlessTests
         Assert.True(condition());
     }
 
-    private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource, ITaskerBoardSource
+    private sealed class FixedWorkspaceSource :
+        ITaskerWorkspaceSource,
+        ITaskerTaskDetailSource,
+        ITaskerBoardSource,
+        ITaskerTaskListPager
     {
         public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
 
@@ -1538,6 +1674,10 @@ public sealed class MainWindowHeadlessTests
         public Func<Guid, Guid, Guid?, string, TaskerTaskDetails>? OnUpdateType { get; set; }
 
         public Func<Guid, string, Task>? OnDeleteTask { get; set; }
+
+        public Func<string, Guid, CancellationToken, Task<TaskerTaskListData?>>? OnLoadMoreTasks { get; set; }
+
+        public int LoadMoreCalls { get; private set; }
 
         public Func<string, Guid, TaskerCreateTaskRequest, TaskerTaskDetails>? OnCreateTask { get; set; }
 
@@ -1706,6 +1846,16 @@ public sealed class MainWindowHeadlessTests
         {
             var handler = OnDeleteTask ?? throw new TaskerApiException("No task delete handler");
             return handler(taskId, version);
+        }
+
+        public Task<TaskerTaskListData?> LoadMoreTasksAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            LoadMoreCalls++;
+            return OnLoadMoreTasks?.Invoke(workspaceKey, projectId, cancellationToken) ??
+                Task.FromResult<TaskerTaskListData?>(null);
         }
     }
 }

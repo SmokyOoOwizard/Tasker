@@ -376,6 +376,8 @@
     "taskList.filter.allTypes": {"ru": "Все типы", "en": "All types"},
     "taskList.filter.clear": {"ru": "Сбросить фильтры", "en": "Clear filters"},
     "taskList.filter.active": {"ru": "Фильтров: {0}", "en": "Filters: {0}"},
+    "taskList.pagination.loaded": {"ru": "Загружено {0} из {1}", "en": "Loaded {0} of {1}"},
+    "taskList.pagination.loadMore": {"ru": "Загрузить ещё", "en": "Load more"},
     "taskList.changeStatus": {"ru": "Сменить статус", "en": "Change status"},
     "taskList.statusTitle": {"ru": "{0} — статус", "en": "{0} — status"},
     "query.placeholder": {"ru": "Запрос: .Status == \"Todo\" && .Field.Estimate > 3 | sort -.Updated", "en": "Query: .Status == \"Todo\" && .Field.Estimate > 3 | sort -.Updated"},

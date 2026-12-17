@@ -996,6 +996,162 @@ public sealed class TaskerDaemonClientTests
     }
 
     [Fact]
+    public async Task Workspace_changes_subscription_posts_graphql_maps_sse_changes_and_completes()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("1750d8ab-a5e2-4dd2-8cbd-1c084ef00880");
+        var sse =
+            ": connected\n\n" +
+            $"event: next\ndata: {{\"data\":{{\"workspaceChanges\":{{\"entity\":\"task\",\"projectId\":\"{projectId:D}\",\"id\":\"{taskId:D}\",\"author\":{{\"key\":\"local\",\"name\":\"Alice\"}}}}}}}}\n\n" +
+            "event: next\ndata: {\"data\":{\"workspaceChanges\":{\"entity\":\"unknown\",\"projectId\":null,\"id\":null,\"author\":null}}}\n\n" +
+            "event: complete\ndata:\n\n";
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("POST", method);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+            };
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var events = new List<TaskerLiveEvent>();
+        await foreach (var liveEvent in client.WatchWorkspaceChangesAsync("TaskerNew"))
+        {
+            events.Add(liveEvent);
+        }
+
+        Assert.Equal(3, events.Count);
+        Assert.Equal(TaskerLiveEventKind.Connected, events[0].Kind);
+        Assert.Equal(TaskerLiveEventKind.Change, events[1].Kind);
+        var change = events[1].Change!;
+        Assert.Equal("task", change.Entity);
+        Assert.Equal(projectId, change.ProjectId);
+        Assert.Equal(taskId, change.Id);
+        Assert.Equal("local", change.Author!.Key);
+        Assert.Equal("Alice", change.Author.Name);
+        Assert.Equal("unknown", events[2].Change!.Entity);
+        Assert.Null(events[2].Change!.ProjectId);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("POST", request.Method);
+        Assert.Equal("/w/TaskerNew/api/graphql", request.Path);
+        Assert.Equal("text/event-stream", request.Accept);
+        using var body = JsonDocument.Parse(request.Body!);
+        var query = body.RootElement.GetProperty("query").GetString();
+        Assert.Contains("subscription WorkspaceChanges", query);
+        Assert.Contains("workspaceChanges", query);
+        Assert.Contains("entity", query);
+        Assert.Contains("projectId", query);
+        Assert.Contains("author", query);
+    }
+
+    [Fact]
+    public async Task Workspace_changes_subscription_rejects_non_event_stream_response()
+    {
+        var handler = new StubHandler((_, _) => JsonResponse("""{"data":{"workspaceChanges":{}}}"""));
+        await using var client = CreateClient(handler, "token");
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(async () =>
+        {
+            await foreach (var _ in client.WatchWorkspaceChangesAsync("TaskerNew"))
+            {
+            }
+        });
+
+        Assert.Contains("event stream", exception.Message);
+    }
+
+    [Fact]
+    public async Task First_task_page_fetches_vocabulary_and_only_one_tasks_page_with_total_count()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskRequests = new List<(int Offset, int Limit)>();
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString() ?? string.Empty;
+            var variables = document.RootElement.GetProperty("variables");
+            if (query.Contains("query Statuses", StringComparison.Ordinal))
+            {
+                return JsonResponse(
+                    """
+                    {"data":{"project":{"statuses":{"totalCount":1,"offset":0,"limit":100,"data":[{"id":"11111111-aaaa-aaaa-aaaa-111111111111","name":"Todo","color":"#2684FF","icon":""}]}}}}
+                    """);
+            }
+
+            if (query.Contains("query StatusSets", StringComparison.Ordinal))
+            {
+                return JsonResponse(
+                    """
+                    {"data":{"project":{"statusSets":{"totalCount":0,"offset":0,"limit":100,"data":[]}}}}
+                    """);
+            }
+
+            if (query.Contains("query Series", StringComparison.Ordinal))
+            {
+                return JsonResponse(
+                    """
+                    {"data":{"project":{"seriesList":{"totalCount":0,"offset":0,"limit":100,"data":[]}}}}
+                    """);
+            }
+
+            Assert.Contains("query Tasks", query);
+            taskRequests.Add((variables.GetProperty("offset").GetInt32(), variables.GetProperty("limit").GetInt32()));
+            return JsonResponse(
+                """
+                {"data":{"project":{"tasks":{"totalCount":3,"offset":0,"limit":1,"data":[
+                  {"id":"55555555-eeee-eeee-eeee-555555555555","title":"First task","description":"Details","statusId":"11111111-aaaa-aaaa-aaaa-111111111111","typeId":"77777777-1111-1111-1111-777777777777","seriesNumbers":[],"fields":[{"fieldId":"99999999-9999-9999-9999-999999999999","values":["high"]}],"updatedAt":"2026-12-17T10:20:30.000000Z"}
+                ]}}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var taskList = await client.GetTaskListFirstPageAsync("TaskerNew", projectId, 1);
+
+        Assert.Equal([(0, 1)], taskRequests);
+        Assert.Equal(3, taskList.TotalTasks);
+        Assert.True(taskList.HasMoreTasks);
+        var task = Assert.Single(taskList.Tasks);
+        Assert.Equal("First task", task.Title);
+        Assert.Equal("Details", task.Description);
+        Assert.Equal("high", Assert.Single(Assert.Single(task.Fields!).Values));
+        Assert.Single(taskList.Statuses);
+        Assert.Equal(4, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Task_page_requests_offset_and_limit_and_maps_tasks()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString() ?? string.Empty;
+            Assert.Contains("query Tasks", query);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(2, variables.GetProperty("offset").GetInt32());
+            Assert.Equal(2, variables.GetProperty("limit").GetInt32());
+            return JsonResponse(
+                """
+                {"data":{"project":{"tasks":{"totalCount":4,"offset":2,"limit":2,"data":[
+                  {"id":"66666666-ffff-ffff-ffff-666666666666","title":"Third task","description":null,"statusId":"11111111-aaaa-aaaa-aaaa-111111111111","typeId":"77777777-1111-1111-1111-777777777777","seriesNumbers":[],"fields":[],"updatedAt":"2026-12-16T08:00:00.000000Z"}
+                ]}}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var page = await client.GetTaskListPageAsync("TaskerNew", projectId, 2, 2);
+
+        Assert.Equal(4, page.TotalCount);
+        Assert.Equal(2, page.Offset);
+        Assert.Equal(2, page.Limit);
+        var task = Assert.Single(page.Tasks);
+        Assert.Equal("Third task", task.Title);
+        Assert.Null(task.Description);
+        Assert.Empty(task.Fields!);
+    }
+
+    [Fact]
     public async Task Create_task_posts_payload_and_maps_returned_task()
     {
         var projectId = Guid.NewGuid();
@@ -1712,11 +1868,18 @@ public sealed class TaskerDaemonClientTests
                 request.RequestUri!.AbsolutePath,
                 body,
                 control,
-                request.RequestUri.Query);
+                request.RequestUri.Query,
+                string.Join(",", request.Headers.Accept.Select(value => value.MediaType)));
             Requests.Add(captured);
             return _responder(captured.Method, body);
         }
     }
 
-    private sealed record CapturedRequest(string Method, string Path, string? Body, string? Control, string Query);
+    private sealed record CapturedRequest(
+        string Method,
+        string Path,
+        string? Body,
+        string? Control,
+        string Query,
+        string Accept);
 }

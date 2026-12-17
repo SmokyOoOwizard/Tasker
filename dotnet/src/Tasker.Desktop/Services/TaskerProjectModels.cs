@@ -71,7 +71,48 @@ public sealed record TaskerTaskListData(
     IReadOnlyList<TaskerStatusSummary> Statuses,
     IReadOnlyList<TaskerStatusSetSummary> StatusSets,
     IReadOnlyList<TaskerSeriesSummary> Series,
-    IReadOnlyList<TaskerTaskSummary> Tasks);
+    IReadOnlyList<TaskerTaskSummary> Tasks,
+    int? TotalCount = null)
+{
+    public int TotalTasks => TotalCount ?? Tasks.Count;
+
+    public bool HasMoreTasks => Tasks.Count < TotalTasks;
+}
+
+public sealed record TaskerTaskListPage(
+    IReadOnlyList<TaskerTaskSummary> Tasks,
+    int TotalCount,
+    int Offset,
+    int Limit);
+
+public sealed record TaskerChangeAuthor(string Key, string Name);
+
+public sealed record TaskerWorkspaceChange(
+    string Entity,
+    Guid? ProjectId,
+    Guid? Id,
+    TaskerChangeAuthor? Author);
+
+public enum TaskerLiveEventKind
+{
+    Connected,
+    Disconnected,
+    Change,
+}
+
+public sealed record TaskerLiveEvent(
+    TaskerLiveEventKind Kind,
+    TaskerWorkspaceChange? Change = null,
+    bool Reconnected = false)
+{
+    public static TaskerLiveEvent Connected(bool reconnected = false) =>
+        new(TaskerLiveEventKind.Connected, null, reconnected);
+
+    public static TaskerLiveEvent Disconnected() => new(TaskerLiveEventKind.Disconnected);
+
+    public static TaskerLiveEvent ForChange(TaskerWorkspaceChange change) =>
+        new(TaskerLiveEventKind.Change, change);
+}
 
 public sealed record TaskerTaskFieldView(
     Guid FieldId,

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Tasker.Desktop.Services;
 
 namespace Tasker.Desktop.Tests;
@@ -514,6 +515,152 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Same(admin, loadedAdmin);
     }
 
+    [Fact]
+    public async Task Task_list_loads_first_page_lazily_and_load_more_merges_next_page()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var statusId = Guid.NewGuid();
+        var first = new TaskerTaskSummary(
+            Guid.NewGuid(), "First", statusId, Guid.NewGuid(), [], DateTimeOffset.UtcNow);
+        var second = new TaskerTaskSummary(
+            Guid.NewGuid(), "Second", statusId, Guid.NewGuid(), [], DateTimeOffset.UtcNow);
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 2),
+            TaskList = (_, _) => new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [],
+                [],
+                [first],
+                2),
+            TaskListPage = (_, _) => new TaskerTaskListPage([second], 2, 1, 100),
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+
+        var snapshot = await connection.RefreshAsync(null, null);
+
+        Assert.Equal(1, fake.TaskListCalls);
+        var firstPage = snapshot.TaskList!;
+        Assert.Single(firstPage.Tasks);
+        Assert.Equal(2, firstPage.TotalTasks);
+        Assert.True(firstPage.HasMoreTasks);
+
+        var merged = await connection.LoadMoreTasksAsync("TaskerNew", TaskerProjectId);
+
+        Assert.NotNull(merged);
+        Assert.Equal([first.Id, second.Id], merged!.Tasks.Select(task => task.Id));
+        Assert.Equal(2, merged.TotalTasks);
+        Assert.False(merged.HasMoreTasks);
+        Assert.Equal(1, fake.TaskListCalls);
+        var pageCall = Assert.Single(fake.TaskPageCalls);
+        Assert.Equal((TaskerProjectId, 1, 100), (pageCall.ProjectId, pageCall.Offset, pageCall.Limit));
+
+        var again = await connection.LoadMoreTasksAsync("TaskerNew", TaskerProjectId);
+        Assert.Same(merged, again);
+        Assert.Single(fake.TaskPageCalls);
+
+        var polled = await connection.RefreshAsync(null, null);
+        Assert.Same(merged, polled.TaskList);
+        Assert.Equal(2, polled.TaskList!.Tasks.Count);
+        Assert.Equal(1, fake.TaskListCalls);
+    }
+
+    [Fact]
+    public async Task Live_watch_delegates_reconnects_with_backoff_and_invalidates_task_list_cache()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var liveAttempts = 0;
+        async IAsyncEnumerable<TaskerLiveEvent> LiveScript([EnumeratorCancellation] CancellationToken _)
+        {
+            liveAttempts++;
+            await Task.Yield();
+            yield return TaskerLiveEvent.Connected();
+        }
+
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            Live = (_, _) => LiveScript(CancellationToken.None),
+        };
+        await using var connection = new TaskerWorkspaceConnection(
+            () => info,
+            _ => fake,
+            new TaskerLiveReconnectPolicy(TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), 1));
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(1, fake.TaskListCalls);
+
+        var events = new List<TaskerLiveEvent>();
+        await foreach (var liveEvent in connection.WatchAsync("TaskerNew"))
+        {
+            events.Add(liveEvent);
+        }
+
+        Assert.Equal(2, liveAttempts);
+        Assert.Equal(
+            [TaskerLiveEventKind.Connected, TaskerLiveEventKind.Disconnected, TaskerLiveEventKind.Connected, TaskerLiveEventKind.Disconnected],
+            events.Select(item => item.Kind));
+        Assert.False(events[0].Reconnected);
+        Assert.True(events[2].Reconnected);
+
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(2, fake.TaskListCalls);
+    }
+
+    [Fact]
+    public async Task Live_change_invalidates_cached_task_list_only_for_the_changed_project()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var otherProjectId = Guid.NewGuid();
+        var changedProjectId = TaskerProjectId;
+        async IAsyncEnumerable<TaskerLiveEvent> LiveScript([EnumeratorCancellation] CancellationToken _)
+        {
+            await Task.Yield();
+            yield return TaskerLiveEvent.Connected();
+            yield return TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", changedProjectId, Guid.NewGuid(), null));
+        }
+
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            Live = (_, _) => LiveScript(CancellationToken.None),
+        };
+        await using var connection = new TaskerWorkspaceConnection(
+            () => info,
+            _ => fake,
+            TaskerLiveReconnectPolicy.Never);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(1, fake.TaskListCalls);
+
+        var currentEvents = new List<TaskerLiveEvent>();
+        await foreach (var liveEvent in connection.WatchAsync("TaskerNew"))
+        {
+            currentEvents.Add(liveEvent);
+        }
+
+        Assert.Equal(
+            [TaskerLiveEventKind.Connected, TaskerLiveEventKind.Change, TaskerLiveEventKind.Disconnected],
+            currentEvents.Select(item => item.Kind));
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(2, fake.TaskListCalls);
+
+        changedProjectId = otherProjectId;
+        await foreach (var _ in connection.WatchAsync("TaskerNew"))
+        {
+        }
+
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(2, fake.TaskListCalls);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -582,6 +729,12 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, Guid, string, bool> DeleteTask { get; init; } =
             (_, _, _, _) => throw new TaskerApiException("No delete task handler");
 
+        public Func<string, Guid, TaskerTaskListPage> TaskListPage { get; init; } =
+            (_, _) => new TaskerTaskListPage([], 0, 0, 100);
+
+        public Func<string, CancellationToken, IAsyncEnumerable<TaskerLiveEvent>> Live { get; init; } =
+            (_, _) => NoLiveEvents();
+
         public List<(string WorkspaceKey, Guid ProjectId, Guid TaskId, string Body, Guid? ParentId)> CommentAdds { get; } = [];
 
         public List<(Guid ProjectId, Guid TaskId, Guid CommentId, string Body, string Version)> CommentUpdates { get; } = [];
@@ -599,6 +752,8 @@ public sealed class TaskerWorkspaceConnectionTests
         public int ProjectsCalls { get; private set; }
 
         public int TaskListCalls { get; private set; }
+
+        public List<(string WorkspaceKey, Guid ProjectId, int Offset, int Limit)> TaskPageCalls { get; } = [];
 
         public int TaskDetailsCalls { get; private set; }
 
@@ -637,6 +792,40 @@ public sealed class TaskerWorkspaceConnectionTests
         {
             TaskListCalls++;
             return Task.FromResult(TaskList(workspaceKey, projectId));
+        }
+
+        public Task<TaskerTaskListData> GetTaskListFirstPageAsync(
+            string workspaceKey,
+            Guid projectId,
+            int limit,
+            CancellationToken cancellationToken = default)
+        {
+            TaskListCalls++;
+            return Task.FromResult(TaskList(workspaceKey, projectId));
+        }
+
+        public Task<TaskerTaskListPage> GetTaskListPageAsync(
+            string workspaceKey,
+            Guid projectId,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default)
+        {
+            TaskPageCalls.Add((workspaceKey, projectId, offset, limit));
+            return Task.FromResult(TaskListPage(workspaceKey, projectId));
+        }
+
+        public IAsyncEnumerable<TaskerLiveEvent> WatchWorkspaceChangesAsync(
+            string workspaceKey,
+            CancellationToken cancellationToken = default)
+        {
+            return Live(workspaceKey, cancellationToken);
+        }
+
+        private static async IAsyncEnumerable<TaskerLiveEvent> NoLiveEvents()
+        {
+            await Task.CompletedTask;
+            yield break;
         }
 
         public Task<TaskerTaskDetails?> GetTaskAsync(

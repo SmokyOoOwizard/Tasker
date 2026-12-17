@@ -377,6 +377,8 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskListFilterAllTypes = "taskList.filter.allTypes"
     case taskListFilterClear = "taskList.filter.clear"
     case taskListFilterActive = "taskList.filter.active"
+    case taskListPaginationLoaded = "taskList.pagination.loaded"
+    case taskListPaginationLoadMore = "taskList.pagination.loadMore"
     case taskListChangeStatus = "taskList.changeStatus"
     case taskListStatusTitle = "taskList.statusTitle"
     case queryPlaceholder = "query.placeholder"
