@@ -10489,6 +10489,28 @@
               "$ref": "#/components/schemas/TaskSeriesReferenceSnapshot"
             },
             "nullable": true
+          },
+          "typeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusName": {
+            "type": "string",
+            "nullable": true
+          },
+          "linkReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskLinkReferenceSnapshot"
+            },
+            "nullable": true
+          },
+          "fieldReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskFieldReferenceSnapshot"
+            },
+            "nullable": true
           }
         }
       },
@@ -10638,6 +10660,50 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            },
+            "nullable": true
+          }
+        }
+      },
+      "TaskFieldReferenceSnapshot": {
+        "required": [
+          "fieldId"
+        ],
+        "type": "object",
+        "properties": {
+          "fieldId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FieldType"
+              }
+            ],
+            "nullable": true
+          },
+          "required": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "multiple": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "enumId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "string"
             },
             "nullable": true
           }
@@ -10805,6 +10871,38 @@
           "targetId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "TaskLinkReferenceSnapshot": {
+        "required": [
+          "typeId",
+          "targetId"
+        ],
+        "type": "object",
+        "properties": {
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "typeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetSeriesReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSeriesReferenceSnapshot"
+            },
+            "nullable": true
           }
         }
       },

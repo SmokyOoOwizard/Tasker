@@ -4,6 +4,22 @@ public struct AgentActivitySnapshot: Decodable, Equatable, Sendable {
     public struct SeriesNumber: Decodable, Equatable, Sendable { public let seriesId: UUID; public let number: Int }
     public struct SeriesReference: Decodable, Equatable, Sendable { public let seriesId: UUID; public let number: Int; public let prefix: String? }
     public struct Link: Decodable, Equatable, Sendable { public let typeId: UUID; public let targetId: UUID }
+    public struct LinkReference: Decodable, Equatable, Sendable {
+        public let typeId: UUID
+        public let targetId: UUID
+        public let typeName: String?
+        public let targetTitle: String?
+        public let targetSeriesReferences: [SeriesReference]?
+    }
+    public struct FieldReference: Decodable, Equatable, Sendable {
+        public let fieldId: UUID
+        public let name: String?
+        public let type: String?
+        public let required: Bool?
+        public let multiple: Bool?
+        public let enumId: UUID?
+        public let texts: [String]?
+    }
     public struct Field: Decodable, Equatable, Sendable {
         public struct Own: Decodable, Equatable, Sendable {
             public let name: String
@@ -26,6 +42,10 @@ public struct AgentActivitySnapshot: Decodable, Equatable, Sendable {
     public let seriesNumbers: [SeriesNumber]?
     public let links: [Link]?
     public let seriesReferences: [SeriesReference]?
+    public let typeName: String?
+    public let statusName: String?
+    public let linkReferences: [LinkReference]?
+    public let fieldReferences: [FieldReference]?
 }
 
 public struct AgentActivityItem: Decodable, Sendable {

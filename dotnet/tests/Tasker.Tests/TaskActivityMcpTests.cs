@@ -406,4 +406,79 @@ public sealed class TaskActivityMcpTests : IDisposable
         Assert.Equal("secret title", entries[3]["after"]!["title"]!.GetValue<string>());
         Assert.DoesNotContain(task["version"]!.GetValue<string>(), activity.ToJsonString());
     }
+
+    [Fact]
+    public async Task Historical_names_are_captured_and_survive_renames()
+    {
+        await daemon.Workspace("audit-history-names", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "namesbot" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
+        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        async Task<JsonNode> Call(string tool, object args)
+        {
+            var response = await daemon.CallToolResult(key, tool, args, headers);
+            Assert.False(response.IsError, response.Text);
+            return response.Text == "deleted" ? JsonValue.Create("deleted")! : JsonNode.Parse(response.Text)!;
+        }
+        static string Id(JsonNode x) => x["id"]!.GetValue<string>();
+        static string Version(JsonNode x) => x["version"]!.GetValue<string>();
+        var todo = await Call("create_status", new { name = "Todo", color = "#112233" });
+        var doing = await Call("create_status", new { name = "Doing", color = "#445566" });
+        var set = await Call("create_status_set", new { name = "Flow", statusIds = new[] { Id(todo), Id(doing) } });
+        var bug = await Call("create_task_type", new { name = "Bug", statusSetId = Id(set) });
+        var feature = await Call("create_task_type", new { name = "Feature", statusSetId = Id(set) });
+        var level = await Call("create_enum", new { name = "Priority", values = new[] { "Low", "High" } });
+        var levelValues = level["values"]!.AsArray();
+        var low = levelValues.Single(x => x!["name"]!.GetValue<string>() == "Low")!;
+        var high = levelValues.Single(x => x!["name"]!.GetValue<string>() == "High")!;
+        var field = await Call("create_field", new { name = "Priority", type = "enum", enumId = Id(level) });
+        var series = await Call("create_series", new { name = "Visual", prefix = "VIS" });
+        var target = await Call("create_task", new { title = "Target task", typeId = Id(bug), seriesIds = new[] { Id(series) } });
+        Assert.Equal(1, target["seriesNumbers"]![0]!["number"]!.GetValue<int>());
+        var source = await Call("create_task", new { title = "Source task", typeId = Id(bug), seriesIds = new[] { Id(series) },
+            fields = new { values = new[] { new { fieldId = Id(field), values = new[] { "High" } } } } });
+        Assert.Equal(2, source["seriesNumbers"]![0]!["number"]!.GetValue<int>());
+        var sourceId = Id(source);
+        await Call("link_tasks", new { taskId = sourceId, link = "relates to", otherTaskId = Id(target) });
+        source = await Call("get_task", new { taskId = sourceId });
+        target = await Call("get_task", new { taskId = Id(target) });
+        await Call("update_task", new { taskId = sourceId, version = Version(source), typeId = Id(feature), statusId = Id(doing),
+            fields = new { values = new[] { new { fieldId = Id(field), values = new[] { "Low" } } } } });
+        // Rename everything after the events: snapshots must keep the names observed at capture time.
+        await Call("update_task", new { taskId = Id(target), version = Version(target), title = "Renamed target" });
+        await Call("update_series", new { seriesId = Id(series), version = Version(series), prefix = "NEW" });
+        await Call("update_field", new { fieldId = Id(field), version = Version(field), name = "Urgency" });
+        await Call("update_enum", new { enumId = Id(level), version = Version(level), values = new object[] { new { id = Id(low), name = "Urgent" }, new { id = Id(high), name = "High" } } });
+        await Call("update_status", new { statusId = Id(doing), version = Version(doing), name = "Finished" });
+        await Call("update_task_type", new { taskTypeId = Id(feature), version = Version(feature), name = "Epic" });
+        var rows = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agent + "/activity?limit=100"))!.AsArray();
+        var entries = rows.Select(x => x!["entry"]!).ToArray();
+        var linkEntry = entries.Single(x => x["tool"]?.GetValue<string>() == "link_tasks" && x["taskId"]?.GetValue<string>() == sourceId);
+        var linkRef = Assert.Single(linkEntry["after"]!["linkReferences"]!.AsArray())!;
+        Assert.Equal("relates to", linkRef["typeName"]!.GetValue<string>());
+        Assert.Equal("Target task", linkRef["targetTitle"]!.GetValue<string>());
+        Assert.Contains(linkRef["targetSeriesReferences"]!.AsArray(), x => x!["prefix"]!.GetValue<string>() == "VIS" && x["number"]!.GetValue<int>() == 1);
+        var updateEntry = entries.Single(x => x["tool"]?.GetValue<string>() == "update_task" && x["taskId"]?.GetValue<string>() == sourceId);
+        Assert.Equal("Bug", updateEntry["before"]!["typeName"]!.GetValue<string>());
+        Assert.Equal("Todo", updateEntry["before"]!["statusName"]!.GetValue<string>());
+        Assert.Equal("Feature", updateEntry["after"]!["typeName"]!.GetValue<string>());
+        Assert.Equal("Doing", updateEntry["after"]!["statusName"]!.GetValue<string>());
+        var beforeField = Assert.Single(updateEntry["before"]!["fieldReferences"]!.AsArray(), x => x!["fieldId"]!.GetValue<string>() == Id(field))!;
+        var afterField = Assert.Single(updateEntry["after"]!["fieldReferences"]!.AsArray(), x => x!["fieldId"]!.GetValue<string>() == Id(field))!;
+        Assert.Equal("Priority", beforeField["name"]!.GetValue<string>());
+        Assert.Equal("enum", beforeField["type"]!.GetValue<string>());
+        Assert.Equal(new[] { "High" }, beforeField["texts"]!.AsArray().Select(x => x!.GetValue<string>()).ToArray());
+        Assert.Equal("Priority", afterField["name"]!.GetValue<string>());
+        Assert.Equal(new[] { "Low" }, afterField["texts"]!.AsArray().Select(x => x!.GetValue<string>()).ToArray());
+        Assert.Contains(updateEntry["after"]!["seriesReferences"]!.AsArray(), x => x!["prefix"]!.GetValue<string>() == "VIS" && x["number"]!.GetValue<int>() == 2);
+        var keptLink = Assert.Single(updateEntry["after"]!["linkReferences"]!.AsArray())!;
+        Assert.Equal("relates to", keptLink["typeName"]!.GetValue<string>());
+        Assert.Equal("Target task", keptLink["targetTitle"]!.GetValue<string>());
+        Assert.Contains(keptLink["targetSeriesReferences"]!.AsArray(), x => x!["prefix"]!.GetValue<string>() == "VIS" && x["number"]!.GetValue<int>() == 1);
+    }
 }

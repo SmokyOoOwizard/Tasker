@@ -395,17 +395,102 @@ internal static class TaskActivityAudit
     // Never resolve these references at read time: prefixes can be renamed or deleted.
     private static async Task<TaskContentSnapshot> CaptureReferences(IServiceProvider services, TaskContentSnapshot snapshot, CancellationToken ct)
     {
-        var numbers = snapshot.SeriesNumbers ?? [];
-        var references = new List<TaskSeriesReferenceSnapshot>(numbers.Count);
-        foreach (var number in numbers)
+        var project = snapshot.ProjectId;
+        var references = await ResolveSeries(services, project, snapshot.SeriesNumbers, ct);
+        string? typeName = null;
+        if (snapshot.TypeId is { } typeId)
+        {
+            try { typeName = (await services.GetRequiredService<ITaskTypeStorage>().GetById(project, typeId, ct))?.Name; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { /* A missing or unreadable entity must not erase the rest of the snapshot. */ }
+        }
+        string? statusName = null;
+        if (snapshot.StatusId is { } statusId)
+        {
+            try { statusName = (await services.GetRequiredService<IStatusStorage>().GetById(project, statusId, ct))?.Name; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { }
+        }
+        var linkReferences = new List<TaskLinkReferenceSnapshot>();
+        foreach (var link in snapshot.Links ?? [])
+        {
+            string? linkName = null;
+            try
+            {
+                var linkType = await services.GetRequiredService<ILinkTypeStorage>().GetById(project, link.TypeId, ct);
+                linkName = string.IsNullOrWhiteSpace(linkType?.OutwardName) ? linkType?.Name : linkType?.OutwardName;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { }
+            string? targetTitle = null;
+            List<TaskSeriesReferenceSnapshot>? targetReferences = null;
+            try
+            {
+                if (await services.GetRequiredService<ITaskStorage>().GetById(project, link.TargetId, ct) is { } target)
+                {
+                    targetTitle = target.Title;
+                    targetReferences = await ResolveSeries(services, project, target.SeriesNumbers, ct);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { }
+            linkReferences.Add(new(link.TypeId, link.TargetId, linkName, targetTitle, targetReferences));
+        }
+        var fieldReferences = new List<TaskFieldReferenceSnapshot>(snapshot.Fields.Count);
+        foreach (var field in snapshot.Fields)
+        {
+            string? name = field.Own?.Name;
+            FieldType? type = field.Own?.Type;
+            bool? required = field.Own?.Required;
+            bool? multiple = field.Own?.Multiple;
+            Guid? enumId = field.Own?.EnumId;
+            if (field.Own == null)
+            {
+                try
+                {
+                    if (await services.GetRequiredService<IFieldStorage>().GetById(project, field.FieldId, ct) is { } definition)
+                    {
+                        name = definition.Name;
+                        type = definition.Type;
+                        multiple = definition.Multiple;
+                        enumId = definition.EnumId;
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { }
+            }
+            IReadOnlyList<string> texts = field.Values;
+            if (type == FieldType.Enum && enumId is { } enumValueId)
+            {
+                try
+                {
+                    if (await services.GetRequiredService<IFieldEnumStorage>().GetById(project, enumValueId, ct) is { } values)
+                    {
+                        var names = values.Values.GroupBy(x => x.Id).ToDictionary(x => x.Key, x => x.First().Name);
+                        texts = field.Values.Select(value => Guid.TryParse(value, out var id) && names.TryGetValue(id, out var label) ? label : value).ToArray();
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { }
+            }
+            fieldReferences.Add(new(field.FieldId, name, type, required, multiple, enumId, texts.ToArray()));
+        }
+        return snapshot with { SeriesReferences = references, TypeName = typeName, StatusName = statusName,
+            LinkReferences = linkReferences, FieldReferences = fieldReferences };
+    }
+
+    private static async Task<List<TaskSeriesReferenceSnapshot>> ResolveSeries(IServiceProvider services, Guid project, IReadOnlyList<TaskSeriesNumber>? numbers, CancellationToken ct)
+    {
+        var references = new List<TaskSeriesReferenceSnapshot>(numbers?.Count ?? 0);
+        foreach (var number in numbers ?? [])
         {
             string? prefix = null;
-            try { prefix = (await services.GetRequiredService<ISeriesStorage>().GetById(snapshot.ProjectId, number.SeriesId, ct))?.Prefix; }
+            try { prefix = (await services.GetRequiredService<ISeriesStorage>().GetById(project, number.SeriesId, ct))?.Prefix; }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { /* A missing or unreadable series must not erase the rest of the snapshot. */ }
             references.Add(new(number.SeriesId, number.Number, prefix));
         }
-        return snapshot with { SeriesReferences = references };
+        return references;
     }
 
     private static TaskContentSnapshot? ResultSnapshot(CallToolResult result, Guid? project, Guid? task)

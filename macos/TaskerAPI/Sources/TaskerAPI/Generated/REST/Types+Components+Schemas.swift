@@ -3047,6 +3047,14 @@ extension Components {
             public var links: [Components.Schemas.TaskLink]?
             /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/seriesReferences`.
             public var seriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/typeName`.
+            public var typeName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/statusName`.
+            public var statusName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/linkReferences`.
+            public var linkReferences: [Components.Schemas.TaskLinkReferenceSnapshot]?
+            /// - Remark: Generated from `#/components/schemas/TaskContentSnapshot/fieldReferences`.
+            public var fieldReferences: [Components.Schemas.TaskFieldReferenceSnapshot]?
             /// Creates a new `TaskContentSnapshot`.
             ///
             /// - Parameters:
@@ -3060,6 +3068,10 @@ extension Components {
             ///   - seriesNumbers:
             ///   - links:
             ///   - seriesReferences:
+            ///   - typeName:
+            ///   - statusName:
+            ///   - linkReferences:
+            ///   - fieldReferences:
             public init(
                 projectId: Swift.String,
                 taskId: Swift.String,
@@ -3070,7 +3082,11 @@ extension Components {
                 statusId: Swift.String? = nil,
                 seriesNumbers: [Components.Schemas.TaskSeriesNumber]? = nil,
                 links: [Components.Schemas.TaskLink]? = nil,
-                seriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]? = nil
+                seriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]? = nil,
+                typeName: Swift.String? = nil,
+                statusName: Swift.String? = nil,
+                linkReferences: [Components.Schemas.TaskLinkReferenceSnapshot]? = nil,
+                fieldReferences: [Components.Schemas.TaskFieldReferenceSnapshot]? = nil
             ) {
                 self.projectId = projectId
                 self.taskId = taskId
@@ -3082,6 +3098,10 @@ extension Components {
                 self.seriesNumbers = seriesNumbers
                 self.links = links
                 self.seriesReferences = seriesReferences
+                self.typeName = typeName
+                self.statusName = statusName
+                self.linkReferences = linkReferences
+                self.fieldReferences = fieldReferences
             }
             public enum CodingKeys: String, CodingKey {
                 case projectId
@@ -3094,6 +3114,10 @@ extension Components {
                 case seriesNumbers
                 case links
                 case seriesReferences
+                case typeName
+                case statusName
+                case linkReferences
+                case fieldReferences
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskDetails`.
@@ -3277,6 +3301,77 @@ extension Components {
                 case addFields
                 case newOwnFields
                 case removeFields
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot`.
+        public struct TaskFieldReferenceSnapshot: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/fieldId`.
+            public var fieldId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/type`.
+            public struct _TypePayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/type/value1`.
+                public var value1: Components.Schemas.FieldType
+                /// Creates a new `_TypePayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                public init(value1: Components.Schemas.FieldType) {
+                    self.value1 = value1
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeToSingleValueContainer(self.value1)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/type`.
+            public var _type: Components.Schemas.TaskFieldReferenceSnapshot._TypePayload?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/required`.
+            public var required: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/multiple`.
+            public var multiple: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/enumId`.
+            public var enumId: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskFieldReferenceSnapshot/texts`.
+            public var texts: [Swift.String]?
+            /// Creates a new `TaskFieldReferenceSnapshot`.
+            ///
+            /// - Parameters:
+            ///   - fieldId:
+            ///   - name:
+            ///   - _type:
+            ///   - required:
+            ///   - multiple:
+            ///   - enumId:
+            ///   - texts:
+            public init(
+                fieldId: Swift.String,
+                name: Swift.String? = nil,
+                _type: Components.Schemas.TaskFieldReferenceSnapshot._TypePayload? = nil,
+                required: Swift.Bool? = nil,
+                multiple: Swift.Bool? = nil,
+                enumId: Swift.String? = nil,
+                texts: [Swift.String]? = nil
+            ) {
+                self.fieldId = fieldId
+                self.name = name
+                self._type = _type
+                self.required = required
+                self.multiple = multiple
+                self.enumId = enumId
+                self.texts = texts
+            }
+            public enum CodingKeys: String, CodingKey {
+                case fieldId
+                case name
+                case _type = "type"
+                case required
+                case multiple
+                case enumId
+                case texts
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskFieldSource`.
@@ -3477,6 +3572,47 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case typeId
                 case targetId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot`.
+        public struct TaskLinkReferenceSnapshot: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/typeId`.
+            public var typeId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/targetId`.
+            public var targetId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/typeName`.
+            public var typeName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/targetTitle`.
+            public var targetTitle: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskLinkReferenceSnapshot/targetSeriesReferences`.
+            public var targetSeriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]?
+            /// Creates a new `TaskLinkReferenceSnapshot`.
+            ///
+            /// - Parameters:
+            ///   - typeId:
+            ///   - targetId:
+            ///   - typeName:
+            ///   - targetTitle:
+            ///   - targetSeriesReferences:
+            public init(
+                typeId: Swift.String,
+                targetId: Swift.String,
+                typeName: Swift.String? = nil,
+                targetTitle: Swift.String? = nil,
+                targetSeriesReferences: [Components.Schemas.TaskSeriesReferenceSnapshot]? = nil
+            ) {
+                self.typeId = typeId
+                self.targetId = targetId
+                self.typeName = typeName
+                self.targetTitle = targetTitle
+                self.targetSeriesReferences = targetSeriesReferences
+            }
+            public enum CodingKeys: String, CodingKey {
+                case typeId
+                case targetId
+                case typeName
+                case targetTitle
+                case targetSeriesReferences
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskLinkView`.

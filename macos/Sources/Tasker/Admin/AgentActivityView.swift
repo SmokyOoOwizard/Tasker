@@ -1,6 +1,15 @@
 import SwiftUI
 import TaskerAPI
 
+private func taskReferenceLabel(title: String?, references: [AgentActivitySnapshot.SeriesReference]?) -> String? {
+    var pieces = (references ?? []).compactMap { reference -> String? in
+        guard let prefix = reference.prefix, !prefix.isEmpty else { return nil }
+        return "\(prefix)-\(reference.number)"
+    }
+    if let title, !title.isEmpty { pieces.append(title) }
+    return pieces.isEmpty ? nil : pieces.joined(separator: " · ")
+}
+
 struct AgentActivitySection: View {
     let agent: AdminAgent
     let showAll: (AdminAgent, AgentActivityModel) -> Void
@@ -21,7 +30,7 @@ struct AgentActivitySection: View {
                     Text(l.string(.agentActivityTitle)).fontWeight(.medium)
                     Spacer(minLength: 0)
                 }.padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
+            }.buttonStyle(.plain).accessibilityValue(Text(l.string(expanded ? .agentActivityExpanded : .agentActivityCollapsed)))
             if expanded {
                 VStack(alignment: .leading, spacing: 8) {
                     ActivityContent(model: model, recent: true)
@@ -92,12 +101,7 @@ private struct ActivityEventRow: View {
     }
     private var taskLabel: String? {
         let snapshot = event.after ?? event.before
-        var pieces = (snapshot?.seriesReferences ?? []).compactMap { reference -> String? in
-            guard let prefix = reference.prefix, !prefix.isEmpty else { return nil }
-            return "\(prefix)-\(reference.number)"
-        }
-        if let title = snapshot?.title ?? event.taskTitle { pieces.append(title) }
-        return pieces.isEmpty ? nil : pieces.joined(separator: " · ")
+        return taskReferenceLabel(title: snapshot?.title ?? event.taskTitle, references: snapshot?.seriesReferences)
     }
     private var metadata: String {
         var parts: [String] = []
@@ -127,7 +131,7 @@ private struct ActivityEventRow: View {
 
                     }
                 }.padding(8).frame(maxWidth: .infinity, minHeight: 45, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
+            }.buttonStyle(.plain).accessibilityValue(Text(l.string(expanded ? .agentActivityExpanded : .agentActivityCollapsed)))
             if expanded {
                 if let project = event.project, let task = event.task, event.operation != "delete" {
                     Button(taskLabel ?? l.string(.webActivityOpenTask)) { openTask(project: project, task: task) }
@@ -168,13 +172,9 @@ private struct ActivityComparison: View {
     let event: AgentActivityEvent
     @Environment(\.localizer) private var l
     private struct Row: Identifiable { let id: String; let label: String; let before: String; let after: String }
-    private func fieldValue(_ field: AgentActivitySnapshot.Field?) -> String {
+    private func fieldValue(_ field: AgentActivitySnapshot.Field?, reference: AgentActivitySnapshot.FieldReference?) -> String {
         guard let field else { return "—" }
-        var parts = field.values
-        if let own = field.own {
-            parts.append("\(field.fieldId.uuidString.lowercased()) · \(own.name) · \(own.type) · \(own.required) · \(own.multiple) · \(own.enumId?.uuidString.lowercased() ?? "—")")
-        }
-        return parts.joined(separator: "\n")
+        return (reference?.texts ?? field.values).joined(separator: "\n")
     }
     private var rows: [Row] {
         let before = event.before, after = event.after
@@ -195,16 +195,53 @@ private struct ActivityComparison: View {
         add("comment", l.string(.taskDetailComments), event.commentBefore, event.commentAfter)
         add("title", l.string(.agentActivitySnapshotTitle), before?.title, after?.title)
         add("description", l.string(.agentActivityDescription), before?.description, after?.description)
-        add("type", l.string(.agentActivityType), before?.typeId?.uuidString.lowercased(), after?.typeId?.uuidString.lowercased())
-        add("status", l.string(.agentActivityStatus), before?.statusId?.uuidString.lowercased(), after?.statusId?.uuidString.lowercased())
-        add("series", l.string(.agentActivitySeries), before?.seriesNumbers.map { $0.isEmpty ? "[]" : $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") }, after?.seriesNumbers.map { $0.isEmpty ? "[]" : $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") })
-        add("links", l.string(.agentActivityLinks), before?.links.map { $0.isEmpty ? "[]" : $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") }, after?.links.map { $0.isEmpty ? "[]" : $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") })
+        add("type", l.string(.agentActivityType), nameOrID(before?.typeName, before?.typeId), nameOrID(after?.typeName, after?.typeId))
+        add("status", l.string(.agentActivityStatus), nameOrID(before?.statusName, before?.statusId), nameOrID(after?.statusName, after?.statusId))
+        let none = l.string(.agentActivityNone)
+        add("series", l.string(.agentActivitySeries), seriesText(before, none: none), seriesText(after, none: none))
+        add("links", l.string(.agentActivityLinks), linkText(before, none: none), linkText(after, none: none))
         let ids = Set((before?.fields ?? []).map(\.fieldId) + (after?.fields ?? []).map(\.fieldId)).sorted { $0.uuidString < $1.uuidString }
         for id in ids {
             let a = before?.fields.first { $0.fieldId == id }, b = after?.fields.first { $0.fieldId == id }
-            result.append(Row(id: id.uuidString, label: b?.own?.name ?? a?.own?.name ?? id.uuidString.lowercased(), before: fieldValue(a), after: fieldValue(b)))
+            let refA = before?.fieldReferences?.first { $0.fieldId == id }
+            let refB = after?.fieldReferences?.first { $0.fieldId == id }
+            let label = [refB?.name, refA?.name, b?.own?.name, a?.own?.name].compactMap { $0 }.first { !$0.isEmpty } ?? id.uuidString.lowercased()
+            result.append(Row(id: id.uuidString, label: label, before: fieldValue(a, reference: refA), after: fieldValue(b, reference: refB)))
         }
         return result
+    }
+    private func nameOrID(_ name: String?, _ id: UUID?) -> String? {
+        if let name, !name.isEmpty { return name }
+        return id?.uuidString.lowercased()
+    }
+    private func seriesText(_ snapshot: AgentActivitySnapshot?, none: String) -> String? {
+        if let references = snapshot?.seriesReferences {
+            if references.isEmpty { return none }
+            return references.map { reference in
+                if let prefix = reference.prefix, !prefix.isEmpty { return "\(prefix)-\(reference.number)" }
+                return "#\(reference.number)"
+            }.joined(separator: "\n")
+        }
+        if let numbers = snapshot?.seriesNumbers {
+            if numbers.isEmpty { return none }
+            return numbers.map { "#\($0.number)" }.joined(separator: "\n")
+        }
+        return nil
+    }
+    private func linkText(_ snapshot: AgentActivitySnapshot?, none: String) -> String? {
+        if let references = snapshot?.linkReferences {
+            if references.isEmpty { return none }
+            return references.map { reference in
+                let type = nameOrID(reference.typeName, reference.typeId) ?? reference.typeId.uuidString.lowercased()
+                let target = taskReferenceLabel(title: reference.targetTitle, references: reference.targetSeriesReferences) ?? reference.targetId.uuidString.lowercased()
+                return "\(type) → \(target)"
+            }.joined(separator: "\n")
+        }
+        if let links = snapshot?.links {
+            if links.isEmpty { return none }
+            return links.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n")
+        }
+        return nil
     }
     private func entityValue(_ value: JSONValue?) -> String? {
         guard let value else { return nil }
