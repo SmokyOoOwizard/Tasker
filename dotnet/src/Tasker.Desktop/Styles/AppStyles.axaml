@@ -414,4 +414,76 @@
   <Style Selector="TextBox.comment-input:focus">
     <Setter Property="Background" Value="Transparent" />
   </Style>
+
+  <Style Selector="Button.board-tab">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.board-tab:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="Button.board-tab.selected">
+    <Setter Property="Background" Value="{DynamicResource DesignAccbgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="Button.board-tab.selected:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignAccbgBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+
+  <Style Selector="Border.board-column">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusDialog}" />
+    <Setter Property="MinHeight" Value="180" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.board-query-chip">
+    <Setter Property="Background" Value="{DynamicResource DesignAccbgBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusTag}" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.board-card">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
+    <Setter Property="Padding" Value="11,10" />
+    <Setter Property="Margin" Value="0,0,0,8" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.board-card:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="Button.board-card:pressed">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+
+  <Style Selector="Button.board-retry">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.board-retry:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
 </Styles>

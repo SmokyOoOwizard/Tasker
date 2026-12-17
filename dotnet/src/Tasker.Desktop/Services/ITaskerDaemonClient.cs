@@ -18,6 +18,12 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         Guid projectId,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerBoardData?> GetBoardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskDetails?> GetTaskAsync(
         string workspaceKey,
         Guid projectId,

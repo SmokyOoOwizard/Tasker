@@ -13,6 +13,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly LocalizationService _localization;
     private readonly ITaskerWorkspaceSource? _workspaceSource;
     private readonly ITaskerTaskDetailSource? _taskDetailSource;
+    private readonly ITaskerBoardSource? _boardSource;
     private readonly IExternalLinkOpener _externalLinkOpener;
     private readonly string? _systemCulture;
     private readonly TimeSpan _pollInterval;
@@ -27,6 +28,7 @@ public partial class MainWindowViewModel : ObservableObject
     private IReadOnlyList<TaskListRow> _taskListRows = [];
     private Guid? _selectedTaskId;
     private Guid? _taskCardProjectId;
+    private AppSection _taskCardOriginSection = AppSection.Tasks;
     private readonly List<Guid> _taskHistory = [];
     private TaskerTaskDetails? _selectedTask;
     private CancellationTokenSource? _taskCardCts;
@@ -63,6 +65,17 @@ public partial class MainWindowViewModel : ObservableObject
     private string _commentEditDraft = string.Empty;
     private readonly Dictionary<string, string> _commentDrafts = new(StringComparer.Ordinal);
     private CancellationTokenSource? _commentsCts;
+    private CancellationTokenSource? _boardCts;
+    private string? _boardWorkspaceKey;
+    private Guid? _boardProjectId;
+    private Guid? _selectedBoardId;
+    private IReadOnlyList<BoardChoiceItem> _boardChoices = [];
+    private IReadOnlyList<BoardColumnItem> _boardColumns = [];
+    private TaskerBoardData? _boardData;
+    private string _boardName = string.Empty;
+    private string _boardCardsCountText = string.Empty;
+    private string _boardError = string.Empty;
+    private BoardPhase _boardPhase = BoardPhase.Idle;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -103,6 +116,7 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(CanChangeTaskStatus),
         nameof(TaskCardActionMessage),
         nameof(HasTaskCardActionMessage),
+        nameof(IsBoardScreenVisible),
         nameof(TaskStatusOptions),
         nameof(TaskCardRetryLabel),
         nameof(CanRetryTask),
@@ -166,6 +180,35 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(CommentEditDraft),
     ];
 
+    private static readonly string[] BoardPropertyNames =
+    [
+        nameof(BoardChoices),
+        nameof(HasBoardChoices),
+        nameof(SelectedBoardId),
+        nameof(BoardName),
+        nameof(BoardColumns),
+        nameof(BoardCardsCountText),
+        nameof(BoardLoadingText),
+        nameof(BoardEmptyText),
+        nameof(BoardRetryLabel),
+        nameof(IsBoardLoading),
+        nameof(IsBoardReady),
+        nameof(IsBoardEmpty),
+        nameof(IsBoardError),
+        nameof(BoardErrorText),
+        nameof(IsBoardScreenVisible),
+        nameof(HasBoards),
+    ];
+
+    private enum BoardPhase
+    {
+        Idle,
+        Loading,
+        Ready,
+        Empty,
+        Error,
+    }
+
     [ObservableProperty]
     private AppSection _selectedSection;
 
@@ -187,13 +230,17 @@ public partial class MainWindowViewModel : ObservableObject
         string? requestedWorkspacePath = null,
         TimeSpan? pollInterval = null,
         ITaskerTaskDetailSource? taskDetailSource = null,
-        IExternalLinkOpener? externalLinkOpener = null)
+        IExternalLinkOpener? externalLinkOpener = null,
+        ITaskerBoardSource? boardSource = null)
     {
         _store = store;
         _workspaceName = workspaceName;
         _systemCulture = systemCulture;
         _workspaceSource = workspaceSource;
         _taskDetailSource = taskDetailSource;
+        _boardSource = boardSource ??
+            taskDetailSource as ITaskerBoardSource ??
+            workspaceSource as ITaskerBoardSource;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
@@ -228,6 +275,45 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool HasBoards => Boards.Count > 0;
 
+    public IReadOnlyList<BoardChoiceItem> BoardChoices => _boardChoices;
+
+    public bool HasBoardChoices => _boardChoices.Count > 0;
+
+    public Guid? SelectedBoardId => _selectedBoardId;
+
+    public string BoardName => _boardName;
+
+    public IReadOnlyList<BoardColumnItem> BoardColumns => _boardColumns;
+
+    public string BoardCardsCountText => _boardCardsCountText;
+
+    public bool IsBoardLoading => _boardPhase == BoardPhase.Loading;
+
+    public bool IsBoardReady => _boardPhase == BoardPhase.Ready;
+
+    public bool IsBoardEmpty => _boardPhase == BoardPhase.Empty;
+
+    public bool IsBoardError => _boardPhase == BoardPhase.Error;
+
+    public string BoardErrorText => _boardError;
+
+    public string BoardLoadingText => T(L10nKeys.BoardLoading);
+
+    public string BoardEmptyText => T(L10nKeys.BoardNoBoards);
+
+    public string BoardRetryLabel => T(L10nKeys.TaskListRetry);
+
+    public bool IsBoardScreenVisible =>
+        SelectedSection == AppSection.Boards &&
+        !IsTaskCardOpen &&
+        _snapshot is
+        {
+            State: TaskerDaemonState.Running,
+            WorkspaceKey: not null,
+            SelectedProject: not null,
+        } snapshot &&
+        string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase);
+
     public bool HasProjects => Projects.Count > 0;
 
     public IReadOnlyList<TaskListRow> TaskListRows => _taskListRows;
@@ -237,7 +323,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool IsTaskCardOpen => _selectedTaskId is not null;
 
-    public bool IsTaskCardVisible => SelectedSection == AppSection.Tasks && IsTaskCardOpen;
+    public bool IsTaskCardVisible =>
+        SelectedSection == _taskCardOriginSection && IsTaskCardOpen;
 
     public bool IsTaskCardReady =>
         IsTaskCardVisible && !_taskCardLoading && _taskCardError is null && _selectedTask is not null;
@@ -686,6 +773,7 @@ public partial class MainWindowViewModel : ObservableObject
                 _preferredProjectId,
                 cancellationToken);
             ApplySnapshot(snapshot);
+            await RefreshBoardForCurrentProjectAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -710,6 +798,7 @@ public partial class MainWindowViewModel : ObservableObject
     public async ValueTask DisposeAsync()
     {
         CancelTaskCardRequest();
+        CancelBoardRequest();
         var cts = _pollCts;
         var poll = _pollTask;
         _pollCts = null;
@@ -776,9 +865,45 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (row.TaskId is Guid taskId)
         {
+            _taskCardOriginSection = SelectedSection == AppSection.Boards
+                ? AppSection.Boards
+                : AppSection.Tasks;
             _taskHistory.Clear();
             await LoadTaskCardAsync(taskId);
         }
+    }
+
+    [RelayCommand]
+    private async Task SelectBoardAsync(Guid boardId)
+    {
+        if (_snapshot?.SelectedProject?.Boards.Any(board => board.Id == boardId) != true)
+        {
+            return;
+        }
+
+        _selectedBoardId = boardId;
+        RebuildBoardChoices();
+        NotifyBoardChanged();
+        await RefreshBoardForCurrentProjectAsync();
+    }
+
+    [RelayCommand]
+    private async Task RetryBoardAsync()
+    {
+        await RefreshBoardForCurrentProjectAsync();
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task OpenBoardTaskAsync(Guid taskId)
+    {
+        if (taskId == Guid.Empty)
+        {
+            return;
+        }
+
+        _taskCardOriginSection = AppSection.Boards;
+        _taskHistory.Clear();
+        await LoadTaskCardAsync(taskId);
     }
 
     [RelayCommand]
@@ -1503,9 +1628,22 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnSelectedSectionChanged(AppSection value)
     {
-        if (value != AppSection.Tasks && IsTaskCardOpen)
+        if (IsTaskCardOpen && value != _taskCardOriginSection)
         {
             CloseTaskInternal();
+        }
+
+        if (value == AppSection.Boards)
+        {
+            _ = RefreshBoardForCurrentProjectAsync();
+        }
+        else
+        {
+            CancelBoardRequest();
+            if (_boardPhase == BoardPhase.Loading)
+            {
+                _boardPhase = BoardPhase.Idle;
+            }
         }
 
         SaveSettings();
@@ -1515,8 +1653,10 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsAdminSelected));
         OnPropertyChanged(nameof(CurrentBreadcrumbTitle));
         OnPropertyChanged(nameof(IsTaskListVisible));
+        OnPropertyChanged(nameof(IsTaskCardVisible));
         OnPropertyChanged(nameof(ContentMessage));
         OnPropertyChanged(nameof(HasContentMessage));
+        NotifyBoardChanged();
     }
 
     partial void OnSelectedThemeChanged(AppTheme value)
@@ -1574,6 +1714,57 @@ public partial class MainWindowViewModel : ObservableObject
             CloseTaskInternal();
         }
 
+        var boardSnapshotValid = snapshot.State == TaskerDaemonState.Running &&
+            snapshot.WorkspaceKey is not null &&
+            snapshot.SelectedProject is not null &&
+            string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase);
+        if (!boardSnapshotValid)
+        {
+            CancelBoardRequest();
+            _boardWorkspaceKey = null;
+            _boardProjectId = null;
+            _selectedBoardId = null;
+            _boardChoices = [];
+            _boardColumns = [];
+            _boardData = null;
+            _boardName = string.Empty;
+            _boardCardsCountText = string.Empty;
+            _boardError = string.Empty;
+            _boardPhase = BoardPhase.Idle;
+        }
+        else
+        {
+            var boardProject = snapshot.SelectedProject!;
+            var boardWorkspaceKey = snapshot.WorkspaceKey!;
+            var boardContextChanged = _boardProjectId != boardProject.Id ||
+                !string.Equals(_boardWorkspaceKey, boardWorkspaceKey, StringComparison.Ordinal);
+            if (boardContextChanged)
+            {
+                CancelBoardRequest();
+                _boardProjectId = boardProject.Id;
+                _boardWorkspaceKey = boardWorkspaceKey;
+                _selectedBoardId = null;
+                _boardColumns = [];
+                _boardData = null;
+                _boardName = string.Empty;
+                _boardCardsCountText = string.Empty;
+                _boardError = string.Empty;
+                _boardPhase = BoardPhase.Idle;
+            }
+
+            var boardSelectionChanged = RebuildBoardChoices();
+            if (boardSelectionChanged)
+            {
+                CancelBoardRequest();
+                _boardColumns = [];
+                _boardData = null;
+                _boardName = string.Empty;
+                _boardCardsCountText = string.Empty;
+                _boardError = string.Empty;
+                _boardPhase = BoardPhase.Idle;
+            }
+        }
+
         var taskRowsChanged = RebuildTaskListRows();
         var settingsChanged = false;
         if (snapshot.WorkspacePath is not null && !PathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
@@ -1628,6 +1819,270 @@ public partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(HasWorkspace));
             OnPropertyChanged(nameof(WindowTitle));
             OnPropertyChanged(nameof(WorkspaceTabTitle));
+        }
+
+        NotifyBoardChanged();
+    }
+
+    private bool CanRefreshBoard =>
+        SelectedSection == AppSection.Boards &&
+        _snapshot is
+        {
+            State: TaskerDaemonState.Running,
+            WorkspaceKey: not null,
+            SelectedProject: not null,
+        } snapshot &&
+        string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase);
+
+    private bool RebuildBoardChoices()
+    {
+        var boards = Boards;
+        var previousSelected = _selectedBoardId;
+        if (boards.Count == 0)
+        {
+            _selectedBoardId = null;
+        }
+        else if (_selectedBoardId is not Guid selectedId ||
+                 !boards.Any(board => board.Id == selectedId))
+        {
+            _selectedBoardId = boards[0].Id;
+        }
+
+        _boardChoices = boards
+            .Select(board => new BoardChoiceItem(
+                board.Id,
+                board.Name,
+                board.Id == _selectedBoardId,
+                SelectBoardCommand))
+            .ToArray();
+        return previousSelected != _selectedBoardId;
+    }
+
+    private async Task RefreshBoardForCurrentProjectAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanRefreshBoard)
+        {
+            return;
+        }
+
+        if (Boards.Count == 0)
+        {
+            CancelBoardRequest();
+            _selectedBoardId = null;
+            _boardChoices = [];
+            _boardColumns = [];
+            _boardData = null;
+            _boardName = string.Empty;
+            _boardCardsCountText = string.Empty;
+            _boardError = string.Empty;
+            _boardPhase = BoardPhase.Empty;
+            NotifyBoardChanged();
+            return;
+        }
+
+        await LoadBoardAsync(cancellationToken);
+    }
+
+    private async Task LoadBoardAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CanRefreshBoard)
+        {
+            return;
+        }
+
+        if (Boards.Count == 0)
+        {
+            await RefreshBoardForCurrentProjectAsync(cancellationToken);
+            return;
+        }
+
+        var snapshot = _snapshot!;
+        var project = snapshot.SelectedProject!;
+        var workspaceKey = snapshot.WorkspaceKey!;
+        if (_selectedBoardId is not Guid selectedId ||
+            !Boards.Any(board => board.Id == selectedId))
+        {
+            _selectedBoardId = Boards[0].Id;
+            RebuildBoardChoices();
+        }
+
+        var boardId = _selectedBoardId!.Value;
+        CancelBoardRequest();
+        var cts = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : new CancellationTokenSource();
+        _boardCts = cts;
+        _boardPhase = BoardPhase.Loading;
+        _boardError = string.Empty;
+        NotifyBoardChanged();
+
+        try
+        {
+            if (_boardSource is null)
+            {
+                throw new TaskerApiException("Board data is not available");
+            }
+
+            var data = await _boardSource.GetBoardAsync(workspaceKey, project.Id, boardId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+            {
+                return;
+            }
+
+            if (data is null)
+            {
+                _boardData = null;
+                _boardColumns = [];
+                _boardName = string.Empty;
+                _boardCardsCountText = string.Empty;
+                _boardError = string.Format(T(L10nKeys.BoardLoadFailed), T(L10nKeys.BoardMissing));
+                _boardPhase = BoardPhase.Error;
+            }
+            else
+            {
+                _boardData = data;
+                _selectedBoardId = data.Id;
+                RebuildBoardChoices();
+                ApplyBoardData(data, snapshot);
+                _boardError = string.Empty;
+                _boardPhase = BoardPhase.Ready;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (ReferenceEquals(_boardCts, cts))
+            {
+                _boardPhase = BoardPhase.Idle;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+            {
+                return;
+            }
+
+            _boardData = null;
+            _boardColumns = [];
+            _boardName = string.Empty;
+            _boardCardsCountText = string.Empty;
+            _boardError = string.Format(T(L10nKeys.BoardLoadFailed), exception.Message);
+            _boardPhase = BoardPhase.Error;
+        }
+        finally
+        {
+            if (ReferenceEquals(_boardCts, cts))
+            {
+                _boardCts = null;
+                cts.Dispose();
+                NotifyBoardChanged();
+            }
+        }
+    }
+
+    private void ApplyBoardData(TaskerBoardData data, TaskerWorkspaceSnapshot snapshot)
+    {
+        var statusList = snapshot.TaskList is null
+            ? Array.Empty<TaskerStatusSummary>()
+            : OrderStatuses(snapshot.TaskList);
+        var statusById = new Dictionary<Guid, (TaskerStatusSummary Status, int Index)>();
+        for (var index = 0; index < statusList.Length; index++)
+        {
+            statusById[statusList[index].Id] = (statusList[index], index);
+        }
+
+        var prefixes = new Dictionary<Guid, string>();
+        if (snapshot.TaskList is not null)
+        {
+            foreach (var series in snapshot.TaskList.Series)
+            {
+                prefixes[series.Id] = series.Prefix;
+            }
+        }
+
+        var columns = new List<BoardColumnItem>(data.Columns.Count);
+        var totalCards = 0;
+        foreach (var column in data.Columns)
+        {
+            var statuses = new List<BoardStatusItem>(column.StatusIds.Count);
+            foreach (var statusId in column.StatusIds)
+            {
+                if (statusById.TryGetValue(statusId, out var status))
+                {
+                    statuses.Add(new BoardStatusItem(
+                        status.Status.Id,
+                        status.Status.Name,
+                        status.Status.Color,
+                        ResolveStatusGlyph(status.Status, status.Index, statusList.Length)));
+                }
+                else
+                {
+                    statuses.Add(new BoardStatusItem(
+                        statusId,
+                        "#" + statusId.ToString("N")[..8],
+                        "#8B8F99",
+                        TaskStatusGlyph.Named("dashed")));
+                }
+            }
+
+            var cards = new List<BoardCardItem>(column.Tasks.Count);
+            foreach (var task in column.Tasks)
+            {
+                var hasStatus = statusById.TryGetValue(task.StatusId, out var status);
+                cards.Add(new BoardCardItem
+                {
+                    TaskId = task.Id,
+                    Reference = FormatReference(task.SeriesNumbers, task.Id, prefixes),
+                    Title = task.Title,
+                    DateText = FormatShortDate(task.UpdatedAt, CurrentLanguage),
+                    StatusColorHex = hasStatus ? status.Status.Color : "#8B8F99",
+                    StatusGlyph = hasStatus
+                        ? ResolveStatusGlyph(status.Status, status.Index, statusList.Length)
+                        : TaskStatusGlyph.Named("dashed"),
+                    OpenCommand = OpenBoardTaskCommand,
+                });
+            }
+
+            columns.Add(new BoardColumnItem
+            {
+                Id = column.Id,
+                Name = column.Name,
+                CountText = cards.Count.ToString(CultureInfo.InvariantCulture),
+                Statuses = statuses,
+                Query = column.Query ?? string.Empty,
+                Cards = cards,
+            });
+            totalCards += cards.Count;
+        }
+
+        _boardColumns = columns;
+        _boardName = data.Name;
+        _boardCardsCountText = string.Format(T(L10nKeys.BoardCards), totalCards);
+    }
+
+    private void CancelBoardRequest()
+    {
+        var cts = _boardCts;
+        _boardCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void NotifyBoardChanged()
+    {
+        foreach (var propertyName in BoardPropertyNames)
+        {
+            OnPropertyChanged(propertyName);
         }
     }
 
@@ -2430,6 +2885,12 @@ public partial class MainWindowViewModel : ObservableObject
             PopulateTaskCard(_selectedTask);
         }
 
+        if (_boardData is not null && _snapshot is not null)
+        {
+            ApplyBoardData(_boardData, _snapshot);
+        }
+
+        NotifyBoardChanged();
         NotifyTaskCardChanged();
     }
 }

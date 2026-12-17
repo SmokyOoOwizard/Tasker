@@ -618,6 +618,190 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Comment was changed", exception.Message);
     }
 
+    [Fact]
+    public async Task Board_query_reads_columns_and_paginates_column_tasks()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var boardId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var setId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var todoId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        var doneId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var todoStatusId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var doneStatusId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var firstId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var secondId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        var thirdId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+        var fourthId = Guid.Parse("66666666-6666-6666-6666-666666666666");
+        var typeId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+        var seriesId = Guid.Parse("88888888-8888-8888-8888-888888888888");
+        var updatedAt = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+
+        static object TaskPayload(
+            Guid id,
+            string title,
+            Guid statusId,
+            Guid typeId,
+            Guid seriesId,
+            int number,
+            DateTimeOffset updatedAt)
+        {
+            return new
+            {
+                id,
+                title,
+                statusId,
+                typeId,
+                seriesNumbers = new[] { new { seriesId, number } },
+                updatedAt,
+            };
+        }
+
+        static string ColumnPage(int totalCount, int offset, params object[] data)
+        {
+            return JsonSerializer.Serialize(new
+            {
+                data = new
+                {
+                    project = new
+                    {
+                        columnTasks = new { totalCount, offset, limit = 100, data },
+                    },
+                },
+            });
+        }
+
+        var handler = new StubHandler((_, body) =>
+        {
+            var variables = Variables(body);
+            if (!variables.TryGetProperty("columnId", out var columnIdElement))
+            {
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        project = new
+                        {
+                            board = new
+                            {
+                                id = boardId,
+                                projectId,
+                                name = "Main",
+                                statusSetIds = new[] { setId },
+                                columns = new[]
+                                {
+                                    new
+                                    {
+                                        id = todoId,
+                                        name = "Todo",
+                                        statusIds = new[] { todoStatusId },
+                                        query = (string?)null,
+                                    },
+                                    new
+                                    {
+                                        id = doneId,
+                                        name = "Done",
+                                        statusIds = new[] { doneStatusId },
+                                        query = (string?)"label:done",
+                                    },
+                                },
+                            },
+                        },
+                    },
+                }));
+            }
+
+            var columnId = columnIdElement.GetGuid();
+            var offset = variables.GetProperty("offset").GetInt32();
+            if (columnId == todoId)
+            {
+                return offset == 0
+                    ? JsonResponse(ColumnPage(
+                        3,
+                        0,
+                        TaskPayload(firstId, "First", todoStatusId, typeId, seriesId, 7, updatedAt),
+                        TaskPayload(secondId, "Second", todoStatusId, typeId, seriesId, 8, updatedAt)))
+                    : JsonResponse(ColumnPage(
+                        3,
+                        offset,
+                        TaskPayload(thirdId, "Third", todoStatusId, typeId, seriesId, 9, updatedAt)));
+            }
+
+            return JsonResponse(ColumnPage(
+                1,
+                0,
+                TaskPayload(fourthId, "Fourth", doneStatusId, typeId, seriesId, 10, updatedAt)));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var board = await client.GetBoardAsync("TaskerNew", projectId, boardId);
+
+        Assert.NotNull(board);
+        Assert.Equal(boardId, board!.Id);
+        Assert.Equal(projectId, board.ProjectId);
+        Assert.Equal("Main", board.Name);
+        Assert.Equal([setId], board.StatusSetIds);
+        Assert.Equal(2, board.Columns.Count);
+
+        var todo = board.Columns[0];
+        Assert.Equal(todoId, todo.Id);
+        Assert.Equal("Todo", todo.Name);
+        Assert.Equal([todoStatusId], todo.StatusIds);
+        Assert.Null(todo.Query);
+        Assert.Equal(["First", "Second", "Third"], todo.Tasks.Select(task => task.Title));
+        Assert.Equal([firstId, secondId, thirdId], todo.Tasks.Select(task => task.Id));
+        Assert.Equal(typeId, todo.Tasks[0].TypeId);
+        Assert.Equal(todoStatusId, todo.Tasks[0].StatusId);
+        Assert.Equal([new TaskerSeriesNumber(seriesId, 7)], todo.Tasks[0].SeriesNumbers);
+        Assert.Equal(updatedAt, todo.Tasks[0].UpdatedAt);
+
+        var done = board.Columns[1];
+        Assert.Equal(doneId, done.Id);
+        Assert.Equal("Done", done.Name);
+        Assert.Equal("label:done", done.Query);
+        Assert.Equal("Fourth", Assert.Single(done.Tasks).Title);
+        Assert.Equal(doneStatusId, done.Tasks[0].StatusId);
+
+        Assert.Equal(4, handler.Requests.Count);
+        Assert.All(handler.Requests, request =>
+        {
+            Assert.Equal("POST", request.Method);
+            Assert.Equal("/w/TaskerNew/api/graphql", request.Path);
+        });
+        Assert.Contains("board(id: $boardId)", handler.Requests[0].Body);
+        Assert.Contains("columns { id name statusIds query }", handler.Requests[0].Body);
+        var boardVariables = Variables(handler.Requests[0].Body);
+        Assert.Equal(projectId, boardVariables.GetProperty("projectId").GetGuid());
+        Assert.Equal(boardId, boardVariables.GetProperty("boardId").GetGuid());
+
+        var todoPages = handler.Requests.Skip(1)
+            .Where(request => Variables(request.Body).GetProperty("columnId").GetGuid() == todoId)
+            .ToArray();
+        Assert.Equal(2, todoPages.Length);
+        Assert.Equal([0, 2], todoPages.Select(request => Variables(request.Body).GetProperty("offset").GetInt32()));
+        Assert.All(todoPages, request =>
+        {
+            var variables = Variables(request.Body);
+            Assert.Equal(100, variables.GetProperty("limit").GetInt32());
+            Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
+            Assert.Equal(boardId, variables.GetProperty("boardId").GetGuid());
+            Assert.Contains("columnTasks(boardId:", request.Body);
+            Assert.Contains("totalCount", request.Body);
+        });
+    }
+
+    [Fact]
+    public async Task Missing_board_returns_null()
+    {
+        var handler = new StubHandler((_, _) => JsonResponse(
+            """{"data":{"project":{"board":null}}}"""));
+        await using var client = CreateClient(handler, "token");
+
+        var board = await client.GetBoardAsync("TaskerNew", Guid.NewGuid(), Guid.NewGuid());
+
+        Assert.Null(board);
+        Assert.Single(handler.Requests);
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

@@ -356,6 +356,8 @@ public sealed class TaskerWorkspaceConnectionTests
 
         public Func<string, Guid, Guid, TaskerTaskDetails?> TaskDetails { get; init; } = (_, _, _) => null;
 
+        public Func<string, Guid, Guid, TaskerBoardData?> Board { get; init; } = (_, _, _) => null;
+
         public Func<string, Guid, Guid, Guid, string, TaskerTaskDetails> UpdateStatus { get; init; } =
             (_, _, _, _, _) => throw new TaskerApiException("No update handler");
 
@@ -433,6 +435,15 @@ public sealed class TaskerWorkspaceConnectionTests
         {
             TaskDetailsCalls++;
             return Task.FromResult(TaskDetails(workspaceKey, projectId, taskId));
+        }
+
+        public Task<TaskerBoardData?> GetBoardAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Board(workspaceKey, projectId, boardId));
         }
 
         public Task<TaskerTaskDetails> UpdateTaskStatusAsync(
