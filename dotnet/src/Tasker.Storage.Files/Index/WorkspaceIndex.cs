@@ -110,9 +110,12 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     {
         var initialized = ready.IsValueCreated;
         var recovered = await TaskBatchJournal.Recover(directory, CancellationToken.None);
+        if (recovered.Length != 0) TaskBatchJournal.BeforeRecoveryIndexSync();
         await ready.Value;
         if (initialized && recovered.Length != 0)
             await Sync([directory.Root], CancellationToken.None);
+        if (recovered.Length != 0)
+            await TaskBatchJournal.CompleteRecovery(directory);
     });
 
     public async Task<T[]> All<T>(IndexQuery query, CancellationToken ct = default)

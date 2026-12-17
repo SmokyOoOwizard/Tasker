@@ -55,4 +55,25 @@ public class LogicalReadScopeTests
         Assert.Contains(all, x => x.Id == added.Id);
         Assert.Empty(Directory.EnumerateDirectories(h.Directory_.BatchTransactions));
     }
+    [Fact]
+    public async Task Recovery_index_failure_keeps_journal_until_successful_retry()
+    {
+        using var h = new FilesHarness();
+        var readerContainer = h.Open();
+        var reader = readerContainer.Resolve<ITaskStorage>();
+        var scope = readerContainer.Resolve<Tasker.Core.TaskSeries.IWriteScope>();
+        await reader.GetAll(h.ProjectId, new TaskFilter());
+        var item = h.NewTask("recovered");
+        TaskBatchJournal.CrashTestCheckpoint = phase => { if (phase == "after-publish") throw new IOException("publish failure"); };
+        try { await Assert.ThrowsAsync<IOException>(() => h.Tasks.AddMany([item])); }
+        finally { TaskBatchJournal.CrashTestCheckpoint = null; }
+
+        TaskBatchJournal.CrashTestCheckpoint = phase => { if (phase == "before-recovery-index-sync") throw new IOException("index failure"); };
+        try { await Assert.ThrowsAsync<IOException>(() => scope.Read(h.ProjectId, () => reader.GetAll(h.ProjectId, new TaskFilter()))); }
+        finally { TaskBatchJournal.CrashTestCheckpoint = null; }
+        Assert.NotEmpty(Directory.EnumerateDirectories(h.Directory_.BatchTransactions));
+        var result = await scope.Read(h.ProjectId, () => reader.GetAll(h.ProjectId, new TaskFilter()));
+        Assert.Contains(result, x => x.Id == item.Id);
+        Assert.Empty(Directory.EnumerateDirectories(h.Directory_.BatchTransactions));
+    }
 }

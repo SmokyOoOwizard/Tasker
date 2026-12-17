@@ -157,7 +157,6 @@ internal static class TaskBatchJournal
             AtomicFile.Move(source, destination, overwrite: false);
             CrashTestCheckpoint?.Invoke("after-publish");
         }
-        TryDelete(folder);
         await Task.CompletedTask;
     }
 
@@ -290,8 +289,18 @@ internal static class TaskBatchJournal
                 AtomicFile.Delete(original);
             }
         }
-        TryDelete(folder);
     }
+
+    // Called only under write.lock after a successful full index sync.
+    public static async Task CompleteRecovery(TaskerDirectory directory)
+    {
+        if (!Directory.Exists(directory.BatchTransactions)) return;
+        foreach (var folder in Directory.EnumerateDirectories(directory.BatchTransactions))
+            if (await IsCommitted(Path.Combine(folder, ManifestName), CancellationToken.None))
+                TryDelete(folder);
+    }
+
+    internal static void BeforeRecoveryIndexSync() => CrashTestCheckpoint?.Invoke("before-recovery-index-sync");
 
     private static Task WriteManifest(string path, Manifest manifest, CancellationToken ct) =>
         AtomicFile.WriteAllTextDurable(path, JsonSerializer.Serialize(manifest, BatchJournalJson.Default.Manifest), ct);
