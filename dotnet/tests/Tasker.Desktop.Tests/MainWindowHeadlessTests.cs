@@ -568,6 +568,257 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Task_card_side_panel_shows_field_type_and_delete_controls()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-properties-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todoId = Guid.NewGuid();
+            var doneId = Guid.NewGuid();
+            var setA = Guid.NewGuid();
+            var setB = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var oldTypeId = Guid.NewGuid();
+            var newTypeId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var remainingTaskId = Guid.NewGuid();
+            var noteId = Guid.NewGuid();
+            var priorityId = Guid.NewGuid();
+            var flagId = Guid.NewGuid();
+            var enumId = Guid.NewGuid();
+            var highId = Guid.NewGuid();
+            var lowId = Guid.NewGuid();
+            var statuses = new[]
+            {
+                new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""),
+                new TaskerStatusSummary(doneId, "Done", "#36B37E", ""),
+            };
+            var statusSets = new[]
+            {
+                new TaskerStatusSetSummary(setA, "Set A", [todoId, doneId]),
+                new TaskerStatusSetSummary(setB, "Set B", [todoId, doneId]),
+            };
+            var series = new[] { new TaskerSeriesSummary(seriesId, "Tasks", "TSK") };
+            var taskList = new TaskerTaskListData(
+                statuses,
+                statusSets,
+                series,
+                [
+                    new TaskerTaskSummary(taskId, "Editable task", todoId, oldTypeId, [new TaskerSeriesNumber(seriesId, 271)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                    new TaskerTaskSummary(remainingTaskId, "Remaining task", todoId, oldTypeId, [new TaskerSeriesNumber(seriesId, 272)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                ]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(2, 0, 2, 2, 2, 1, 6), []),
+                null,
+                taskList);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "Editable task",
+                "Description",
+                oldTypeId,
+                todoId,
+                [new TaskerSeriesNumber(seriesId, 271)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [
+                    new TaskerTaskFieldView(noteId, "Note", "string", false, false, "catalog", ["old"], ["old"]),
+                    new TaskerTaskFieldView(priorityId, "Priority", "enum", false, false, "catalog", [highId.ToString("D")], ["High"], enumId),
+                    new TaskerTaskFieldView(flagId, "Flag", "bool", false, false, "type", ["false"], ["false"]),
+                ],
+                []);
+            var vocabulary = new TaskerTaskVocabulary(
+                [
+                    new TaskerTaskTypeSummary(oldTypeId, "Task", setA, []),
+                    new TaskerTaskTypeSummary(newTypeId, "Feature", setB, []),
+                ],
+                [],
+                [new TaskerFieldEnum(enumId, "Priority", [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")])]);
+            FixedWorkspaceSource? source = null;
+            source = new FixedWorkspaceSource(snapshot, details)
+            {
+                Vocabulary = vocabulary,
+                OnUpdateFields = (id, changes, version) =>
+                {
+                    var update = Assert.Single(changes);
+                    var values = update.Values.ToArray();
+                    var texts = update.FieldId == priorityId
+                        ? values.Select(value => value == lowId.ToString("D") ? "Low" : "High").ToArray()
+                        : values.ToArray();
+                    source!.Details = source.Details! with
+                    {
+                        Version = "v2",
+                        FieldViews = source.Details.FieldViews
+                            .Select(field => field.FieldId == update.FieldId
+                                ? field with { Values = values, Texts = texts }
+                                : field)
+                            .ToArray(),
+                    };
+                    return source.Details;
+                },
+                OnUpdateType = (id, typeId, statusId, version) =>
+                {
+                    source!.Details = source.Details! with
+                    {
+                        TypeId = typeId,
+                        StatusId = statusId ?? source.Details.StatusId,
+                        Version = "v3",
+                    };
+                    return source.Details;
+                },
+                OnDeleteTask = (id, version) =>
+                {
+                    source!.Snapshot = snapshot with
+                    {
+                        TaskList = taskList with
+                        {
+                            Tasks = [taskList.Tasks.Single(task => task.Id == remainingTaskId)],
+                        },
+                    };
+                    return Task.CompletedTask;
+                },
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.TaskId == taskId));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsTaskCardReady);
+            var typeButton = window.FindControl<Button>("TaskCardTypeButton")!;
+            Assert.True(typeButton.IsEnabled);
+            Assert.Equal("Task", vm.TaskCardTypeName);
+            var typeMenu = Assert.IsType<MenuFlyout>(typeButton.Flyout);
+            Assert.Equal(2, typeMenu.Items.Count);
+            var typeItems = typeMenu.Items.OfType<MenuItem>().ToArray();
+            Assert.Equal(["Task", "Feature"], typeItems.Select(item => item.Header));
+            Assert.NotNull(typeItems[1].Command);
+            Assert.IsType<TaskTypeOption>(typeItems[1].CommandParameter);
+
+            var fieldsSection = window.FindControl<StackPanel>("TaskCardFieldsEditorSection")!;
+            Assert.True(fieldsSection.IsVisible);
+            var fieldsList = window.FindControl<ItemsControl>("TaskCardFieldEditorsList")!;
+            Assert.True(fieldsList.IsVisible);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Note", texts);
+            Assert.Contains("old", texts);
+            Assert.Contains("Priority", texts);
+            Assert.Contains("High", texts);
+            Assert.Contains("Flag", texts);
+            Assert.Contains("No", texts);
+
+            var noteItem = vm.TaskCardFieldEditors.Single(item => item.FieldId == noteId);
+            vm.BeginTaskFieldEditCommand.Execute(noteItem);
+            Dispatcher.UIThread.RunJobs();
+            var editorPanel = window.FindControl<Border>("TaskFieldEditorPanel")!;
+            var editBox = window.FindControl<TextBox>("TaskFieldEditTextBox")!;
+            var saveButton = window.FindControl<Button>("SaveTaskFieldButton")!;
+            var clearButton = window.FindControl<Button>("ClearTaskFieldButton")!;
+            Assert.True(editorPanel.IsVisible);
+            Assert.True(editBox.IsVisible);
+            Assert.Equal("old", editBox.Text);
+            Assert.True(saveButton.IsEnabled);
+            Assert.True(clearButton.IsEnabled);
+            vm.FieldEditDraft = "updated";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("updated", editBox.Text);
+            await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(editorPanel.IsVisible);
+            Assert.Equal("updated", vm.TaskCardFieldEditors.Single(item => item.FieldId == noteId).Value);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("updated", texts);
+
+            vm.BeginTaskFieldEditCommand.Execute(vm.TaskCardFieldEditors.Single(item => item.FieldId == priorityId));
+            Dispatcher.UIThread.RunJobs();
+            var enumBox = window.FindControl<ComboBox>("TaskFieldEditEnumComboBox")!;
+            Assert.True(enumBox.IsVisible);
+            Assert.False(editBox.IsVisible);
+            var selectedEnum = Assert.IsType<TaskFieldEditEnumOption>(enumBox.SelectedItem);
+            Assert.Equal("High", selectedEnum.Name);
+            vm.FieldEditSelectedEnumOption = vm.FieldEditEnumOptions.Single(option => option.Name == "Low");
+            Dispatcher.UIThread.RunJobs();
+            await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Low", vm.TaskCardFieldEditors.Single(item => item.FieldId == priorityId).Value);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Low", texts);
+
+            vm.BeginTaskFieldEditCommand.Execute(vm.TaskCardFieldEditors.Single(item => item.FieldId == flagId));
+            Dispatcher.UIThread.RunJobs();
+            var boolCheck = window.FindControl<CheckBox>("TaskFieldEditBoolCheckBox")!;
+            Assert.True(boolCheck.IsVisible);
+            Assert.False(enumBox.IsVisible);
+            vm.FieldEditBoolDraft = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(true, boolCheck.IsChecked);
+            await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Yes", vm.TaskCardFieldEditors.Single(item => item.FieldId == flagId).Value);
+
+            await vm.ChangeTaskTypeCommand.ExecuteAsync(vm.TaskTypeOptions.Single(option => option.Id == newTypeId));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Feature", vm.TaskCardTypeName);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Feature", texts);
+            Assert.False(window.FindControl<Border>("TaskTypeStatusChoicePanel")!.IsVisible);
+
+            vm.RequestTaskDeleteCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var confirmPanel = window.FindControl<Border>("TaskDeleteConfirmPanel")!;
+            Assert.True(confirmPanel.IsVisible);
+            var confirmButton = window.FindControl<Button>("ConfirmTaskDeleteButton")!;
+            Assert.True(confirmButton.IsEnabled);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Delete TSK-271?", texts);
+            vm.CancelTaskDeleteCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(confirmPanel.IsVisible);
+
+            vm.RequestTaskDeleteCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(confirmPanel.IsVisible);
+            await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsTaskCardOpen);
+            Assert.False(vm.IsTaskCardVisible);
+            Assert.Equal(remainingTaskId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+            Assert.True(window.FindControl<ListBox>("TaskListBox")!.IsVisible);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public void Markdown_view_renders_blocks_and_inline_runs_as_controls()
     {
         var view = new MarkdownView
@@ -615,9 +866,6 @@ public sealed class MainWindowHeadlessTests
 
     private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource
     {
-        private readonly TaskerWorkspaceSnapshot _snapshot;
-        private readonly TaskerTaskDetails? _details;
-
         public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
 
         public Func<Guid, string, string, string, TaskerTaskDetails>? OnUpdateContent { get; set; }
@@ -632,10 +880,22 @@ public sealed class MainWindowHeadlessTests
 
         public Func<string, Guid, Guid, Guid, string, Task>? OnDeleteComment { get; set; }
 
+        public TaskerWorkspaceSnapshot Snapshot { get; set; }
+
+        public TaskerTaskDetails? Details { get; set; }
+
+        public TaskerTaskVocabulary? Vocabulary { get; set; }
+
+        public Func<Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails>? OnUpdateFields { get; set; }
+
+        public Func<Guid, Guid, Guid?, string, TaskerTaskDetails>? OnUpdateType { get; set; }
+
+        public Func<Guid, string, Task>? OnDeleteTask { get; set; }
+
         public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
-            _snapshot = snapshot;
-            _details = details;
+            Snapshot = snapshot;
+            Details = details;
         }
 
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
@@ -643,7 +903,7 @@ public sealed class MainWindowHeadlessTests
             Guid? preferredProjectId,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(_snapshot);
+            return Task.FromResult(Snapshot);
         }
 
         public Task<TaskerTaskDetails?> GetTaskAsync(
@@ -652,7 +912,7 @@ public sealed class MainWindowHeadlessTests
             Guid taskId,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(_details);
+            return Task.FromResult(Details);
         }
 
         public Task<TaskerTaskDetails> UpdateTaskStatusAsync(
@@ -731,6 +991,50 @@ public sealed class MainWindowHeadlessTests
         {
             var handler = OnDeleteComment ?? throw new TaskerApiException("No delete comment handler");
             return handler(workspaceKey, projectId, taskId, commentId, version);
+        }
+
+        public Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Vocabulary);
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            IReadOnlyList<TaskerTaskFieldChange> changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            var handler = OnUpdateFields ?? throw new TaskerApiException("No field update handler");
+            return Task.FromResult(handler(taskId, changes, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid typeId,
+            Guid? statusId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            var handler = OnUpdateType ?? throw new TaskerApiException("No type update handler");
+            return Task.FromResult(handler(taskId, typeId, statusId, version));
+        }
+
+        public Task DeleteTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            var handler = OnDeleteTask ?? throw new TaskerApiException("No task delete handler");
+            return handler(taskId, version);
         }
     }
 }

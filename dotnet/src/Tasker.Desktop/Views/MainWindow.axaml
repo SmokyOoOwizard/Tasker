@@ -1034,6 +1034,177 @@
                                        TextWrapping="Wrap"
                                        Margin="0,6,0,0" />
                           </StackPanel>
+                          <StackPanel>
+                            <TextBlock Text="{Binding TaskCardTypeTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,6" />
+                            <Button x:Name="TaskCardTypeButton"
+                                    Classes="chrome status-picker"
+                                    IsEnabled="{Binding CanChangeTaskType}"
+                                    AutomationProperties.Name="{Binding TaskCardTypeTitle}">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding TaskCardTypeName}"
+                                           FontSize="{StaticResource DesignFontSizeBase}"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           VerticalAlignment="Center" />
+                                <controls:MockupIcon Kind="ChevronDown"
+                                                     Width="8"
+                                                     Height="8"
+                                                     Foreground="{DynamicResource DesignDimBrush}"
+                                                     VerticalAlignment="Center" />
+                              </StackPanel>
+                              <Button.Flyout>
+                                <MenuFlyout />
+                              </Button.Flyout>
+                            </Button>
+                            <Border x:Name="TaskTypeStatusChoicePanel"
+                                    Classes="field-editor-panel"
+                                    IsVisible="{Binding HasPendingTaskTypeChange}"
+                                    Margin="0,8,0,0">
+                              <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding TaskTypeChangeTitle}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding TaskTypeChangeHint}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           TextWrapping="Wrap" />
+                                <ItemsControl x:Name="TaskTypeStatusChoiceList"
+                                              ItemsSource="{Binding TaskTypeStatusChoices}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TaskTypeStatusChoice">
+                                      <Button Classes="chrome type-status-choice"
+                                              Command="{Binding ChooseCommand}"
+                                              CommandParameter="{Binding}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                          <controls:StatusGlyphIcon Glyph="{Binding Glyph}"
+                                                                    ColorHex="{Binding ColorHex}"
+                                                                    Width="{StaticResource DesignLayoutStatusIconBox}"
+                                                                    Height="{StaticResource DesignLayoutStatusIconBox}"
+                                                                    VerticalAlignment="Center" />
+                                          <TextBlock Text="{Binding Name}"
+                                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                                     Foreground="{DynamicResource DesignTxBrush}"
+                                                     VerticalAlignment="Center" />
+                                        </StackPanel>
+                                      </Button>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button x:Name="CancelTaskTypeChangeButton"
+                                        Classes="comment-secondary"
+                                        Command="{Binding CancelTaskTypeChangeCommand}"
+                                        Content="{Binding TaskTypeCancelLabel}"
+                                        HorizontalAlignment="Left" />
+                              </StackPanel>
+                            </Border>
+                          </StackPanel>
+                          <StackPanel x:Name="TaskCardFieldsEditorSection"
+                                      IsVisible="{Binding HasTaskCardFieldEditors}">
+                            <TextBlock Text="{Binding TaskCardFieldsTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,4" />
+                            <ItemsControl x:Name="TaskCardFieldEditorsList"
+                                          ItemsSource="{Binding TaskCardFieldEditors}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:TaskCardFieldEditorItem">
+                                  <Button Classes="field-row"
+                                          Classes.active="{Binding IsSelected}"
+                                          Command="{Binding EditCommand}"
+                                          CommandParameter="{Binding}"
+                                          IsEnabled="{Binding CanEdit}">
+                                    <StackPanel>
+                                      <TextBlock Text="{Binding Label}"
+                                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                                 Foreground="{DynamicResource DesignMutBrush}"
+                                                 TextWrapping="Wrap" />
+                                      <TextBlock Text="{Binding Value}"
+                                                 FontSize="{StaticResource DesignFontSizeBase}"
+                                                 Foreground="{DynamicResource DesignTxBrush}"
+                                                 TextWrapping="Wrap" />
+                                    </StackPanel>
+                                  </Button>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border x:Name="TaskFieldEditorPanel"
+                                    Classes="field-editor-panel"
+                                    IsVisible="{Binding IsEditingTaskField}"
+                                    Margin="0,8,0,0">
+                              <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding FieldEditHeading}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding FieldEditTypeLabel}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}" />
+                                <TextBox x:Name="TaskFieldEditTextBox"
+                                         Classes="field-input"
+                                         IsVisible="{Binding FieldEditUsesTextInput}"
+                                         Text="{Binding FieldEditDraft, Mode=TwoWay}"
+                                         PlaceholderText="{Binding FieldEditPlaceholder}"
+                                         AcceptsReturn="{Binding FieldEditAcceptsReturn}"
+                                         TextWrapping="Wrap"
+                                         MinHeight="32"
+                                         MaxHeight="140"
+                                         IsEnabled="{Binding CanEditTaskFieldValue}"
+                                         KeyDown="OnTaskFieldEditKeyDown" />
+                                <CheckBox x:Name="TaskFieldEditBoolCheckBox"
+                                          IsVisible="{Binding FieldEditIsBool}"
+                                          IsChecked="{Binding FieldEditBoolDraft, Mode=TwoWay}"
+                                          Content="{Binding FieldEditBoolDisplay}"
+                                          Foreground="{DynamicResource DesignTxBrush}"
+                                          IsEnabled="{Binding CanEditTaskFieldValue}" />
+                                <ComboBox x:Name="TaskFieldEditEnumComboBox"
+                                          IsVisible="{Binding FieldEditIsSingleEnum}"
+                                          ItemsSource="{Binding FieldEditEnumOptions}"
+                                          SelectedItem="{Binding FieldEditSelectedEnumOption, Mode=TwoWay}"
+                                          IsEnabled="{Binding CanEditTaskFieldValue}"
+                                          HorizontalAlignment="Stretch"
+                                          MinHeight="28" />
+                                <ItemsControl x:Name="TaskFieldEditEnumChoicesList"
+                                              IsVisible="{Binding FieldEditIsMultipleEnum}"
+                                              ItemsSource="{Binding FieldEditEnumChoices}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:TaskFieldEnumChoice">
+                                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                Content="{Binding Name}"
+                                                Foreground="{DynamicResource DesignTxBrush}" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="TaskFieldEditValidationText"
+                                           IsVisible="{Binding HasTaskFieldValidationMessage}"
+                                           Text="{Binding TaskFieldValidationMessage}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignRedBrush}"
+                                           TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <Button x:Name="SaveTaskFieldButton"
+                                          Classes="comment-primary"
+                                          Command="{Binding SaveTaskFieldCommand}"
+                                          IsEnabled="{Binding CanSaveTaskField}"
+                                          Content="{Binding TaskFieldSaveLabel}" />
+                                  <Button x:Name="ClearTaskFieldButton"
+                                          Classes="comment-secondary"
+                                          Command="{Binding ClearTaskFieldCommand}"
+                                          IsEnabled="{Binding CanClearTaskField}"
+                                          Content="{Binding TaskFieldClearLabel}" />
+                                  <Button x:Name="CancelTaskFieldButton"
+                                          Classes="comment-secondary"
+                                          Command="{Binding CancelTaskFieldEditCommand}"
+                                          IsEnabled="{Binding CanCancelTaskFieldEdit}"
+                                          Content="{Binding TaskFieldCancelLabel}" />
+                                </StackPanel>
+                              </StackPanel>
+                            </Border>
+                          </StackPanel>
                           <StackPanel IsVisible="{Binding HasTaskCardSeries}">
                             <TextBlock Text="{Binding TaskCardSeriesTitle}"
                                        FontSize="{StaticResource DesignFontSizeSmall}"
@@ -1070,6 +1241,49 @@
                                        FontSize="{StaticResource DesignFontSizeSmall}"
                                        Foreground="{DynamicResource DesignTxBrush}"
                                        TextWrapping="Wrap" />
+                          </StackPanel>
+                          <StackPanel>
+                            <TextBlock Text="{Binding TaskCardActionsTitle}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       Margin="0,0,0,4" />
+                            <Button x:Name="TaskDeleteButton"
+                                    Classes="task-delete-button"
+                                    Command="{Binding RequestTaskDeleteCommand}"
+                                    IsEnabled="{Binding CanStartTaskDelete}"
+                                    Content="{Binding TaskDeleteActionLabel}"
+                                    HorizontalAlignment="Left" />
+                            <Border x:Name="TaskDeleteConfirmPanel"
+                                    Classes="task-delete-confirm"
+                                    IsVisible="{Binding IsTaskDeleteConfirmVisible}"
+                                    Margin="0,8,0,0">
+                              <StackPanel Spacing="8">
+                                <TextBlock Text="{Binding TaskDeleteTitle}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding TaskDeleteMessage}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding TaskDeleteBusyText}"
+                                           IsVisible="{Binding IsTaskDeleting}"
+                                           FontSize="{StaticResource DesignFontSizeSmall}"
+                                           Foreground="{DynamicResource DesignMutBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                  <Button x:Name="CancelTaskDeleteButton"
+                                          Classes="comment-secondary"
+                                          Command="{Binding CancelTaskDeleteCommand}"
+                                          IsEnabled="{Binding CanCancelTaskDelete}"
+                                          Content="{Binding TaskDeleteCancelLabel}" />
+                                  <Button x:Name="ConfirmTaskDeleteButton"
+                                          Classes="comment-danger"
+                                          Command="{Binding ConfirmTaskDeleteCommand}"
+                                          IsEnabled="{Binding CanConfirmTaskDelete}"
+                                          Content="{Binding TaskDeleteConfirmLabel}" />
+                                </StackPanel>
+                              </StackPanel>
+                            </Border>
                           </StackPanel>
                         </StackPanel>
                       </ScrollViewer>
