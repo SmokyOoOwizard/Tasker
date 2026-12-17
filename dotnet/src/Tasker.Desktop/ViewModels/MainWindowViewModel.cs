@@ -101,6 +101,11 @@ public partial class MainWindowViewModel : ObservableObject
     private string _boardCardsCountText = string.Empty;
     private string _boardError = string.Empty;
     private BoardPhase _boardPhase = BoardPhase.Idle;
+    private TaskerTaskVocabulary? _boardVocabulary;
+    private Guid? _draggingBoardTaskId;
+    private bool _isBoardMoveInProgress;
+    private string _boardMoveMessage = string.Empty;
+    private bool _isBoardMoveError;
     private TaskerTaskVocabulary? _taskVocabulary;
     private IReadOnlyList<TaskCardFieldEditorItem> _taskCardFieldEditors = [];
     private IReadOnlyList<TaskTypeOption> _taskTypeOptions = [];
@@ -340,6 +345,14 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(BoardErrorText),
         nameof(IsBoardScreenVisible),
         nameof(HasBoards),
+        nameof(DraggingBoardTaskId),
+        nameof(IsBoardDragActive),
+        nameof(IsBoardMoveInProgress),
+        nameof(IsBoardDropInteractionActive),
+        nameof(BoardMoveMessage),
+        nameof(HasBoardMoveMessage),
+        nameof(IsBoardMoveError),
+        nameof(BoardMoveBusyText),
     ];
 
     private static readonly string[] CreateTaskPropertyNames =
@@ -549,6 +562,22 @@ public partial class MainWindowViewModel : ObservableObject
             SelectedProject: not null,
         } snapshot &&
         string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase);
+
+    public Guid? DraggingBoardTaskId => _draggingBoardTaskId;
+
+    public bool IsBoardDragActive => _draggingBoardTaskId is not null;
+
+    public bool IsBoardMoveInProgress => _isBoardMoveInProgress;
+
+    public bool IsBoardDropInteractionActive => _draggingBoardTaskId is not null || _isBoardMoveInProgress;
+
+    public string BoardMoveMessage => _boardMoveMessage;
+
+    public bool HasBoardMoveMessage => _boardMoveMessage.Length > 0;
+
+    public bool IsBoardMoveError => _isBoardMoveError;
+
+    public string BoardMoveBusyText => T(L10nKeys.BoardDropHint);
 
     public bool HasProjects => Projects.Count > 0;
 
@@ -1518,7 +1547,10 @@ public partial class MainWindowViewModel : ObservableObject
         _pollTask = PollAsync(_pollCts.Token);
     }
 
-    public async Task RefreshNowAsync(CancellationToken cancellationToken = default, bool refreshBoard = false)
+    public async Task RefreshNowAsync(
+        CancellationToken cancellationToken = default,
+        bool refreshBoard = false,
+        bool keepBoardVisible = false)
     {
         if (_workspaceSource is null)
         {
@@ -1538,7 +1570,14 @@ public partial class MainWindowViewModel : ObservableObject
             // load, errors and explicit mutations still refresh it below.
             if (refreshBoard || _boardPhase is not (BoardPhase.Ready or BoardPhase.Loading))
             {
-                await RefreshBoardForCurrentProjectAsync(cancellationToken);
+                if (IsBoardDropInteractionActive)
+                {
+                    _liveRefreshPending = true;
+                }
+                else
+                {
+                    await RefreshBoardForCurrentProjectAsync(cancellationToken, keepBoardVisible);
+                }
             }
 
             await RefreshAdministrationIfNeededAsync(cancellationToken);
@@ -1818,7 +1857,8 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task SelectBoardAsync(Guid boardId)
     {
-        if (_snapshot?.SelectedProject?.Boards.Any(board => board.Id == boardId) != true)
+        if (IsBoardDropInteractionActive ||
+            _snapshot?.SelectedProject?.Boards.Any(board => board.Id == boardId) != true)
         {
             return;
         }
@@ -1846,6 +1886,258 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardOriginSection = AppSection.Boards;
         _taskHistory.Clear();
         await LoadTaskCardAsync(taskId);
+    }
+
+    public bool TryResolveBoardDropStatus(Guid taskId, Guid columnId, out Guid statusId)
+    {
+        statusId = default;
+        if (FindBoardCard(taskId) is not { } location)
+        {
+            return false;
+        }
+
+        var column = _boardColumns.FirstOrDefault(candidate => candidate.Id == columnId);
+        if (column is null)
+        {
+            return false;
+        }
+
+        var card = location.Card;
+        var rules = column.DropStatuses;
+        if (card.StatusSetId is Guid statusSetId)
+        {
+            var rule = rules.FirstOrDefault(candidate => candidate.StatusSetId == statusSetId);
+            if (rule is not null)
+            {
+                statusId = rule.StatusId;
+                return true;
+            }
+
+            if (rules.Count > 0)
+            {
+                return false;
+            }
+        }
+        else if (rules.Count > 0)
+        {
+            if (rules.Count == 1)
+            {
+                statusId = rules[0].StatusId;
+                return true;
+            }
+
+            if (_boardData is { StatusSetIds.Count: 1 })
+            {
+                var rule = rules.FirstOrDefault(candidate =>
+                    candidate.StatusSetId == _boardData.StatusSetIds[0]);
+                if (rule is not null)
+                {
+                    statusId = rule.StatusId;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Older/simplified data may omit drop rules; a single-status column is unambiguous.
+        if (rules.Count == 0 && column.StatusIds.Count == 1)
+        {
+            statusId = column.StatusIds[0];
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool CanDropBoardCard(Guid taskId, Guid columnId)
+    {
+        if (_isBoardMoveInProgress || FindBoardCard(taskId) is not { } location)
+        {
+            return false;
+        }
+
+        return location.Column.Id != columnId && TryResolveBoardDropStatus(taskId, columnId, out _);
+    }
+
+    public void BeginBoardDrag(Guid taskId)
+    {
+        if (_isBoardMoveInProgress || FindBoardCard(taskId) is not { } location)
+        {
+            return;
+        }
+
+        if (_draggingBoardTaskId is Guid previous && previous != taskId &&
+            FindBoardCard(previous) is { } previousLocation)
+        {
+            previousLocation.Card.IsDragging = false;
+        }
+
+        _draggingBoardTaskId = taskId;
+        location.Card.IsDragging = true;
+        foreach (var column in _boardColumns)
+        {
+            column.IsDropTarget = false;
+        }
+
+        _boardMoveMessage = string.Empty;
+        _isBoardMoveError = false;
+        NotifyBoardChanged();
+    }
+
+    public void UpdateBoardDropTarget(Guid? columnId)
+    {
+        if (_draggingBoardTaskId is not Guid taskId)
+        {
+            return;
+        }
+
+        Guid? target = null;
+        if (columnId is Guid candidate && CanDropBoardCard(taskId, candidate))
+        {
+            target = candidate;
+        }
+
+        foreach (var column in _boardColumns)
+        {
+            column.IsDropTarget = column.Id == target;
+        }
+    }
+
+    public void CancelBoardDrag()
+    {
+        if (_draggingBoardTaskId is null)
+        {
+            return;
+        }
+
+        ClearBoardDragState();
+        NotifyBoardChanged();
+        ResumeDeferredLiveRefresh();
+    }
+
+    public async Task DropBoardCardAsync(Guid taskId, Guid columnId)
+    {
+        if (_isBoardMoveInProgress)
+        {
+            ClearBoardDragState();
+            NotifyBoardChanged();
+            ResumeDeferredLiveRefresh();
+            return;
+        }
+
+        ClearBoardDragState();
+        if (FindBoardCard(taskId) is not { } location)
+        {
+            NotifyBoardChanged();
+            ResumeDeferredLiveRefresh();
+            return;
+        }
+
+        var reference = location.Card.Reference;
+        if (location.Column.Id == columnId)
+        {
+            NotifyBoardChanged();
+            ResumeDeferredLiveRefresh();
+            return;
+        }
+
+        if (_boardColumns.FirstOrDefault(column => column.Id == columnId) is null ||
+            !TryResolveBoardDropStatus(taskId, columnId, out _))
+        {
+            _boardMoveMessage = string.Format(
+                T(L10nKeys.BoardMoveFailed),
+                reference,
+                T(L10nKeys.BoardDropNoRule));
+            _isBoardMoveError = true;
+            NotifyBoardChanged();
+            ResumeDeferredLiveRefresh();
+            return;
+        }
+
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject is not { } project ||
+            _boardSource is not { } boardSource ||
+            _boardData is not { } boardData ||
+            _selectedBoardId is not Guid boardId)
+        {
+            _boardMoveMessage = string.Format(
+                T(L10nKeys.BoardMoveFailed),
+                reference,
+                T(L10nKeys.BoardMissing));
+            _isBoardMoveError = true;
+            NotifyBoardChanged();
+            ResumeDeferredLiveRefresh();
+            return;
+        }
+
+        _isBoardMoveInProgress = true;
+        location.Card.IsMoving = true;
+        _boardMoveMessage = string.Empty;
+        _isBoardMoveError = false;
+        NotifyBoardChanged();
+        try
+        {
+            var version = string.IsNullOrEmpty(location.Card.Version) ? null : location.Card.Version;
+            var moved = await boardSource.MoveTaskToBoardColumnAsync(
+                workspaceKey,
+                project.Id,
+                boardId,
+                columnId,
+                taskId,
+                version,
+                CancellationToken.None);
+            if (!ReferenceEquals(_boardData, boardData) ||
+                _selectedBoardId != boardId ||
+                _snapshot?.WorkspaceKey != workspaceKey ||
+                _snapshot?.SelectedProject?.Id != project.Id)
+            {
+                return;
+            }
+
+            location.Card.IsMoving = false;
+            ApplyBoardMoveLocally(taskId, columnId, moved.StatusId, moved.Version);
+            var statusName = _snapshot?.TaskList?.Statuses
+                .FirstOrDefault(status => status.Id == moved.StatusId)?.Name ?? string.Empty;
+            _boardMoveMessage = string.Format(T(L10nKeys.BoardMoved), reference, statusName);
+            _isBoardMoveError = false;
+            _isBoardMoveInProgress = false;
+            NotifyBoardChanged();
+            await RefreshNowAsync(refreshBoard: true, keepBoardVisible: true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (!ReferenceEquals(_boardData, boardData))
+            {
+                return;
+            }
+
+            location.Card.IsMoving = false;
+            _isBoardMoveInProgress = false;
+            _boardMoveMessage = string.Format(T(L10nKeys.BoardMoveFailed), reference, exception.Message);
+            _isBoardMoveError = true;
+            NotifyBoardChanged();
+            if (exception is TaskerApiException apiException && IsTaskConflict(apiException))
+            {
+                await RefreshNowAsync(refreshBoard: true, keepBoardVisible: true);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_boardData, boardData))
+            {
+                location.Card.IsMoving = false;
+                _isBoardMoveInProgress = false;
+                _draggingBoardTaskId = null;
+                NotifyBoardChanged();
+            }
+
+            ResumeDeferredLiveRefresh();
+        }
     }
 
     [RelayCommand]
@@ -3008,6 +3300,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
         else
         {
+            CancelBoardDrag();
             CancelBoardRequest();
             if (_boardPhase == BoardPhase.Loading)
             {
@@ -3271,6 +3564,12 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
 
+            if (IsBoardDropInteractionActive)
+            {
+                _liveRefreshPending = true;
+                return;
+            }
+
             if (_liveRefreshInProgress)
             {
                 _liveRefreshPending = true;
@@ -3445,6 +3744,7 @@ public partial class MainWindowViewModel : ObservableObject
             _boardCardsCountText = string.Empty;
             _boardError = string.Empty;
             _boardPhase = BoardPhase.Idle;
+            ResetBoardMoveState();
         }
         else
         {
@@ -3464,6 +3764,7 @@ public partial class MainWindowViewModel : ObservableObject
                 _boardCardsCountText = string.Empty;
                 _boardError = string.Empty;
                 _boardPhase = BoardPhase.Idle;
+                ResetBoardMoveState();
             }
 
             var boardSelectionChanged = RebuildBoardChoices();
@@ -3476,6 +3777,7 @@ public partial class MainWindowViewModel : ObservableObject
                 _boardCardsCountText = string.Empty;
                 _boardError = string.Empty;
                 _boardPhase = BoardPhase.Idle;
+                ResetBoardMoveState();
             }
         }
 
@@ -3619,10 +3921,18 @@ public partial class MainWindowViewModel : ObservableObject
         return previousSelected != _selectedBoardId;
     }
 
-    private async Task RefreshBoardForCurrentProjectAsync(CancellationToken cancellationToken = default)
+    private async Task RefreshBoardForCurrentProjectAsync(
+        CancellationToken cancellationToken = default,
+        bool keepBoardVisible = false)
     {
         if (!CanRefreshBoard)
         {
+            return;
+        }
+
+        if (IsBoardDropInteractionActive)
+        {
+            _liveRefreshPending = true;
             return;
         }
 
@@ -3637,14 +3947,15 @@ public partial class MainWindowViewModel : ObservableObject
             _boardCardsCountText = string.Empty;
             _boardError = string.Empty;
             _boardPhase = BoardPhase.Empty;
+            ResetBoardMoveState();
             NotifyBoardChanged();
             return;
         }
 
-        await LoadBoardAsync(cancellationToken);
+        await LoadBoardAsync(cancellationToken, keepBoardVisible);
     }
 
-    private async Task LoadBoardAsync(CancellationToken cancellationToken = default)
+    private async Task LoadBoardAsync(CancellationToken cancellationToken = default, bool keepBoardVisible = false)
     {
         if (!CanRefreshBoard)
         {
@@ -3673,7 +3984,12 @@ public partial class MainWindowViewModel : ObservableObject
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
             : new CancellationTokenSource();
         _boardCts = cts;
-        _boardPhase = BoardPhase.Loading;
+        var quiet = keepBoardVisible && _boardPhase == BoardPhase.Ready;
+        if (!quiet)
+        {
+            _boardPhase = BoardPhase.Loading;
+        }
+
         _boardError = string.Empty;
         NotifyBoardChanged();
 
@@ -3698,10 +4014,37 @@ public partial class MainWindowViewModel : ObservableObject
                 _boardCardsCountText = string.Empty;
                 _boardError = string.Format(T(L10nKeys.BoardLoadFailed), T(L10nKeys.BoardMissing));
                 _boardPhase = BoardPhase.Error;
+                _boardVocabulary = null;
             }
             else
             {
+                TaskerTaskVocabulary? vocabulary = null;
+                if (_taskDetailSource is not null)
+                {
+                    try
+                    {
+                        vocabulary = await _taskDetailSource.GetTaskVocabularyAsync(
+                            workspaceKey,
+                            project.Id,
+                            cts.Token);
+                    }
+                    catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception)
+                    {
+                        vocabulary = null;
+                    }
+                }
+
+                if (cts.IsCancellationRequested || !ReferenceEquals(_boardCts, cts))
+                {
+                    return;
+                }
+
                 _boardData = data;
+                _boardVocabulary = vocabulary;
                 _selectedBoardId = data.Id;
                 RebuildBoardChoices();
                 ApplyBoardData(data, snapshot);
@@ -3736,6 +4079,7 @@ public partial class MainWindowViewModel : ObservableObject
             _boardCardsCountText = string.Empty;
             _boardError = string.Format(T(L10nKeys.BoardLoadFailed), exception.Message);
             _boardPhase = BoardPhase.Error;
+            _boardVocabulary = null;
         }
         finally
         {
@@ -3772,8 +4116,8 @@ public partial class MainWindowViewModel : ObservableObject
         var totalCards = 0;
         foreach (var column in data.Columns)
         {
-            var statuses = new List<BoardStatusItem>(column.StatusIds.Count);
-            foreach (var statusId in column.StatusIds)
+            var statuses = new List<BoardStatusItem>(column.StatusIds?.Count ?? 0);
+            foreach (var statusId in column.StatusIds ?? [])
             {
                 if (statusById.TryGetValue(statusId, out var status))
                 {
@@ -3800,6 +4144,12 @@ public partial class MainWindowViewModel : ObservableObject
                 cards.Add(new BoardCardItem
                 {
                     TaskId = task.Id,
+                    StatusId = task.StatusId,
+                    TypeId = task.TypeId,
+                    StatusSetId = _boardVocabulary?.TaskTypes
+                        .FirstOrDefault(type => type.Id == task.TypeId)?.StatusSetId,
+                    Version = task.Version ?? string.Empty,
+                    CreatedAt = task.CreatedAt ?? task.UpdatedAt,
                     Reference = FormatReference(task.SeriesNumbers, task.Id, prefixes),
                     Title = task.Title,
                     DateText = FormatShortDate(task.UpdatedAt, CurrentLanguage),
@@ -3816,7 +4166,9 @@ public partial class MainWindowViewModel : ObservableObject
                 Id = column.Id,
                 Name = column.Name,
                 CountText = cards.Count.ToString(CultureInfo.InvariantCulture),
+                StatusIds = column.StatusIds ?? [],
                 Statuses = statuses,
+                DropStatuses = column.DropStatuses ?? [],
                 Query = column.Query ?? string.Empty,
                 Cards = cards,
             });
@@ -3837,6 +4189,146 @@ public partial class MainWindowViewModel : ObservableObject
             cts.Cancel();
             cts.Dispose();
         }
+    }
+
+    private (BoardColumnItem Column, BoardCardItem Card)? FindBoardCard(Guid taskId)
+    {
+        foreach (var column in _boardColumns)
+        {
+            foreach (var card in column.Cards)
+            {
+                if (card.TaskId == taskId)
+                {
+                    return (column, card);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private void ClearBoardDragState()
+    {
+        if (_draggingBoardTaskId is Guid taskId && FindBoardCard(taskId) is { } location)
+        {
+            location.Card.IsDragging = false;
+        }
+
+        _draggingBoardTaskId = null;
+        foreach (var column in _boardColumns)
+        {
+            column.IsDropTarget = false;
+        }
+    }
+
+    private void ResetBoardMoveState()
+    {
+        _isBoardMoveInProgress = false;
+        _draggingBoardTaskId = null;
+        _boardMoveMessage = string.Empty;
+        _isBoardMoveError = false;
+        _boardVocabulary = null;
+        foreach (var column in _boardColumns)
+        {
+            column.IsDropTarget = false;
+            foreach (var card in column.Cards)
+            {
+                card.IsDragging = false;
+                card.IsMoving = false;
+            }
+        }
+    }
+
+    private void ResumeDeferredLiveRefresh()
+    {
+        if (IsBoardDropInteractionActive || _liveRefreshInProgress || !_liveRefreshPending)
+        {
+            return;
+        }
+
+        _liveRefreshPending = false;
+        if (_liveSource is not null)
+        {
+            ScheduleLiveRefresh();
+        }
+        else if (SelectedSection == AppSection.Boards && CanRefreshBoard)
+        {
+            _ = RefreshBoardForCurrentProjectAsync();
+        }
+    }
+
+    private void ApplyBoardMoveLocally(Guid taskId, Guid targetColumnId, Guid statusId, string version)
+    {
+        var sourceColumn = _boardColumns.FirstOrDefault(column =>
+            column.Cards.Any(card => card.TaskId == taskId));
+        var targetColumn = _boardColumns.FirstOrDefault(column => column.Id == targetColumnId);
+        if (sourceColumn is null || targetColumn is null)
+        {
+            return;
+        }
+
+        var moved = sourceColumn.Cards.First(card => card.TaskId == taskId);
+        moved.StatusId = statusId;
+        moved.Version = version;
+        if (_snapshot?.TaskList is { } taskList)
+        {
+            var ordered = OrderStatuses(taskList);
+            var index = Array.FindIndex(ordered, status => status.Id == statusId);
+            if (index >= 0)
+            {
+                moved.StatusColorHex = ordered[index].Color;
+                moved.StatusGlyph = ResolveStatusGlyph(ordered[index], index, ordered.Length);
+            }
+        }
+
+        var targetCards = targetColumn.Cards.Where(card => card.TaskId != taskId).ToList();
+        var insertIndex = targetCards.FindIndex(card => card.CreatedAt > moved.CreatedAt);
+        if (insertIndex < 0)
+        {
+            insertIndex = targetCards.Count;
+        }
+
+        targetCards.Insert(insertIndex, moved);
+        var sourceCards = sourceColumn.Cards.Where(card => card.TaskId != taskId).ToArray();
+        var updated = new List<BoardColumnItem>(_boardColumns.Count);
+        foreach (var column in _boardColumns)
+        {
+            if (column.Id == sourceColumn.Id)
+            {
+                updated.Add(CloneBoardColumn(column, sourceCards));
+            }
+            else if (column.Id == targetColumn.Id)
+            {
+                updated.Add(CloneBoardColumn(column, targetCards.ToArray()));
+            }
+            else
+            {
+                updated.Add(column);
+            }
+        }
+
+        _boardColumns = updated;
+        _boardCardsCountText = string.Format(
+            T(L10nKeys.BoardCards),
+            _boardColumns.Sum(column => column.Cards.Count));
+    }
+
+    private static BoardColumnItem CloneBoardColumn(
+        BoardColumnItem column,
+        IReadOnlyList<BoardCardItem> cards)
+    {
+        return new BoardColumnItem
+        {
+            Id = column.Id,
+            Name = column.Name,
+            StatusIds = column.StatusIds,
+            Statuses = column.Statuses,
+            DropStatuses = column.DropStatuses,
+            Query = column.Query,
+            Cards = cards,
+            CountText = cards.Count.ToString(CultureInfo.InvariantCulture),
+            IsDropTarget = false,
+        };
     }
 
     private void NotifyBoardChanged()

@@ -1,6 +1,8 @@
 using Tasker.Desktop.Models;
 using Tasker.Desktop.Services;
 using Tasker.Desktop.ViewModels;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 
 namespace Tasker.Desktop.Tests;
 
@@ -377,7 +379,591 @@ public sealed class BoardViewModelTests : IDisposable
         Assert.Equal(second.ProjectId, source.BoardCalls[^1].ProjectId);
     }
 
-    private MainWindowViewModel CreateViewModel(BoardTestSource source, AppSection section = AppSection.Boards)
+    [Fact]
+    public async Task Board_drop_resolves_status_for_each_task_status_set()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        Assert.True(vm.IsBoardReady);
+        Assert.Equal(3, vm.BoardColumns.Count);
+        var todo = vm.BoardColumns[0];
+        var cardA = todo.Cards.Single(card => card.TaskId == fixture.TaskA);
+        var cardB = todo.Cards.Single(card => card.TaskId == fixture.TaskB);
+        Assert.Equal(fixture.SetA, cardA.StatusSetId);
+        Assert.Equal(fixture.SetB, cardB.StatusSetId);
+        Assert.Equal("v7", cardA.Version);
+        Assert.Equal("v3", cardB.Version);
+
+        Assert.True(vm.TryResolveBoardDropStatus(fixture.TaskA, fixture.DoneColumn, out var targetA));
+        Assert.Equal(fixture.ADone, targetA);
+        Assert.True(vm.TryResolveBoardDropStatus(fixture.TaskB, fixture.DoneColumn, out var targetB));
+        Assert.Equal(fixture.BDone, targetB);
+        Assert.True(vm.TryResolveBoardDropStatus(fixture.TaskA, fixture.OnlyAColumn, out var targetOnlyA));
+        Assert.Equal(fixture.ADone, targetOnlyA);
+        Assert.False(vm.TryResolveBoardDropStatus(fixture.TaskB, fixture.OnlyAColumn, out _));
+
+        Assert.False(vm.CanDropBoardCard(fixture.TaskA, fixture.TodoColumn));
+        Assert.True(vm.CanDropBoardCard(fixture.TaskA, fixture.DoneColumn));
+        Assert.True(vm.CanDropBoardCard(fixture.TaskB, fixture.DoneColumn));
+        Assert.False(vm.CanDropBoardCard(fixture.TaskB, fixture.OnlyAColumn));
+        Assert.False(vm.CanDropBoardCard(Guid.NewGuid(), fixture.DoneColumn));
+    }
+
+    [Fact]
+    public async Task Board_drag_marks_source_and_valid_target_and_cancel_clears_state()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        var todo = vm.BoardColumns[0];
+        var done = vm.BoardColumns[1];
+        var onlyA = vm.BoardColumns[2];
+        var cardA = todo.Cards.Single(card => card.TaskId == fixture.TaskA);
+        var cardB = todo.Cards.Single(card => card.TaskId == fixture.TaskB);
+
+        vm.BeginBoardDrag(fixture.TaskA);
+
+        Assert.True(vm.IsBoardDragActive);
+        Assert.Equal(fixture.TaskA, vm.DraggingBoardTaskId);
+        Assert.True(cardA.IsDragging);
+        Assert.True(cardA.IsDimmed);
+        Assert.False(cardA.IsMoving);
+        Assert.False(vm.IsBoardMoveInProgress);
+        Assert.Equal("Moving the card…", vm.BoardMoveBusyText);
+        Assert.Equal(string.Empty, vm.BoardMoveMessage);
+
+        vm.UpdateBoardDropTarget(fixture.DoneColumn);
+        Assert.True(done.IsDropTarget);
+        Assert.False(todo.IsDropTarget);
+
+        vm.UpdateBoardDropTarget(fixture.TodoColumn);
+        Assert.All(vm.BoardColumns, column => Assert.False(column.IsDropTarget));
+
+        vm.UpdateBoardDropTarget(fixture.OnlyAColumn);
+        Assert.True(onlyA.IsDropTarget);
+        vm.UpdateBoardDropTarget(fixture.DoneColumn);
+        Assert.True(done.IsDropTarget);
+        Assert.False(onlyA.IsDropTarget);
+
+        vm.CancelBoardDrag();
+        Assert.False(vm.IsBoardDragActive);
+        Assert.Null(vm.DraggingBoardTaskId);
+        Assert.All(vm.BoardColumns, column => Assert.False(column.IsDropTarget));
+        Assert.False(cardA.IsDragging);
+        Assert.False(cardA.IsDimmed);
+        Assert.Empty(source.BoardMoves);
+
+        vm.BeginBoardDrag(fixture.TaskB);
+        vm.UpdateBoardDropTarget(fixture.OnlyAColumn);
+        Assert.False(onlyA.IsDropTarget);
+        Assert.True(cardB.IsDragging);
+        vm.UpdateBoardDropTarget(fixture.DoneColumn);
+        Assert.True(done.IsDropTarget);
+        vm.CancelBoardDrag();
+        Assert.False(cardB.IsDragging);
+        Assert.False(done.IsDropTarget);
+    }
+
+    [Fact]
+    public async Task Board_drop_success_moves_card_updates_counts_and_uses_version()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<TaskerBoardMoveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.MoveHandler = (boardId, columnId, taskId, version) =>
+        {
+            Assert.Equal(fixture.BoardId, boardId);
+            Assert.Equal(fixture.DoneColumn, columnId);
+            Assert.Equal(fixture.TaskA, taskId);
+            Assert.Equal("v7", version);
+            started.TrySetResult();
+            return gate.Task;
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        var todo = vm.BoardColumns[0];
+        var done = vm.BoardColumns[1];
+        var card = todo.Cards.Single(item => item.TaskId == fixture.TaskA);
+
+        var drop = vm.DropBoardCardAsync(fixture.TaskA, fixture.DoneColumn);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(vm.IsBoardMoveInProgress);
+        Assert.False(vm.IsBoardDragActive);
+        Assert.True(card.IsMoving);
+        Assert.True(card.IsDimmed);
+        Assert.Equal("Moving the card…", vm.BoardMoveBusyText);
+        Assert.Single(source.BoardCalls);
+        Assert.False(vm.CanDropBoardCard(fixture.TaskB, fixture.DoneColumn));
+        Assert.Contains(card, vm.BoardColumns[0].Cards);
+        Assert.Equal("2", vm.BoardColumns[0].CountText);
+        Assert.Equal("0", vm.BoardColumns[1].CountText);
+
+        fixture.CurrentBoard = fixture.Board(aInDone: true, aDoneVersion: "v2");
+        gate.SetResult(new TaskerBoardMoveResult(fixture.TaskA, fixture.ADone, "v2", fixture.TypeA));
+        await drop.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(vm.IsBoardMoveInProgress);
+        Assert.True(vm.IsBoardReady);
+        Assert.Equal(2, source.BoardCalls.Count);
+        var movedTodo = vm.BoardColumns[0];
+        var movedDone = vm.BoardColumns[1];
+        Assert.DoesNotContain(movedTodo.Cards, item => item.TaskId == fixture.TaskA);
+        var moved = movedDone.Cards.Single(item => item.TaskId == fixture.TaskA);
+        Assert.Equal(fixture.ADone, moved.StatusId);
+        Assert.Equal("v2", moved.Version);
+        Assert.Equal("#36B37E", moved.StatusColorHex);
+        Assert.Equal("1", movedTodo.CountText);
+        Assert.Equal("1", movedDone.CountText);
+        Assert.Equal("Cards 2", vm.BoardCardsCountText);
+        Assert.False(moved.IsMoving);
+        Assert.False(moved.IsDragging);
+        Assert.True(vm.HasBoardMoveMessage);
+        Assert.False(vm.IsBoardMoveError);
+        Assert.Equal("TSK-7 → “Done A”", vm.BoardMoveMessage);
+        var move = Assert.Single(source.BoardMoves);
+        Assert.Equal((fixture.BoardId, fixture.DoneColumn, fixture.TaskA, "v7"), move);
+    }
+
+    [Fact]
+    public async Task Board_drop_conflict_refreshes_version_keeps_card_and_retry_succeeds()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var attempts = 0;
+        source.MoveHandler = (boardId, columnId, taskId, version) =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                fixture.CurrentBoard = fixture.Board(aVersion: "v2");
+                return Task.FromException<TaskerBoardMoveResult>(
+                    new TaskerApiException("The task was changed", "entity.modified", 409));
+            }
+
+            fixture.CurrentBoard = fixture.Board(aInDone: true, aDoneVersion: "v3");
+            return Task.FromResult(new TaskerBoardMoveResult(fixture.TaskA, fixture.ADone, "v3", fixture.TypeA));
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        await vm.DropBoardCardAsync(fixture.TaskA, fixture.DoneColumn);
+
+        Assert.Equal(1, attempts);
+        Assert.Equal(2, source.BoardCalls.Count);
+        Assert.True(vm.IsBoardReady);
+        Assert.False(vm.IsBoardMoveInProgress);
+        var todo = vm.BoardColumns[0];
+        var kept = todo.Cards.Single(item => item.TaskId == fixture.TaskA);
+        Assert.Equal(fixture.ATodo, kept.StatusId);
+        Assert.Equal("v2", kept.Version);
+        Assert.False(kept.IsMoving);
+        Assert.False(kept.IsDragging);
+        Assert.Empty(vm.BoardColumns[1].Cards);
+        Assert.Equal("Could not move TSK-7: The task was changed", vm.BoardMoveMessage);
+        Assert.True(vm.IsBoardMoveError);
+        Assert.Equal(["v7"], source.BoardMoves.Select(move => move.Version));
+
+        await vm.DropBoardCardAsync(fixture.TaskA, fixture.DoneColumn);
+
+        Assert.Equal(2, attempts);
+        Assert.Equal(["v7", "v2"], source.BoardMoves.Select(move => move.Version));
+        var done = vm.BoardColumns[1];
+        var moved = done.Cards.Single(item => item.TaskId == fixture.TaskA);
+        Assert.Equal(fixture.ADone, moved.StatusId);
+        Assert.Equal("v3", moved.Version);
+        Assert.True(vm.IsBoardReady);
+        Assert.False(vm.IsBoardMoveError);
+        Assert.False(vm.IsBoardMoveInProgress);
+        Assert.Equal("TSK-7 → “Done A”", vm.BoardMoveMessage);
+    }
+
+    [Fact]
+    public async Task Board_drop_error_keeps_card_and_retry_succeeds()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var attempts = 0;
+        source.MoveHandler = (boardId, columnId, taskId, version) =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                return Task.FromException<TaskerBoardMoveResult>(new TaskerApiException("offline"));
+            }
+
+            fixture.CurrentBoard = fixture.Board(aInDone: true, aDoneVersion: "v2");
+            return Task.FromResult(new TaskerBoardMoveResult(fixture.TaskA, fixture.ADone, "v2", fixture.TypeA));
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        await vm.DropBoardCardAsync(fixture.TaskA, fixture.DoneColumn);
+
+        Assert.Single(source.BoardCalls);
+        Assert.True(vm.IsBoardReady);
+        Assert.False(vm.IsBoardMoveInProgress);
+        var kept = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA);
+        Assert.Equal(fixture.ATodo, kept.StatusId);
+        Assert.Equal("v7", kept.Version);
+        Assert.False(kept.IsMoving);
+        Assert.Empty(vm.BoardColumns[1].Cards);
+        Assert.Equal("Could not move TSK-7: offline", vm.BoardMoveMessage);
+        Assert.True(vm.IsBoardMoveError);
+        Assert.Equal("2", vm.BoardColumns[0].CountText);
+        Assert.Equal("0", vm.BoardColumns[1].CountText);
+
+        await vm.DropBoardCardAsync(fixture.TaskA, fixture.DoneColumn);
+
+        Assert.Equal(2, attempts);
+        Assert.Equal(["v7", "v7"], source.BoardMoves.Select(move => move.Version));
+        var moved = vm.BoardColumns[1].Cards.Single(item => item.TaskId == fixture.TaskA);
+        Assert.Equal(fixture.ADone, moved.StatusId);
+        Assert.Equal("v2", moved.Version);
+        Assert.False(vm.IsBoardMoveError);
+        Assert.Equal("TSK-7 → “Done A”", vm.BoardMoveMessage);
+        Assert.Equal("Cards 2", vm.BoardCardsCountText);
+    }
+
+    [Fact]
+    public async Task Board_drop_without_rule_or_to_same_column_does_not_call_api()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        var before = vm.BoardColumns;
+
+        vm.BeginBoardDrag(fixture.TaskB);
+        vm.UpdateBoardDropTarget(fixture.OnlyAColumn);
+        Assert.All(vm.BoardColumns, column => Assert.False(column.IsDropTarget));
+        await vm.DropBoardCardAsync(fixture.TaskB, fixture.OnlyAColumn);
+
+        Assert.Empty(source.BoardMoves);
+        Assert.Single(source.BoardCalls);
+        Assert.False(vm.IsBoardDragActive);
+        Assert.False(vm.IsBoardMoveInProgress);
+        Assert.True(vm.IsBoardMoveError);
+        Assert.Equal(
+            "Could not move TSK-8: There is no drop rule for this column",
+            vm.BoardMoveMessage);
+        var cardB = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskB);
+        Assert.False(cardB.IsDragging);
+        Assert.False(cardB.IsMoving);
+        Assert.Same(before, vm.BoardColumns);
+
+        vm.BeginBoardDrag(fixture.TaskA);
+        Assert.Equal(string.Empty, vm.BoardMoveMessage);
+        Assert.False(vm.IsBoardMoveError);
+        await vm.DropBoardCardAsync(fixture.TaskA, fixture.TodoColumn);
+
+        Assert.Empty(source.BoardMoves);
+        Assert.Single(source.BoardCalls);
+        Assert.False(vm.IsBoardDragActive);
+        Assert.Equal(string.Empty, vm.BoardMoveMessage);
+        Assert.False(vm.IsBoardMoveError);
+        Assert.Equal(2, vm.BoardColumns[0].Cards.Count);
+    }
+
+    [Fact]
+    public async Task Board_live_change_is_deferred_while_dragging_and_applied_after_cancel()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        source.EnableLive = true;
+        var vm = CreateViewModel(source, liveRefreshDebounce: TimeSpan.FromMilliseconds(30));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            Assert.Single(source.BoardCalls);
+            var columns = vm.BoardColumns;
+            var card = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA);
+
+            vm.BeginBoardDrag(fixture.TaskA);
+            vm.UpdateBoardDropTarget(fixture.DoneColumn);
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", fixture.ProjectId, fixture.TaskA, null)));
+            await Task.Delay(160);
+
+            Assert.Single(source.BoardCalls);
+            Assert.True(vm.IsBoardDragActive);
+            Assert.Equal(fixture.TaskA, vm.DraggingBoardTaskId);
+            Assert.True(card.IsDragging);
+            Assert.True(vm.BoardColumns[1].IsDropTarget);
+            Assert.Same(columns, vm.BoardColumns);
+            Assert.True(vm.IsBoardReady);
+
+            vm.CancelBoardDrag();
+
+            Assert.False(vm.IsBoardDragActive);
+            Assert.False(card.IsDragging);
+            Assert.All(vm.BoardColumns, column => Assert.False(column.IsDropTarget));
+            await WaitUntilAsync(() => source.BoardCalls.Count >= 2);
+            await WaitUntilAsync(() => vm.IsBoardReady);
+            Assert.Equal(2, source.BoardCalls.Count);
+            Assert.False(vm.IsBoardDragActive);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Board_live_change_during_move_does_not_disturb_busy_card()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        source.EnableLive = true;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<TaskerBoardMoveResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        source.MoveHandler = (_, _, _, _) =>
+        {
+            started.TrySetResult();
+            return gate.Task;
+        };
+        var vm = CreateViewModel(source, liveRefreshDebounce: TimeSpan.FromMilliseconds(30));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            var drop = vm.DropBoardCardAsync(fixture.TaskA, fixture.DoneColumn);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(vm.IsBoardMoveInProgress);
+            Assert.True(vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA).IsMoving);
+
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", fixture.ProjectId, fixture.TaskA, null)));
+            await Task.Delay(160);
+
+            Assert.Single(source.BoardCalls);
+            Assert.True(vm.IsBoardMoveInProgress);
+            var busy = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA);
+            Assert.True(busy.IsMoving);
+            Assert.Equal(fixture.TodoColumn, vm.BoardColumns[0].Id);
+
+            fixture.CurrentBoard = fixture.Board(aInDone: true, aDoneVersion: "v2");
+            gate.SetResult(new TaskerBoardMoveResult(fixture.TaskA, fixture.ADone, "v2", fixture.TypeA));
+            await drop.WaitAsync(TimeSpan.FromSeconds(5));
+            await WaitUntilAsync(() =>
+                source.BoardCalls.Count >= 2 &&
+                !vm.IsBoardMoveInProgress &&
+                vm.BoardColumns[1].Cards.Any(item => item.TaskId == fixture.TaskA));
+            await Task.Delay(180);
+
+            Assert.True(vm.IsBoardReady);
+            Assert.False(vm.IsBoardMoveInProgress);
+            Assert.False(vm.IsBoardDragActive);
+            var moved = vm.BoardColumns[1].Cards.Single(item => item.TaskId == fixture.TaskA);
+            Assert.Equal(fixture.ADone, moved.StatusId);
+            Assert.Equal("v2", moved.Version);
+            Assert.False(moved.IsMoving);
+            Assert.Equal("TSK-7 → “Done A”", vm.BoardMoveMessage);
+            Assert.False(vm.IsBoardMoveError);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Board_refresh_requested_during_drag_is_deferred_until_cancel()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var vm = CreateViewModel(source, liveRefreshDebounce: TimeSpan.FromMilliseconds(10));
+        await vm.RefreshNowAsync();
+        Assert.Single(source.BoardCalls);
+        var card = vm.BoardColumns[0].Cards.Single(item => item.TaskId == fixture.TaskA);
+
+        vm.BeginBoardDrag(fixture.TaskA);
+        await vm.RefreshNowAsync(refreshBoard: true);
+
+        Assert.Single(source.BoardCalls);
+        Assert.True(vm.IsBoardDragActive);
+        Assert.True(card.IsDragging);
+        Assert.True(vm.IsBoardReady);
+
+        vm.CancelBoardDrag();
+
+        await WaitUntilAsync(() => source.BoardCalls.Count >= 2 && vm.IsBoardReady);
+        Assert.Equal(2, source.BoardCalls.Count);
+        Assert.False(vm.IsBoardDragActive);
+        Assert.True(vm.IsBoardReady);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 200 && !condition(); attempt++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition());
+    }
+
+    private sealed class DragBoardFixture
+    {
+        public Guid ProjectId { get; } = Guid.NewGuid();
+        public Guid BoardId { get; } = Guid.NewGuid();
+        public Guid SeriesId { get; } = Guid.NewGuid();
+        public Guid SetA { get; } = Guid.NewGuid();
+        public Guid SetB { get; } = Guid.NewGuid();
+        public Guid ATodo { get; } = Guid.NewGuid();
+        public Guid ADone { get; } = Guid.NewGuid();
+        public Guid BTodo { get; } = Guid.NewGuid();
+        public Guid BDone { get; } = Guid.NewGuid();
+        public Guid TodoColumn { get; } = Guid.NewGuid();
+        public Guid DoneColumn { get; } = Guid.NewGuid();
+        public Guid OnlyAColumn { get; } = Guid.NewGuid();
+        public Guid TypeA { get; } = Guid.NewGuid();
+        public Guid TypeB { get; } = Guid.NewGuid();
+        public Guid TaskA { get; } = Guid.NewGuid();
+        public Guid TaskB { get; } = Guid.NewGuid();
+
+        public TaskerBoardData? CurrentBoard { get; set; }
+
+        private static readonly DateTimeOffset CreatedA = new(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
+        private static readonly DateTimeOffset CreatedB = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+
+        public TaskerWorkspaceSnapshot Snapshot()
+        {
+            var statuses = new[]
+            {
+                new TaskerStatusSummary(ATodo, "Todo A", "#2684FF", ""),
+                new TaskerStatusSummary(ADone, "Done A", "#36B37E", "done"),
+                new TaskerStatusSummary(BTodo, "Todo B", "#FFAB00", ""),
+                new TaskerStatusSummary(BDone, "Done B", "#6554C0", "done"),
+            };
+            return new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(ProjectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    ProjectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(2, 1, statuses.Length, 2, 2, 1, 6),
+                    [new TaskerBoardSummary(BoardId, "Drag board")]),
+                null,
+                new TaskerTaskListData(
+                    statuses,
+                    [
+                        new TaskerStatusSetSummary(SetA, "Set A", [ATodo, ADone]),
+                        new TaskerStatusSetSummary(SetB, "Set B", [BTodo, BDone]),
+                    ],
+                    [new TaskerSeriesSummary(SeriesId, "Tasks", "TSK")],
+                    []));
+        }
+
+        public TaskerTaskVocabulary Vocabulary()
+        {
+            return new TaskerTaskVocabulary(
+                [
+                    new TaskerTaskTypeSummary(TypeA, "Type A", SetA, []),
+                    new TaskerTaskTypeSummary(TypeB, "Type B", SetB, []),
+                ],
+                [],
+                []);
+        }
+
+        public TaskerBoardData Board(
+            bool aInDone = false,
+            string aVersion = "v7",
+            string aDoneVersion = "v8")
+        {
+            TaskerTaskSummary TaskA(string version) => new(
+                this.TaskA,
+                "Task A",
+                this.ATodo,
+                TypeA,
+                [new TaskerSeriesNumber(SeriesId, 7)],
+                CreatedA,
+                Version: version,
+                CreatedAt: CreatedA);
+            TaskerTaskSummary TaskADone(string version) => new(
+                this.TaskA,
+                "Task A",
+                this.ADone,
+                TypeA,
+                [new TaskerSeriesNumber(SeriesId, 7)],
+                CreatedA,
+                Version: version,
+                CreatedAt: CreatedA);
+            var taskB = new TaskerTaskSummary(
+                TaskB,
+                "Task B",
+                BTodo,
+                TypeB,
+                [new TaskerSeriesNumber(SeriesId, 8)],
+                CreatedB,
+                Version: "v3",
+                CreatedAt: CreatedB);
+            IReadOnlyList<TaskerTaskSummary> todoTasks = aInDone
+                ? [taskB]
+                : [TaskA(aVersion), taskB];
+            IReadOnlyList<TaskerTaskSummary> doneTasks = aInDone
+                ? [TaskADone(aDoneVersion)]
+                : [];
+            return new TaskerBoardData(
+                BoardId,
+                ProjectId,
+                "Drag board",
+                [SetA, SetB],
+                [
+                    new TaskerBoardColumnData(
+                        TodoColumn,
+                        "Todo",
+                        [ATodo, BTodo],
+                        null,
+                        todoTasks,
+                        [new TaskerBoardDropStatus(SetA, ATodo), new TaskerBoardDropStatus(SetB, BTodo)]),
+                    new TaskerBoardColumnData(
+                        DoneColumn,
+                        "Done",
+                        [ADone, BDone],
+                        null,
+                        doneTasks,
+                        [new TaskerBoardDropStatus(SetA, ADone), new TaskerBoardDropStatus(SetB, BDone)]),
+                    new TaskerBoardColumnData(
+                        OnlyAColumn,
+                        "Only A",
+                        [ADone],
+                        "label:only-a",
+                        [],
+                        [new TaskerBoardDropStatus(SetA, ADone)]),
+                ]);
+        }
+
+        public BoardTestSource CreateSource(TaskerBoardData? board = null)
+        {
+            CurrentBoard = board ?? Board();
+            var source = new BoardTestSource
+            {
+                BoardHandler = (_, _, _, _) => Task.FromResult<TaskerBoardData?>(CurrentBoard),
+                VocabularyHandler = Vocabulary,
+            };
+            source.RefreshHandler = (_, _) => Snapshot();
+            return source;
+        }
+    }
+
+    private MainWindowViewModel CreateViewModel(
+        BoardTestSource source,
+        AppSection section = AppSection.Boards,
+        TimeSpan? liveRefreshDebounce = null)
     {
         return new MainWindowViewModel(
             new DesktopSettings { Language = AppLanguage.En, Section = section },
@@ -386,7 +972,8 @@ public sealed class BoardViewModelTests : IDisposable
             workspaceSource: source,
             taskDetailSource: source,
             boardSource: source,
-            pollInterval: TimeSpan.FromHours(1));
+            pollInterval: TimeSpan.FromHours(1),
+            liveRefreshDebounce: liveRefreshDebounce);
     }
 
     private static TaskerTaskDetails TaskDetails(
@@ -545,6 +1132,7 @@ public sealed class BoardViewModelTests : IDisposable
         ITaskerWorkspaceSource,
         ITaskerTaskDetailSource,
         ITaskerBoardSource,
+        ITaskerLiveSource,
         IAsyncDisposable
     {
         public Func<string?, Guid?, TaskerWorkspaceSnapshot> RefreshHandler { get; set; } =
@@ -552,6 +1140,16 @@ public sealed class BoardViewModelTests : IDisposable
 
         public Func<string, Guid, Guid, CancellationToken, Task<TaskerBoardData?>> BoardHandler { get; set; } =
             (_, _, _, _) => Task.FromResult<TaskerBoardData?>(null);
+
+        public Func<Guid, Guid, Guid, string?, Task<TaskerBoardMoveResult>>? MoveHandler { get; set; }
+
+        public Func<TaskerTaskVocabulary?>? VocabularyHandler { get; set; }
+
+        public bool EnableLive { get; set; }
+
+        public Channel<TaskerLiveEvent> LiveChannel { get; } = Channel.CreateUnbounded<TaskerLiveEvent>();
+
+        public int WatchCalls { get; private set; }
 
         public Func<string, Guid, Guid, TaskerTaskDetails?> TaskDetailsHandler { get; set; } =
             (_, _, _) => null;
@@ -563,6 +1161,8 @@ public sealed class BoardViewModelTests : IDisposable
         public List<Guid> TaskDetailIds { get; } = [];
 
         public List<(Guid TaskId, Guid StatusId, string Version)> StatusUpdates { get; } = [];
+
+        public List<(Guid BoardId, Guid ColumnId, Guid TaskId, string? Version)> BoardMoves { get; } = [];
 
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
             string? preferredWorkspacePath,
@@ -580,6 +1180,20 @@ public sealed class BoardViewModelTests : IDisposable
         {
             BoardCalls.Add((workspaceKey, projectId, boardId, cancellationToken));
             return BoardHandler(workspaceKey, projectId, boardId, cancellationToken);
+        }
+
+        public Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            Guid columnId,
+            Guid taskId,
+            string? version,
+            CancellationToken cancellationToken = default)
+        {
+            BoardMoves.Add((boardId, columnId, taskId, version));
+            var handler = MoveHandler ?? throw new TaskerApiException("No board move handler");
+            return handler(boardId, columnId, taskId, version);
         }
 
         public Task<TaskerTaskDetails> CreateTaskAsync(
@@ -640,7 +1254,7 @@ public sealed class BoardViewModelTests : IDisposable
             Guid projectId,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<TaskerTaskVocabulary?>(null);
+            return Task.FromResult(VocabularyHandler?.Invoke());
         }
 
         public Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
@@ -719,6 +1333,26 @@ public sealed class BoardViewModelTests : IDisposable
             throw new TaskerApiException("No delete comment handler");
         }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public async IAsyncEnumerable<TaskerLiveEvent> WatchAsync(
+            string workspaceKey,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            WatchCalls++;
+            if (!EnableLive)
+            {
+                yield break;
+            }
+
+            await foreach (var liveEvent in LiveChannel.Reader.ReadAllAsync(cancellationToken))
+            {
+                yield return liveEvent;
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            LiveChannel.Writer.TryComplete();
+            return ValueTask.CompletedTask;
+        }
     }
 }

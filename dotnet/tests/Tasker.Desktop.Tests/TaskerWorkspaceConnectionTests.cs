@@ -516,6 +516,59 @@ public sealed class TaskerWorkspaceConnectionTests
     }
 
     [Fact]
+    public async Task Board_move_delegates_and_invalidates_task_list_cache()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var projectId = TaskerProjectId;
+        var boardId = Guid.NewGuid();
+        var columnId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var moved = new TaskerBoardMoveResult(taskId, statusId, "v2", typeId);
+        var taskListCalls = 0;
+        var moveCalls = 0;
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            Project = (_, _) => Details(projectId, "Tasker", 1),
+            TaskList = (_, _) =>
+            {
+                taskListCalls++;
+                return new TaskerTaskListData([], [], [], []);
+            },
+            MoveTask = (workspaceKey, project, board, column, task, version) =>
+            {
+                moveCalls++;
+                Assert.Equal("TaskerNew", workspaceKey);
+                Assert.Equal(projectId, project);
+                Assert.Equal(boardId, board);
+                Assert.Equal(columnId, column);
+                Assert.Equal(taskId, task);
+                Assert.Equal("v1", version);
+                return moved;
+            },
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(1, taskListCalls);
+
+        var result = await connection.MoveTaskToBoardColumnAsync(
+            "TaskerNew",
+            projectId,
+            boardId,
+            columnId,
+            taskId,
+            "v1");
+        await connection.RefreshAsync(null, null);
+
+        Assert.Same(moved, result);
+        Assert.Equal(1, moveCalls);
+        Assert.Equal(2, taskListCalls);
+    }
+
+    [Fact]
     public async Task Task_list_loads_first_page_lazily_and_load_more_merges_next_page()
     {
         var info = new TaskerDaemonInfo(10, 5719, "token");
@@ -691,6 +744,9 @@ public sealed class TaskerWorkspaceConnectionTests
 
         public Func<string, Guid, Guid, TaskerBoardData?> Board { get; init; } = (_, _, _) => null;
 
+        public Func<string, Guid, Guid, Guid, Guid, string?, TaskerBoardMoveResult> MoveTask { get; init; } =
+            (_, _, _, _, _, _) => throw new TaskerApiException("No board move handler");
+
         public Func<string, Guid, TaskerCreateTaskRequest, TaskerTaskDetails> CreateTask { get; init; } =
             (_, _, _) => throw new TaskerApiException("No create task handler");
 
@@ -845,6 +901,18 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(Board(workspaceKey, projectId, boardId));
+        }
+
+        public Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid boardId,
+            Guid columnId,
+            Guid taskId,
+            string? version,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(MoveTask(workspaceKey, projectId, boardId, columnId, taskId, version));
         }
 
         public Task<TaskerTaskDetails> CreateTaskAsync(

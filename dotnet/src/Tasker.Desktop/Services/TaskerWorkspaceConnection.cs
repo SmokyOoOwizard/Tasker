@@ -166,6 +166,15 @@ public interface ITaskerBoardSource
         Guid projectId,
         Guid boardId,
         CancellationToken cancellationToken = default);
+
+    Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        Guid taskId,
+        string? version,
+        CancellationToken cancellationToken = default);
 }
 
 public interface ITaskerAdministrationSource
@@ -455,6 +464,29 @@ public sealed class TaskerWorkspaceConnection :
             ? null
             : await client.GetBoardAsync(workspaceKey, projectId, boardId, cancellationToken)
                 .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        Guid taskId,
+        string? version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        var moved = await client.MoveTaskToBoardColumnAsync(
+            workspaceKey,
+            projectId,
+            boardId,
+            columnId,
+            taskId,
+            version,
+            cancellationToken).ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+        return moved;
     }
 
     public async Task<TaskerProjectSettings?> GetProjectSettingsAsync(

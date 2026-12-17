@@ -746,7 +746,7 @@
                       BorderBrush="{DynamicResource DesignLineBrush}"
                       BorderThickness="0,0,0,1"
                       Padding="20,10">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
                   <controls:MockupIcon Grid.Column="0"
                                        Kind="Board"
                                        Width="14"
@@ -787,6 +787,26 @@
                              IsVisible="{Binding IsBoardReady}"
                              FontSize="{StaticResource DesignFontSizeSmall}"
                              Foreground="{DynamicResource DesignDimBrush}"
+                             VerticalAlignment="Center" />
+                  <TextBlock Grid.Row="1"
+                             Grid.Column="1"
+                             Grid.ColumnSpan="2"
+                             x:Name="BoardMoveMessageText"
+                             Classes="board-move-message"
+                             Classes.error="{Binding IsBoardMoveError}"
+                             Text="{Binding BoardMoveMessage}"
+                             IsVisible="{Binding HasBoardMoveMessage}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center" />
+                  <TextBlock Grid.Row="1"
+                             Grid.Column="1"
+                             Grid.ColumnSpan="2"
+                             x:Name="BoardMoveBusyText"
+                             Text="{Binding BoardMoveBusyText}"
+                             IsVisible="{Binding IsBoardMoveInProgress}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}"
                              VerticalAlignment="Center" />
                 </Grid>
               </Border>
@@ -852,6 +872,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="models:BoardColumnItem">
                         <Border Classes="board-column"
+                                Classes.dropTarget="{Binding IsDropTarget}"
                                 Width="290"
                                 Padding="6">
                           <StackPanel>
@@ -911,6 +932,8 @@
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:BoardCardItem">
                                   <Button Classes="board-card"
+                                          Classes.dragging="{Binding IsDragging}"
+                                          Classes.moving="{Binding IsMoving}"
                                           Command="{Binding OpenCommand}"
                                           CommandParameter="{Binding TaskId}"
                                           AutomationProperties.Name="{Binding Title}">
@@ -2020,6 +2043,27 @@
         </Border>
       </Grid>
     </Grid>
+    <Canvas x:Name="BoardDragLayer"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            IsHitTestVisible="False">
+      <Border x:Name="BoardDragGhost"
+              Classes="board-drag-ghost"
+              Width="260"
+              IsVisible="False">
+        <StackPanel>
+          <TextBlock x:Name="BoardDragGhostReference"
+                     FontFamily="{StaticResource DesignMonoFont}"
+                     FontSize="{StaticResource DesignFontSizeMono}"
+                     Foreground="{DynamicResource DesignDimBrush}" />
+          <TextBlock x:Name="BoardDragGhostTitle"
+                     FontSize="{StaticResource DesignFontSizeBase}"
+                     Foreground="{DynamicResource DesignTxBrush}"
+                     TextWrapping="Wrap"
+                     Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
+    </Canvas>
     <Border x:Name="CreateTaskOverlay"
             Grid.RowSpan="2"
             Grid.ColumnSpan="2"

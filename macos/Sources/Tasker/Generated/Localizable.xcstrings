@@ -2526,6 +2526,23 @@
         }
       }
     },
+    "board.dropNoRule" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no drop rule for this column"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет правила переноса в эту колонку"
+          }
+        }
+      }
+    },
     "board.edit" : {
       "extractionState" : "manual",
       "localizations" : {
