@@ -13,11 +13,20 @@ public partial class MainWindow : Window
 {
     private MainWindowViewModel? _viewModel;
     private bool _resettingTaskSelection;
+    private const double BoardDragThreshold = 6;
+    private BoardCardItem? _boardDragCard;
+    private Point _boardDragStart;
+    private bool _boardDragInProgress;
+    private IPointer? _boardDragPointer;
 
     public MainWindow()
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnBoardPointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, OnBoardPointerMoved, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, OnBoardPointerReleased, RoutingStrategies.Tunnel);
+        AddHandler(PointerCaptureLostEvent, OnBoardPointerCaptureLost, RoutingStrategies.Tunnel);
     }
 
     protected override void OnOpened(EventArgs e)
@@ -122,6 +131,18 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_boardDragInProgress)
+        {
+            if (e.Key == Key.Escape)
+            {
+                var pointer = _boardDragPointer;
+                ResetBoardDragUi(pointer);
+                viewModel.CancelBoardDrag();
+                e.Handled = true;
+                return;
+            }
+        }
+
         var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
             e.KeyModifiers.HasFlag(KeyModifiers.Meta);
         if (e.Source is TextBox commentEditor &&
@@ -184,6 +205,144 @@ public partial class MainWindow : Window
             e.Handled = true;
             viewModel.OpenCreateTaskCommand.Execute(null);
         }
+    }
+
+    private void OnBoardPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_boardDragInProgress || _viewModel is not { IsBoardReady: true })
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ||
+            e.Source is not StyledElement { DataContext: BoardCardItem card })
+        {
+            return;
+        }
+
+        _boardDragCard = card;
+        _boardDragStart = e.GetPosition(this);
+        _boardDragPointer = e.Pointer;
+    }
+
+    private void OnBoardPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_viewModel is not { } viewModel || _boardDragCard is not { } card)
+        {
+            return;
+        }
+
+        var point = e.GetPosition(this);
+        if (!_boardDragInProgress)
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                _boardDragCard = null;
+                _boardDragPointer = null;
+                return;
+            }
+
+            var dx = point.X - _boardDragStart.X;
+            var dy = point.Y - _boardDragStart.Y;
+            if (dx * dx + dy * dy < BoardDragThreshold * BoardDragThreshold)
+            {
+                return;
+            }
+
+            viewModel.BeginBoardDrag(card.TaskId);
+            if (!viewModel.IsBoardDragActive || viewModel.DraggingBoardTaskId != card.TaskId)
+            {
+                _boardDragCard = null;
+                _boardDragPointer = null;
+                return;
+            }
+
+            _boardDragInProgress = true;
+            e.Pointer.Capture(this);
+            _boardDragPointer = e.Pointer;
+            BoardDragGhostReference.Text = card.Reference;
+            BoardDragGhostTitle.Text = card.Title;
+            BoardDragGhost.IsVisible = true;
+        }
+
+        Canvas.SetLeft(BoardDragGhost, point.X + 14);
+        Canvas.SetTop(BoardDragGhost, point.Y - 18);
+        var column = HitTestBoardColumn(point);
+        viewModel.UpdateBoardDropTarget(column?.Id);
+        var allowed = column?.IsDropTarget == true;
+        Cursor = new Cursor(allowed ? StandardCursorType.DragMove : StandardCursorType.No);
+    }
+
+    private void OnBoardPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_boardDragInProgress)
+        {
+            _boardDragCard = null;
+            _boardDragPointer = null;
+            return;
+        }
+
+        var card = _boardDragCard;
+        var target = HitTestBoardColumn(e.GetPosition(this));
+        e.Handled = true;
+        ResetBoardDragUi(e.Pointer);
+        if (_viewModel is not null && card is not null && target is not null)
+        {
+            _ = _viewModel.DropBoardCardAsync(card.TaskId, target.Id);
+        }
+        else
+        {
+            _viewModel?.CancelBoardDrag();
+        }
+    }
+
+    private void OnBoardPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!_boardDragInProgress)
+        {
+            return;
+        }
+
+        ResetBoardDragUi(null);
+        _viewModel?.CancelBoardDrag();
+    }
+
+    private void ResetBoardDragUi(IPointer? pointer)
+    {
+        _boardDragInProgress = false;
+        _boardDragCard = null;
+        _boardDragPointer = null;
+        BoardDragGhost.IsVisible = false;
+        Cursor = new Cursor(StandardCursorType.Arrow);
+        pointer?.Capture(null);
+    }
+
+    private BoardColumnItem? HitTestBoardColumn(Point point)
+    {
+        var viewerOrigin = BoardScrollViewer.TranslatePoint(default, this);
+        if (viewerOrigin is null ||
+            !new Rect(viewerOrigin.Value, BoardScrollViewer.Bounds.Size).Contains(point))
+        {
+            return null;
+        }
+
+        foreach (var border in BoardColumns.GetVisualDescendants().OfType<Border>())
+        {
+            if (!border.Classes.Contains("board-column") ||
+                !border.IsEffectivelyVisible ||
+                border.DataContext is not BoardColumnItem column)
+            {
+                continue;
+            }
+
+            var origin = border.TranslatePoint(default, this);
+            if (origin is not null && new Rect(origin.Value, border.Bounds.Size).Contains(point))
+            {
+                return column;
+            }
+        }
+
+        return null;
     }
 
     private void OnTaskFieldEditKeyDown(object? sender, KeyEventArgs e)

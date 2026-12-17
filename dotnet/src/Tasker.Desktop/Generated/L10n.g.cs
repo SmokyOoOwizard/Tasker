@@ -642,6 +642,7 @@ public static class L10nKeys
     public const string BoardEdit = "board.edit";
     public const string BoardEditHelp = "board.editHelp";
     public const string BoardDropHint = "board.dropHint";
+    public const string BoardDropNoRule = "board.dropNoRule";
     public const string PaletteBoardOpen = "palette.boardOpen";
     public const string PaletteSettingsPage = "palette.settingsPage";
     public const string SettingsLoading = "settings.loading";
@@ -1811,6 +1812,7 @@ internal static class L10nData
         [L10nKeys.BoardEdit] = "Редактор",
         [L10nKeys.BoardEditHelp] = "Колонки, их запросы и правила переноса доски",
         [L10nKeys.BoardDropHint] = "Карточка переносится…",
+        [L10nKeys.BoardDropNoRule] = "Нет правила переноса в эту колонку",
         [L10nKeys.PaletteBoardOpen] = "Доска: {0}",
         [L10nKeys.PaletteSettingsPage] = "Настройки: {0}",
         [L10nKeys.SettingsLoading] = "Загружаю настройки…",
@@ -2978,6 +2980,7 @@ internal static class L10nData
         [L10nKeys.BoardEdit] = "Editor",
         [L10nKeys.BoardEditHelp] = "Columns, their queries and drop rules of the board",
         [L10nKeys.BoardDropHint] = "Moving the card…",
+        [L10nKeys.BoardDropNoRule] = "There is no drop rule for this column",
         [L10nKeys.PaletteBoardOpen] = "Board: {0}",
         [L10nKeys.PaletteSettingsPage] = "Settings: {0}",
         [L10nKeys.SettingsLoading] = "Loading settings…",

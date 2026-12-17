@@ -654,7 +654,9 @@ public sealed class TaskerDaemonClientTests
             Guid typeId,
             Guid seriesId,
             int number,
-            DateTimeOffset updatedAt)
+            DateTimeOffset updatedAt,
+            string version = "v1",
+            DateTimeOffset? createdAt = null)
         {
             return new
             {
@@ -663,7 +665,9 @@ public sealed class TaskerDaemonClientTests
                 statusId,
                 typeId,
                 seriesNumbers = new[] { new { seriesId, number } },
+                createdAt = createdAt ?? updatedAt,
                 updatedAt,
+                version,
             };
         }
 
@@ -706,6 +710,7 @@ public sealed class TaskerDaemonClientTests
                                         name = "Todo",
                                         statusIds = new[] { todoStatusId },
                                         query = (string?)null,
+                                        dropStatuses = new[] { new { statusSetId = setId, statusId = todoStatusId } },
                                     },
                                     new
                                     {
@@ -713,6 +718,7 @@ public sealed class TaskerDaemonClientTests
                                         name = "Done",
                                         statusIds = new[] { doneStatusId },
                                         query = (string?)"label:done",
+                                        dropStatuses = new[] { new { statusSetId = setId, statusId = doneStatusId } },
                                     },
                                 },
                             },
@@ -764,6 +770,9 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal(todoStatusId, todo.Tasks[0].StatusId);
         Assert.Equal([new TaskerSeriesNumber(seriesId, 7)], todo.Tasks[0].SeriesNumbers);
         Assert.Equal(updatedAt, todo.Tasks[0].UpdatedAt);
+        Assert.Equal(updatedAt, todo.Tasks[0].CreatedAt);
+        Assert.Equal("v1", todo.Tasks[0].Version);
+        Assert.Equal([new TaskerBoardDropStatus(setId, todoStatusId)], todo.DropStatuses);
 
         var done = board.Columns[1];
         Assert.Equal(doneId, done.Id);
@@ -771,6 +780,7 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("label:done", done.Query);
         Assert.Equal("Fourth", Assert.Single(done.Tasks).Title);
         Assert.Equal(doneStatusId, done.Tasks[0].StatusId);
+        Assert.Equal([new TaskerBoardDropStatus(setId, doneStatusId)], done.DropStatuses);
 
         Assert.Equal(4, handler.Requests.Count);
         Assert.All(handler.Requests, request =>
@@ -779,7 +789,8 @@ public sealed class TaskerDaemonClientTests
             Assert.Equal("/w/TaskerNew/api/graphql", request.Path);
         });
         Assert.Contains("board(id: $boardId)", handler.Requests[0].Body);
-        Assert.Contains("columns { id name statusIds query }", handler.Requests[0].Body);
+        Assert.Contains("columns { id name statusIds query dropStatuses { statusSetId statusId } }", handler.Requests[0].Body);
+        Assert.Contains("dropStatuses", handler.Requests[0].Body);
         var boardVariables = Variables(handler.Requests[0].Body);
         Assert.Equal(projectId, boardVariables.GetProperty("projectId").GetGuid());
         Assert.Equal(boardId, boardVariables.GetProperty("boardId").GetGuid());
@@ -797,6 +808,8 @@ public sealed class TaskerDaemonClientTests
             Assert.Equal(boardId, variables.GetProperty("boardId").GetGuid());
             Assert.Contains("columnTasks(boardId:", request.Body);
             Assert.Contains("totalCount", request.Body);
+            Assert.Contains("version", request.Body);
+            Assert.Contains("createdAt", request.Body);
         });
     }
 
@@ -811,6 +824,76 @@ public sealed class TaskerDaemonClientTests
 
         Assert.Null(board);
         Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Move_task_to_board_column_posts_task_version_and_returns_result()
+    {
+        var projectId = Guid.NewGuid();
+        var boardId = Guid.NewGuid();
+        var columnId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var handler = new StubHandler((method, body) =>
+        {
+            Assert.Equal("POST", method);
+            using var document = JsonDocument.Parse(body!);
+            Assert.Equal(taskId, document.RootElement.GetProperty("taskId").GetGuid());
+            Assert.Equal("v7", document.RootElement.GetProperty("version").GetString());
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                id = taskId,
+                projectId,
+                title = "Moved task",
+                typeId,
+                statusId,
+                version = "v8",
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var moved = await client.MoveTaskToBoardColumnAsync(
+            "TaskerNew",
+            projectId,
+            boardId,
+            columnId,
+            taskId,
+            "v7");
+
+        Assert.Equal(taskId, moved.TaskId);
+        Assert.Equal(statusId, moved.StatusId);
+        Assert.Equal(typeId, moved.TypeId);
+        Assert.Equal("v8", moved.Version);
+        Assert.Single(handler.Requests);
+        Assert.Equal(
+            $"/w/TaskerNew/api/projects/{projectId}/boards/{boardId}/columns/{columnId}/move",
+            handler.Requests[0].Path);
+    }
+
+    [Fact]
+    public async Task Move_task_conflict_exposes_api_code_and_http_status()
+    {
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"error":"The task was changed","code":"entity.modified","params":{},"usages":[]}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.MoveTaskToBoardColumnAsync(
+                "TaskerNew",
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "v1"));
+
+        Assert.Equal("entity.modified", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
     }
 
     [Fact]

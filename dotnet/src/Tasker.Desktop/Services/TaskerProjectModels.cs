@@ -26,12 +26,15 @@ public sealed record TaskerProjectStats(
 
 public sealed record TaskerBoardSummary(Guid Id, string Name);
 
+public sealed record TaskerBoardDropStatus(Guid StatusSetId, Guid StatusId);
+
 public sealed record TaskerBoardColumnData(
     Guid Id,
     string Name,
     IReadOnlyList<Guid> StatusIds,
     string? Query,
-    IReadOnlyList<TaskerTaskSummary> Tasks);
+    IReadOnlyList<TaskerTaskSummary> Tasks,
+    IReadOnlyList<TaskerBoardDropStatus>? DropStatuses = null);
 
 public sealed record TaskerBoardData(
     Guid Id,
@@ -39,6 +42,12 @@ public sealed record TaskerBoardData(
     string Name,
     IReadOnlyList<Guid> StatusSetIds,
     IReadOnlyList<TaskerBoardColumnData> Columns);
+
+public sealed record TaskerBoardMoveResult(
+    Guid TaskId,
+    Guid StatusId,
+    string Version,
+    Guid TypeId);
 
 public sealed record TaskerProjectDetails(
     Guid Id,
@@ -65,7 +74,9 @@ public sealed record TaskerTaskSummary(
     IReadOnlyList<TaskerSeriesNumber> SeriesNumbers,
     DateTimeOffset UpdatedAt,
     string? Description = null,
-    IReadOnlyList<TaskerTaskFieldSummary>? Fields = null);
+    IReadOnlyList<TaskerTaskFieldSummary>? Fields = null,
+    string? Version = null,
+    DateTimeOffset? CreatedAt = null);
 
 public sealed record TaskerTaskListData(
     IReadOnlyList<TaskerStatusSummary> Statuses,

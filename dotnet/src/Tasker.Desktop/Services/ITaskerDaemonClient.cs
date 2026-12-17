@@ -41,6 +41,15 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         Guid boardId,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        Guid taskId,
+        string? version,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskDetails?> GetTaskAsync(
         string workspaceKey,
         Guid projectId,

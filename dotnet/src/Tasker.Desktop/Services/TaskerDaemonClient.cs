@@ -373,14 +373,24 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                     item.SeriesNumbers
                         .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
                         .ToArray(),
-                    item.UpdatedAt)));
+                    item.UpdatedAt,
+                    Version: item.Version,
+                    CreatedAt: item.CreatedAt)));
                 if (tasks.Count >= page.TotalCount || page.Data.Length == 0)
                 {
                     break;
                 }
             }
 
-            columns.Add(new TaskerBoardColumnData(column.Id, column.Name, column.StatusIds, column.Query, tasks));
+            columns.Add(new TaskerBoardColumnData(
+                column.Id,
+                column.Name,
+                column.StatusIds,
+                column.Query,
+                tasks,
+                column.DropStatuses?
+                    .Select(drop => new TaskerBoardDropStatus(drop.StatusSetId, drop.StatusId))
+                    .ToArray() ?? []));
         }
 
         return new TaskerBoardData(
@@ -389,6 +399,45 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             board.Name,
             board.StatusSetIds,
             columns);
+    }
+
+    public async Task<TaskerBoardMoveResult> MoveTaskToBoardColumnAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid boardId,
+        Guid columnId,
+        Guid taskId,
+        string? version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/boards/{boardId}" +
+                   $"/columns/{columnId}/move";
+        var requestJson = JsonSerializer.Serialize(new MoveTaskRequest(taskId, version), JsonOptions);
+        using var content = new StringContent(requestJson, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PostAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        BoardMovePayload? moved;
+        try
+        {
+            moved = JsonSerializer.Deserialize<BoardMovePayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Board move returned invalid JSON: " + exception.Message);
+        }
+
+        if (moved is null)
+        {
+            throw new TaskerApiException("Board move returned no task");
+        }
+
+        return new TaskerBoardMoveResult(moved.Id, moved.StatusId, moved.Version, moved.TypeId);
     }
 
     public async Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
@@ -1394,7 +1443,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                   projectId
                   name
                   statusSetIds
-                  columns { id name statusIds query }
+                  columns { id name statusIds query dropStatuses { statusSetId statusId } }
                 }
               }
             }
@@ -1429,7 +1478,9 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                     statusId
                     typeId
                     seriesNumbers { seriesId number }
+                    createdAt
                     updatedAt
+                    version
                   }
                 }
               }
@@ -1610,7 +1661,14 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid Id,
         string Name,
         Guid[] StatusIds,
-        string? Query);
+        string? Query,
+        BoardDropStatusPayload[]? DropStatuses);
+
+    private sealed record BoardDropStatusPayload(Guid StatusSetId, Guid StatusId);
+
+    private sealed record MoveTaskRequest(Guid TaskId, string? Version);
+
+    private sealed record BoardMovePayload(Guid Id, Guid StatusId, string Version, Guid TypeId);
 
     private sealed record BoardColumnTasksEnvelope(BoardColumnTasksProjectPayload? Project);
 
@@ -1654,7 +1712,9 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         SeriesNumberPayload[] SeriesNumbers,
         DateTimeOffset UpdatedAt,
         string? Description = null,
-        TaskFieldSummaryPayload[]? Fields = null);
+        TaskFieldSummaryPayload[]? Fields = null,
+        string? Version = null,
+        DateTimeOffset? CreatedAt = null);
 
     private sealed record TaskFieldSummaryPayload(Guid FieldId, string[] Values);
 

@@ -638,6 +638,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case boardEdit = "board.edit"
     case boardEditHelp = "board.editHelp"
     case boardDropHint = "board.dropHint"
+    case boardDropNoRule = "board.dropNoRule"
     case paletteBoardOpen = "palette.boardOpen"
     case paletteSettingsPage = "palette.settingsPage"
     case settingsLoading = "settings.loading"

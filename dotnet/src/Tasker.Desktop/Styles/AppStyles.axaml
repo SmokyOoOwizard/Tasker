@@ -439,10 +439,36 @@
   </Style>
 
   <Style Selector="Border.board-column">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusDialog}" />
-    <Setter Property="MinHeight" Value="180" />
-    <Setter Property="VerticalAlignment" Value="Top" />
+  <Setter Property="Background" Value="Transparent" />
+  <Setter Property="BorderBrush" Value="Transparent" />
+  <Setter Property="BorderThickness" Value="1" />
+  <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusDialog}" />
+  <Setter Property="MinHeight" Value="180" />
+  <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.board-column.drop-target">
+  <Setter Property="Background" Value="{DynamicResource DesignAccbgBrush}" />
+  <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="Button.board-card.dragging">
+  <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="Button.board-card.moving">
+  <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="Border.board-drag-ghost">
+  <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+  <Setter Property="BorderBrush" Value="{DynamicResource DesignAccBrush}" />
+  <Setter Property="BorderThickness" Value="1" />
+  <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
+  <Setter Property="Padding" Value="11,10" />
+  <Setter Property="Opacity" Value="0.96" />
+  </Style>
+  <Style Selector="TextBlock.board-move-message">
+  <Setter Property="Foreground" Value="{DynamicResource DesignAccBrush}" />
+  </Style>
+  <Style Selector="TextBlock.board-move-message.error">
+  <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
   </Style>
   <Style Selector="Border.board-query-chip">
     <Setter Property="Background" Value="{DynamicResource DesignAccbgBrush}" />
