@@ -4,7 +4,7 @@ title: 'Эпик: нативный клиент Tasker для Windows и Linux �
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
 statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
 createdAt: 2026-12-17T03:32:27.5250101+00:00
-updatedAt: 2026-12-17T06:21:36.4529211+00:00
+updatedAt: 2026-12-17T06:55:05.1457685+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 261
@@ -83,6 +83,22 @@ links:
   taskId: 5be655c1-7157-4541-a24c-936023a1aae8
 - typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
   taskId: 8baa8e66-6c42-4be4-a977-d1877ecbcdea
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 8e11dd32-8ca1-40f9-86fe-6e94c7b1dacf
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: dbbffb15-8571-4f4f-950b-b2e778bdc81e
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 631655ae-3618-4d39-8979-c45804fc4789
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 38c598fc-9c8d-490d-a938-959da1e55e10
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 33964ee2-8a85-4a98-b542-07081a7da81c
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 8252e9e0-edef-4dd4-9158-aa8c986a953f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 24179112-5b5a-4774-b981-c577dd5cfb08
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1b4b9dc4-a5ea-46d6-8604-1056d2651ffe
 description: |-
   Цель
   Единый настольный клиент Tasker для Windows и Linux на Avalonia UI (C#, .NET 10, XAML): максимально быстрый и экономный по памяти, с паритетом функций macOS-приложения (TSK-178). Один UI-код на обе ОС; macOS остаётся SwiftUI + AppKit. Тонкий клиент демона (Local) и сервера (Server), доменная логика в ядре.
