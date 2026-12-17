@@ -5,7 +5,7 @@ status:       Backlog (00000005-0000-4000-8000-000000000005)
 series:       BUG-2, GLD-51
 created:      2026-01-01 00:52:52 +00:00
 updated:      2026-01-01 00:52:52 +00:00
-version:      2ab34d886d88b90f
+version:      5d68456bb886a43b
 fields:
   Priority (enum, required): Low
   Estimate (int): -

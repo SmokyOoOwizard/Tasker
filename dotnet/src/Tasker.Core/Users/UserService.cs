@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Identity;
+using Tasker.Core.Projects;
+using Tasker.Core.Tasks;
 
 namespace Tasker.Core.Users;
 
@@ -23,7 +25,9 @@ public record SignIn(string Login, string Password);
 /// На десктопе — только имена, без проверок прав.
 /// Агенты — тоже пользователи, но управляются через <see cref="Agents.AgentService"/>.
 /// </summary>
-public class UserService(IUserStorage users, ICurrentUser currentUser, UserOptions options, TimeProvider time, Locks.EditLockService locks)
+public class UserService(
+    IUserStorage users, ICurrentUser currentUser, UserOptions options, TimeProvider time, Locks.EditLockService locks,
+    TaskService? taskService = null)
 {
     // Регистрация возможна, только пока пользователей нет. Блокировка — чтобы два одновременных
     // запроса не создали двух админов (в пределах одного процесса сервера).
@@ -152,6 +156,8 @@ public class UserService(IUserStorage users, ICurrentUser currentUser, UserOptio
         if (!await users.Delete(id, expected, ct))
             throw Versioning.Modified(Subject(user));
         await locks.Forget(Locks.LockedEntity.User, user.Id, ct);
+        if (taskService != null)
+            await taskService.ClearPersonValues(id, ct: ct);
         return true;
     }
 

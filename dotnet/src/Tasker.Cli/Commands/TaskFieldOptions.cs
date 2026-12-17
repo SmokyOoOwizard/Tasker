@@ -15,13 +15,13 @@ internal sealed class TaskFieldOptions(bool update)
     {
         Description = "Value of a field: Name=value (the field of the task's type, an additional or own field of the task, or a field of the catalog: it becomes an additional field). " +
             "Repeat the option for several values of a field with several values; Name= clears the values. " +
-            "int, float (with a dot), bool (true/false), date (yyyy-MM-dd); enum: the value name or id"
+            "int, float (with a dot), bool (true/false), date (yyyy-MM-dd); enum: the value name or id; person: user name or id"
     };
 
     public Option<string[]> Custom { get; } = new("--custom-field")
     {
         Description = "A field of this task alone: Name:type[:required][:multiple][:enum=Enum][=value], e.g. 'Estimate:int=5', 'Tags:string:multiple=a', 'Risk:enum:required:enum=Priority=High'. " +
-            "Types: string, int, float, bool, date, enum (the enum is a name or id). Repeat the same definition to give several values. Names cannot contain ':' or '='"
+            "Types: string, int, float, bool, date, enum (the enum is a name or id), person (user name or id). Repeat the same definition to give several values. Names cannot contain ':' or '='"
     };
 
     public Option<string[]> Add { get; } = new("--add-field")

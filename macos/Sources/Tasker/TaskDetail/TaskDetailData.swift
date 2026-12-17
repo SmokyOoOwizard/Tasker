@@ -42,6 +42,7 @@ struct TaskDetailData: Hashable, Sendable {
     var description: String
     var typeId: UUID
     var statusId: UUID
+    var createdBy: UUID? = nil
     var seriesNumbers: [TaskSeriesRef]
     var createdAt: Date
     var updatedAt: Date
@@ -54,7 +55,7 @@ extension TaskDetailData {
     init(_ task: TaskQuery.Data.Project.Task) {
         self.init(
             id: task.id, projectId: task.projectId, title: task.title, description: task.description ?? "",
-            typeId: task.typeId, statusId: task.statusId,
+            typeId: task.typeId, statusId: task.statusId, createdBy: task.createdBy,
             seriesNumbers: task.seriesNumbers.map { TaskSeriesRef(seriesId: $0.seriesId, number: $0.number) },
             createdAt: task.createdAt, updatedAt: task.updatedAt, version: task.version,
             fields: task.fieldViews.map {
@@ -145,6 +146,20 @@ extension TaskListVocabulary {
 
     func enumValues(_ id: UUID?) -> [EnumValue] {
         id.flatMap { enums[$0] } ?? []
+    }
+
+    func person(id: UUID?) -> Person? {
+        guard let id else { return nil }
+        return people.first { $0.id == id }
+    }
+
+    func person(id: String) -> Person? {
+        people.first { $0.id.uuidString.caseInsensitiveCompare(id) == .orderedSame }
+    }
+
+    func isCurrent(_ person: Person) -> Bool {
+        guard let name = currentUserName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return false }
+        return person.username.localizedCaseInsensitiveCompare(name) == .orderedSame
     }
 
     func statusNeedsChoice(current: UUID, newType: UUID) -> Bool {

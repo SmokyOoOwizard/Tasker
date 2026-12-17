@@ -22,6 +22,7 @@ query Task($projectId: UUID!, $id: UUID!) {
       description
       typeId
       statusId
+      createdBy
       seriesNumbers {
         seriesId
         number

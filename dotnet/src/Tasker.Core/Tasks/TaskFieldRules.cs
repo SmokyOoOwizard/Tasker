@@ -52,7 +52,7 @@ internal static class TaskFieldRules
     /// <exception cref="TaskerValidationException">Правка не подходит задаче.</exception>
     public static List<TaskField> Apply(
         IReadOnlyList<TaskField> entries, TaskType type, IReadOnlyDictionary<Guid, FieldDefinition> catalog,
-        IReadOnlyDictionary<Guid, FieldEnum> enums, TaskFieldChanges? changes)
+        IReadOnlyDictionary<Guid, FieldEnum> enums, TaskFieldChanges? changes, Func<string, string?>? person = null)
     {
         var result = entries.ToList();
         if (changes == null)
@@ -61,8 +61,8 @@ internal static class TaskFieldRules
         Remove(result, type, changes.RemoveFields);
         AddFromCatalog(result, type, catalog, changes.AddFields);
         // Значения — до собственных полей: поле каталога, добавленное значением, уже учитывается в уникальности имён.
-        SetValues(result, type, catalog, enums, changes.Values);
-        AddOwn(result, type, catalog, enums, changes.NewOwnFields);
+        SetValues(result, type, catalog, enums, changes.Values, person);
+        AddOwn(result, type, catalog, enums, changes.NewOwnFields, person);
         return result;
     }
 
@@ -115,7 +115,7 @@ internal static class TaskFieldRules
 
     private static void AddOwn(
         List<TaskField> entries, TaskType type, IReadOnlyDictionary<Guid, FieldDefinition> catalog,
-        IReadOnlyDictionary<Guid, FieldEnum> enums, NewOwnField[]? fields)
+        IReadOnlyDictionary<Guid, FieldEnum> enums, NewOwnField[]? fields, Func<string, string?>? person)
     {
         foreach (var field in fields ?? [])
         {
@@ -133,14 +133,14 @@ internal static class TaskFieldRules
             if (Resolve(entries, type, catalog).Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)))
                 throw TaskerErrors.TaskFieldNameTaken(name);
 
-            var values = FieldValues.Normalize(name, field.Type, field.Multiple, enumeration, field.Values);
+            var values = FieldValues.Normalize(name, field.Type, field.Multiple, enumeration, field.Values, person);
             entries.Add(new TaskField(Guid.NewGuid(), values, new OwnField(name, field.Type, field.Required, field.Multiple, field.EnumId)));
         }
     }
 
     private static void SetValues(
         List<TaskField> entries, TaskType type, IReadOnlyDictionary<Guid, FieldDefinition> catalog,
-        IReadOnlyDictionary<Guid, FieldEnum> enums, TaskFieldValueInput[]? inputs)
+        IReadOnlyDictionary<Guid, FieldEnum> enums, TaskFieldValueInput[]? inputs, Func<string, string?>? person)
     {
         if (inputs == null)
             return;
@@ -161,7 +161,7 @@ internal static class TaskFieldRules
             FieldEnum? enumeration = null;
             if (field.EnumId is { } enumId)
                 enums.TryGetValue(enumId, out enumeration);
-            var values = FieldValues.Normalize(field.Name, field.Type, field.Multiple, enumeration, input.Values);
+            var values = FieldValues.Normalize(field.Name, field.Type, field.Multiple, enumeration, input.Values, person);
 
             var index = entries.FindIndex(x => x.FieldId == input.FieldId);
             if (index >= 0)

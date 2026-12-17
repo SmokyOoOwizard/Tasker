@@ -1,5 +1,6 @@
 using Tasker.Core.Agents;
 using Tasker.Core.Dto;
+using Tasker.Core.Tasks;
 using Tasker.Core.Users;
 
 namespace Tasker.Core.Projects;
@@ -13,7 +14,8 @@ public record UpdateProjectMember(AgentRights? Rights);
 /// доступ к самому проекту проверяется до вызова (фильтр API). Агенты участвуют, но не управляют.
 /// Ролей внутри проекта пока нет: любой участник-человек может добавить или убрать другого.
 /// </summary>
-public class ProjectMemberService(IProjectMemberStorage members, IUserStorage users, UserService userService)
+public class ProjectMemberService(
+    IProjectMemberStorage members, IUserStorage users, UserService userService, TaskService? taskService = null)
 {
     /// <summary>Участники проекта по имени (и люди, и агенты).</summary>
     public async Task<ListDto<User>> GetRange(Guid projectId, Page page, CancellationToken ct = default)
@@ -87,7 +89,10 @@ public class ProjectMemberService(IProjectMemberStorage members, IUserStorage us
         if (removed is { IsAgent: false } && humansLeft == 0)
             throw TaskerErrors.LastPerson();
 
-        return await members.Remove(projectId, userId, ct);
+        var wasMember = await members.Remove(projectId, userId, ct);
+        if (wasMember && taskService != null)
+            await taskService.ClearPersonValues(userId, projectId, ct);
+        return wasMember;
     }
 
     private static User WithRights(User user, AgentRights? rights) =>

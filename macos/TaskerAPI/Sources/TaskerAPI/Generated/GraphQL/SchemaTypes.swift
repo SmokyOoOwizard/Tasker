@@ -16,6 +16,7 @@ public enum FieldType: String, GraphQLEnum, CaseIterable {
     case bool
     case date
     case `enum`
+    case person
 }
 
 public enum LinkDirection: String, GraphQLEnum, CaseIterable {
