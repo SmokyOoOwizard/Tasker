@@ -31,7 +31,7 @@ public static class BoardTools
     public static Task<BoardView> GetBoard(
         ProjectService projects, IBoardStorage boards, BoardService boardService, TaskService tasks, Guid projectId, Guid boardId,
         int tasksPerColumn = Page.DefaultLimit, string[]? field = null, int descriptionLength = DescriptionPreview.McpDefault, string? sort = null, string? query = null, CancellationToken ct = default) =>
-        McpCall.Run(async () =>
+        McpCall.Run(() => boardService.ReadConsistently(projectId, async () =>
         {
             await McpCall.RequireProject(projects, projectId, ct);
             await McpCall.CheckQuery(tasks, projectId, query, ct);
@@ -52,7 +52,7 @@ public static class BoardTools
                 }
             }
             return new BoardView(board, columns.ToArray());
-        });
+        }, ct));
 
     [McpServerTool(Name = "move_task")]
     [Description(

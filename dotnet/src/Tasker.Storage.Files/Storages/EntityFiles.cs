@@ -104,7 +104,7 @@ internal sealed class EntityFiles<T>(
     // Сколько раз искать файл заново, если его папку перенёс другой процесс (переименование проекта) между поиском и записью.
     private const int ResolveAttempts = 5;
 
-    private async Task<string?> ResolvePath(Guid projectId, Guid id, CancellationToken ct) => (await Resolve(projectId, id, ct))?.Path;
+    internal async Task<string?> ResolvePath(Guid projectId, Guid id, CancellationToken ct) => (await Resolve(projectId, id, ct))?.Path;
 
     /// <summary>
     /// Файл сущности и сама сущность: сначала там, где файл знает индекс, затем поиск по имени во всех папках проекта (вторая папка после

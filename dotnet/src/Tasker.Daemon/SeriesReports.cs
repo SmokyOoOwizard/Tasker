@@ -57,7 +57,7 @@ public static class SeriesReports
     public const string PrefixHint = "rename a series with 'tasker series update <id> --prefix ...'";
 
     public static async Task<ProjectSeriesHealth[]> Compute(
-        IProjectStorage projects, ITaskStorage tasks, ISeriesStorage series, ILinkTypeStorage linkTypes, CancellationToken ct = default)
+        IProjectStorage projects, ITaskStorage tasks, ISeriesStorage series, ILinkTypeStorage linkTypes, IWriteScope writes, CancellationToken ct = default)
     {
         var all = new List<Project>();
         try
@@ -75,13 +75,15 @@ public static class SeriesReports
             return [new ProjectSeriesHealth(Guid.Empty, "(projects)", [], [], 0, 0, $"cannot list projects: {e.Message}")];
         }
 
-        var health = new SeriesHealthService(tasks, series);
-        var linkHealth = new LinkHealthService(tasks, linkTypes);
+        var health = new SeriesHealthService(tasks, series, writes);
+        var linkHealth = new LinkHealthService(tasks, linkTypes, writes);
         var result = new List<ProjectSeriesHealth>();
         foreach (var project in all)
         {
             try
             {
+                var item = await writes.Read(project.Id, async () =>
+                {
                 var found = await health.Check(project.Id, ct);
                 var links = await linkHealth.Check(project.Id, ct);
                 var known = (await series.GetAll(project.Id, ct)).ToDictionary(x => x.Id, x => x.Prefix);
@@ -92,10 +94,11 @@ public static class SeriesReports
                     .Select(x => new SeriesNumberProblem(
                         $"{(known.TryGetValue(x.SeriesId, out var prefix) ? prefix : $"series {x.SeriesId}")}-{x.Number}", x.SeriesId, x.Number, x.TaskIds))
                     .ToArray();
-                var item = new ProjectSeriesHealth(project.Id, project.Name, numbers,
+                return new ProjectSeriesHealth(project.Id, project.Name, numbers,
                     found.PrefixConflicts.Select(x => new SeriesPrefixProblem(x.Prefix, x.SeriesIds)).ToArray(),
                     found.TasksWithInvalidSeries, found.UnreadableSeriesFiles, null, links.TasksWithInvalidLinks, links.UnreadableFiles,
                     links.Cycles.Select(x => new LinkCycleProblem(x.TypeId, x.TypeName, x.Format(known), x.Path.Select(t => t.Id).ToArray())).ToArray());
+                }, ct);
                 if (item.HasProblems)
                     result.Add(item);
             }

@@ -1,4 +1,5 @@
 using Tasker.Core.Tasks;
+using Tasker.Core.TaskSeries;
 
 namespace Tasker.Core.Links;
 
@@ -26,11 +27,14 @@ public record LinkHealth(int TasksWithInvalidLinks, int UnreadableFiles, LinkCyc
 
 /// <summary>
 /// Только чтение: ничего не меняет. Им пользуются сверка (<c>tasker sync</c>, демон) и <c>cleanup --check</c>.
-/// Зависит только от хранилищ (как <see cref="TaskSeries.SeriesHealthService"/>), чтобы работать там, где нет текущего пользователя.
+/// Не требует текущего пользователя.
 /// </summary>
-public class LinkHealthService(ITaskStorage tasks, ILinkTypeStorage types)
+public class LinkHealthService(ITaskStorage tasks, ILinkTypeStorage types, IWriteScope writes)
 {
-    public async Task<LinkHealth> Check(Guid projectId, CancellationToken ct = default)
+    public Task<LinkHealth> Check(Guid projectId, CancellationToken ct = default) =>
+        writes.Read(projectId, () => CheckCore(projectId, ct), ct);
+
+    private async Task<LinkHealth> CheckCore(Guid projectId, CancellationToken ct)
     {
         var unreadable = await tasks.CountUnreadable(projectId, ct) + await types.CountUnreadable(projectId, ct);
 

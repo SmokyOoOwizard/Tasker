@@ -66,7 +66,7 @@ internal static class SyncCommands
         var index = session.Get<IWorkspaceIndex>();
         await index.Rescan(ctx.Ct);
         var problems = await index.GetProblems(Page.Of(0, SyncResult.ProblemsShown), ctx.Ct);
-        var series = await SeriesReports.Compute(session.Get<IProjectStorage>(), session.Get<ITaskStorage>(), session.Get<ISeriesStorage>(), session.Get<Tasker.Core.Links.ILinkTypeStorage>(), ctx.Ct);
+        var series = await SeriesReports.Compute(session.Get<IProjectStorage>(), session.Get<ITaskStorage>(), session.Get<ISeriesStorage>(), session.Get<Tasker.Core.Links.ILinkTypeStorage>(), session.Get<Tasker.Core.TaskSeries.IWriteScope>(), ctx.Ct);
         var formats = session.GetOptional<IFileMigration>() is { } migration
             ? await migration.Run(new MigrationOptions(DryRun: true), ctx.Ct)
             : null;

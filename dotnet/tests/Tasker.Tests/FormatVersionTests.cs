@@ -66,6 +66,18 @@ public class FormatVersionTests
         Assert.Contains("abc.yaml", error.Message);
     }
 
+    [Fact]
+    public void Version_13_to_14_preserves_task_content_and_is_idempotent()
+    {
+        const string old = "formatVersion: 13\r\nid: 1\r\ntitle: Legacy\r\n";
+        var upgraded = FormatVersions.Upgrade(old, "task.yaml");
+        Assert.Equal(old.Replace("formatVersion: 13", "formatVersion: 14"), upgraded);
+        Assert.Equal(upgraded, FormatVersions.Upgrade(upgraded, "task.yaml"));
+        const string withExternalId = "formatVersion: 14\nid: 1\nexternalId: source:1\n";
+        Assert.Equal(withExternalId, FormatVersions.Upgrade(withExternalId, "task.yaml"));
+        Assert.True(FormatVersions.Of(withExternalId, "task.yaml") > 13); // клиент формата 13 обязан отказать
+    }
+
     // ---- файлы, записанные Tasker ----
 
     private static async Task<CliResult> Ok(Task<CliResult> run)

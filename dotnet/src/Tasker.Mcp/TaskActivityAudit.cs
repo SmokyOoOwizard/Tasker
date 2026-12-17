@@ -62,7 +62,7 @@ internal static class TaskActivityAudit
             if (tool is null || !ActivityTools.Mutations.Contains(tool)) return await next(context, ct);
             var operation = tool switch
             {
-                "create_task" => TaskActivityOperation.Create,
+                "create_task" or "create_tasks" => TaskActivityOperation.Create,
                 "update_task" or "move_task" or "add_task_to_series" or "remove_task_from_series" or "renumber_task" => TaskActivityOperation.Update,
                 "delete_task" => TaskActivityOperation.Delete,
                 _ => TaskActivityOperation.Other

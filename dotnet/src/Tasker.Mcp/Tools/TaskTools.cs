@@ -95,6 +95,23 @@ public static class TaskTools
             return await tasks.Describe(projectId, await tasks.Create(projectId, new CreateTask(title, description, typeId, statusId, seriesIds, fields), ct), ct);
         });
 
+    [McpServerTool(Name = "create_tasks")]
+    [Description("Creates up to 500 tasks. Supply either `tasks` for the legacy atomic result, or `items` for a per-item report: each item has task, optional ref, externalId and links by ref. mode is Atomic or Continue; dryRun validates without writing. Continue processes connected new items together, including forward refs; an invalid component fails while independent components continue. Links requiring a change to an existing source are rejected. Existing externalId returns the task unchanged; its requested links must already exist and are checked. Dry-run ids and numbers are provisional.")]
+    public static Task<object> CreateTasks(
+        ProjectService projects, TaskService service, Guid projectId, CreateTask[]? tasks = null,
+        CreateBatchTask[]? items = null, BatchMode mode = BatchMode.Atomic, bool dryRun = false, CancellationToken ct = default) =>
+        McpCall.Run(async () =>
+        {
+            await McpCall.RequireProject(projects, projectId, ct);
+            if (items != null && tasks != null) throw Tasker.Core.TaskerErrors.Invalid("Use either tasks or items, not both");
+            if (items != null)
+                return (object)await service.ImportBatch(projectId, items, mode, dryRun, ct);
+            if (tasks == null) throw Tasker.Core.TaskerErrors.Invalid("Tasks or items are required");
+            if (dryRun || mode != BatchMode.Atomic) throw Tasker.Core.TaskerErrors.Invalid("Mode and dryRun require items");
+            var created = await service.CreateBatch(projectId, tasks, ct);
+            return await Task.WhenAll(created.Select(x => service.Describe(projectId, x, ct)));
+        });
+
     [McpServerTool(Name = "update_task", Idempotent = true)]
     [Description(
         "Changes a task: title, description (\"\" clears it), type and/or status; null keeps a field. " +

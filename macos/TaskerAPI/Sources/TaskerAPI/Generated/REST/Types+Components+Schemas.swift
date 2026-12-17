@@ -457,6 +457,40 @@ extension Components {
                 case user
             }
         }
+        /// - Remark: Generated from `#/components/schemas/BatchMode`.
+        @frozen public enum BatchMode: String, Codable, Hashable, Sendable, CaseIterable {
+            case atomic = "atomic"
+            case _continue = "continue"
+        }
+        /// - Remark: Generated from `#/components/schemas/BatchTaskLink`.
+        public struct BatchTaskLink: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/BatchTaskLink/typeId`.
+            public var typeId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BatchTaskLink/ref`.
+            public var ref: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BatchTaskLink/direction`.
+            public var direction: Components.Schemas.LinkDirection?
+            /// Creates a new `BatchTaskLink`.
+            ///
+            /// - Parameters:
+            ///   - typeId:
+            ///   - ref:
+            ///   - direction:
+            public init(
+                typeId: Swift.String,
+                ref: Swift.String,
+                direction: Components.Schemas.LinkDirection? = nil
+            ) {
+                self.typeId = typeId
+                self.ref = ref
+                self.direction = direction
+            }
+            public enum CodingKeys: String, CodingKey {
+                case typeId
+                case ref
+                case direction
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/Board`.
         public struct Board: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Board/id`.
@@ -928,6 +962,41 @@ extension Components {
                 case expiresAt
             }
         }
+        /// - Remark: Generated from `#/components/schemas/CreateBatchTask`.
+        public struct CreateBatchTask: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CreateBatchTask/ref`.
+            public var ref: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/CreateBatchTask/task`.
+            public var task: Components.Schemas.CreateTask
+            /// - Remark: Generated from `#/components/schemas/CreateBatchTask/links`.
+            public var links: [Components.Schemas.BatchTaskLink]?
+            /// - Remark: Generated from `#/components/schemas/CreateBatchTask/externalId`.
+            public var externalId: Swift.String?
+            /// Creates a new `CreateBatchTask`.
+            ///
+            /// - Parameters:
+            ///   - ref:
+            ///   - task:
+            ///   - links:
+            ///   - externalId:
+            public init(
+                ref: Swift.String? = nil,
+                task: Components.Schemas.CreateTask,
+                links: [Components.Schemas.BatchTaskLink]? = nil,
+                externalId: Swift.String? = nil
+            ) {
+                self.ref = ref
+                self.task = task
+                self.links = links
+                self.externalId = externalId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case ref
+                case task
+                case links
+                case externalId
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/CreateBoard`.
         public struct CreateBoard: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/CreateBoard/name`.
@@ -1221,6 +1290,41 @@ extension Components {
                 case seriesIds
                 case fields
                 case links
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/CreateTaskBatch`.
+        public struct CreateTaskBatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CreateTaskBatch/tasks`.
+            public var tasks: [Components.Schemas.CreateTask]?
+            /// - Remark: Generated from `#/components/schemas/CreateTaskBatch/items`.
+            public var items: [Components.Schemas.CreateBatchTask]?
+            /// - Remark: Generated from `#/components/schemas/CreateTaskBatch/mode`.
+            public var mode: Components.Schemas.BatchMode?
+            /// - Remark: Generated from `#/components/schemas/CreateTaskBatch/dryRun`.
+            public var dryRun: Swift.Bool?
+            /// Creates a new `CreateTaskBatch`.
+            ///
+            /// - Parameters:
+            ///   - tasks:
+            ///   - items:
+            ///   - mode:
+            ///   - dryRun:
+            public init(
+                tasks: [Components.Schemas.CreateTask]? = nil,
+                items: [Components.Schemas.CreateBatchTask]? = nil,
+                mode: Components.Schemas.BatchMode? = nil,
+                dryRun: Swift.Bool? = nil
+            ) {
+                self.tasks = tasks
+                self.items = items
+                self.mode = mode
+                self.dryRun = dryRun
+            }
+            public enum CodingKeys: String, CodingKey {
+                case tasks
+                case items
+                case mode
+                case dryRun
             }
         }
         /// - Remark: Generated from `#/components/schemas/CreateTaskType`.
@@ -3151,6 +3255,8 @@ extension Components {
             public var title: Swift.String
             /// - Remark: Generated from `#/components/schemas/TaskDetails/description`.
             public var description: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskDetails/externalId`.
+            public var externalId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/TaskDetails/typeId`.
             public var typeId: Swift.String
             /// - Remark: Generated from `#/components/schemas/TaskDetails/statusId`.
@@ -3179,6 +3285,7 @@ extension Components {
             ///   - projectId:
             ///   - title:
             ///   - description:
+            ///   - externalId:
             ///   - typeId:
             ///   - statusId:
             ///   - createdBy:
@@ -3196,6 +3303,7 @@ extension Components {
                 projectId: Swift.String,
                 title: Swift.String,
                 description: Swift.String? = nil,
+                externalId: Swift.String? = nil,
                 typeId: Swift.String,
                 statusId: Swift.String,
                 createdBy: Swift.String? = nil,
@@ -3213,6 +3321,7 @@ extension Components {
                 self.projectId = projectId
                 self.title = title
                 self.description = description
+                self.externalId = externalId
                 self.typeId = typeId
                 self.statusId = statusId
                 self.createdBy = createdBy
@@ -3231,6 +3340,7 @@ extension Components {
                 case projectId
                 case title
                 case description
+                case externalId
                 case typeId
                 case statusId
                 case createdBy
@@ -3499,6 +3609,8 @@ extension Components {
             public var title: Swift.String
             /// - Remark: Generated from `#/components/schemas/TaskItem/description`.
             public var description: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TaskItem/externalId`.
+            public var externalId: Swift.String?
             /// - Remark: Generated from `#/components/schemas/TaskItem/typeId`.
             public var typeId: Swift.String
             /// - Remark: Generated from `#/components/schemas/TaskItem/statusId`.
@@ -3524,6 +3636,7 @@ extension Components {
             ///   - projectId:
             ///   - title:
             ///   - description:
+            ///   - externalId:
             ///   - typeId:
             ///   - statusId:
             ///   - createdBy:
@@ -3538,6 +3651,7 @@ extension Components {
                 projectId: Swift.String,
                 title: Swift.String,
                 description: Swift.String? = nil,
+                externalId: Swift.String? = nil,
                 typeId: Swift.String,
                 statusId: Swift.String,
                 createdBy: Swift.String? = nil,
@@ -3552,6 +3666,7 @@ extension Components {
                 self.projectId = projectId
                 self.title = title
                 self.description = description
+                self.externalId = externalId
                 self.typeId = typeId
                 self.statusId = statusId
                 self.createdBy = createdBy
@@ -3567,6 +3682,7 @@ extension Components {
                 case projectId
                 case title
                 case description
+                case externalId
                 case typeId
                 case statusId
                 case createdBy

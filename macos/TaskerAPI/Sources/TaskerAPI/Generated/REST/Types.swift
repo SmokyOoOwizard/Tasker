@@ -206,6 +206,9 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/projects/{projectId}/tasks`.
     /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/post(createTask)`.
     func createTask(_ input: Operations.CreateTask.Input) async throws -> Operations.CreateTask.Output
+    /// - Remark: HTTP `POST /api/projects/{projectId}/tasks/batch`.
+    /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/batch/post(createTaskBatch)`.
+    func createTaskBatch(_ input: Operations.CreateTaskBatch.Input) async throws -> Operations.CreateTaskBatch.Output
     /// - Remark: HTTP `PATCH /api/projects/{projectId}/tasks/{id}`.
     /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/{id}/patch(updateTask)`.
     func updateTask(_ input: Operations.UpdateTask.Input) async throws -> Operations.UpdateTask.Output
@@ -1031,6 +1034,19 @@ extension APIProtocol {
         body: Operations.CreateTask.Input.Body
     ) async throws -> Operations.CreateTask.Output {
         try await createTask(Operations.CreateTask.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /api/projects/{projectId}/tasks/batch`.
+    /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/batch/post(createTaskBatch)`.
+    public func createTaskBatch(
+        path: Operations.CreateTaskBatch.Input.Path,
+        headers: Operations.CreateTaskBatch.Input.Headers = .init(),
+        body: Operations.CreateTaskBatch.Input.Body
+    ) async throws -> Operations.CreateTaskBatch.Output {
+        try await createTaskBatch(Operations.CreateTaskBatch.Input(
             path: path,
             headers: headers,
             body: body

@@ -90,7 +90,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     private readonly TaskerDirectory directory;
     private readonly ILogger<WorkspaceIndex> log;
     private readonly string connectionString;
-    private readonly Lazy<Task> ready;
+    private Task? ready;
 
     // Свои записи: событие об изменении файла от наблюдателя за ними уже не нужно — индекс их сам показал.
     private static readonly TimeSpan OwnWriteWindow = TimeSpan.FromSeconds(5);
@@ -119,11 +119,26 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
         this.directory = directory;
         this.log = log;
         connectionString = new SqliteConnectionStringBuilder { DataSource = directory.IndexFile, Pooling = false }.ToString();
-        ready = new Lazy<Task>(Initialize);
     }
 
     /// <summary>Открывает индекс и сверяет его с файлами. Повторные вызовы ждут ту же первую сверку.</summary>
-    public Task EnsureReady() => ready.Value;
+    // Захватываем write.lock до проверки состояния инициализации: иначе поток, ожидающий чужую Initialize
+    // под write.lock, может заблокировать саму Initialize, ожидающую ту же блокировку.
+    public Task EnsureReady() => FileLock.Run(directory.WriteLock, async () =>
+    {
+        var initialized = ready is { IsCompletedSuccessfully: true };
+        var recovered = await TaskBatchJournal.Recover(directory, CancellationToken.None);
+        if (recovered.Length != 0) TaskBatchJournal.BeforeRecoveryIndexSync();
+        // The write lock serializes initialization; discard faulted/cancelled attempts so
+        // transient I/O errors do not permanently poison this index instance.
+        if (ready == null || ready.IsFaulted || ready.IsCanceled)
+            ready = Initialize();
+        await ready;
+        if (initialized && recovered.Length != 0)
+            await Sync([directory.Root], CancellationToken.None);
+        if (recovered.Length != 0)
+            await TaskBatchJournal.CompleteRecovery(directory);
+    });
 
     public async Task<T[]> All<T>(IndexQuery query, CancellationToken ct = default)
     {
@@ -239,8 +254,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 
     public async Task Rescan(CancellationToken ct = default)
     {
-        await EnsureReady();
-        await Sync([directory.Root], ct);
+        await SyncWithRecovery([directory.Root], ct);
     }
 
     /// <summary>
@@ -283,15 +297,13 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     /// </summary>
     internal async Task RescanExternal(CancellationToken ct = default)
     {
-        await EnsureReady();
-        await Sync([directory.Root], ct, external: true);
+        await SyncWithRecovery([directory.Root], ct, external: true);
     }
 
     /// <summary>То же для отдельных путей: файлы, которые менял не этот процесс.</summary>
     internal async Task RefreshExternal(IReadOnlyCollection<string> paths, CancellationToken ct = default)
     {
-        await EnsureReady();
-        await Sync(paths, ct, external: true);
+        await SyncWithRecovery(paths, ct, external: true);
     }
 
     /// <summary>Сверка перед записью всегда сообщает клиентам о проверенной папке.</summary>
@@ -307,15 +319,24 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     /// </summary>
     public async Task Refresh(IReadOnlyCollection<string> paths, CancellationToken ct = default)
     {
-        await EnsureReady();
         var now = DateTime.UtcNow;
         foreach (var stale in ownWrites.Where(x => now - x.Value > OwnWriteWindow).Select(x => x.Key))
             ownWrites.TryRemove(stale, out _);
         foreach (var path in paths)
             ownWrites[Relative(path)] = now;
 
-        await Sync(paths, ct);
+        await SyncWithRecovery(paths, ct);
     }
+
+    // Recovery может допубликовать файлы за пределами запрошенных путей. В этом случае
+    // сверяем всю область, прежде чем отпустить write.lock и открыть индекс для читателей.
+    private Task SyncWithRecovery(IReadOnlyCollection<string> paths, CancellationToken ct, bool external = false) =>
+        FileLock.Run(directory.WriteLock, async () =>
+        {
+            await EnsureReady();
+            var recovered = await TaskBatchJournal.Recover(directory, ct);
+            await Sync(recovered.Length == 0 ? paths : [directory.Root], ct, external);
+        }, ct);
 
     public Task Refresh(string path, CancellationToken ct = default) => Refresh([path], ct);
 
@@ -392,19 +413,26 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     private Task<T> Cache<T>(Func<SqliteConnection, Task<T>> action, CancellationToken ct)
     {
         var started = PerfTrace.Start();
-        return FileLock.Run(directory.IndexLock, async () =>
+        // Между EnsureReady у вызывающего и запросом мог упасть другой процесс с
+        // незавершённой публикацией. Проверяем журнал ещё раз под той же блокировкой,
+        // которую удерживаем до окончания запроса. Порядок всегда write → index.
+        return FileLock.Run(directory.WriteLock, async () =>
         {
-            await using var connection = await Open(ct);
-            var opened = PerfTrace.Start();
-            PerfTrace.Count("cache.open", started);
-            try
+            await EnsureReady();
+            return await FileLock.Run(directory.IndexLock, async () =>
             {
-                return await action(connection);
-            }
-            finally
-            {
-                PerfTrace.Count("cache.action", opened);
-            }
+                await using var connection = await Open(ct);
+                var opened = PerfTrace.Start();
+                PerfTrace.Count("cache.open", started);
+                try
+                {
+                    return await action(connection);
+                }
+                finally
+                {
+                    PerfTrace.Count("cache.action", opened);
+                }
+            }, ct);
         }, ct);
     }
 

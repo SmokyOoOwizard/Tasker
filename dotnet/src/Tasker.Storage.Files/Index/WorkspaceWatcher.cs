@@ -3,13 +3,18 @@ using Microsoft.Extensions.Logging;
 using Tasker.Core;
 using Tasker.Core.IO;
 using Tasker.Core.Workspace;
+using Tasker.Storage.Files.Storages;
 
 namespace Tasker.Storage.Files.Index;
 
 /// <summary>Жизненный цикл без слежения за файлами (короткая команда): только первая сверка индекса при открытии.</summary>
-internal sealed class IndexOnlyLifecycle(WorkspaceIndex index) : IStorageLifecycle
+internal sealed class IndexOnlyLifecycle(TaskerDirectory directory, WorkspaceIndex index) : IStorageLifecycle
 {
-    public Task Start(CancellationToken ct) => index.EnsureReady();
+    public async Task Start(CancellationToken ct)
+    {
+        await FileWorkspaceRecovery.Run(directory, ct);
+        await index.EnsureReady();
+    }
 }
 
 /// <summary>
@@ -47,6 +52,9 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
 
     public async Task Start(CancellationToken ct)
     {
+        // Коммит журнала означает «допубликовать». Это делается до первой сверки и до запуска
+        // watcher, поэтому read-only открытие не увидит только уже опубликованный префикс.
+        await FileWorkspaceRecovery.Run(directory, ct);
         watcher = new FileSystemWatcher(directory.Root)
         {
             IncludeSubdirectories = true,
@@ -179,4 +187,11 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
             }
         }
     }
+}
+
+/// <summary>Завершает committed batch journals до любой первоначальной индексации рабочей области.</summary>
+internal static class FileWorkspaceRecovery
+{
+    public static Task Run(TaskerDirectory directory, CancellationToken ct) =>
+        FileLock.Run(directory.WriteLock, () => TaskBatchJournal.Recover(directory, ct), ct);
 }

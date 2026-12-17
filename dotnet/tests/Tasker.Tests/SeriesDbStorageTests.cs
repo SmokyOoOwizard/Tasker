@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Tasker.Core;
 using Tasker.Core.Dto;
+using Tasker.Core.Links;
 using Tasker.Core.Projects;
 using Tasker.Core.Statuses;
 using Tasker.Core.TaskSeries;
@@ -71,6 +72,105 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
     };
 
     private static readonly Page All = new(0, 100);
+
+    [Fact]
+    public async Task Concurrent_import_like_writes_serialize_external_id_lookup_on_sqlite()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workers = Enumerable.Range(0, 6).Select(_ => Task.Run(async () =>
+        {
+            await using var scope = _container.BeginLifetimeScope();
+            var storage = scope.Resolve<ITaskStorage>();
+            await gate.Task;
+            return await scope.Resolve<IWriteScope>().Exclusive(_projectId, async () =>
+            {
+                var existing = (await storage.GetAll(_projectId, new TaskFilter()))
+                    .SingleOrDefault(t => t.ExternalId == "source-1");
+                if (existing != null) return existing.Id;
+                var task = NewTask() with { ExternalId = "source-1" };
+                await storage.AddMany([task]);
+                return task.Id;
+            });
+        })).ToArray();
+        gate.SetResult();
+        Assert.Single((await Task.WhenAll(workers)).Distinct());
+        await using var verify = _container.BeginLifetimeScope();
+        Assert.Single(await verify.Resolve<ITaskStorage>().GetAll(_projectId, new TaskFilter()));
+    }
+
+    [Fact]
+    public async Task AddMany_500_persists_external_ids_and_consecutive_numbers()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var series = NewSeries(_projectId, "TSK");
+        await scope.Resolve<ISeriesStorage>().Add(series);
+        var batch = Enumerable.Range(1, 500).Select(i => NewTask(numbers: [new TaskSeriesNumber(series.Id, i)]) with { ExternalId = $"source:{i}" }).ToArray();
+        await scope.Resolve<IWriteScope>().Exclusive(_projectId, () => scope.Resolve<ITaskStorage>().AddMany(batch));
+        await using var fresh = _container.BeginLifetimeScope();
+        var storage = fresh.Resolve<ITaskStorage>();
+        Assert.Equal(500, await storage.Count(_projectId, new TaskFilter()));
+        Assert.Equal(500, await storage.GetMaxNumber(_projectId, series.Id));
+        Assert.Equal("source:500", (await storage.GetById(_projectId, batch[^1].Id))!.ExternalId);
+    }
+
+    [Fact]
+    public async Task Mixed_batch_persists_add_and_versioned_update()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var storage = scope.Resolve<ITaskStorage>();
+        var existing = NewTask();
+        var version = await storage.Add(existing);
+        var added = NewTask();
+        var result = await storage.ApplyMixedBatch([added], [new(existing with { Title = "Changed" }, version)]);
+        Assert.NotNull(result);
+        Assert.Single(result.Value.Added);
+        Assert.Single(result.Value.Updated);
+        Assert.Equal("Changed", (await storage.GetById(_projectId, existing.Id))!.Title);
+        Assert.NotNull(await storage.GetById(_projectId, added.Id));
+    }
+
+    [Fact]
+    public async Task Mixed_batch_existing_source_can_reference_new_target()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var storage = scope.Resolve<ITaskStorage>();
+        var linkType = new LinkType { Id = Guid.NewGuid(), ProjectId = _projectId, Name = "Links",
+            OutwardName = "links", InwardName = "linked", Version = "", AllowCycles = true };
+        await scope.Resolve<ILinkTypeStorage>().Add(linkType);
+        var existing = NewTask();
+        var version = await storage.Add(existing);
+        var added = NewTask();
+        var result = await storage.ApplyMixedBatch([added],
+            [new(existing with { Links = [new TaskLink(linkType.Id, added.Id)] }, version)]);
+        Assert.NotNull(result);
+        Assert.Equal(added.Id, Assert.Single((await storage.GetById(_projectId, existing.Id))!.Links).TargetId);
+    }
+
+    [Fact]
+    public async Task Mixed_batch_mismatch_rolls_back_to_savepoint_without_losing_outer_work()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var storage = scope.Resolve<ITaskStorage>();
+        var first = NewTask();
+        var second = NewTask();
+        var firstVersion = await storage.Add(first);
+        await storage.Add(second);
+        var outerTask = NewTask();
+        var added = NewTask();
+        await scope.Resolve<IWriteScope>().Exclusive(_projectId, async () =>
+        {
+            await storage.Add(outerTask);
+            var result = await storage.ApplyMixedBatch([added],
+                [new(first with { Title = "Changed" }, firstVersion), new(second, "99999")]);
+            Assert.Null(result);
+            return true;
+        });
+        await using var fresh = _container.BeginLifetimeScope();
+        var verify = fresh.Resolve<ITaskStorage>();
+        Assert.Equal("Task", (await verify.GetById(_projectId, first.Id))!.Title);
+        Assert.Null(await verify.GetById(_projectId, added.Id));
+        Assert.NotNull(await verify.GetById(_projectId, outerTask.Id));
+    }
 
     [Fact]
     public async Task TaskFilter_TitleContains_ignores_case()
@@ -443,6 +543,73 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
         Assert.Equal(2, result);
         Assert.Equal([survivor.Id], (await tasks.GetRange(_projectId, null, All)).Data.Select(x => x.Id));
         Assert.Equal(1, await tasks.GetMaxNumber(_projectId, series));
+    }
+
+    [Fact]
+    public async Task AddMany_inserts_all_tasks_and_returns_versions_in_input_order()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var tasks = scope.Resolve<ITaskStorage>();
+        var start = DateTimeOffset.UtcNow;
+        var first = NewTask(createdAt: start) with { Title = "First" };
+        var linkType = new LinkType
+        {
+            Id = Guid.NewGuid(), ProjectId = _projectId, Name = "Test links", OutwardName = "links", InwardName = "linked by",
+            Version = "", AllowCycles = true
+        };
+        await scope.Resolve<ILinkTypeStorage>().Add(linkType);
+        var second = NewTask(createdAt: start.AddSeconds(1)) with
+        {
+            Title = "Second", Links = [new TaskLink(linkType.Id, first.Id)]
+        };
+
+        var versions = await tasks.AddMany([first, second]);
+
+        Assert.Equal(2, versions.Length);
+        Assert.Equal(versions[0], (await tasks.GetById(_projectId, first.Id))!.Version);
+        Assert.Equal(versions[1], (await tasks.GetById(_projectId, second.Id))!.Version);
+        Assert.Equal([first.Id, second.Id], (await tasks.GetRange(_projectId, null, All)).Data.Select(x => x.Id));
+        Assert.Equal([new TaskLink(linkType.Id, first.Id)], (await tasks.GetById(_projectId, second.Id))!.Links);
+    }
+
+    [Fact]
+    public async Task AddMany_rolls_back_the_entire_batch_when_a_series_number_is_duplicated()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var tasks = scope.Resolve<ITaskStorage>();
+        var writes = scope.Resolve<IWriteScope>();
+        var series = Guid.NewGuid();
+        var first = NewTask(numbers: [new(series, 1)]);
+        var second = NewTask(numbers: [new(series, 1)]);
+
+        var error = await Assert.ThrowsAnyAsync<Exception>(() =>
+            writes.Exclusive(_projectId, () => tasks.AddMany([first, second])));
+
+        Assert.True(IsUnique(error));
+        Assert.Empty((await tasks.GetRange(_projectId, null, All)).Data);
+        Assert.Equal(0, await tasks.GetMaxNumber(_projectId, series));
+    }
+
+    [Fact]
+    public async Task AddMany_is_rolled_back_when_write_scope_fails_after_save()
+    {
+        var first = NewTask();
+        var second = NewTask();
+        await using (var scope = _container.BeginLifetimeScope())
+        {
+            var tasks = scope.Resolve<ITaskStorage>();
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                scope.Resolve<IWriteScope>().Exclusive<int>(_projectId, async () =>
+                {
+                    await tasks.AddMany([first, second]);
+                    throw new InvalidOperationException("failure before commit");
+                }));
+        }
+        // A fresh context verifies the database, not the original EF change tracker.
+        await using var fresh = _container.BeginLifetimeScope();
+        var storage = fresh.Resolve<ITaskStorage>();
+        Assert.Null(await storage.GetById(_projectId, first.Id));
+        Assert.Null(await storage.GetById(_projectId, second.Id));
     }
 
     [Fact]

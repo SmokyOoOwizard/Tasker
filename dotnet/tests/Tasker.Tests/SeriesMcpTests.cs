@@ -100,6 +100,41 @@ public class SeriesMcpTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_tasks_import_supports_dry_run_and_external_id()
+    {
+        var agent = await Start();
+        var items = new[] { new { externalId = "source:1", task = new { title = "Imported", typeId = agent.TypeId } } };
+        await agent.Call("create_tasks", new { items, dryRun = true });
+        Assert.Equal(0, (await agent.Call("list_tasks"))["totalCount"]!.GetValue<int>());
+        var first = await agent.Call("create_tasks", new { items });
+        var second = await agent.Call("create_tasks", new { items });
+        Assert.Equal(first["items"]![0]!["task"]!["id"]!.ToString(), second["items"]![0]!["task"]!["id"]!.ToString());
+        var me = await agent.Call("whoami");
+        Assert.Equal(me["id"]!.GetValue<string>(), first["items"]![0]!["task"]!["createdBy"]!.GetValue<string>());
+        Assert.Equal(1, (await agent.Call("list_tasks"))["totalCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Create_tasks_creates_an_atomic_batch_with_consecutive_series_numbers()
+    {
+        var agent = await Start();
+        var series = await agent.NewSeries("TSK");
+
+        var created = await agent.Call("create_tasks", new
+        {
+            tasks = new[]
+            {
+                new { title = "first", typeId = agent.TypeId, seriesIds = new[] { Id(series) } },
+                new { title = "second", typeId = agent.TypeId, seriesIds = new[] { Id(series) } }
+            }
+        });
+
+        Assert.Equal(["first", "second"], created.AsArray().Select(x => x!["title"]!.GetValue<string>()));
+        Assert.Equal([1, 2], created.AsArray().Select(x => x!["seriesNumbers"]![0]!["number"]!.GetValue<int>()));
+        Assert.Equal(2, (await agent.Call("list_tasks"))["totalCount"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task Series_crud_numbering_references_and_cascade_through_mcp_are_visible_in_the_cli()
     {
         var agent = await Start();
