@@ -457,16 +457,23 @@ public partial class MainWindow : Window
             TaskListBox.SelectedItem = null;
             if (row.IsGroup)
             {
-                viewModel.ToggleTaskGroupCommand.Execute(row);
+                return;
             }
-            else
-            {
-                viewModel.OpenTaskCommand.Execute(row);
-            }
+
+            viewModel.OpenTaskCommand.Execute(row);
         }
         finally
         {
             _resettingTaskSelection = false;
+        }
+    }
+
+    private void OnTaskListGroupClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            sender is Control { DataContext: TaskListRow { IsGroup: true } row })
+        {
+            viewModel.ToggleTaskGroupCommand.Execute(row);
         }
     }
 

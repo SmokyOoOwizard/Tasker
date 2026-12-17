@@ -1,0 +1,22 @@
+formatVersion: 13
+id: bf166e27-fb5b-4c94-9bd9-c28e43942817
+taskId: 7272dbc9-da1c-4c38-a19e-04e1d47d263f
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T06:21:49.3506778+00:00
+body: |-
+  TSK-275 готова к проверке (агент links-agent; ревью/интеграция/живой прогон лидом). Commit `4a2078c7`, влит в эпик fast-forward (до merge TSK-273).
+
+  Реализовано:
+  - API: `CreateTaskAsync` POST `/w/{key}/api/projects/{projectId}/tasks` с payload title/description/typeId/statusId/seriesIds/fields.values; null для пустых опциональных; `ApiError`→`TaskerApiException`; сброс кэша списка. `TaskVocabulary` теперь читает `fieldId required`.
+  - VM: форма с загрузкой словаря/retry, дефолты первый тип/статус/серия, dynamic fields (string/int/float/bool/date/enum/multiple), валидация title и обязательных полей, нормализация значений, серии, смена типа/статуса, блокировка на время запроса, 409 сохраняет черновик и позволяет повторить, отмена/сброс, успех закрывает форму, обновляет список и открывает созданную карточку.
+  - UI: кнопка «Создать задачу», Ctrl+N/Cmd+N, overlay-sheet с title/description/сериями/статусом/типом/dynamic fields, ошибками, Cancel/Create, Esc/Ctrl+Enter; стили на токенах.
+
+  Живая проверка лидом:
+  - До merge TaskerNew: открыл форму, ввёл title/description, выбрал дефолтный тип R&D/статус Бэклог/серию TSK, нажал «Создать» → создалась TSK-289 (`bf707232`), открылась её карточка с title/description/типом/серией; CLI подтвердил тип/статус/описание; удалил задачу через карточку (подтверждение) → исчезла из списка, CLI `task get` → no task, дерево снова чистое. Счётчик вернулся 288.
+  - После merge с TSK-273: на DentaCRM открыл форму — динамические поля отображаются (Приоритет * enum, Ветка string, Компонент multiple enum-чекбоксы), Esc закрывает и возвращает список. После финального publish снова создал через TaskerNew временную задачу TSK-289 → карточка открылась; удалил через UI → title исчез, CLI no task. Скриншоты: `artifacts/desktop/screenshots/live-tsk275-create-sheet.png`, `live-tsk275-created-card.png`, `live-tsk273-denta-create-fields.png`.
+
+  Проверка кода: до merge 169/169, после merge **177/177** Release; full build 0 ошибок; генераторы (1145 строк), `git diff --check`; win/linux publish; smoke — 0. При merge обновлены 3 count-теста TSK-275: список теперь тоже грузит словарь (лишние VocabularyCalls), поведение формы не изменилось.
+
+  Ограничения (заведены): **TSK-293** parent/связи при создании; **TSK-294** подтверждение потери черновика; **TSK-295** toast об успешном создании.

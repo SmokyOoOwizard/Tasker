@@ -3,6 +3,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -960,9 +961,12 @@ public sealed class MainWindowHeadlessTests
             Assert.Contains("Low", texts);
             Assert.Equal(56, vm.TaskListRows.Single(row => row.TaskId == firstId).Height);
 
-            list.SelectedItem = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+            var taskGroupButton = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.DataContext is TaskListRow row && row.IsGroup && row.Title == "Todo");
+            taskGroupButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             Assert.Null(list.SelectedItem);
+            Assert.False(vm.IsTaskCardOpen);
             Assert.Equal(3, vm.TaskListRows.Count);
             var collapsed = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
             Assert.True(collapsed.IsCollapsed);
@@ -970,7 +974,9 @@ public sealed class MainWindowHeadlessTests
             Assert.Equal("Found 3", foundText.Text);
             Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == firstId || row.TaskId == thirdId);
 
-            list.SelectedItem = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+            taskGroupButton = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.DataContext is TaskListRow row && row.IsGroup && row.Title == "Todo");
+            taskGroupButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(5, vm.TaskListRows.Count);
 

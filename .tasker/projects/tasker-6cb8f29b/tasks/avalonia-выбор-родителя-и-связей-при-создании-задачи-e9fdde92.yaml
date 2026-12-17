@@ -1,0 +1,11 @@
+formatVersion: 13
+id: e9fdde92-0903-4fad-be04-da0202a9d78b
+title: 'Avalonia: выбор родителя и связей при создании задачи'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-17T06:21:35.3418638+00:00
+updatedAt: 2026-12-17T06:21:35.3418638+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 293
+description: 'Родитель: TSK-261. Ограничение TSK-275: форма создания не поддерживает parent/подзадачи и выбор связей (API links поддерживает, но linkTypes ещё не читаются в Avalonia). Добавить выбор родителя/связей как в macOS, валидацию, тесты и живую проверку.'
