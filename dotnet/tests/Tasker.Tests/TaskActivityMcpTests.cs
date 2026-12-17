@@ -10,6 +10,96 @@ public sealed class TaskActivityMcpTests : IDisposable
     public void Dispose() => daemon.Dispose();
 
     [Fact]
+    public async Task Link_audit_respects_edit_rights_and_does_not_capture_rejected_content()
+    {
+        await daemon.Workspace("audit-rights", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "reader" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!;
+        var agentId = agent["id"]!.GetValue<string>();
+        using var limited = await http.PatchAsJsonAsync(api + "/agents/" + agentId, new {
+            version = agent["version"]!.GetValue<string>(),
+            rights = new { editTasks = false, deleteTasks = false, configureProject = false, manageSeries = false }
+        });
+        limited.EnsureSuccessStatusCode();
+        async Task<JsonNode> Human(string tool, object args)
+        {
+            var result = await daemon.CallToolResult(key, tool, args);
+            Assert.False(result.IsError, result.Text);
+            return JsonNode.Parse(result.Text)!;
+        }
+        static string Id(JsonNode x) => x["id"]!.GetValue<string>();
+        var todo = await Human("create_status", new { name = "Todo", color = "#112233" });
+        var set = await Human("create_status_set", new { name = "Flow", statusIds = new[] { Id(todo) } });
+        var type = await Human("create_task_type", new { name = "Task", statusSetId = Id(set) });
+        var a = Id(await Human("create_task", new { title = "secret-one", typeId = Id(type) }));
+        var b = Id(await Human("create_task", new { title = "secret-two", typeId = Id(type) }));
+        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agentId };
+        foreach (var tool in new[] { "link_tasks", "unlink_tasks" })
+        {
+            var result = await daemon.CallToolResult(key, tool, new { taskId = a[..8], link = "relates to", otherTaskId = b[..8] }, headers);
+            Assert.True(result.IsError);
+            Assert.StartsWith("[forbidden]", result.Text);
+        }
+        var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agentId + "/activity"))!.AsArray();
+        Assert.Equal(2, activity.Count);
+        Assert.DoesNotContain("secret-", activity.ToJsonString());
+        Assert.All(activity, item => {
+            var entry = item!["entry"]!;
+            Assert.Equal("error", entry["outcome"]!.GetValue<string>());
+            Assert.Null(entry["before"]); Assert.Null(entry["after"]);
+        });
+    }
+
+    [Fact]
+    public async Task Symmetric_unlink_partial_failure_records_only_the_changed_side()
+    {
+        var root = await daemon.Workspace("audit-partial", "Audit");
+        var status = await daemon.Start();
+        var key = status.Workspaces.Single().Key!;
+        using var http = new HttpClient();
+        var api = $"http://127.0.0.1:{status.Port}/w/{key}/api";
+        using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "writer" });
+        created.EnsureSuccessStatusCode();
+        var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
+        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        async Task<JsonNode> Call(string tool, object args, bool asAgent = true)
+        {
+            var result = await daemon.CallToolResult(key, tool, args, asAgent ? headers : null);
+            Assert.False(result.IsError, result.Text);
+            return JsonNode.Parse(result.Text)!;
+        }
+        static string Id(JsonNode x) => x["id"]!.GetValue<string>();
+        var todo = await Call("create_status", new { name = "Todo", color = "#112233" });
+        var set = await Call("create_status_set", new { name = "Flow", statusIds = new[] { Id(todo) } });
+        var type = await Call("create_task_type", new { name = "Task", statusSetId = Id(set) });
+        var a = Id(await Call("create_task", new { title = "first", typeId = Id(type) }));
+        var b = Id(await Call("create_task", new { title = "second", typeId = Id(type) }));
+        var linked = await Call("link_tasks", new { taskId = a, link = "relates to", otherTaskId = b });
+        var linkType = linked["links"]![0]!["typeId"]!.GetValue<string>();
+        // A merge can leave symmetric links stored in both directions. Prepare that valid legacy state.
+        var bFile = FileFinder.Find(root, "tasks", Guid.Parse(b));
+        await File.AppendAllTextAsync(bFile, $"\nlinks:\n- typeId: {linkType}\n  taskId: {a}\n");
+        await Call("lock_entity", new { entity = "task", entityId = b }, false);
+        var failed = await daemon.CallToolResult(key, "unlink_tasks", new { taskId = a, link = "relates to", otherTaskId = b }, headers);
+        Assert.True(failed.IsError, failed.Text);
+        Assert.StartsWith("[locked]", failed.Text);
+        var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + agent + "/activity"))!.AsArray();
+        var errors = activity.Select(x => x!["entry"]!).Where(x => x["tool"]!.GetValue<string>() == "unlink_tasks").ToArray();
+        var entry = Assert.Single(errors);
+        Assert.Equal("error", entry["outcome"]!.GetValue<string>());
+        Assert.Equal(a, entry["taskId"]!.GetValue<string>());
+        Assert.Single(entry["before"]!["links"]!.AsArray());
+        Assert.Empty(entry["after"]!["links"]!.AsArray());
+        var afterB = await File.ReadAllTextAsync(bFile);
+        Assert.Contains(a, afterB);
+    }
+
+    [Fact]
     public async Task Link_mutations_capture_both_tasks_and_rejected_calls_do_not_capture_content()
     {
         await daemon.Workspace("audit-links", "Audit");

@@ -8,6 +8,18 @@ public sealed record TaskActivityEntry(Guid AgentId, Guid? ProjectId, Guid? Task
     TaskContentSnapshot? Before = null, TaskContentSnapshot? After = null,
     string? Tool = null, string? EntityKind = null, Guid? EntityId = null,
     string? CommentBefore = null, string? CommentAfter = null);
+/// <summary>Errors never retain content except a verified persisted change from a link operation.</summary>
+public static class TaskActivitySnapshotPolicy
+{
+    public static bool MayStore(TaskActivityEntry entry) => entry.Outcome == TaskActivityOutcome.Success ||
+        (entry.Outcome == TaskActivityOutcome.Error && entry.Operation == TaskActivityOperation.Update
+         && entry.Tool is "link_tasks" or "unlink_tasks" && entry.EntityKind == "task"
+         && entry.ProjectId is { } project && entry.TaskId is { } task && entry.EntityId == task
+         && entry.Before is { } before && entry.After is { } after
+         && before.ProjectId == project && after.ProjectId == project && before.TaskId == task && after.TaskId == task
+         && before.Links is { } oldLinks && after.Links is { } newLinks && !oldLinks.SequenceEqual(newLinks));
+}
+
 public sealed record TaskActivityPageItem(long Sequence, TaskActivityEntry Entry);
 
 public interface IAgentActivityStorage

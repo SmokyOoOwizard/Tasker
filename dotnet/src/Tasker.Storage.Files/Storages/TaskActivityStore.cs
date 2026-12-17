@@ -71,8 +71,8 @@ internal sealed class TaskActivityStore : IAgentActivityStorage
         cmd.Parameters.AddWithValue("$operation", (int)entry.Operation);
         cmd.Parameters.AddWithValue("$outcome", (int)entry.Outcome);
         cmd.Parameters.AddWithValue("$at", entry.At.UtcTicks);
-        cmd.Parameters.AddWithValue("$beforeSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.Before != null ? JsonSerializer.Serialize(entry.Before, ActivityJson.Default.TaskContentSnapshot) : DBNull.Value);
-        cmd.Parameters.AddWithValue("$afterSnapshot", entry.Outcome == TaskActivityOutcome.Success && entry.After != null ? JsonSerializer.Serialize(entry.After, ActivityJson.Default.TaskContentSnapshot) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$beforeSnapshot", TaskActivitySnapshotPolicy.MayStore(entry) && entry.Before != null ? JsonSerializer.Serialize(entry.Before, ActivityJson.Default.TaskContentSnapshot) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$afterSnapshot", TaskActivitySnapshotPolicy.MayStore(entry) && entry.After != null ? JsonSerializer.Serialize(entry.After, ActivityJson.Default.TaskContentSnapshot) : DBNull.Value);
         cmd.Parameters.AddWithValue("$tool", (object?)entry.Tool ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$kind", (object?)entry.EntityKind ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$entity", (object?)entry.EntityId?.ToString("D") ?? DBNull.Value);

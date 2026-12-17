@@ -22,6 +22,7 @@ public class TaskActivityStoreTests
                 await cmd.ExecuteNonQueryAsync();
             }
             var store = new TaskActivityStore(path);
+            await ActivityStorageAssertions.PartialLinkErrors(store);
             var snapshot = new TaskContentSnapshot(project, task, "title", "description", [new(Guid.NewGuid(), ["value"])]);
             var text = string.Concat(Enumerable.Repeat("длинный комментарий 🐈\n", 12000));
             await store.Append(new(agent, project, task, TaskActivityOperation.Update, TaskActivityOutcome.Success, DateTimeOffset.UtcNow, snapshot, snapshot, "update_task", "task", task, text, text + "after"));
@@ -113,4 +114,27 @@ public class TaskActivityStoreTests
         finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
     }
 
+}
+
+internal static class ActivityStorageAssertions
+{
+    internal static async Task PartialLinkErrors(IAgentActivityStorage store)
+    {
+        var agent = Guid.NewGuid(); var project = Guid.NewGuid(); var task = Guid.NewGuid();
+        var before = new TaskContentSnapshot(project, task, "secret", null, [], Links: [new(Guid.NewGuid(), Guid.NewGuid())]);
+        var after = before with { Links = [] };
+        var entry = new TaskActivityEntry(agent, project, task, TaskActivityOperation.Update, TaskActivityOutcome.Error,
+            DateTimeOffset.UtcNow, before, after, "unlink_tasks", "task", task, "private", "private");
+        await store.Append(entry);
+        var saved = Assert.Single(await store.VisiblePage(agent, [project], null, 10)).Entry;
+        Assert.Single(saved.Before!.Links!); Assert.Empty(saved.After!.Links!);
+        Assert.Null(saved.CommentBefore); Assert.Null(saved.CommentAfter);
+        foreach (var rejected in new[] { entry with { Tool = "update_task" }, entry with { After = before },
+                     entry with { EntityId = Guid.NewGuid() }, entry with { After = after with { TaskId = Guid.NewGuid() } } })
+        {
+            await store.Append(rejected);
+            var row = (await store.VisiblePage(agent, [project], null, 1))[0].Entry;
+            Assert.Null(row.Before); Assert.Null(row.After);
+        }
+    }
 }

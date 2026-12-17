@@ -103,9 +103,13 @@ internal static class TaskActivityAudit
                     foreach (var key in new[] { "taskId", "otherTaskId" })
                     {
                         if (!args.TryGetValue(key, out var value) || value.ValueKind != JsonValueKind.String) continue;
-                        var id = await taskService.ResolveId(linkProject, value.GetString()!, ct);
-                        if (id is { } resolved && await services.GetRequiredService<ITaskStorage>().GetById(linkProject, resolved, ct) is { } item)
-                            linkBefore[resolved] = TaskContentSnapshot.FromTask(item);
+                        try
+                        {
+                            var id = await taskService.ResolveId(linkProject, value.GetString()!, ct);
+                            if (id is { } resolved && await services.GetRequiredService<ITaskStorage>().GetById(linkProject, resolved, ct) is { } item)
+                                linkBefore[resolved] = TaskContentSnapshot.FromTask(item);
+                        }
+                        catch { /* Preserve the other side if this lookup fails. */ }
                     }
                 }
                 catch { linkBefore.Clear(); /* Never interfere with the tool or capture unauthorized content. */ }

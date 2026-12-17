@@ -31,6 +31,7 @@ public class TaskActivityDbTests
             await container.Resolve<IStorageLifecycle>().Start(default);
             using var scope = container.BeginLifetimeScope();
             var store = scope.Resolve<IAgentActivityStorage>();
+            await ActivityStorageAssertions.PartialLinkErrors(store);
             var agent = Guid.NewGuid(); var visible = Guid.NewGuid(); var hidden = Guid.NewGuid();
             var statusId = Guid.NewGuid();
             var text = string.Concat(Enumerable.Repeat("длинный комментарий 🐈\n", 12000));
