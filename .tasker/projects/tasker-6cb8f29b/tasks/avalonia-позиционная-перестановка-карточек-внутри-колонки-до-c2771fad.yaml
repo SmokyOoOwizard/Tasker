@@ -2,9 +2,9 @@ formatVersion: 13
 id: c2771fad-6106-45c5-bee3-a710dbf9f2e7
 title: 'Avalonia: позиционная перестановка карточек внутри колонки доски'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
 createdAt: 2026-12-17T07:32:02.3923203+00:00
-updatedAt: 2026-12-17T10:07:28.7955719+00:00
+updatedAt: 2026-12-17T11:32:53.5212023+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 305

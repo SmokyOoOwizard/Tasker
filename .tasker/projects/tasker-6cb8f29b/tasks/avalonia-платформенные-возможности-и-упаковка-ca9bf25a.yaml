@@ -2,9 +2,9 @@ formatVersion: 13
 id: ca9bf25a-aad6-4447-9f66-d83c402efc41
 title: 'Avalonia: платформенные возможности и упаковка'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
 createdAt: 2026-12-17T05:04:53.7010536+00:00
-updatedAt: 2026-12-17T10:07:30.6520664+00:00
+updatedAt: 2026-12-17T11:32:53.2803392+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 278

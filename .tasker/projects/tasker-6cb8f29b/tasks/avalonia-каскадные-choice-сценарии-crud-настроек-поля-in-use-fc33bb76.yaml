@@ -2,9 +2,9 @@ formatVersion: 13
 id: fc33bb76-586d-4c00-bc7a-2c95e9132533
 title: 'Avalonia: каскадные choice-сценарии CRUD настроек (поля, in-use, link types)'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
 createdAt: 2026-12-17T09:57:31.1522676+00:00
-updatedAt: 2026-12-17T10:07:30.1556832+00:00
+updatedAt: 2026-12-17T11:32:52.8892106+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 308

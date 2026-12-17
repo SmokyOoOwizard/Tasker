@@ -2,9 +2,9 @@ formatVersion: 13
 id: ae4ee8e6-c776-4f1d-9865-11b98ed6819f
 title: 'Avalonia: ленивая загрузка и оптимизация досок'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
 createdAt: 2026-12-17T05:42:43.5723733+00:00
-updatedAt: 2026-12-17T10:07:28.3957786+00:00
+updatedAt: 2026-12-17T11:32:51.3985678+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 284

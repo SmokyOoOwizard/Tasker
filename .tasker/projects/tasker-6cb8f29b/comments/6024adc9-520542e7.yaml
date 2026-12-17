@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 520542e7-fad7-415f-9337-702165aa91aa
+taskId: 6024adc9-069b-4349-9eec-6c252398481b
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:33:41.2506630+00:00
+body: 'TSK-287 готова к проверке. Commit `8978bf10`; merge `18330212`; финальный эпик — 663 теста, 1257 ключей. Дата — CalendarDatePicker yyyy-MM-dd (и календарь в каждой multiple-дате); multiple non-enum — редактируемые строки-черновики с Add/Remove, embedded \n\r запрещены (`taskDetail.noLineBreaks`); enum single — plain ComboBox с Clear, multiple — список переключателей; required работает для date/multiple/enum, ошибки очищаются при вводе; черновик поля сохраняется при смене типа, если поле остаётся в типе. Тесты добавлены; README. Ограничение: single enum — ComboBox по vocabulary (без поиска/popover), multiple bool — строки true/false. Задача — Review.'

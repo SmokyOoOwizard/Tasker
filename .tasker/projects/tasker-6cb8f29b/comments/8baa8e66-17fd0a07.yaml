@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 17fd0a07-6e1b-450c-b934-c1df14e748a0
+taskId: 8baa8e66-6c42-4be4-a977-d1877ecbcdea
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:34:11.8387358+00:00
+body: 'TSK-295 готова к проверке. Commit `88af62f9`. После успешного POST + refresh показывается toast «Создана {reference}» (или #shortid) на 2,6с/клик; переход в карточку не блокируется. Общая нижняя toast-плашка (DesignPanel/Line2, иконка success/failure, max-width 560) используется также TSK-288. Тесты/headless. Задача — Review.'
