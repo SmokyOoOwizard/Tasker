@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Tasker.Desktop.Controls;
 using Tasker.Desktop.Models;
 using Tasker.Desktop.Services;
 using Tasker.Desktop.ViewModels;
@@ -164,6 +165,83 @@ public sealed class MainWindowHeadlessTests
                 window.FindControl<Button>("ProjectSwitcherButton")!.Flyout);
             var projectItem = Assert.IsType<MenuItem>(Assert.Single(projectMenu.Items));
             Assert.Equal("Tasker", projectItem.Header);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Task_list_renders_status_groups_and_task_rows()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-task-list-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todo = Guid.NewGuid();
+            var review = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var taskList = new TaskerTaskListData(
+                [
+                    new TaskerStatusSummary(todo, "Todo", "#2684FF", ""),
+                    new TaskerStatusSummary(review, "Review", "#E0A23B", "review"),
+                ],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo, review])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [
+                    new TaskerTaskSummary(Guid.NewGuid(), "First task", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 7)], new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)),
+                    new TaskerTaskSummary(Guid.NewGuid(), "Under review", review, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 8)], new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero)),
+                ]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(2, 0, 2, 1, 1, 1, 6),
+                    []),
+                null,
+                taskList);
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: new FixedWorkspaceSource(snapshot),
+                pollInterval: TimeSpan.FromHours(1));
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var list = window.FindControl<ListBox>("TaskListBox")!;
+            Assert.True(list.IsVisible);
+            Assert.Equal(4, vm.TaskListRows.Count);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
+            Assert.Contains("Todo", texts);
+            Assert.Contains("Review", texts);
+            Assert.Contains("TSK-7", texts);
+            Assert.Contains("First task", texts);
+            Assert.Contains("Under review", texts);
+            var glyphs = window.GetVisualDescendants().OfType<StatusGlyphIcon>().ToArray();
+            Assert.Contains(glyphs, glyph => glyph.Glyph?.NamedIcon == "dashed");
+            Assert.Contains(glyphs, glyph => glyph.Glyph?.NamedIcon == "review");
+            Assert.DoesNotContain("No tasks in this project yet", texts);
 
             window.Close();
             await vm.DisposeAsync();

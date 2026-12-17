@@ -33,6 +33,28 @@ public sealed record TaskerProjectDetails(
     TaskerProjectStats Stats,
     IReadOnlyList<TaskerBoardSummary> Boards);
 
+public sealed record TaskerStatusSummary(Guid Id, string Name, string Color, string Icon);
+
+public sealed record TaskerStatusSetSummary(Guid Id, string Name, IReadOnlyList<Guid> StatusIds);
+
+public sealed record TaskerSeriesSummary(Guid Id, string Name, string Prefix);
+
+public sealed record TaskerSeriesNumber(Guid SeriesId, int Number);
+
+public sealed record TaskerTaskSummary(
+    Guid Id,
+    string Title,
+    Guid StatusId,
+    Guid TypeId,
+    IReadOnlyList<TaskerSeriesNumber> SeriesNumbers,
+    DateTimeOffset UpdatedAt);
+
+public sealed record TaskerTaskListData(
+    IReadOnlyList<TaskerStatusSummary> Statuses,
+    IReadOnlyList<TaskerStatusSetSummary> StatusSets,
+    IReadOnlyList<TaskerSeriesSummary> Series,
+    IReadOnlyList<TaskerTaskSummary> Tasks);
+
 public sealed class TaskerApiException : Exception
 {
     public TaskerApiException(string message)

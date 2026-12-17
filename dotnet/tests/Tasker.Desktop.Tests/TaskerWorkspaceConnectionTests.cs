@@ -174,6 +174,49 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal(264, polledAgain.SelectedProject!.Stats.Tasks);
     }
 
+    [Fact]
+    public async Task Task_list_is_cached_for_active_project_and_reset_when_project_or_daemon_changes()
+    {
+        var infoA = new TaskerDaemonInfo(10, 5719, "a");
+        var infoB = new TaskerDaemonInfo(20, 5720, "b");
+        TaskerDaemonInfo? current = infoA;
+        var firstProject = new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1");
+        var secondProject = new TaskerProjectSummary(OtherProjectId, "Demo", "v2");
+        var fake = new FakeDaemonClient
+        {
+            Status = () => current is null
+                ? null
+                : Status(current, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [firstProject, secondProject],
+            Project = (_, id) => Details(id, id == firstProject.Id ? "Tasker" : "Demo", id == firstProject.Id ? 263 : 7),
+            TaskList = (_, id) => new TaskerTaskListData(
+                [new TaskerStatusSummary(Guid.NewGuid(), id == firstProject.Id ? "Todo" : "Done", "#2684FF", "")],
+                [],
+                [],
+                [new TaskerTaskSummary(Guid.NewGuid(), "Task", Guid.Empty, Guid.Empty, [], DateTimeOffset.UtcNow)]),
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => current, _ => fake);
+
+        var initial = await connection.RefreshAsync(null, null);
+        var polled = await connection.RefreshAsync(null, null);
+        Assert.Equal(1, fake.TaskListCalls);
+        Assert.Same(initial.TaskList, polled.TaskList);
+
+        var switched = await connection.RefreshAsync(null, secondProject.Id);
+        var switchedPolled = await connection.RefreshAsync(null, secondProject.Id);
+        Assert.Equal(2, fake.TaskListCalls);
+        Assert.Equal("Done", switched.TaskList!.Statuses[0].Name);
+        Assert.Same(switched.TaskList, switchedPolled.TaskList);
+
+        current = null;
+        await connection.RefreshAsync(null, secondProject.Id);
+        current = infoB;
+        var recovered = await connection.RefreshAsync(null, secondProject.Id);
+
+        Assert.Equal(3, fake.TaskListCalls);
+        Assert.Equal("Done", recovered.TaskList!.Statuses[0].Name);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -197,7 +240,12 @@ public sealed class TaskerWorkspaceConnectionTests
 
         public Func<string, Guid, TaskerProjectDetails?> Project { get; init; } = (_, _) => null;
 
+        public Func<string, Guid, TaskerTaskListData> TaskList { get; init; } = (_, _) =>
+            new TaskerTaskListData([], [], [], []);
+
         public int ProjectsCalls { get; private set; }
+
+        public int TaskListCalls { get; private set; }
 
         public Guid? LastProjectId { get; private set; }
 
@@ -223,6 +271,15 @@ public sealed class TaskerWorkspaceConnectionTests
         {
             LastProjectId = projectId;
             return Task.FromResult(Project(workspaceKey, projectId));
+        }
+
+        public Task<TaskerTaskListData> GetTaskListAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            TaskListCalls++;
+            return Task.FromResult(TaskList(workspaceKey, projectId));
         }
 
         public ValueTask DisposeAsync()

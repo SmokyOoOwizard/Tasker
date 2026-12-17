@@ -20,6 +20,9 @@ public partial class MainWindowViewModel : ObservableObject
     private string? _dismissedWorkspacePath;
     private Guid? _preferredProjectId;
     private TaskerWorkspaceSnapshot? _snapshot;
+    private TaskerTaskListData? _rowsSource;
+    private Language? _rowsLanguage;
+    private IReadOnlyList<TaskListRow> _taskListRows = [];
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -82,6 +85,11 @@ public partial class MainWindowViewModel : ObservableObject
     public bool HasBoards => Boards.Count > 0;
 
     public bool HasProjects => Projects.Count > 0;
+
+    public IReadOnlyList<TaskListRow> TaskListRows => _taskListRows;
+
+    public bool IsTaskListVisible =>
+        SelectedSection == AppSection.Tasks && _taskListRows.Count > 0;
 
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
@@ -170,6 +178,8 @@ public partial class MainWindowViewModel : ObservableObject
                         ? T(L10nKeys.WorkspaceOpening)
                         : T(L10nKeys.WorkspaceFailed),
                 _ when snapshot.SelectedProject is null => T(L10nKeys.OverviewNoProjects),
+                _ when SelectedSection == AppSection.Tasks && snapshot.TaskList is { Tasks.Count: 0 } =>
+                    T(L10nKeys.TaskListEmptyProject),
                 _ => string.Empty,
             };
         }
@@ -354,6 +364,9 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSettingsSelected));
         OnPropertyChanged(nameof(IsAdminSelected));
         OnPropertyChanged(nameof(CurrentBreadcrumbTitle));
+        OnPropertyChanged(nameof(IsTaskListVisible));
+        OnPropertyChanged(nameof(ContentMessage));
+        OnPropertyChanged(nameof(HasContentMessage));
     }
 
     partial void OnSelectedThemeChanged(AppTheme value)
@@ -402,6 +415,7 @@ public partial class MainWindowViewModel : ObservableObject
         var previousWorkspaceName = _workspaceName;
 
         _snapshot = snapshot;
+        var taskRowsChanged = RebuildTaskListRows();
         var settingsChanged = false;
         if (snapshot.WorkspacePath is not null && !PathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
         {
@@ -433,6 +447,12 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(Boards));
         OnPropertyChanged(nameof(HasBoards));
         OnPropertyChanged(nameof(HasProjects));
+        if (taskRowsChanged)
+        {
+            OnPropertyChanged(nameof(TaskListRows));
+        }
+
+        OnPropertyChanged(nameof(IsTaskListVisible));
         OnPropertyChanged(nameof(ProjectName));
         OnPropertyChanged(nameof(LogoLetter));
         OnPropertyChanged(nameof(TaskCountText));
@@ -486,6 +506,145 @@ public partial class MainWindowViewModel : ObservableObject
         return string.IsNullOrWhiteSpace(name) ? trimmed : name;
     }
 
+    private bool RebuildTaskListRows(bool force = false)
+    {
+        var data = _snapshot?.TaskList;
+        var language = CurrentLanguage;
+        if (!force && ReferenceEquals(data, _rowsSource) && _rowsLanguage == language)
+        {
+            return false;
+        }
+
+        _rowsSource = data;
+        _rowsLanguage = language;
+        var rows = BuildTaskListRows(data, language);
+        if (rows.Count == _taskListRows.Count && rows.SequenceEqual(_taskListRows))
+        {
+            return false;
+        }
+
+        _taskListRows = rows;
+        return true;
+    }
+
+    private static IReadOnlyList<TaskListRow> BuildTaskListRows(
+        TaskerTaskListData? data,
+        Language language)
+    {
+        if (data is null || data.Statuses.Count == 0)
+        {
+            return [];
+        }
+
+        var statusPlace = new Dictionary<Guid, int>();
+        foreach (var statusSet in data.StatusSets)
+        {
+            for (var index = 0; index < statusSet.StatusIds.Count; index++)
+            {
+                var statusId = statusSet.StatusIds[index];
+                if (!statusPlace.TryGetValue(statusId, out var current) || index < current)
+                {
+                    statusPlace[statusId] = index;
+                }
+            }
+        }
+
+        var orderedStatuses = data.Statuses
+            .Select((status, index) => (Status: status, Index: index))
+            .OrderBy(item => statusPlace.TryGetValue(item.Status.Id, out var place) ? place : int.MaxValue)
+            .ThenBy(item => item.Index)
+            .Select(item => item.Status)
+            .ToArray();
+
+        var prefixes = new Dictionary<Guid, string>();
+        foreach (var series in data.Series)
+        {
+            prefixes[series.Id] = series.Prefix;
+        }
+
+        var rows = new List<TaskListRow>();
+        for (var statusIndex = 0; statusIndex < orderedStatuses.Length; statusIndex++)
+        {
+            var status = orderedStatuses[statusIndex];
+            var tasks = data.Tasks.Where(task => task.StatusId == status.Id).ToArray();
+            if (tasks.Length == 0)
+            {
+                continue;
+            }
+
+            var glyph = ResolveStatusGlyph(status, statusIndex, orderedStatuses.Length);
+            rows.Add(new TaskListRow(
+                IsGroup: true,
+                IsTask: false,
+                Height: 34,
+                DividerOpacity: 1,
+                Title: status.Name,
+                Reference: string.Empty,
+                DateText: string.Empty,
+                CountText: tasks.Length.ToString(CultureInfo.InvariantCulture),
+                StatusColorHex: status.Color,
+                Glyph: glyph,
+                StatusId: status.Id));
+
+            foreach (var task in tasks)
+            {
+                rows.Add(new TaskListRow(
+                    IsGroup: false,
+                    IsTask: true,
+                    Height: 38,
+                    DividerOpacity: 0.55,
+                    Title: task.Title,
+                    Reference: FormatReference(task, prefixes),
+                    DateText: FormatShortDate(task.UpdatedAt, language),
+                    CountText: string.Empty,
+                    StatusColorHex: status.Color,
+                    Glyph: glyph,
+                    TaskId: task.Id,
+                    StatusId: status.Id));
+            }
+        }
+
+        return rows;
+    }
+
+    private static TaskStatusGlyph ResolveStatusGlyph(TaskerStatusSummary status, int index, int count)
+    {
+        if (!string.IsNullOrWhiteSpace(status.Icon) && IsNamedGlyph(status.Icon))
+        {
+            return TaskStatusGlyph.Named(status.Icon);
+        }
+
+        return TaskStatusGlyph.Positional(index, count);
+    }
+
+    private static bool IsNamedGlyph(string icon)
+    {
+        return icon is "dashed" or "empty" or "quarter" or "half" or "three" or "review"
+            or "pause" or "blocked" or "done" or "cancel" or "flag" or "star";
+    }
+
+    private static string FormatReference(TaskerTaskSummary task, IReadOnlyDictionary<Guid, string> prefixes)
+    {
+        foreach (var number in task.SeriesNumbers)
+        {
+            if (prefixes.TryGetValue(number.SeriesId, out var prefix))
+            {
+                return $"{prefix}-{number.Number}";
+            }
+        }
+
+        return "#" + task.Id.ToString("N")[..8];
+    }
+
+    private static string FormatShortDate(DateTimeOffset value, Language language)
+    {
+        var culture = CultureInfo.GetCultureInfo(language == Language.Ru ? "ru-RU" : "en-US");
+        var local = value.ToLocalTime();
+        return language == Language.Ru
+            ? local.ToString("d MMM", culture)
+            : local.ToString("MMM d", culture);
+    }
+
     private string T(string key) => _localization.Get(key);
 
     private void SaveSettings()
@@ -503,6 +662,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void RefreshLocalization()
     {
+        var taskRowsChanged = RebuildTaskListRows(force: true);
         OnPropertyChanged(nameof(CurrentLanguage));
         OnPropertyChanged(nameof(LanguageLabel));
         OnPropertyChanged(nameof(WindowTitle));
@@ -527,6 +687,12 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(DaemonStatusText));
         OnPropertyChanged(nameof(ContentMessage));
         OnPropertyChanged(nameof(HasContentMessage));
+        if (taskRowsChanged)
+        {
+            OnPropertyChanged(nameof(TaskListRows));
+        }
+
+        OnPropertyChanged(nameof(IsTaskListVisible));
         OnPropertyChanged(nameof(BreadcrumbSeparator));
         OnPropertyChanged(nameof(LanguageSystemLabel));
         OnPropertyChanged(nameof(LanguageRuLabel));

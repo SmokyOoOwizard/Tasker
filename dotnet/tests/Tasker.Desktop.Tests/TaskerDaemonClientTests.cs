@@ -166,6 +166,93 @@ public sealed class TaskerDaemonClientTests
         Assert.Null(await client.GetProjectAsync("TaskerNew", Guid.NewGuid()));
     }
 
+    [Fact]
+    public async Task Task_list_query_reads_statuses_sets_series_and_paginated_tasks()
+    {
+        var statusTodo = Guid.Parse("11111111-aaaa-aaaa-aaaa-111111111111");
+        var statusReview = Guid.Parse("22222222-bbbb-bbbb-bbbb-222222222222");
+        var statusSet = Guid.Parse("33333333-cccc-cccc-cccc-333333333333");
+        var series = Guid.Parse("44444444-dddd-dddd-dddd-444444444444");
+        var taskOne = Guid.Parse("55555555-eeee-eeee-eeee-555555555555");
+        var taskTwo = Guid.Parse("66666666-ffff-ffff-ffff-666666666666");
+        var taskType = Guid.Parse("77777777-1111-1111-1111-777777777777");
+        var taskRequests = new List<int>();
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString() ?? string.Empty;
+            var variables = document.RootElement.GetProperty("variables");
+            var offset = variables.TryGetProperty("offset", out var offsetElement) ? offsetElement.GetInt32() : 0;
+            if (query.Contains("query Statuses", StringComparison.Ordinal))
+            {
+                return JsonResponse(
+                    """
+                    {"data":{"project":{"statuses":{"totalCount":2,"offset":0,"limit":100,"data":[
+                      {"id":"22222222-bbbb-bbbb-bbbb-222222222222","name":"Review","color":"#E0A23B","icon":"review"},
+                      {"id":"11111111-aaaa-aaaa-aaaa-111111111111","name":"Todo","color":"#2684FF","icon":""}
+                    ]}}}}
+                    """);
+            }
+
+            if (query.Contains("query StatusSets", StringComparison.Ordinal))
+            {
+                return JsonResponse(
+                    """
+                    {"data":{"project":{"statusSets":{"totalCount":1,"offset":0,"limit":100,"data":[
+                      {"id":"33333333-cccc-cccc-cccc-333333333333","name":"Default","statusIds":[
+                        "11111111-aaaa-aaaa-aaaa-111111111111","22222222-bbbb-bbbb-bbbb-222222222222"
+                      ]}
+                    ]}}}}
+                    """);
+            }
+
+            if (query.Contains("query Series", StringComparison.Ordinal))
+            {
+                return JsonResponse(
+                    """
+                    {"data":{"project":{"seriesList":{"totalCount":1,"offset":0,"limit":100,"data":[
+                      {"id":"44444444-dddd-dddd-dddd-444444444444","name":"Tasks","prefix":"TSK"}
+                    ]}}}}
+                    """);
+            }
+
+            Assert.Contains("query Tasks", query);
+            taskRequests.Add(offset);
+            return offset == 0
+                ? JsonResponse(
+                    """
+                    {"data":{"project":{"tasks":{"totalCount":2,"offset":0,"limit":100,"data":[
+                      {"id":"55555555-eeee-eeee-eeee-555555555555","title":"First task","statusId":"11111111-aaaa-aaaa-aaaa-111111111111","typeId":"77777777-1111-1111-1111-777777777777","seriesNumbers":[{"seriesId":"44444444-dddd-dddd-dddd-444444444444","number":7}],"updatedAt":"2026-12-17T10:20:30.000000Z"}
+                    ]}}}}
+                    """)
+                : JsonResponse(
+                    """
+                    {"data":{"project":{"tasks":{"totalCount":2,"offset":1,"limit":100,"data":[
+                      {"id":"66666666-ffff-ffff-ffff-666666666666","title":"Second task","statusId":"22222222-bbbb-bbbb-bbbb-222222222222","typeId":"77777777-1111-1111-1111-777777777777","seriesNumbers":[],"updatedAt":"2026-12-16T08:00:00.000000Z"}
+                    ]}}}}
+                    """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var taskList = await client.GetTaskListAsync("TaskerNew", Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded"));
+
+        Assert.Equal(["Review", "Todo"], taskList.Statuses.Select(status => status.Name));
+        Assert.Equal("review", taskList.Statuses[0].Icon);
+        Assert.Equal(statusTodo, taskList.StatusSets[0].StatusIds[0]);
+        Assert.Equal("TSK", taskList.Series[0].Prefix);
+        Assert.Equal(2, taskList.Tasks.Count);
+        Assert.Equal(taskOne, taskList.Tasks[0].Id);
+        Assert.Equal("First task", taskList.Tasks[0].Title);
+        Assert.Equal(statusTodo, taskList.Tasks[0].StatusId);
+        Assert.Equal(taskType, taskList.Tasks[0].TypeId);
+        Assert.Equal(series, taskList.Tasks[0].SeriesNumbers[0].SeriesId);
+        Assert.Equal(7, taskList.Tasks[0].SeriesNumbers[0].Number);
+        Assert.Equal(taskTwo, taskList.Tasks[1].Id);
+        Assert.Equal([0, 1], taskRequests);
+        Assert.Equal(5, handler.Requests.Count);
+        Assert.All(handler.Requests, request => Assert.Equal("/w/TaskerNew/api/graphql", request.Path));
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

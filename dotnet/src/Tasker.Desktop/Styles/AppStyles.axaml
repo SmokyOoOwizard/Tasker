@@ -163,4 +163,33 @@
   <Style Selector="Grid.daemon-status.stopped TextBlock.daemon-status-label">
     <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
   </Style>
+
+  <Style Selector="ListBox.task-list">
+    <Setter Property="Background" Value="{DynamicResource DesignBgBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="SelectionMode" Value="Single" />
+  </Style>
+  <Style Selector="ListBox.task-list ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                          HorizontalContentAlignment="Stretch"
+                          VerticalContentAlignment="Stretch" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Border.task-list-row">
+    <Setter Property="Background" Value="{DynamicResource DesignBgBrush}" />
+  </Style>
+  <Style Selector="Border.task-list-row:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
 </Styles>

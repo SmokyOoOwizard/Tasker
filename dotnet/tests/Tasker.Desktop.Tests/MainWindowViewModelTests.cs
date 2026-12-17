@@ -1,3 +1,4 @@
+using System.Globalization;
 using Tasker.Desktop.Localization;
 using Tasker.Desktop.Models;
 using Tasker.Desktop.Services;
@@ -256,6 +257,159 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         Assert.Equal(afterDispose, Volatile.Read(ref calls));
         Assert.True(source.Disposed);
+    }
+
+    [Fact]
+    public async Task Task_list_rows_group_by_status_order_and_format_references_and_dates()
+    {
+        var store = NewStore();
+        var projectId = Guid.NewGuid();
+        var todo = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var review = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var empty = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var seriesId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        var firstTask = Guid.NewGuid();
+        var secondTask = Guid.NewGuid();
+        var thirdTask = Guid.NewGuid();
+        var firstUpdated = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        var taskList = new TaskerTaskListData(
+            [
+                new TaskerStatusSummary(empty, "Empty", "#808080", ""),
+                new TaskerStatusSummary(review, "Review", "#E0A23B", "review"),
+                new TaskerStatusSummary(todo, "Todo", "#2684FF", ""),
+            ],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo, review, empty])],
+            [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+            [
+                new TaskerTaskSummary(firstTask, "First task", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 7)], firstUpdated),
+                new TaskerTaskSummary(secondTask, "Second task", todo, Guid.NewGuid(), [], firstUpdated),
+                new TaskerTaskSummary(thirdTask, "Under review", review, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 8)], firstUpdated),
+            ]);
+        var details = new TaskerProjectDetails(
+            projectId,
+            "Tasker",
+            "v1",
+            new TaskerProjectStats(3, 0, 3, 1, 1, 1, 6),
+            []);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            details,
+            null,
+            taskList);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            store,
+            systemCulture: "en-US",
+            workspaceSource: source);
+
+        await vm.RefreshNowAsync();
+
+        var groups = vm.TaskListRows.Where(row => row.IsGroup).ToArray();
+        Assert.Equal(["Todo", "Review"], groups.Select(group => group.Title));
+        Assert.Equal(["2", "1"], groups.Select(group => group.CountText));
+        Assert.Equal(34, groups[0].Height);
+        Assert.Equal("dashed", groups[0].Glyph.NamedIcon);
+        Assert.Equal("review", groups[1].Glyph.NamedIcon);
+        Assert.Equal(5, vm.TaskListRows.Count);
+        Assert.DoesNotContain(vm.TaskListRows, row => row.IsGroup && row.Title == "Empty");
+        Assert.True(vm.IsTaskListVisible);
+        Assert.Equal(string.Empty, vm.ContentMessage);
+
+        var firstRow = vm.TaskListRows.Single(row => row.TaskId == firstTask);
+        Assert.Equal(38, firstRow.Height);
+        Assert.Equal("TSK-7", firstRow.Reference);
+        Assert.Equal("First task", firstRow.Title);
+        Assert.Equal(0.55, firstRow.DividerOpacity);
+        Assert.Equal(firstUpdated.ToLocalTime().ToString("MMM d", CultureInfo.GetCultureInfo("en-US")), firstRow.DateText);
+        Assert.Equal("dashed", firstRow.Glyph.NamedIcon);
+        var secondRow = vm.TaskListRows.Single(row => row.TaskId == secondTask);
+        Assert.Equal("#" + secondTask.ToString("N")[..8], secondRow.Reference);
+        var reviewRow = vm.TaskListRows.Single(row => row.TaskId == thirdTask);
+        Assert.Equal("TSK-8", reviewRow.Reference);
+        Assert.Equal("review", reviewRow.Glyph.NamedIcon);
+        Assert.Equal("#E0A23B", reviewRow.StatusColorHex);
+
+        vm.SetLanguageCommand.Execute(AppLanguage.Ru);
+        var localizedRow = vm.TaskListRows.Single(row => row.TaskId == firstTask);
+        Assert.Equal(firstUpdated.ToLocalTime().ToString("d MMM", CultureInfo.GetCultureInfo("ru-RU")), localizedRow.DateText);
+        Assert.NotSame(firstRow, localizedRow);
+
+        vm.SelectSectionCommand.Execute(AppSection.Boards);
+        Assert.False(vm.IsTaskListVisible);
+    }
+
+    [Fact]
+    public async Task Empty_task_list_shows_empty_project_message_only_on_tasks_section()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            [],
+            []);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(
+                projectId,
+                "Tasker",
+                "v1",
+                new TaskerProjectStats(0, 0, 1, 1, 1, 0, 6),
+                []),
+            null,
+            taskList);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source);
+
+        await vm.RefreshNowAsync();
+
+        Assert.Empty(vm.TaskListRows);
+        Assert.False(vm.IsTaskListVisible);
+        Assert.True(vm.HasContentMessage);
+        Assert.Equal("No tasks in this project yet", vm.ContentMessage);
+
+        vm.SelectSectionCommand.Execute(AppSection.Boards);
+        Assert.False(vm.HasContentMessage);
+    }
+
+    [Theory]
+    [InlineData(0, 6, "dashed", true)]
+    [InlineData(1, 6, null, false)]
+    [InlineData(5, 6, "done", true)]
+    [InlineData(0, 1, "dashed", true)]
+    public void Positional_status_glyph_matches_macos_rules(
+        int index,
+        int count,
+        string? named,
+        bool isNamed)
+    {
+        var glyph = TaskStatusGlyph.Positional(index, count);
+
+        Assert.Equal(isNamed, glyph.NamedIcon is not null);
+        Assert.Equal(named, glyph.NamedIcon);
+        if (!isNamed)
+        {
+            Assert.Equal((double)index / (count - 1), glyph.Fraction);
+        }
     }
 
     [Theory]

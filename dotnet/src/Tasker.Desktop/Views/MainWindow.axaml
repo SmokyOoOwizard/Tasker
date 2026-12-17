@@ -415,13 +415,116 @@
         </Border>
 
         <Border Grid.Row="1" Background="{DynamicResource DesignBgBrush}">
-          <TextBlock x:Name="ContentMessage"
-                     IsVisible="{Binding HasContentMessage}"
-                     Text="{Binding ContentMessage}"
-                     Foreground="{DynamicResource DesignMutBrush}"
-                     FontSize="{StaticResource DesignFontSizeBase}"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center" />
+          <Grid>
+            <TextBlock x:Name="ContentMessage"
+                       IsVisible="{Binding HasContentMessage}"
+                       Text="{Binding ContentMessage}"
+                       Foreground="{DynamicResource DesignMutBrush}"
+                       FontSize="{StaticResource DesignFontSizeBase}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+            <ListBox x:Name="TaskListBox"
+                     Classes="task-list"
+                     IsVisible="{Binding IsTaskListVisible}"
+                     ItemsSource="{Binding TaskListRows}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="models:TaskListRow">
+                  <Border Classes="task-list-row" Height="{Binding Height}">
+                    <Grid>
+                      <Grid Grid.Row="0"
+                            IsVisible="{Binding IsGroup}"
+                            ColumnDefinitions="Auto,Auto,Auto,Auto"
+                            Margin="20,0"
+                            VerticalAlignment="Center">
+                        <controls:MockupIcon Grid.Column="0"
+                                             Kind="ChevronDown"
+                                             Width="12"
+                                             Height="12"
+                                             Foreground="{DynamicResource DesignMutBrush}"
+                                             VerticalAlignment="Center"
+                                             Margin="0,0,8,0" />
+                        <controls:StatusGlyphIcon Grid.Column="1"
+                                                  Glyph="{Binding Glyph}"
+                                                  ColorHex="{Binding StatusColorHex}"
+                                                  Width="{StaticResource DesignLayoutStatusIconBox}"
+                                                  Height="{StaticResource DesignLayoutStatusIconBox}"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,8,0" />
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding Title}"
+                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource DesignTxBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3"
+                                   Text="{Binding CountText}"
+                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                   Foreground="{DynamicResource DesignDimBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,0,0" />
+                      </Grid>
+                      <Grid IsVisible="{Binding IsTask}"
+                            ColumnDefinitions="Auto,*,Auto"
+                            Margin="20,0">
+                        <Border Grid.Column="0"
+                                Width="{StaticResource DesignLayoutStatusButton}"
+                                Height="{StaticResource DesignLayoutStatusButton}"
+                                CornerRadius="{StaticResource DesignCornerRadiusChip}"
+                                Background="Transparent"
+                                VerticalAlignment="Center">
+                          <controls:StatusGlyphIcon Glyph="{Binding Glyph}"
+                                                    ColorHex="{Binding StatusColorHex}"
+                                                    Width="{StaticResource DesignLayoutStatusIconBox}"
+                                                    Height="{StaticResource DesignLayoutStatusIconBox}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center" />
+                        </Border>
+                        <Grid Grid.Column="1"
+                              Margin="10,0,0,0"
+                              ColumnDefinitions="Auto,*">
+                          <TextBlock Grid.Column="0"
+                                     Text="{Binding Reference}"
+                                     FontFamily="{StaticResource DesignMonoFont}"
+                                     FontSize="{StaticResource DesignFontSizeMono}"
+                                     Foreground="{DynamicResource DesignDimBrush}"
+                                     MinWidth="{StaticResource DesignLayoutRefMinWidth}"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1"
+                                     Text="{Binding Title}"
+                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                     Foreground="{DynamicResource DesignTxBrush}"
+                                     VerticalAlignment="Center"
+                                     TextTrimming="CharacterEllipsis"
+                                     Margin="10,0,0,0" />
+                        </Grid>
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding DateText}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   MinWidth="{StaticResource DesignLayoutDateMinWidth}"
+                                   HorizontalAlignment="Right"
+                                   TextAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   Margin="10,0,0,0" />
+                      </Grid>
+                      <Border Height="1"
+                              VerticalAlignment="Bottom"
+                              Background="{DynamicResource DesignLineBrush}"
+                              IsHitTestVisible="False"
+                              Opacity="{Binding DividerOpacity}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
         </Border>
       </Grid>
     </Grid>

@@ -21,7 +21,8 @@ public sealed record TaskerWorkspaceSnapshot(
     string? WorkspaceError,
     IReadOnlyList<TaskerProjectSummary> Projects,
     TaskerProjectDetails? SelectedProject,
-    string? ErrorMessage)
+    string? ErrorMessage,
+    TaskerTaskListData? TaskList = null)
 {
     public static TaskerWorkspaceSnapshot Starting { get; } = new(
         TaskerDaemonState.Starting,
@@ -65,10 +66,15 @@ public interface ITaskerWorkspaceSource
 /// </summary>
 public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, IAsyncDisposable
 {
+    private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
+
     private readonly Func<TaskerDaemonInfo?> _infoProvider;
     private readonly Func<TaskerDaemonInfo, ITaskerDaemonClient> _clientFactory;
     private ITaskerDaemonClient? _client;
     private TaskerDaemonInfo? _clientInfo;
+    private string? _taskListCacheKey;
+    private TaskerTaskListData? _taskListCache;
+    private DateTimeOffset _taskListFetchedAt;
 
     public TaskerWorkspaceConnection()
         : this(TaskerDaemonInfoReader.Read, TaskerDaemonClient.Create)
@@ -205,6 +211,17 @@ public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, IAsyncDi
                     "The project was not found in the workspace response");
             }
 
+            var taskListKey = $"{key}:{selected.Id:N}";
+            var now = DateTimeOffset.UtcNow;
+            if (_taskListCache is null ||
+                !string.Equals(_taskListCacheKey, taskListKey, StringComparison.Ordinal) ||
+                now - _taskListFetchedAt >= TaskListCacheTtl)
+            {
+                _taskListCache = await _client.GetTaskListAsync(key, selected.Id, cancellationToken).ConfigureAwait(false);
+                _taskListCacheKey = taskListKey;
+                _taskListFetchedAt = now;
+            }
+
             return new TaskerWorkspaceSnapshot(
                 TaskerDaemonState.Running,
                 status.Version,
@@ -215,7 +232,8 @@ public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, IAsyncDi
                 workspace.Error,
                 projects,
                 details,
-                null);
+                null,
+                _taskListCache);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -247,6 +265,8 @@ public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, IAsyncDi
         var client = _client;
         _client = null;
         _clientInfo = null;
+        _taskListCache = null;
+        _taskListCacheKey = null;
         if (client is not null)
         {
             await client.DisposeAsync().ConfigureAwait(false);

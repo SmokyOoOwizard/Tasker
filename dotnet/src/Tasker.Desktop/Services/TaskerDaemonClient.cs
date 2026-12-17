@@ -111,6 +111,71 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             boards);
     }
 
+    public async Task<TaskerTaskListData> GetTaskListAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var statuses = new List<TaskerStatusSummary>();
+        while (true)
+        {
+            var page = await QueryStatusesPageAsync(workspaceKey, projectId, statuses.Count, PageSize, cancellationToken)
+                .ConfigureAwait(false);
+            statuses.AddRange(page.Data.Select(item => new TaskerStatusSummary(item.Id, item.Name, item.Color, item.Icon)));
+            if (statuses.Count >= page.TotalCount || page.Data.Length == 0)
+            {
+                break;
+            }
+        }
+
+        var statusSets = new List<TaskerStatusSetSummary>();
+        while (true)
+        {
+            var page = await QueryStatusSetsPageAsync(workspaceKey, projectId, statusSets.Count, PageSize, cancellationToken)
+                .ConfigureAwait(false);
+            statusSets.AddRange(page.Data.Select(item =>
+                new TaskerStatusSetSummary(item.Id, item.Name, item.StatusIds)));
+            if (statusSets.Count >= page.TotalCount || page.Data.Length == 0)
+            {
+                break;
+            }
+        }
+
+        var series = new List<TaskerSeriesSummary>();
+        while (true)
+        {
+            var page = await QuerySeriesPageAsync(workspaceKey, projectId, series.Count, PageSize, cancellationToken)
+                .ConfigureAwait(false);
+            series.AddRange(page.Data.Select(item => new TaskerSeriesSummary(item.Id, item.Name, item.Prefix)));
+            if (series.Count >= page.TotalCount || page.Data.Length == 0)
+            {
+                break;
+            }
+        }
+
+        var tasks = new List<TaskerTaskSummary>();
+        while (true)
+        {
+            var page = await QueryTasksPageAsync(workspaceKey, projectId, tasks.Count, PageSize, cancellationToken)
+                .ConfigureAwait(false);
+            tasks.AddRange(page.Data.Select(item => new TaskerTaskSummary(
+                item.Id,
+                item.Title,
+                item.StatusId,
+                item.TypeId,
+                item.SeriesNumbers
+                    .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
+                    .ToArray(),
+                item.UpdatedAt)));
+            if (tasks.Count >= page.TotalCount || page.Data.Length == 0)
+            {
+                break;
+            }
+        }
+
+        return new TaskerTaskListData(statuses, statusSets, series, tasks);
+    }
+
     private async Task<ProjectsPagePayload> QueryProjectsPageAsync(
         string workspaceKey,
         int offset,
@@ -164,6 +229,121 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             new { id = projectId, boardsOffset, boardsLimit },
             cancellationToken).ConfigureAwait(false);
         return data.Project;
+    }
+
+    private async Task<StatusPagePayload> QueryStatusesPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query Statuses($id: UUID!, $offset: Int!, $limit: Int!) {
+              project(id: $id) {
+                statuses(offset: $offset, limit: $limit) {
+                  totalCount
+                  offset
+                  limit
+                  data { id name color icon }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<StatusesEnvelope>(
+            workspaceKey,
+            query,
+            new { id = projectId, offset, limit },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.Statuses ?? throw new TaskerApiException("The project was not found in the workspace response");
+    }
+
+    private async Task<StatusSetsPagePayload> QueryStatusSetsPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query StatusSets($id: UUID!, $offset: Int!, $limit: Int!) {
+              project(id: $id) {
+                statusSets(offset: $offset, limit: $limit) {
+                  totalCount
+                  offset
+                  limit
+                  data { id name statusIds }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<StatusSetsEnvelope>(
+            workspaceKey,
+            query,
+            new { id = projectId, offset, limit },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.StatusSets ?? throw new TaskerApiException("The project was not found in the workspace response");
+    }
+
+    private async Task<SeriesPagePayload> QuerySeriesPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query Series($id: UUID!, $offset: Int!, $limit: Int!) {
+              project(id: $id) {
+                seriesList(offset: $offset, limit: $limit) {
+                  totalCount
+                  offset
+                  limit
+                  data { id name prefix }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<SeriesEnvelope>(
+            workspaceKey,
+            query,
+            new { id = projectId, offset, limit },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.SeriesList ?? throw new TaskerApiException("The project was not found in the workspace response");
+    }
+
+    private async Task<TasksPagePayload> QueryTasksPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query Tasks($id: UUID!, $offset: Int!, $limit: Int!) {
+              project(id: $id) {
+                tasks(offset: $offset, limit: $limit) {
+                  totalCount
+                  offset
+                  limit
+                  data {
+                    id
+                    title
+                    statusId
+                    typeId
+                    seriesNumbers { seriesId number }
+                    updatedAt
+                  }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TasksEnvelope>(
+            workspaceKey,
+            query,
+            new { id = projectId, offset, limit },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.Tasks ?? throw new TaskerApiException("The project was not found in the workspace response");
     }
 
     private async Task<T> PostGraphQlAsync<T>(
@@ -247,4 +427,44 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record BoardsPagePayload(int TotalCount, int Offset, int Limit, BoardPayload[] Data);
 
     private sealed record BoardPayload(Guid Id, string Name);
+
+    private sealed record StatusesEnvelope(StatusesProjectPayload? Project);
+
+    private sealed record StatusesProjectPayload(StatusPagePayload Statuses);
+
+    private sealed record StatusPagePayload(int TotalCount, int Offset, int Limit, StatusPayload[] Data);
+
+    private sealed record StatusPayload(Guid Id, string Name, string Color, string Icon);
+
+    private sealed record StatusSetsEnvelope(StatusSetsProjectPayload? Project);
+
+    private sealed record StatusSetsProjectPayload(StatusSetsPagePayload StatusSets);
+
+    private sealed record StatusSetsPagePayload(int TotalCount, int Offset, int Limit, StatusSetPayload[] Data);
+
+    private sealed record StatusSetPayload(Guid Id, string Name, Guid[] StatusIds);
+
+    private sealed record SeriesEnvelope(SeriesProjectPayload? Project);
+
+    private sealed record SeriesProjectPayload(SeriesPagePayload SeriesList);
+
+    private sealed record SeriesPagePayload(int TotalCount, int Offset, int Limit, SeriesPayload[] Data);
+
+    private sealed record SeriesPayload(Guid Id, string Name, string Prefix);
+
+    private sealed record TasksEnvelope(TasksProjectPayload? Project);
+
+    private sealed record TasksProjectPayload(TasksPagePayload Tasks);
+
+    private sealed record TasksPagePayload(int TotalCount, int Offset, int Limit, TaskPayload[] Data);
+
+    private sealed record TaskPayload(
+        Guid Id,
+        string Title,
+        Guid StatusId,
+        Guid TypeId,
+        SeriesNumberPayload[] SeriesNumbers,
+        DateTimeOffset UpdatedAt);
+
+    private sealed record SeriesNumberPayload(Guid SeriesId, int Number);
 }

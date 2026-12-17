@@ -4,7 +4,7 @@ title: 'Эпик: нативный клиент Tasker для Windows и Linux �
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
 statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
 createdAt: 2026-12-17T03:32:27.5250101+00:00
-updatedAt: 2026-12-17T04:09:38.5256249+00:00
+updatedAt: 2026-12-17T04:24:09.7639286+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 261
@@ -19,6 +19,8 @@ links:
   taskId: 5a10ef8d-47f4-40f7-a473-2dc6cf83be55
 - typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
   taskId: 9c545dab-3e73-43ef-807e-35fb3d0c3796
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5e89bb54-3a2b-4370-9fb7-cc62c8a7605d
 description: |-
   Цель
   Единый настольный клиент Tasker для Windows и Linux на Avalonia UI (C#, .NET 10, XAML): максимально быстрый и экономный по памяти, с паритетом функций macOS-приложения (TSK-178). Один UI-код на обе ОС; macOS остаётся SwiftUI + AppKit. Тонкий клиент демона (Local) и сервера (Server), доменная логика в ядре.
