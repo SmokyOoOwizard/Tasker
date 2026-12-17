@@ -683,9 +683,9 @@ public sealed class SeriesEnv
         LinkSvc = new TaskLinkService(Tasks, LinkTypeSvc, Clock, Locks, Series, Scope, TestGuards.Open);
         TaskSvc = new TaskService(Tasks, types, sets, Clock, Series, Scope, Locks, new InMemoryFieldStorage(), new InMemoryFieldEnumStorage(), LinkSvc, new InMemoryStatusStorage(), TestGuards.Open);
         SeriesSvc = new SeriesService(Tasks, Series, Scope, Clock, Locks, TestGuards.Open);
-        Health = new SeriesHealthService(Tasks, Series);
+        Health = new SeriesHealthService(Tasks, Series, Scope);
         Cleanup = new CleanupService(Tasks, TaskSvc, Series, LinkTypeSvc, Scope, Locks, Clock, TestGuards.Open);
-        LinkHealthSvc = new LinkHealthService(Tasks, LinkTypes);
+        LinkHealthSvc = new LinkHealthService(Tasks, LinkTypes, Scope);
     }
 
     public Series AddSeries(string prefix) => Series.Seed(Project, prefix);

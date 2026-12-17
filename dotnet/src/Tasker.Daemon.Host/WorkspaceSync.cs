@@ -106,7 +106,7 @@ internal sealed class WorkspaceSync(WorkspaceRegistry registry, DaemonRuntimeSta
         try
         {
             return await SeriesReports.Compute(lease.Resolve<IProjectStorage>(), lease.Resolve<ITaskStorage>(), lease.Resolve<ISeriesStorage>(),
-                lease.Resolve<ILinkTypeStorage>(), ct);
+                lease.Resolve<ILinkTypeStorage>(), lease.Resolve<IWriteScope>(), ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

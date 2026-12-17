@@ -14,7 +14,7 @@ public interface IWriteScope
 {
     /// <summary>Согласованное логическое чтение там, где backend поддерживает такую границу.
     /// Файловый backend исключает кооперативные записи; внешние YAML/Git изменения не входят в гарантию.
-    /// Остальные backend по умолчанию выполняют действие без дополнительной изоляции.</summary>
+    /// БД сейчас выполняет действие без дополнительной изоляции и не гарантирует snapshot.</summary>
     Task<T> Read<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default) => action();
 
     Task<T> Exclusive<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default);

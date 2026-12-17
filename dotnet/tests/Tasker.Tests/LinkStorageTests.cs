@@ -547,7 +547,7 @@ public sealed class FilesLinkStorageTests : LinkStorageContract
                 $"id: {id}\ntitle: {title}\ntypeId: {Guid.NewGuid()}\nstatusId: {Guid.NewGuid()}\ncreatedAt: 2026-01-01T10:00:00.0000000+00:00\nupdatedAt: 2026-01-01T10:00:00.0000000+00:00\nlinks:\n- typeId: {blocksId}\n  taskId: {other}\n");
 
         await using var fresh = Open();
-        var health = await new LinkHealthService(fresh.Resolve<ITaskStorage>(), fresh.Resolve<ILinkTypeStorage>()).Check(project);
+        var health = await new LinkHealthService(fresh.Resolve<ITaskStorage>(), fresh.Resolve<ILinkTypeStorage>(), fresh.Resolve<Tasker.Core.TaskSeries.IWriteScope>()).Check(project);
 
         Assert.True(health.NeedsAttention);
         var cycle = Assert.Single(health.Cycles);
