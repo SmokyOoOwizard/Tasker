@@ -317,6 +317,18 @@ public interface ITaskerLiveSource
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Full-text search of the project's tasks (used by the command palette).</summary>
+public interface ITaskerTaskSearchSource
+{
+    /// <returns>null when the connected client does not support task search.</returns>
+    Task<IReadOnlyList<TaskerTaskSearchHit>?> SearchTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        string query,
+        int limit,
+        CancellationToken cancellationToken = default);
+}
+
 public interface ITaskerProjectMembersSource
 {
     Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
@@ -369,6 +381,7 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerProjectMembersSource,
     ITaskerSettingsCatalogEditor,
     ITaskerLiveSource,
+    ITaskerTaskSearchSource,
     ITaskerTaskListPager,
     IAsyncDisposable
 {
@@ -1058,6 +1071,23 @@ public sealed class TaskerWorkspaceConnection :
             ? null
             : await client.ResolveTaskReferenceAsync(workspaceKey, projectId, reference, cancellationToken)
                 .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<TaskerTaskSearchHit>?> SearchTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        string query,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        return await client.SearchTasksAsync(workspaceKey, projectId, query, limit, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(

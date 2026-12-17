@@ -25,7 +25,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private readonly TimeSpan _liveRefreshDebounce;
     private readonly string? _systemCulture;
     private readonly TimeSpan _pollInterval;
-    private readonly string? _fixedRequestedWorkspacePath;
+    private string? _fixedRequestedWorkspacePath;
     private string? _selectedWorkspacePath;
     private string? _workspaceName;
     private string? _dismissedWorkspacePath;
@@ -836,7 +836,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         ITaskerTaskListPager? taskListPager = null,
         TimeSpan? liveRefreshDebounce = null,
         ITaskerProjectMembersSource? projectMembersSource = null,
-        ILocalProfileStore? localProfile = null)
+        ILocalProfileStore? localProfile = null,
+        PlatformServices? platform = null,
+        IWorkspaceRegistrar? workspaceRegistrar = null,
+        ITaskerTaskSearchSource? taskSearchSource = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -865,6 +868,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskSearchDebounce = taskSearchDebounce ?? TimeSpan.FromMilliseconds(250);
         _liveRefreshDebounce = liveRefreshDebounce ?? TimeSpan.FromMilliseconds(300);
         _localProfile = localProfile ?? new LocalProfileStore();
+        _platform = platform ?? PlatformServices.Stubs;
+        _workspaceRegistrar = workspaceRegistrar;
+        _taskSearchSource = taskSearchSource ??
+            taskDetailSource as ITaskerTaskSearchSource ??
+            workspaceSource as ITaskerTaskSearchSource;
+        _notificationsEnabled = settings.NotificationsEnabled;
         _localization = new LocalizationService(settings.Language, systemCulture);
         _selectedSection = settings.Section;
         _selectedTheme = settings.Theme;
@@ -3085,6 +3094,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         CancelTaskListLoadMoreRequest();
         CancelLiveRefreshDebounce();
         _liveRefreshPending = false;
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+        _toastCts = null;
         var liveCts = _liveCts;
         var live = _liveTask;
         _liveCts = null;
@@ -6214,6 +6226,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                     case TaskerLiveEventKind.Change:
                         if (liveEvent.Change is { } change && IsLiveChangeRelevant(change))
                         {
+                            NotifyLiveChange(change);
                             if (IsLiveVocabularyChange(change.Entity))
                             {
                                 _liveVocabularyInvalidated = true;
@@ -11845,6 +11858,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             TaskListStates = _taskListStates.Count == 0
                 ? null
                 : new Dictionary<string, TaskListState>(_taskListStates, StringComparer.Ordinal),
+            NotificationsEnabled = _notificationsEnabled,
         });
     }
 
@@ -11920,5 +11934,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         NotifyAdministrationChanged();
         NotifyTaskListChanged();
         NotifyTaskCardChanged();
+        NotifyPlatformLocalization();
     }
 }

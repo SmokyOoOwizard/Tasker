@@ -11,7 +11,7 @@ namespace Tasker.Desktop;
 
 public partial class App : Application
 {
-    public PlatformServices PlatformServices { get; } = PlatformServices.Stubs;
+    public PlatformServices PlatformServices { get; private set; } = PlatformServices.Stubs;
 
     public override void Initialize()
     {
@@ -24,6 +24,8 @@ public partial class App : Application
         {
             var options = DesktopLaunchOptions.Parse(desktop.Args ?? []);
             var store = new DesktopSettingsStore();
+            var platform = DesktopPlatformServices.Create(() => desktop.MainWindow);
+            PlatformServices = platform;
             var workspaceSource = new TaskerWorkspaceConnection();
             var viewModel = new MainWindowViewModel(
                 store.Load(),
@@ -32,7 +34,10 @@ public partial class App : Application
                 workspaceSource: workspaceSource,
                 requestedWorkspacePath: options.WorkspacePath,
                 taskDetailSource: workspaceSource,
-                boardSource: workspaceSource);
+                boardSource: workspaceSource,
+                platform: platform,
+                workspaceRegistrar: new TaskerWorkspaceRegistrar(),
+                taskSearchSource: workspaceSource);
 
             ThemeManager.Apply(viewModel.SelectedTheme);
             viewModel.ThemeChanged += (_, theme) => ThemeManager.Apply(theme);
@@ -40,6 +45,7 @@ public partial class App : Application
             var window = new MainWindow { DataContext = viewModel };
             desktop.MainWindow = window;
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            desktop.Exit += (_, _) => _ = platform.DisposeAsync();
 
             if (options.SmokeTest)
             {

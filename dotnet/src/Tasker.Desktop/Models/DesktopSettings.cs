@@ -16,6 +16,8 @@ public sealed record DesktopSettings
 
     /// <summary>Per-project task list view state (grouping, sorting, search, filters, collapsed groups).</summary>
     public Dictionary<string, TaskListState>? TaskListStates { get; init; }
+
+    public bool NotificationsEnabled { get; init; } = true;
 }
 
 /// <summary>The persisted task list controls of one project.</summary>

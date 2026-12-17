@@ -54,7 +54,13 @@ public partial class MainWindow : Window
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
             viewModel.BoardCardFocusRequested += OnBoardCardFocusRequested;
             viewModel.CopyTextRequested += OnCopyTextRequested;
+            viewModel.ShowWindowRequested += OnShowWindowRequested;
+            viewModel.HideWindowRequested += OnHideWindowRequested;
+            viewModel.ExitRequested += OnExitRequested;
+            Activated += OnWindowActivated;
+            Deactivated += OnWindowDeactivated;
             viewModel.Start();
+            _ = viewModel.InitializePlatformAsync();
             RebuildProjectMenu(viewModel);
             RebuildTypeMenu(viewModel);
             RebuildTaskListMenus(viewModel);
@@ -69,6 +75,11 @@ public partial class MainWindow : Window
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             viewModel.BoardCardFocusRequested -= OnBoardCardFocusRequested;
             viewModel.CopyTextRequested -= OnCopyTextRequested;
+            viewModel.ShowWindowRequested -= OnShowWindowRequested;
+            viewModel.HideWindowRequested -= OnHideWindowRequested;
+            viewModel.ExitRequested -= OnExitRequested;
+            Activated -= OnWindowActivated;
+            Deactivated -= OnWindowDeactivated;
             ClearPendingBoardFocus();
             _adminFocusBeforeDialog = null;
             _viewModel = null;
@@ -84,6 +95,24 @@ public partial class MainWindow : Window
             _viewModel is not null)
         {
             RebuildProjectMenu(_viewModel);
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsPaletteOpen))
+        {
+            if (_viewModel?.IsPaletteOpen == true)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    PaletteSearchBox.Focus();
+                    PaletteSearchBox.SelectAll();
+                });
+            }
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.PaletteSelectedIndex) &&
+            _viewModel?.IsPaletteOpen == true)
+        {
+            Dispatcher.UIThread.Post(BringSelectedPaletteEntryIntoView);
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.TaskCardTaskId))
@@ -240,6 +269,60 @@ public partial class MainWindow : Window
         {
             _ = clipboard.SetTextAsync(text);
         }
+    }
+
+    private void OnShowWindowRequested()
+    {
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+    }
+
+    private void OnHideWindowRequested()
+    {
+        if (IsVisible)
+        {
+            Hide();
+        }
+    }
+
+    private void OnExitRequested()
+    {
+        Close();
+    }
+
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        _viewModel?.SetWindowActive(true);
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        _viewModel?.SetWindowActive(false);
+    }
+
+    private void BringSelectedPaletteEntryIntoView()
+    {
+        if (_viewModel is not { IsPaletteOpen: true } viewModel ||
+            viewModel.PaletteSelectedIndex < 0 ||
+            viewModel.PaletteSelectedIndex >= viewModel.PaletteEntries.Count)
+        {
+            return;
+        }
+
+        var entry = viewModel.PaletteEntries[viewModel.PaletteSelectedIndex];
+        var button = PaletteItems.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(candidate => ReferenceEquals(candidate.DataContext, entry));
+        button?.BringIntoView();
     }
 
     private void FocusAdminDialog()
@@ -459,6 +542,94 @@ public partial class MainWindow : Window
 
         var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
             e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (viewModel.IsPaletteOpen)
+        {
+            if (e.Key == Key.K && primary &&
+                !e.KeyModifiers.HasFlag(KeyModifiers.Alt) &&
+                !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                e.Handled = true;
+                viewModel.ClosePaletteCommand.Execute(null);
+                return;
+            }
+
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                viewModel.ClosePaletteCommand.Execute(null);
+                return;
+            }
+
+            if (e.Key == Key.Down)
+            {
+                e.Handled = true;
+                viewModel.MovePaletteSelectionCommand.Execute(1);
+                return;
+            }
+
+            if (e.Key == Key.Up)
+            {
+                e.Handled = true;
+                viewModel.MovePaletteSelectionCommand.Execute(-1);
+                return;
+            }
+
+            if (e.Key == Key.PageDown)
+            {
+                e.Handled = true;
+                viewModel.MovePaletteSelectionCommand.Execute(8);
+                return;
+            }
+
+            if (e.Key == Key.PageUp)
+            {
+                e.Handled = true;
+                viewModel.MovePaletteSelectionCommand.Execute(-8);
+                return;
+            }
+
+            if (e.Key == Key.Enter &&
+                !e.KeyModifiers.HasFlag(KeyModifiers.Control) &&
+                !e.KeyModifiers.HasFlag(KeyModifiers.Meta) &&
+                !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                e.Handled = true;
+                viewModel.RunSelectedPaletteEntryCommand.Execute(null);
+                return;
+            }
+
+            // Everything else (typing in the search box) stays with the focused TextBox;
+            // only the shortcuts above are intercepted while the palette is open.
+            return;
+        }
+        else if (e.Key == Key.K &&
+                 primary &&
+                 !e.KeyModifiers.HasFlag(KeyModifiers.Alt) &&
+                 !e.KeyModifiers.HasFlag(KeyModifiers.Shift) &&
+                 !viewModel.IsAdminDialogOpen &&
+                 !viewModel.IsCreateTaskOpen &&
+                 !viewModel.IsEditingOwnField &&
+                 !viewModel.IsSettingsEditorOpen &&
+                 !viewModel.IsSettingsDeleteOpen &&
+                 !viewModel.IsAppSettingsOpen &&
+                 !viewModel.IsEditingTaskCard)
+        {
+            e.Handled = true;
+            viewModel.TogglePaletteCommand.Execute(null);
+            return;
+        }
+
+        if (viewModel.IsAppSettingsOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                viewModel.CloseAppSettingsCommand.Execute(null);
+            }
+
+            return;
+        }
+
         if (viewModel.IsSettingsDeleteOpen)
         {
             if (e.Key == Key.Escape && viewModel.CanCancelSettingsDelete)
