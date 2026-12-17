@@ -29,7 +29,7 @@ tasker mcp config                           # файл настроек, пор�
 ```
 
 - Порт по умолчанию `5719`, слушается только `127.0.0.1`.
-- Настройки — `settings.json` (раздел `mcp`: `port`, `workspaces`) в каталоге данных, общий у консоли и демона: macOS `~/Library/Application Support/Tasker`, Linux `~/.local/share/Tasker`, Windows `%LOCALAPPDATA%\Tasker`; `TASKER_HOME` меняет каталог.
+- Настройки — `settings.json` (раздел `mcp`: `port`, `workspaces`, `cacheReconcileIntervalSeconds`) в каталоге данных, общий у консоли и демона: macOS `~/Library/Application Support/Tasker`, Linux `~/.local/share/Tasker`, Windows `%LOCALAPPDATA%\Tasker`; `TASKER_HOME` меняет каталог. `cacheReconcileIntervalSeconds` по умолчанию `300`: демон раз в пять минут полностью сверяет файловый кэш с диском, пакетами по 128 файлов, отпуская `index.lock` между пакетами. Значение `0` отключает эту страховку (например, для медленного сетевого тома).
 - Область — только папка: `workspace add <файл>` отказывает. Старая запись о файле SQLite в `settings.json` запуску не мешает: демон её не открывает, агентам она не видна, в `status` и `workspace list` показана с подсказкой, а `tasker mcp workspace remove <файл>` убирает запись, не трогая сам файл.
 - Область, которую не удалось открыть (папку удалили, диск не подключён), не мешает остальным: в `status` она `failed`, повтор раз в 30 с и при изменении настроек.
 - Один демон на пользователя: второй `run` отказывается.
@@ -68,6 +68,6 @@ tasker mcp upgrade --timeout 120   # сколько ждать проверки 
 
 ## Статус, логи, порт занят
 
-- `tasker mcp status` показывает процесс демона, его сборку и области (`open`, `opening`, `failed`).
+- `tasker mcp status` показывает процесс демона, его сборку и области (`open`, `opening`, `failed`). У открытой файловой области также показаны время последней страховочной сверки и число ожидающих событий файлового watcher-а; те же поля (`lastCacheReconcileAt`, `pendingWatcherEvents`) есть в `tasker mcp status --json`.
 - Журнал: `logs/mcp-<дата>.log` в каталоге данных, 7 дней. Если демон не поднялся, `start` показывает причину из журнала.
 - Порт занят (`Port … is busy`): закройте занявшую программу или смените порт `tasker mcp port <номер>` и сделайте `tasker mcp restart`.

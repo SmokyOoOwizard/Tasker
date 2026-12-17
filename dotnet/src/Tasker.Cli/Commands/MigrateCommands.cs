@@ -1,5 +1,7 @@
 using System.CommandLine;
 using Tasker.Core.Workspace;
+using Tasker.Daemon;
+using Tasker.Global;
 
 namespace Tasker.Cli.Commands;
 
@@ -36,6 +38,8 @@ internal static class MigrateCommands
                 }
 
                 var report = await migration.Run(new MigrationOptions(readOnly), ctx.Ct);
+                if (!readOnly)
+                    await DaemonClient.Sync(Session.Locate(new WorkspaceSettings(UserPath.Expand(parse.GetValue(g.Workspace)))), ctx.Ct);
                 Show(ctx, report, parse.GetValue(dryRun), parse.GetValue(check));
 
                 if (parse.GetValue(check))

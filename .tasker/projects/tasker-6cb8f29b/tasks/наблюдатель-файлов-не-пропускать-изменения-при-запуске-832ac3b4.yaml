@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 832ac3b4-01c9-48b5-b1cc-675d418033ed
+title: 'Наблюдатель файлов: не пропускать изменения при запуске'
+typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
+statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+createdAt: 2026-12-16T17:33:06.6619260+00:00
+updatedAt: 2026-12-17T03:09:03.7850070+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 252
+description: WorkspaceWatcher.Start сначала выполняет index.EnsureReady(), затем включает FileSystemWatcher (dotnet/src/Tasker.Storage.Files/Index/WorkspaceWatcher.cs:41–68). Внешнее изменение между сверкой и включением наблюдателя может не попасть в индекс. Устранить окно гонки, например включив наблюдение до завершающей сверки или выполнив сверку после включения. Добавить детерминированный тест изменения в этом окне.

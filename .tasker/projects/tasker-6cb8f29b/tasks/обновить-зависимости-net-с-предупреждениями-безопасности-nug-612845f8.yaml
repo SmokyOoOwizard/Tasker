@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 612845f8-6df4-497e-91ce-d4314ff1aa2b
+title: Обновить зависимости .NET с предупреждениями безопасности NuGet
+typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
+statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+createdAt: 2026-12-16T17:33:06.8861450+00:00
+updatedAt: 2026-12-17T03:09:03.9093510+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 257
+description: 'При dotnet restore обнаружены предупреждения: Microsoft.Bcl.Cryptography 10.0.2 — GHSA-jhxf-6qff-p2jg; Microsoft.Extensions.Identity.Core 10.0.12 — GHSA-fq9x-gv3c-8fxr и GHSA-47j5-f64q-w7xc. Проверить транзитивные пути, применимость advisory и совместимые исправленные версии; обновить прямые и/или транзитивные зависимости, повторить аудит и релевантные тесты. Наличие предупреждений само по себе не доказывает эксплуатируемость в Tasker.'

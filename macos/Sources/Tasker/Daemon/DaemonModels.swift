@@ -6,6 +6,11 @@ struct DaemonInfo: Codable, Equatable, Sendable {
     var token: String
 }
 
+struct DaemonFormatCounts: Codable, Equatable, Sendable {
+    var oldFormatCount: Int
+    var newerFormatCount: Int
+}
+
 struct DaemonWorkspace: Decodable, Equatable, Sendable {
     var path: String
     var state: String

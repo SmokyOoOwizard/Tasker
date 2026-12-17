@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Tasker.Daemon;
+using Tasker.Storage.Files.Storages;
 using Xunit;
 
 namespace Tasker.Tests;
@@ -23,6 +24,40 @@ public class SyncTests : IDisposable
         await File.WriteAllTextAsync(file, "<<<<<<< HEAD\ntitle: a\n=======\ntitle: b\n>>>>>>> branch\n");
         return file;
     }
+
+    private static string ProjectFile(string workspace) => Path.Combine(Directory.GetDirectories(Path.Combine(workspace, ".tasker", "projects")).Single(), "project.yaml");
+
+    private static async Task SetFormatVersion(string file, int version)
+    {
+        var text = await File.ReadAllTextAsync(file);
+        await File.WriteAllTextAsync(file, text.Replace($"formatVersion: {FormatVersions.Current}", $"formatVersion: {version}"));
+    }
+
+    private string LogText()
+    {
+        var directory = Path.Combine(_daemon.Home.Path, "logs");
+        if (!Directory.Exists(directory))
+            return "";
+        return string.Join('\n', Directory.GetFiles(directory, "mcp-*.log").Select(file =>
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }));
+    }
+
+    private async Task<string> WaitForLog(string text)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            if (LogText() is var log && log.Contains(text))
+                return log;
+            await Task.Delay(100);
+        }
+        throw new Xunit.Sdk.XunitException($"The daemon log has no '{text}':\n{LogText()}");
+    }
+
+    private static int Count(string text, string part) => text.Split(part).Length - 1;
 
     [Fact]
     public async Task Sync_without_a_daemon_syncs_the_folder_itself()
@@ -46,6 +81,66 @@ public class SyncTests : IDisposable
         Assert.Equal(0, result.Code);
         Assert.Empty(result.Out);
         Assert.Empty(result.Err);
+    }
+
+    [Fact]
+    public async Task Sync_warns_about_old_format_in_normal_quiet_and_json_output_until_migrated()
+    {
+        var folder = await _daemon.Workspace("old-format", "Alpha", allow: false);
+        await SetFormatVersion(ProjectFile(folder), FormatVersions.Current - 1);
+
+        var normal = await Cli("sync", "-w", folder);
+        Assert.Equal(0, normal.Code);
+        Assert.Contains("1 file(s) are in an old format: run 'tasker migrate'", normal.Out);
+
+        var quiet = await Cli("sync", "--quiet", "-w", folder);
+        Assert.Equal(0, quiet.Code);
+        Assert.DoesNotContain("Synced", quiet.Out);
+        Assert.Contains("1 file(s) are in an old format: run 'tasker migrate'", quiet.Out);
+
+        var json = (await Cli("sync", "--json", "-w", folder)).Json;
+        Assert.Equal(1, json["oldFormatCount"]!.GetValue<int>());
+        Assert.Equal(0, json["newerFormatCount"]!.GetValue<int>());
+
+        Assert.Equal(0, (await Cli("migrate", "-w", folder)).Code);
+        var clean = await Cli("sync", "--quiet", "-w", folder);
+        Assert.Equal(0, clean.Code);
+        Assert.Empty(clean.Out);
+        Assert.Equal(0, (await Cli("sync", "--json", "-w", folder)).Json["oldFormatCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Sync_warns_that_a_newer_format_requires_an_update()
+    {
+        var folder = await _daemon.Workspace("newer-format", "Alpha", allow: false);
+        Assert.Equal(0, (await TaskerProcess.Run("status", "create", "Open", "-w", folder)).Code);
+        var status = Directory.GetFiles(Directory.GetDirectories(Path.Combine(folder, ".tasker", "projects")).Single(), "*.yaml", SearchOption.AllDirectories)
+            .Single(x => x.Contains($"{Path.DirectorySeparatorChar}statuses{Path.DirectorySeparatorChar}"));
+        await SetFormatVersion(status, FormatVersions.Current + 1);
+
+        var normal = await Cli("sync", "-w", folder);
+        Assert.Equal(0, normal.Code);
+        Assert.Contains("1 file(s) use a newer format: update Tasker", normal.Out);
+        var json = (await Cli("sync", "--json", "-w", folder)).Json;
+        Assert.Equal(1, json["newerFormatCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Daemon_logs_old_format_warning_when_opening_and_returns_it_from_sync()
+    {
+        var folder = await _daemon.Workspace("daemon-old-format", "Alpha");
+        await SetFormatVersion(ProjectFile(folder), FormatVersions.Current - 1);
+
+        await _daemon.Start();
+        var log = await WaitForLog("file(s) are in an old format: run 'tasker migrate'");
+        Assert.Contains("[WRN]", log);
+        Assert.Contains(folder, log);
+
+        var sync = (await Cli("sync", "--json", "-w", folder)).Json;
+        Assert.Equal("daemon", sync["via"]!.GetValue<string>());
+        Assert.Equal(1, sync["oldFormatCount"]!.GetValue<int>());
+        await Cli("sync", "--quiet", "-w", folder);
+        Assert.Equal(1, Count(LogText(), "file(s) are in an old format: run 'tasker migrate'"));
     }
 
     [Fact]
@@ -206,5 +301,53 @@ public class SyncTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await http.SendAsync(Request(new { kind = "files", path = "" }))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Formats_endpoint_reads_the_initial_check_without_rescanning_and_sync_refreshes_it()
+    {
+        var folder = await _daemon.Workspace("daemon-format-cache", "Alpha");
+        var project = ProjectFile(folder);
+        await SetFormatVersion(project, FormatVersions.Current - 1);
+        var status = await _daemon.Start();
+        var token = DaemonFiles.ReadInfo()!.Token;
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{status.Port}") };
+
+        HttpRequestMessage Get(string path)
+        {
+            var url = $"/daemon/formats?path={Uri.EscapeDataString(path)}";
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Add(DaemonClient.ControlHeader, token);
+            return request;
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync($"/daemon/formats?path={Uri.EscapeDataString(folder)}")).StatusCode);
+        var missingPath = new HttpRequestMessage(HttpMethod.Get, "/daemon/formats");
+        missingPath.Headers.Add(DaemonClient.ControlHeader, token);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.SendAsync(missingPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(Get(Path.Combine(_daemon.Root, "unknown")))).StatusCode);
+
+        var initialResponse = await http.SendAsync(Get(folder));
+        var initial = JsonNode.Parse(await initialResponse.Content.ReadAsStringAsync())!;
+        Assert.Equal(1, initial["oldFormatCount"]!.GetValue<int>());
+        Assert.Equal(0, initial["newerFormatCount"]!.GetValue<int>());
+
+        var text = await File.ReadAllTextAsync(project);
+        await File.WriteAllTextAsync(project, text.Replace($"formatVersion: {FormatVersions.Current - 1}", $"formatVersion: {FormatVersions.Current + 1}"));
+
+        // GET only reads the cached task/result from open; it does not run a second dry-run migration.
+        var cachedResponse = await http.SendAsync(Get(folder));
+        var cached = JsonNode.Parse(await cachedResponse.Content.ReadAsStringAsync())!;
+        Assert.Equal(1, cached["oldFormatCount"]!.GetValue<int>());
+        Assert.Equal(0, cached["newerFormatCount"]!.GetValue<int>());
+
+        var sync = new HttpRequestMessage(HttpMethod.Post, "/daemon/sync") { Content = JsonContent.Create(new { path = folder }) };
+        sync.Headers.Add(DaemonClient.ControlHeader, token);
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(sync)).StatusCode);
+
+        var refreshedResponse = await http.SendAsync(Get(folder));
+        var refreshed = JsonNode.Parse(await refreshedResponse.Content.ReadAsStringAsync())!;
+        Assert.Equal(0, refreshed["oldFormatCount"]!.GetValue<int>());
+        Assert.Equal(1, refreshed["newerFormatCount"]!.GetValue<int>());
     }
 }

@@ -1,0 +1,6 @@
+formatVersion: 13
+id: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+name: Review
+color: '#E0A23B'
+description: Работа по задаче завершена и требует проверки.
+icon: review

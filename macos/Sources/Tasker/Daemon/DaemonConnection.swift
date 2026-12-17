@@ -104,6 +104,11 @@ final class DaemonConnection {
         retry()
     }
 
+    func formatCounts(for path: String) async -> DaemonFormatCounts? {
+        guard case .running = state, let info = files.readInfo() else { return nil }
+        return try? await transport.formatCounts(path: path, of: info)
+    }
+
     func updateDaemon() async {
         guard case .versionMismatch = state, let helperProgram else { return }
         updateError = nil

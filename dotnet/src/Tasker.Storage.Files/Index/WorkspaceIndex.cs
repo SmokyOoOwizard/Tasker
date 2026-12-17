@@ -83,6 +83,9 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 {
     // Поднять, если меняется схема или содержимое data: старый индекс пересоберётся.
     private const int SchemaVersion = 12;
+    // За одну транзакцию обрабатываем достаточно файлов, чтобы не тратить время на SQLite по одному,
+    // но между пачками другой процесс уже может взять index.lock для короткого чтения или записи.
+    private const int RescanBatchSize = 128;
 
     private readonly TaskerDirectory directory;
     private readonly ILogger<WorkspaceIndex> log;
@@ -92,6 +95,12 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     // Свои записи: событие об изменении файла от наблюдателя за ними уже не нужно — индекс их сам показал.
     private static readonly TimeSpan OwnWriteWindow = TimeSpan.FromSeconds(5);
     private readonly ConcurrentDictionary<string, DateTime> ownWrites = new();
+
+    // Тестовый крючок для проверки, что между транзакциями большой сверки другой процесс получает index.lock.
+    // В production не устанавливается.
+    internal static Func<int, CancellationToken, Task>? AfterRescanBatchForTests;
+    /// <summary>Число обходов файлов на диске для регрессионных тестов.</summary>
+    internal int DiskScans { get; private set; }
 
     public event Action<IReadOnlyList<WorkspaceFileChange>>? Changed;
 
@@ -225,6 +234,40 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     }
 
     /// <summary>
+    /// Полная внешняя сверка без долгого удержания <c>index.lock</c>. Сначала снимаем список существующих
+    /// файлов вне блокировки, затем добавляем известные индексу пути (для удалений) и обрабатываем их
+    /// несколькими обычными короткими транзакциями. Изменение файлов во время обхода безопасно: следующая
+    /// периодическая сверка или событие наблюдателя повторит соответствующую пачку.
+    /// </summary>
+    public async Task RescanInBatches(CancellationToken ct = default)
+    {
+        await EnsureReady();
+
+        var folders = new ProjectFolders(directory);
+        var onDisk = ScanDisk([""], folders).Values.Select(x => x.FullPath);
+        var indexed = await Cache(async connection =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT path FROM files";
+            var paths = new List<string>();
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                paths.Add(Path.Combine(directory.Root, reader.GetString(0)));
+            return paths;
+        }, ct);
+
+        var batchNumber = 0;
+        foreach (var batch in onDisk.Concat(indexed).Distinct(PathRules.Comparer).Chunk(RescanBatchSize))
+        {
+            await Sync(batch, ct, external: true);
+            if (AfterRescanBatchForTests is { } afterBatch)
+                await afterBatch(++batchNumber, ct);
+            else
+                batchNumber++;
+        }
+    }
+
+    /// <summary>
     /// Полная сверка по сигналу наблюдателя за файлами. Индекс общий с другими процессами, и они могли
     /// уже его обновить, — поэтому вкладкам сообщаем об изменении, даже если строки индекса не менялись.
     /// </summary>
@@ -239,6 +282,13 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     {
         await EnsureReady();
         await Sync(paths, ct, external: true);
+    }
+
+    /// <summary>Сверка перед записью всегда сообщает клиентам о проверенной папке.</summary>
+    internal async Task RefreshForExclusive(IReadOnlyCollection<string> paths, CancellationToken ct = default)
+    {
+        await EnsureReady();
+        await Sync(paths, ct, external: true, notifyOwnScopes: true);
     }
 
     /// <summary>
@@ -492,7 +542,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     /// Сверяет индекс с диском внутри указанных путей: удаляет записи о пропавших файлах
     /// и перечитывает новые и изменившиеся (по размеру и времени изменения). Одна транзакция.
     /// </summary>
-    private Task<(int Updated, int Removed)> Sync(IReadOnlyCollection<string> paths, CancellationToken ct, bool external = false) =>
+    private Task<(int Updated, int Removed)> Sync(IReadOnlyCollection<string> paths, CancellationToken ct, bool external = false, bool notifyOwnScopes = false) =>
         FileLock.Run(directory.IndexLock, async () =>
         {
             var scopes = paths.Select(Relative).Distinct().ToArray();
@@ -550,7 +600,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
                 var now = DateTime.UtcNow;
                 foreach (var scope in scopes)
                 {
-                    if (!(ownWrites.TryGetValue(scope, out var written) && now - written < OwnWriteWindow) && changed.All(x => x.Path != scope))
+                    if ((notifyOwnScopes || !(ownWrites.TryGetValue(scope, out var written) && now - written < OwnWriteWindow)) && changed.All(x => x.Path != scope))
                     {
                         var id = indexed.TryGetValue(scope, out var file) ? IdOf(file.Id) : null;
                         changed.Add(new WorkspaceFileChange(scope, id, ProjectOf(scope, folders)));
@@ -608,6 +658,7 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 
     private Dictionary<string, DiskFile> ScanDisk(string[] scopes, ProjectFolders folders)
     {
+        DiskScans++;
         var result = new Dictionary<string, DiskFile>();
         foreach (var scope in scopes)
         {

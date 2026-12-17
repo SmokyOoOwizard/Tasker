@@ -34,9 +34,25 @@ public interface IWorkspaceIndex
     Task Rescan(CancellationToken ct = default);
 
     /// <summary>
+    /// Полная сверка, которая отпускает блокировку индекса между пакетами файлов. Предназначена для фоновой
+    /// страховочной сверки демона: большой workspace не должен надолго задерживать другой процесс.
+    /// </summary>
+    Task RescanInBatches(CancellationToken ct = default);
+
+    /// <summary>
     /// Файлы, которые изменились в индексе (добавлены, изменены, удалены) — после того, как изменение
     /// записано: списки уже его видят. Пути относительно .tasker, через «/», и id сущностей (<see cref="WorkspaceFileChange"/>).
     /// Вызывается не в UI-потоке.
     /// </summary>
     event Action<IReadOnlyList<WorkspaceFileChange>>? Changed;
+}
+
+/// <summary>Состояние очереди наблюдателя за файлами открытой рабочей области.</summary>
+public interface IWorkspaceWatchStatus
+{
+    /// <summary>Сколько событий файловой системы ещё не передано в индекс.</summary>
+    int PendingEvents { get; }
+
+    /// <summary>Очередь watcher-а изменилась; подписчик может обновить свой статус.</summary>
+    event Action? PendingEventsChanged;
 }
