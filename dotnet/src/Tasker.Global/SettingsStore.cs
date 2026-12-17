@@ -66,6 +66,14 @@ public sealed class SettingsStore(string? directory = null)
             return Task.FromResult(updated);
         }, ct);
 
+    /// <summary>
+    /// Путь записи в настройках уже канонический: его записал <see cref="WorkspaceEntry.Of(WorkspaceLocation)"/>.
+    /// Поэтому сравниваем строки, а не <c>Location.Id</c>: тот раскрывал бы канонический путь каждой записи заново
+    /// (симлинки, регистр, перечисление каталогов) при каждом добавлении или удалении области.
+    /// </summary>
+    private static bool Matches(WorkspaceEntry entry, WorkspaceLocation location) =>
+        string.Equals(entry.Path, location.Path, StringComparison.Ordinal);
+
     /// <summary>Добавляет рабочую область (та же папка, открытая иначе, — та же запись). Возвращает запись и признак «добавлена».</summary>
     public async Task<(WorkspaceEntry Entry, bool Added)> AddWorkspace(WorkspaceLocation location, CancellationToken ct = default)
     {
@@ -73,11 +81,11 @@ public sealed class SettingsStore(string? directory = null)
         var added = false;
         await Update(settings =>
         {
-            if (settings.Mcp.Workspaces.Any(x => x.Unsupported == null && x.Location.Id == location.Id))
+            if (settings.Mcp.Workspaces.Any(x => x.Unsupported == null && Matches(x, location)))
                 return settings;
 
             added = true;
-            return settings with { Mcp = settings.Mcp with { Workspaces = [.. settings.Mcp.Workspaces.Where(x => x.Location.Id != location.Id), entry] } };
+            return settings with { Mcp = settings.Mcp with { Workspaces = [.. settings.Mcp.Workspaces.Where(x => !Matches(x, location)), entry] } };
         }, ct);
         return (entry, added);
     }
@@ -88,7 +96,7 @@ public sealed class SettingsStore(string? directory = null)
         var removed = false;
         await Update(settings =>
         {
-            var left = settings.Mcp.Workspaces.Where(x => x.Location.Id != location.Id).ToArray();
+            var left = settings.Mcp.Workspaces.Where(x => !Matches(x, location)).ToArray();
             removed = left.Length != settings.Mcp.Workspaces.Count;
             return removed ? settings with { Mcp = settings.Mcp with { Workspaces = left } } : settings;
         }, ct);

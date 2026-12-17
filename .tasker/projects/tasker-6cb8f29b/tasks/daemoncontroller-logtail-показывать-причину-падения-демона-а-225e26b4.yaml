@@ -1,0 +1,20 @@
+formatVersion: 13
+id: 225e26b4-2d5b-4e6c-b134-4dacf07b817a
+title: 'DaemonController.LogTail: показывать причину падения демона, а не только «The MCP server crashed»'
+typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
+statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+createdAt: 2026-12-17T03:43:50.7439100+00:00
+updatedAt: 2026-12-17T04:47:19.1746270+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 260
+description: |-
+  Проблема
+  Когда тестовый или настоящий MCP-демон падает при старте, CLI пишет только `Error: The MCP server crashed`. Настоящая причина (тип исключения и сообщение) теряется: `DaemonController.LogTail` (dotnet/src/Tasker.Daemon/DaemonController.cs) читает последний `mcp-*.log` после `Starting the MCP server` и возвращает только одну строку с `[ERR]` или `[FTL]`, а Serilog пишет исключение следующими строками.
+
+  Пример: CI PR #111, run 49964574492, job dotnet test (ubuntu-latest): `WorkspaceArgumentMcpTests.With_one_workspace_the_argument_can_be_omitted` упал в `DaemonFixture.Start()` с `start failed: Error: The MCP server crashed`; стек и исключение демона в отчёт не попали.
+
+  Что нужно сделать
+  - В `LogTail` возвращать сообщение и последующее исключение (строки после `[FTL]`/`[ERR]` до следующего события журнала или в разумном ограниченном объёме), чтобы `DaemonStartException` и CI-лог содержали причину: например, `address already in use`, `IOException` и т. п.
+  - Сохранить поведение при отсутствии ошибки/лога; не раскрывать чувствительные данные; не зависеть от формата логов, написанных до изменения.
+  - Проверка: тест с логом, где после `[FTL] The MCP server crashed` есть строки исключения, возвращает их; тест без исключения возвращает только сообщение; существующие тесты `DaemonController`/запуска демона проходят.

@@ -1,7 +1,7 @@
 import Foundation
 import TaskerAPI
 
-struct TaskLinkedBrief: Hashable, Sendable, Identifiable {
+struct TaskLinkedBrief: Hashable, Sendable, Identifiable, Codable {
     var id: UUID
     var title: String
     var statusId: UUID

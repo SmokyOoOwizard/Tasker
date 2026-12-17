@@ -25,7 +25,7 @@ struct TaskRow: Hashable, Sendable {
     var treeChildCount = 0
 }
 
-struct TaskSeriesRef: Hashable, Sendable {
+struct TaskSeriesRef: Hashable, Sendable, Codable {
     var seriesId: UUID
     var number: Int
 }

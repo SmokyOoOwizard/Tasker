@@ -24,7 +24,8 @@ struct TaskCreateSheet: View {
         .background(DesignColor.panel.color)
         .interactiveDismissDisabled()
         .task {
-            let value = TaskCreateModel(project: project, request: request, source: GraphQLTaskCreateSource(client: client))
+            let value = TaskCreateModel(
+                project: project, request: request, source: GraphQLTaskCreateSource(client: client), drafts: session.drafts)
             value.localizer = l
             value.onCreated = { [session, creation, navigator, l] created, reference in
                 session.notice(l.string(.taskCreateCreated, reference))
@@ -81,7 +82,7 @@ struct TaskCreateView: View {
         .font(.design(DesignTypography.baseSize))
         .foregroundStyle(DesignColor.tx.color)
         .confirmationDialog(l.string(.taskCreateDiscardTitle), isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button(l.string(.taskCreateDiscard), role: .destructive, action: close)
+            Button(l.string(.taskCreateDiscard), role: .destructive, action: discard)
             Button(l.string(.taskCreateKeepEditing), role: .cancel) {}
         } message: {
             Text(l.string(.taskCreateDiscardMessage))
@@ -92,8 +93,13 @@ struct TaskCreateView: View {
         if model.isDirty {
             confirmDiscard = true
         } else {
-            close()
+            discard()
         }
+    }
+
+    private func discard() {
+        model.discardDraft()
+        close()
     }
 
     private func save() {
