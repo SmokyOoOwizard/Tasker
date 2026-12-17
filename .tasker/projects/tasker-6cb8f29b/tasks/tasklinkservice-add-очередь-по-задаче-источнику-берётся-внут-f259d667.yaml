@@ -2,9 +2,9 @@ formatVersion: 13
 id: f259d667-d28d-453d-8d2e-6d21727c7dd2
 title: 'TaskLinkService.Add: очередь по задаче-источнику берётся внутри секции записи — возможна взаимная блокировка с write.lock'
 typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
 createdAt: 2026-10-09T15:18:35.0278140+00:00
-updatedAt: 2026-12-17T03:09:03.7435220+00:00
+updatedAt: 2026-12-17T03:44:47.1346190+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 147
