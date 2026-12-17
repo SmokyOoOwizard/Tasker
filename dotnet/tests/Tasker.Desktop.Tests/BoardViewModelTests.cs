@@ -1248,6 +1248,381 @@ public sealed class BoardViewModelTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Board_query_bar_refetches_columns_with_query_and_hides_outside_count()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        source.TaskCountHandler = (_, _, _, _) => Task.FromResult(20);
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        Assert.Equal(18, vm.BoardOutsideCount);
+        Assert.True(vm.HasBoardOutside);
+        Assert.Equal("18 outside columns", vm.BoardOutsideText);
+        Assert.Equal([fixture.TypeA, fixture.TypeB], Assert.Single(source.TaskCountCalls));
+
+        vm.BoardQueryDraft = "  label:bug  ";
+        Assert.True(vm.HasBoardQueryDraft);
+        Assert.True(vm.CanApplyBoardQuery);
+        await vm.ApplyBoardQueryCommand.ExecuteAsync(null);
+
+        Assert.Equal("label:bug", vm.BoardQueryDraft);
+        var filteredPage = source.BoardPageCalls[^1];
+        Assert.Equal(("label:bug", 50), (filteredPage.Query, filteredPage.Limit));
+        Assert.True(vm.HasBoardQuery);
+        Assert.False(vm.CanApplyBoardQuery);
+        Assert.False(vm.HasBoardOutside);
+        Assert.Equal(0, vm.BoardOutsideCount);
+        Assert.Single(source.TaskCountCalls);
+        Assert.Equal(2, source.BoardPageCalls.Count);
+
+        await vm.ClearBoardQueryCommand.ExecuteAsync(null);
+
+        Assert.False(vm.HasBoardQueryDraft);
+        Assert.False(vm.HasBoardQuery);
+        Assert.Null(source.BoardPageCalls[^1].Query);
+        Assert.Equal(2, source.TaskCountCalls.Count);
+        Assert.Equal(18, vm.BoardOutsideCount);
+        Assert.True(vm.HasBoardOutside);
+    }
+
+    [Fact]
+    public async Task Board_outside_tasks_load_on_demand_and_exclude_tasks_shown_in_columns()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var board = fixture.Board();
+        var inColumnTask = board.Columns[0].Tasks[0];
+        Assert.Equal(fixture.TaskA, inColumnTask.Id);
+        var createdAt = new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero);
+        var outsideOne = new TaskerTaskSummary(
+            Guid.NewGuid(),
+            "Outside one",
+            fixture.ADone,
+            fixture.TypeA,
+            [new TaskerSeriesNumber(fixture.SeriesId, 12)],
+            createdAt,
+            Version: "v1",
+            CreatedAt: createdAt);
+        var outsideTwo = new TaskerTaskSummary(
+            Guid.NewGuid(),
+            "Outside two",
+            fixture.BTodo,
+            fixture.TypeB,
+            [new TaskerSeriesNumber(fixture.SeriesId, 13)],
+            createdAt,
+            Version: "v1",
+            CreatedAt: createdAt);
+        source.TasksByTypesHandler = (_, _, _, offset, limit, _) =>
+            Task.FromResult(new TaskerBoardColumnPage(
+                [outsideOne, inColumnTask, outsideTwo],
+                3,
+                offset,
+                limit));
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        Assert.False(vm.IsBoardOutsideOpen);
+        Assert.Empty(vm.BoardOutsideTasks);
+
+        await vm.ShowBoardOutsideCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsBoardOutsideOpen);
+        Assert.False(vm.IsBoardOutsideLoading);
+        Assert.False(vm.HasBoardOutsideError);
+        Assert.Equal(2, vm.BoardOutsideTasks.Count);
+        Assert.True(vm.HasBoardOutsideTasks);
+        Assert.False(vm.IsBoardOutsideEmpty);
+        Assert.Equal("Outside one", vm.BoardOutsideTasks[0].Title);
+        Assert.Equal("TSK-12", vm.BoardOutsideTasks[0].Reference);
+        Assert.Equal("Done A", vm.BoardOutsideTasks[0].StatusText);
+        Assert.Equal(outsideOne.Id, vm.BoardOutsideTasks[0].TaskId);
+        Assert.Same(vm.OpenBoardTaskCommand, vm.BoardOutsideTasks[0].OpenCommand);
+        Assert.Equal("Outside two", vm.BoardOutsideTasks[1].Title);
+        Assert.Equal("Todo B", vm.BoardOutsideTasks[1].StatusText);
+        Assert.Equal(3, source.ColumnPageCalls.Count);
+        Assert.All(source.ColumnPageCalls, call =>
+        {
+            Assert.Null(call.Query);
+            Assert.Equal(0, call.Offset);
+            Assert.Equal(200, call.Limit);
+        });
+        var typesCall = Assert.Single(source.TasksByTypesCalls);
+        Assert.Equal([fixture.TypeA, fixture.TypeB], typesCall.TypeIds);
+        Assert.Equal((0, 200), (typesCall.Offset, typesCall.Limit));
+
+        vm.CloseBoardOutsideCommand.Execute(null);
+        Assert.False(vm.IsBoardOutsideOpen);
+    }
+
+    [Fact]
+    public async Task Board_editor_validates_and_saves_columns_query_and_rules_with_version()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource(fixture.Board() with { Version = "v7" });
+        var saved = new List<(Guid BoardId, TaskerBoardDraft Draft, string Version)>();
+        source.UpdateBoardHandler = (_, _, boardId, draft, version, _) =>
+        {
+            saved.Add((boardId, draft, version));
+            return Task.FromResult(new TaskerBoardSummary(boardId, draft.Name));
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        vm.OpenBoardEditorCommand.Execute(null);
+
+        Assert.True(vm.IsBoardEditorOpen);
+        Assert.False(vm.IsBoardEditorNew);
+        Assert.Equal("Board editor", vm.BoardEditorTitle);
+        Assert.Equal("Drag board", vm.BoardEditorName);
+        Assert.Equal(2, vm.BoardEditorSets.Count);
+        Assert.All(vm.BoardEditorSets, option => Assert.True(option.IsSelected));
+        Assert.Equal(3, vm.BoardEditorColumns.Count);
+        var todo = vm.BoardEditorColumns[0];
+        Assert.Equal("Todo", todo.Name);
+        Assert.True(todo.SelectedStatusIds.ToHashSet().SetEquals([fixture.ATodo, fixture.BTodo]));
+        Assert.Equal(4, todo.StatusOptions.Count);
+        Assert.Equal(2, todo.DropRules.Count);
+        Assert.Equal("auto", todo.DropRules[0].Choices[0].Label);
+        Assert.Equal([null, (Guid?)fixture.ATodo], todo.DropRules[0].Choices.Select(choice => choice.StatusId));
+        Assert.Equal(2, todo.SelectedDropStatuses.Count);
+        Assert.Equal(fixture.ATodo, todo.SelectedDropStatuses[fixture.SetA]);
+        Assert.Equal(fixture.BTodo, todo.SelectedDropStatuses[fixture.SetB]);
+        Assert.True(vm.CanSaveBoardEditor);
+
+        vm.BoardEditorName = "   ";
+        await vm.SaveBoardEditorCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HasBoardEditorError);
+        Assert.Equal("Enter a board name", vm.BoardEditorError);
+        Assert.Empty(saved);
+
+        vm.BoardEditorName = "Renamed";
+        Assert.False(vm.HasBoardEditorError);
+        todo.Name = "Incoming";
+        todo.Query = "  label:bug  ";
+        todo.DropRules[0].SelectedChoice = todo.DropRules[0].Choices[1];
+        vm.AddBoardEditorColumnCommand.Execute(null);
+        var added = vm.BoardEditorColumns[^1];
+        Assert.Equal("New column", added.Name);
+        Assert.Null(added.ServerId);
+        Assert.Empty(added.SelectedStatusIds);
+        Assert.Empty(added.SelectedDropStatuses);
+        Assert.Equal(2, added.DropRules.Count);
+        added.Name = "Backlog";
+        added.StatusOptions.Single(option => option.Id == fixture.ATodo).IsSelected = true;
+        vm.MoveBoardEditorColumnUpCommand.Execute(added);
+        vm.RemoveBoardEditorColumnCommand.Execute(
+            vm.BoardEditorColumns.Single(column => column.ServerId == fixture.OnlyAColumn));
+        Assert.Equal(["Incoming", "Done", "Backlog"], vm.BoardEditorColumns.Select(column => column.Name));
+        Assert.False(vm.BoardEditorColumns[0].CanMoveUp);
+        Assert.True(vm.BoardEditorColumns[0].CanMoveDown);
+        Assert.True(vm.BoardEditorColumns[2].CanMoveUp);
+        Assert.False(vm.BoardEditorColumns[2].CanMoveDown);
+
+        await vm.SaveBoardEditorCommand.ExecuteAsync(null);
+
+        var save = Assert.Single(saved);
+        Assert.Equal(fixture.BoardId, save.BoardId);
+        Assert.Equal("v7", save.Version);
+        Assert.Equal("Renamed", save.Draft.Name);
+        Assert.Equal([fixture.SetA, fixture.SetB], save.Draft.StatusSetIds);
+        Assert.Equal(3, save.Draft.Columns.Count);
+        var savedTodo = save.Draft.Columns[0];
+        Assert.Equal(fixture.TodoColumn, savedTodo.Id);
+        Assert.Equal("Incoming", savedTodo.Name);
+        Assert.Equal("label:bug", savedTodo.Query);
+        Assert.True(savedTodo.StatusIds.ToHashSet().SetEquals([fixture.ATodo, fixture.BTodo]));
+        Assert.Equal(2, savedTodo.DropStatuses.Count);
+        Assert.Equal(fixture.ATodo, savedTodo.DropStatuses[fixture.SetA]);
+        Assert.Equal(fixture.BTodo, savedTodo.DropStatuses[fixture.SetB]);
+        var savedDone = save.Draft.Columns[1];
+        Assert.Equal(fixture.DoneColumn, savedDone.Id);
+        Assert.Equal("Done", savedDone.Name);
+        Assert.Null(savedDone.Query);
+        var savedBacklog = save.Draft.Columns[2];
+        Assert.Null(savedBacklog.Id);
+        Assert.Equal("Backlog", savedBacklog.Name);
+        Assert.Null(savedBacklog.Query);
+        Assert.Equal([fixture.ATodo], savedBacklog.StatusIds);
+        Assert.Empty(savedBacklog.DropStatuses);
+        Assert.False(vm.IsBoardEditorOpen);
+        Assert.Equal("Board saved", vm.BoardMoveMessage);
+        Assert.False(vm.IsBoardMoveError);
+        Assert.False(vm.IsBoardLoading);
+    }
+
+    [Fact]
+    public async Task Board_editor_conflict_refreshes_version_and_retry_succeeds()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource(fixture.Board() with { Version = "v7" });
+        var versions = new List<string>();
+        var attempts = 0;
+        source.UpdateBoardHandler = (_, _, boardId, draft, version, _) =>
+        {
+            attempts++;
+            versions.Add(version);
+            if (attempts == 1)
+            {
+                throw new TaskerApiException("The board was changed", "entity.modified", 409);
+            }
+
+            return Task.FromResult(new TaskerBoardSummary(boardId, draft.Name));
+        };
+        source.BoardInfoHandler = (_, _, _, _) =>
+            Task.FromResult<TaskerBoardData?>(fixture.Board() with { Version = "v9" });
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        vm.OpenBoardEditorCommand.Execute(null);
+        vm.BoardEditorName = "Retry";
+
+        await vm.SaveBoardEditorCommand.ExecuteAsync(null);
+
+        Assert.True(vm.IsBoardEditorOpen);
+        Assert.True(vm.HasBoardEditorError);
+        Assert.StartsWith("The board was changed", vm.BoardEditorError);
+        Assert.Equal("Retry", vm.BoardEditorName);
+        Assert.Equal(1, attempts);
+        Assert.Single(source.BoardInfoCalls);
+        Assert.True(vm.CanSaveBoardEditor);
+
+        await vm.SaveBoardEditorCommand.ExecuteAsync(null);
+
+        Assert.Equal(["v7", "v9"], versions);
+        Assert.False(vm.IsBoardEditorOpen);
+        Assert.False(vm.HasBoardEditorError);
+        Assert.Equal("Board saved", vm.BoardMoveMessage);
+    }
+
+    [Fact]
+    public async Task Board_editor_creates_board_from_first_status_set_and_selects_it()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        var createdId = Guid.NewGuid();
+        var createdColumnId = Guid.NewGuid();
+        var createdBoard = new TaskerBoardData(
+            createdId,
+            fixture.ProjectId,
+            "Boardier",
+            [fixture.SetA],
+            [new TaskerBoardColumnData(createdColumnId, "Todo A", [fixture.ATodo], null, [])],
+            "v1");
+        source.BoardHandler = (_, _, boardId, _) =>
+            Task.FromResult<TaskerBoardData?>(boardId == createdId ? createdBoard : fixture.Board());
+        var snapshot = fixture.Snapshot();
+        var project = snapshot.SelectedProject!;
+        source.RefreshHandler = (_, _) => snapshot with
+        {
+            SelectedProject = project with
+            {
+                Boards =
+                [
+                    new TaskerBoardSummary(fixture.BoardId, "Drag board"),
+                    new TaskerBoardSummary(createdId, "Boardier"),
+                ],
+            },
+        };
+        TaskerBoardDraft? created = null;
+        source.CreateBoardHandler = (_, _, draft, _) =>
+        {
+            created = draft;
+            return Task.FromResult(new TaskerBoardSummary(createdId, draft.Name));
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+
+        vm.OpenNewBoardEditorCommand.Execute(null);
+
+        Assert.True(vm.IsBoardEditorOpen);
+        Assert.True(vm.IsBoardEditorNew);
+        Assert.Equal("New board", vm.BoardEditorTitle);
+        Assert.Equal(string.Empty, vm.BoardEditorName);
+        Assert.Equal([fixture.SetA], vm.BoardEditorSets.Where(option => option.IsSelected).Select(option => option.Id));
+        Assert.Equal(2, vm.BoardEditorColumns.Count);
+        Assert.Equal(["Todo A", "Done A"], vm.BoardEditorColumns.Select(column => column.Name));
+        Assert.All(vm.BoardEditorColumns, column => Assert.Null(column.ServerId));
+        Assert.Equal([fixture.ATodo], vm.BoardEditorColumns[0].SelectedStatusIds);
+        Assert.Equal([fixture.ADone], vm.BoardEditorColumns[1].SelectedStatusIds);
+        Assert.False(vm.CanDeleteBoardEditor);
+        Assert.True(vm.CanSaveBoardEditor);
+
+        vm.BoardEditorName = "Boardier";
+        await vm.SaveBoardEditorCommand.ExecuteAsync(null);
+
+        Assert.NotNull(created);
+        Assert.Equal("Boardier", created!.Name);
+        Assert.Equal([fixture.SetA], created.StatusSetIds);
+        Assert.Equal(2, created.Columns.Count);
+        Assert.All(created.Columns, column => Assert.Null(column.Id));
+        Assert.Equal(["Todo A", "Done A"], created.Columns.Select(column => column.Name));
+        Assert.Equal([fixture.ATodo], created.Columns[0].StatusIds);
+        Assert.Equal([fixture.ADone], created.Columns[1].StatusIds);
+        Assert.All(created.Columns, column =>
+        {
+            Assert.Null(column.Query);
+            Assert.Empty(column.DropStatuses);
+        });
+        Assert.False(vm.IsBoardEditorOpen);
+        Assert.Equal("Board “Boardier” created", vm.BoardMoveMessage);
+        Assert.Equal(createdId, vm.BoardChoices.Single(choice => choice.IsSelected).Id);
+        Assert.Equal("Boardier", vm.BoardName);
+        Assert.Single(vm.BoardColumns);
+        Assert.Equal("Todo A", vm.BoardColumns[0].Name);
+    }
+
+    [Fact]
+    public async Task Board_editor_deletes_board_after_confirmation_and_resets_selection()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource(fixture.Board() with { Version = "v7" });
+        var deleted = false;
+        var snapshot = fixture.Snapshot();
+        source.RefreshHandler = (_, _) =>
+        {
+            var project = snapshot.SelectedProject!;
+            return deleted
+                ? snapshot with { SelectedProject = project with { Boards = [] } }
+                : snapshot;
+        };
+        source.DeleteBoardHandler = (_, _, _, _, _) =>
+        {
+            deleted = true;
+            return Task.CompletedTask;
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        vm.OpenBoardEditorCommand.Execute(null);
+        Assert.True(vm.CanDeleteBoardEditor);
+
+        vm.RequestDeleteBoardCommand.Execute(null);
+
+        Assert.True(vm.IsBoardDeleteConfirmOpen);
+        Assert.Equal("Delete the board?", vm.BoardEditorDeleteTitle);
+        Assert.Equal(
+            "The board “Drag board” and its columns will be deleted. Tasks are not deleted.",
+            vm.BoardEditorDeleteBody);
+        Assert.True(vm.CanConfirmBoardDelete);
+        Assert.False(vm.CanSaveBoardEditor);
+        vm.CancelDeleteBoardCommand.Execute(null);
+        Assert.False(vm.IsBoardDeleteConfirmOpen);
+        Assert.True(vm.IsBoardEditorOpen);
+        Assert.Empty(source.DeletedBoards);
+
+        vm.RequestDeleteBoardCommand.Execute(null);
+        await vm.ConfirmDeleteBoardCommand.ExecuteAsync(null);
+
+        var delete = Assert.Single(source.DeletedBoards);
+        Assert.Equal((fixture.BoardId, "v7"), (delete.BoardId, delete.Version));
+        Assert.False(vm.IsBoardEditorOpen);
+        Assert.False(vm.IsBoardDeleteConfirmOpen);
+        Assert.Equal("Board “Drag board” deleted", vm.BoardMoveMessage);
+        Assert.Empty(vm.BoardChoices);
+        Assert.Empty(vm.BoardColumns);
+        Assert.True(vm.IsBoardEmpty);
+    }
+
     private static void BackdateBoardFetch(MainWindowViewModel vm, int seconds)
     {
         typeof(MainWindowViewModel)

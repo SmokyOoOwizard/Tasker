@@ -547,6 +547,18 @@
     <Setter Property="Opacity" Value="0.4" />
   </Style>
 
+  <Style Selector="Border.board-editor-column">
+    <Setter Property="Background" Value="{DynamicResource DesignBgBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
+  <Style Selector="TextBox.board-query-input">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
   <Style Selector="Button.board-show-all">
     <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
     <Setter Property="Background" Value="Transparent" />

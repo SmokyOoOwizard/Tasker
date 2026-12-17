@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private Guid? _pendingBoardFocusTaskId;
     private bool _wasSettingsEditorOpen;
     private Control? _adminFocusBeforeDialog;
+    private bool _wasBoardEditorOpen;
 
     public MainWindow()
     {
@@ -205,6 +206,74 @@ public partial class MainWindow : Window
             {
                 Dispatcher.UIThread.Post(RestoreAdminFocus, DispatcherPriority.Loaded);
             }
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsBoardEditorOpen) &&
+            _viewModel is { } boardEditorViewModel)
+        {
+            if (boardEditorViewModel.IsBoardEditorOpen)
+            {
+                _wasBoardEditorOpen = true;
+                Dispatcher.UIThread.Post(FocusBoardEditor, DispatcherPriority.Loaded);
+            }
+            else if (_wasBoardEditorOpen)
+            {
+                _wasBoardEditorOpen = false;
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        if (BoardEditorButton.IsEffectivelyVisible)
+                        {
+                            BoardEditorButton.Focus();
+                        }
+                        else
+                        {
+                            NewBoardButton.Focus();
+                        }
+                    },
+                    DispatcherPriority.Loaded);
+            }
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsBoardOutsideOpen) &&
+            _viewModel is { IsBoardOutsideOpen: true })
+        {
+            Dispatcher.UIThread.Post(
+                () => CloseBoardOutsideButton.Focus(),
+                DispatcherPriority.Loaded);
+        }
+    }
+
+    private void FocusBoardEditor()
+    {
+        if (_viewModel is not { IsBoardEditorOpen: true })
+        {
+            return;
+        }
+
+        BoardEditorNameTextBox.Focus();
+        BoardEditorNameTextBox.SelectAll();
+    }
+
+    private void OnBoardQueryKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            if (viewModel.ApplyBoardQueryCommand.CanExecute(null))
+            {
+                e.Handled = true;
+                viewModel.ApplyBoardQueryCommand.Execute(null);
+            }
+        }
+        else if (e.Key == Key.Escape && viewModel.HasBoardQueryDraft)
+        {
+            e.Handled = true;
+            viewModel.ClearBoardQueryCommand.Execute(null);
         }
     }
 
@@ -404,6 +473,36 @@ public partial class MainWindow : Window
 
                 return;
             }
+        }
+
+        if (viewModel.IsBoardEditorOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (viewModel.CanCancelBoardDelete)
+                {
+                    e.Handled = true;
+                    viewModel.CancelDeleteBoardCommand.Execute(null);
+                }
+                else if (viewModel.CanCancelBoardEditor)
+                {
+                    e.Handled = true;
+                    viewModel.CloseBoardEditorCommand.Execute(null);
+                }
+            }
+
+            return;
+        }
+
+        if (viewModel.IsBoardOutsideOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                viewModel.CloseBoardOutsideCommand.Execute(null);
+            }
+
+            return;
         }
 
         if (_boardDragInProgress)
