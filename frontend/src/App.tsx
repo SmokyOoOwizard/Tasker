@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router'
 import { updateSessionUser, useSession } from './auth'
 import { useT } from './i18n'
 import ProjectsProvider from './components/ProjectsProvider'
@@ -17,12 +17,15 @@ import { isDesktop, workspaceBase } from './workspace'
 import './styles/pages.css'
 
 function Layout() {
+  const agentsRoute = useLocation().pathname === '/profile/agents'
   return (
     <ProjectsProvider>
+      <div className={agentsRoute ? "app-layout agents-layout" : "app-layout"}>
       <Sidebar />
       <main className="app-content">
         <Outlet />
       </main>
+      </div>
     </ProjectsProvider>
   )
 }

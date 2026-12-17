@@ -19,8 +19,8 @@ function snapshotRows(before: Snapshot | null | undefined, after: Snapshot | nul
   add('description', t('web.activity.description'), before?.description, after?.description)
   add('type', t('web.activity.type'), before?.typeId, after?.typeId)
   add('status', t('web.activity.status'), before?.statusId, after?.statusId)
-  const series = (s?: Snapshot | null) => s?.seriesNumbers?.map(x => `${x.seriesId} · ${x.number}`).join('\n') ?? null
-  const links = (s?: Snapshot | null) => s?.links?.map(x => `${x.typeId} → ${x.targetId}`).join('\n') ?? null
+  const series = (s?: Snapshot | null) => s?.seriesNumbers ? (s.seriesNumbers.length ? s.seriesNumbers.map(x => `${x.seriesId} · ${x.number}`).join('\n') : '[]') : null
+  const links = (s?: Snapshot | null) => s?.links ? (s.links.length ? s.links.map(x => `${x.typeId} → ${x.targetId}`).join('\n') : '[]') : null
   add('series', t('web.activity.series'), series(before), series(after))
   add('links', t('web.activity.links'), links(before), links(after))
   const ids = new Set([...(before?.fields ?? []), ...(after?.fields ?? [])].map(f => f.fieldId))
@@ -75,6 +75,6 @@ export default function AgentActivity({ agent, agentName, full, onFull, onBack }
         </div>
       </details>
     })}
-    {items && more && (full ? <button className="button button-secondary button-small" disabled={busy} onClick={() => void loadMore()}>{t('web.activity.more')}</button> : <button className="button button-secondary button-small" onClick={onFull}>{t('web.activity.more')}</button>)}
+    {full ? items && more && <button className="button button-secondary button-small" disabled={busy} onClick={() => void loadMore()}>{t('web.activity.more')}</button> : items && items.length > 0 && <button className="button button-secondary button-small" onClick={onFull}>{t('web.activity.more')}</button>}
   </div>
 }

@@ -201,6 +201,20 @@ import Testing
         #expect(item.entry.entityBefore?["nested"]?["value"] == .null)
         #expect(item.entry.entityAfter?["name"] == .string("new"))
     }
+    @Test func readsHistoricalSeriesReferencesAndLegacySnapshot() async throws {
+        let project = UUID(), task = UUID(), first = UUID(), second = UUID()
+        let json = """
+        {"projectId":"\(project)","taskId":"\(task)","title":"Historical title","description":null,"fields":[],"seriesReferences":[{"seriesId":"\(first)","number":15,"prefix":"TSK"},{"seriesId":"\(second)","number":2,"prefix":"ALT"}]}
+        """
+        let decoder = JSONDecoder()
+        let snapshot = try decoder.decode(AgentActivitySnapshot.self, from: Data(json.utf8))
+        #expect(snapshot.seriesReferences?.map(\.prefix) == ["TSK", "ALT"])
+        #expect(snapshot.seriesReferences?.map(\.number) == [15, 2])
+        let legacy = """
+        {"projectId":"\(project)","taskId":"\(task)","title":"Legacy","description":null,"fields":[]}
+        """
+        #expect(try decoder.decode(AgentActivitySnapshot.self, from: Data(legacy.utf8)).seriesReferences == nil)
+    }
     @Test func readsCompleteActivitySnapshots() async throws {
         let agent = UUID(), project = UUID(), task = UUID(), field = UUID()
         let longText = String(repeating: "текст", count: 3000)

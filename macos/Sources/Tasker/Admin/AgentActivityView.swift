@@ -25,7 +25,7 @@ struct AgentActivitySection: View {
             if expanded {
                 VStack(alignment: .leading, spacing: 8) {
                     ActivityContent(model: model, recent: true)
-                    if model.hasMore { Button(l.string(.agentActivityMore)) { showAll(agent, model) }.controlSize(.small) }
+                    if !model.events.isEmpty { Button(l.string(.agentActivityMore)) { showAll(agent, model) }.controlSize(.small) }
                 }.padding(.leading, 20).padding(.top, 4)
             }
         }.font(.design(DesignTypography.smallSize)).padding(.bottom, 10)
@@ -197,8 +197,8 @@ private struct ActivityComparison: View {
         add("description", l.string(.agentActivityDescription), before?.description, after?.description)
         add("type", l.string(.agentActivityType), before?.typeId?.uuidString.lowercased(), after?.typeId?.uuidString.lowercased())
         add("status", l.string(.agentActivityStatus), before?.statusId?.uuidString.lowercased(), after?.statusId?.uuidString.lowercased())
-        add("series", l.string(.agentActivitySeries), before?.seriesNumbers.map { $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") }, after?.seriesNumbers.map { $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") })
-        add("links", l.string(.agentActivityLinks), before?.links.map { $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") }, after?.links.map { $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") })
+        add("series", l.string(.agentActivitySeries), before?.seriesNumbers.map { $0.isEmpty ? "[]" : $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") }, after?.seriesNumbers.map { $0.isEmpty ? "[]" : $0.map { "\($0.seriesId.uuidString.lowercased()) · \($0.number)" }.joined(separator: "\n") })
+        add("links", l.string(.agentActivityLinks), before?.links.map { $0.isEmpty ? "[]" : $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") }, after?.links.map { $0.isEmpty ? "[]" : $0.map { "\($0.typeId.uuidString.lowercased()) → \($0.targetId.uuidString.lowercased())" }.joined(separator: "\n") })
         let ids = Set((before?.fields ?? []).map(\.fieldId) + (after?.fields ?? []).map(\.fieldId)).sorted { $0.uuidString < $1.uuidString }
         for id in ids {
             let a = before?.fields.first { $0.fieldId == id }, b = after?.fields.first { $0.fieldId == id }

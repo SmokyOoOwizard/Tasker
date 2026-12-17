@@ -61,17 +61,20 @@ function AgentsSection() {
 
   return (
     <>
-      <div className="card">
-        <p>
-          {isDesktop
-            ? t('web.agents.introDesktop')
-            : t('web.agents.introServer')}
-        </p>
-      </div>
-
-      {data.mcp && (
-        <div className={daemonState(data.mcp, t).error ? 'error-message' : 'card muted'}>{daemonState(data.mcp, t).text}</div>
-      )}
+      <h1 className="agents-title">{t('web.profile.tabAgents')}</h1>
+      <p className="agents-lead">{isDesktop ? t('web.agents.introDesktop') : t('web.agents.introServer')}</p>
+      <details className="agents-create">
+        <summary className="button button-secondary button-small">＋ {t('web.agents.create')}</summary>
+        <form className="inline-form" onSubmit={create}>
+          <input className="input" placeholder={t('web.agents.newPlaceholder')} value={username} onChange={(e) => setUsername(e.target.value)} />
+          <button className="button" type="submit" disabled={busy || !username.trim()}>{t('web.agents.create')}</button>
+          {error && <div className="error-message form-row-error">{error}</div>}
+        </form>
+      </details>
+      {data.mcp && <div className="agents-mcp">
+        <div className={daemonState(data.mcp, t).error ? 'agents-mcp-status is-error' : data.mcp.daemon === 'starting' || data.mcp.workspaceState === 'opening' ? 'agents-mcp-status is-pending' : 'agents-mcp-status'}><span aria-hidden="true" />{daemonState(data.mcp, t).text}</div>
+        {data.mcp.url && <><code>{data.mcp.url}</code>{data.mcp.workspace && <div>{t('web.profile.folder', data.mcp.workspace)}</div>}<p>{t('web.agents.connectInClaude')}</p><CopyField value={`claude mcp add --transport http tasker ${data.mcp.url}`} /></>}
+      </div>}
 
       {data.agents.map((agent) => (
         <AgentCard
@@ -85,13 +88,6 @@ function AgentsSection() {
         />
       ))}
 
-      <form className="card inline-form" onSubmit={create}>
-        <input className="input" placeholder={t('web.agents.newPlaceholder')} value={username} onChange={(e) => setUsername(e.target.value)} />
-        <button className="button" type="submit" disabled={busy || !username.trim()}>
-          {t('web.agents.create')}
-        </button>
-        {error && <div className="error-message form-row-error">{error}</div>}
-      </form>
     </>
   )
 }
