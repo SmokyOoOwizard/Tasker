@@ -72,6 +72,10 @@ final class AdminModel {
 
     var problemCount: Int { problems.count }
 
+    var activitySource: (any AgentActivitySource)? {
+        (source as? GraphQLAdminSource).map { RESTAgentActivitySource(client: $0.client) }
+    }
+
     func load() {
         generation += 1
         let current = generation

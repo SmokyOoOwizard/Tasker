@@ -130,6 +130,36 @@ public class AgentRightsServerTests : IAsyncLifetime
         new { editTasks = edit, deleteTasks = delete, configureProject = configure, manageSeries = series };
 
     [Fact]
+    public async Task Server_mcp_records_agent_mutations_and_owner_reads_their_history()
+    {
+        var owner = (await Send(HttpMethod.Post, "/api/auth/register", null, new { username = "owner", email = "owner@example.com", password = "Passw0rd!123" })).Body!;
+        var token = owner["accessToken"]!.GetValue<string>();
+        var project = (await Send(HttpMethod.Post, "/api/projects", token, new { name = "Main" })).Body!;
+        var p = $"/api/projects/{Id(project)}";
+        var status = (await Send(HttpMethod.Post, p + "/statuses", token, new { name = "Todo", color = "#112233" })).Body!;
+        var set = (await Send(HttpMethod.Post, p + "/status-sets", token, new { name = "Set", statusIds = new[] { Id(status) } })).Body!;
+        var type = (await Send(HttpMethod.Post, p + "/task-types", token, new { name = "Task", statusSetId = Id(set) })).Body!;
+        var agent = (await Send(HttpMethod.Post, "/api/agents", token, new { username = "bot" })).Body!;
+        var agentToken = (await Send(HttpMethod.Post, $"/api/agents/{Id(agent)}/tokens", token, new { name = "test" })).Body!["token"]!.GetValue<string>();
+        var (added, _) = await Send(HttpMethod.Post, p + "/members", token, new { userId = Id(agent) });
+        Assert.Equal(HttpStatusCode.Created, added);
+        var (created, error) = await Mcp(agentToken, "create_task", new { projectId = Id(project), title = "First", typeId = Id(type) });
+        Assert.False(error, created);
+        var task = JsonNode.Parse(created)!;
+        var (updated, updateError) = await Mcp(agentToken, "update_task", new { projectId = Id(project), taskId = Id(task)[..8], version = task["version"]!.GetValue<string>(), title = "Changed" });
+        Assert.False(updateError, updated);
+        Assert.False((await Mcp(agentToken, "get_task", new { projectId = Id(project), taskId = Id(task) })).IsError);
+        var changed = JsonNode.Parse(updated)!;
+        Assert.False((await Mcp(agentToken, "delete_task", new { projectId = Id(project), taskId = Id(task)[..8], version = changed["version"]!.GetValue<string>() })).IsError);
+        var (code, body) = await Send(HttpMethod.Get, $"/api/agents/{Id(agent)}/activity", token);
+        Assert.Equal(HttpStatusCode.OK, code);
+        var entries = body!.AsArray(); Assert.Equal(3, entries.Count);
+        Assert.All(entries, x => { Assert.Equal(Id(agent), x!["entry"]!["agentId"]!.GetValue<string>()); Assert.Equal(Id(task), x["entry"]!["taskId"]!.GetValue<string>()); });
+        Assert.Equal(new[] { "delete", "update", "create" }, entries.Select(x => x!["entry"]!["operation"]!.GetValue<string>()));
+        Assert.DoesNotContain(agentToken, body.ToJsonString());
+    }
+
+    [Fact]
     public async Task Member_rights_limit_the_agent_in_mcp_and_a_person_changes_them_through_rest()
     {
         var owner = (await Send(HttpMethod.Post, "/api/auth/register", null, new { username = "owner", email = "owner@example.com", password = "Passw0rd!123" })).Body!;

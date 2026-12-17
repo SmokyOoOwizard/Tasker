@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tasker.Core;
 using Tasker.Core.Agents;
+using Tasker.Core.AgentActivity;
 using Tasker.Core.Auth;
 using Tasker.Core.Boards;
 using Tasker.Core.Comments;
@@ -366,6 +367,16 @@ internal static class TaskerApi
     /// </summary>
     private static void MapAgents(IEndpointRouteBuilder root, TaskerMode mode)
     {
+        // Курсор исключительный: следующая страница начинается до последнего sequence предыдущей.
+        root.MapGet("/agents/{id:guid}/activity", async (Guid id, long? beforeSequence, int? limit,
+            UserService users, AgentActivityReader reader, CancellationToken ct) =>
+        {
+            await users.GetCurrentHuman(ct);
+            if (beforeSequence is <= 0 || limit is <= 0 or > 100)
+                throw TaskerErrors.Invalid("beforeSequence must be positive and limit must be between 1 and 100");
+            return OkOrNotFound(await reader.Read(id, beforeSequence, limit ?? 50, ct));
+        }).RespondsOk<IReadOnlyList<TaskActivityPageItem>>("getAgentActivity");
+
         root.MapPost("/agents", async (AgentService agents, CreateAgent command, CancellationToken ct) =>
             Created(await agents.Create(command, ct)))
             .RespondsCreated<User>("createAgent");

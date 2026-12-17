@@ -9,8 +9,12 @@ struct AdminAgentsPage: View {
     @State private var deleting: AdminAgent?
     @State private var granting: AdminAgent?
     @State private var failure: String?
+    @State private var activity: (agent: AdminAgent, model: AgentActivityModel)?
 
     var body: some View {
+        if let activity {
+            AgentActivityFullPage(agent: activity.agent, model: activity.model) { self.activity = nil }
+        } else {
         SettingsPageFrame(
             title: .adminPageAgents, lead: l.string(.adminAgentsLead),
             add: (l.string(.adminAgentCreate), { editing = .create })
@@ -37,6 +41,9 @@ struct AdminAgentsPage: View {
                             SettingsIconButton(icon: .pen, help: l.string(.adminAgentRename)) { editing = .rename(agent) }
                             SettingsIconButton(icon: .trash, help: l.string(.adminAgentDelete), destructive: true) { deleting = agent }
                         }
+                        AgentActivitySection(agent: agent, source: model.activitySource) { agent, activityModel in
+                            activity = (agent, activityModel)
+                        }
                     }
                     if model.agents.isEmpty {
                         Text(l.string(.adminAgentsEmpty)).foregroundStyle(DesignColor.mut.color).padding(.vertical, 9)
@@ -61,6 +68,7 @@ struct AdminAgentsPage: View {
             Button(l.string(.commonCancel), role: .cancel) {}
         } message: { agent in
             Text(l.string(.adminAgentDeleteBody, agent.name))
+        }
         }
     }
 
