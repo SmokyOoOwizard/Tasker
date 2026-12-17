@@ -332,6 +332,53 @@ public sealed class TaskerDaemonClientTests
         Assert.Null(await client.GetTaskAsync("TaskerNew", Guid.NewGuid(), Guid.NewGuid()));
     }
 
+    [Fact]
+    public async Task Update_status_patches_with_version_and_maps_returned_task()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("1750d8ab-a5e2-4dd2-8cbd-1c084ef00880");
+        var statusId = Guid.Parse("19d3f76d-e068-4e23-83c9-cebd1c982ca3");
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("PATCH", method);
+            return JsonResponse(
+                """
+                {"id":"1750d8ab-a5e2-4dd2-8cbd-1c084ef00880","projectId":"6cb8f29b-d6d5-4987-a61d-745df39b1ded","title":"Task","description":null,"typeId":"52c69d59-658f-467b-8e64-0eb42c3dd961","statusId":"19d3f76d-e068-4e23-83c9-cebd1c982ca3","seriesNumbers":[],"links":[],"fields":[],"fieldViews":[],"linkViews":[],"linkCount":0,"createdAt":"2026-12-17T04:41:25Z","updatedAt":"2026-12-17T04:42:30Z","version":"v2"}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.UpdateTaskStatusAsync("TaskerNew", projectId, taskId, statusId, "v1");
+
+        Assert.Equal(statusId, details.StatusId);
+        Assert.Equal("v2", details.Version);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("PATCH", request.Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}", request.Path);
+        using var body = JsonDocument.Parse(request.Body!);
+        Assert.Equal(statusId, body.RootElement.GetProperty("statusId").GetGuid());
+        Assert.Equal("v1", body.RootElement.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task Update_status_conflict_exposes_api_code_and_http_status()
+    {
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"error":"The task was changed","code":"entity.modified","params":{},"usages":[]}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.UpdateTaskStatusAsync("TaskerNew", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "v1"));
+
+        Assert.Equal("entity.modified", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

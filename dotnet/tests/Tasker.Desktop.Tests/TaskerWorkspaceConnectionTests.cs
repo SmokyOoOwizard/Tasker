@@ -282,11 +282,16 @@ public sealed class TaskerWorkspaceConnectionTests
 
         public Func<string, Guid, Guid, TaskerTaskDetails?> TaskDetails { get; init; } = (_, _, _) => null;
 
+        public Func<string, Guid, Guid, Guid, string, TaskerTaskDetails> UpdateStatus { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No update handler");
+
         public int ProjectsCalls { get; private set; }
 
         public int TaskListCalls { get; private set; }
 
         public int TaskDetailsCalls { get; private set; }
+
+        public int UpdateStatusCalls { get; private set; }
 
         public Guid? LastProjectId { get; private set; }
 
@@ -331,6 +336,18 @@ public sealed class TaskerWorkspaceConnectionTests
         {
             TaskDetailsCalls++;
             return Task.FromResult(TaskDetails(workspaceKey, projectId, taskId));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskStatusAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid statusId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            UpdateStatusCalls++;
+            return Task.FromResult(UpdateStatus(workspaceKey, projectId, taskId, statusId, version));
         }
 
         public ValueTask DisposeAsync()

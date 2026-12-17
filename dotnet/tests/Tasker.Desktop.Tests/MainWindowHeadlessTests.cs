@@ -264,11 +264,15 @@ public sealed class MainWindowHeadlessTests
         {
             var projectId = Guid.NewGuid();
             var todo = Guid.NewGuid();
+            var done = Guid.NewGuid();
             var seriesId = Guid.NewGuid();
             var taskId = Guid.NewGuid();
             var taskList = new TaskerTaskListData(
-                [new TaskerStatusSummary(todo, "Todo", "#2684FF", "")],
-                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo])],
+                [
+                    new TaskerStatusSummary(todo, "Todo", "#2684FF", ""),
+                    new TaskerStatusSummary(done, "Done", "#36B37E", ""),
+                ],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo, done])],
                 [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
                 [new TaskerTaskSummary(taskId, "Card task", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 265)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
             var details = new TaskerTaskDetails(
@@ -300,10 +304,11 @@ public sealed class MainWindowHeadlessTests
                 "open",
                 null,
                 [new TaskerProjectSummary(projectId, "Tasker", "v1")],
-                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 1, 1, 1, 1, 6), []),
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 2, 1, 1, 1, 6), []),
                 null,
                 taskList);
             var source = new FixedWorkspaceSource(snapshot, details);
+            source.OnUpdateStatus = (_, statusId, _) => details with { StatusId = statusId, Version = "v2" };
             var vm = new MainWindowViewModel(
                 new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
                 store,
@@ -335,6 +340,17 @@ public sealed class MainWindowHeadlessTests
             Assert.Contains("TSK-261", texts);
             Assert.Contains("Todo", texts);
             Assert.Contains(window.GetVisualDescendants().OfType<StatusGlyphIcon>(), icon => icon.Glyph?.NamedIcon == "dashed");
+            var statusMenu = Assert.IsType<MenuFlyout>(
+                window.FindControl<Button>("TaskCardStatusButton")!.Flyout);
+            Assert.Equal(2, statusMenu.Items.Count);
+            var doneOption = vm.TaskStatusOptions.Single(option => option.Id == done);
+            Assert.False(doneOption.IsCurrent);
+
+            await vm.ChangeTaskStatusCommand.ExecuteAsync(doneOption);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Done", vm.TaskCardStatusName);
+            Assert.True(vm.TaskStatusOptions.Single(option => option.Id == done).IsCurrent);
+            Assert.Contains("Done", window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
 
             vm.CloseTaskCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
@@ -363,6 +379,8 @@ public sealed class MainWindowHeadlessTests
         private readonly TaskerWorkspaceSnapshot _snapshot;
         private readonly TaskerTaskDetails? _details;
 
+        public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
+
         public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
             _snapshot = snapshot;
@@ -384,6 +402,17 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(_details);
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskStatusAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid statusId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(OnUpdateStatus!(taskId, statusId, version));
         }
     }
 }

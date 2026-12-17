@@ -651,6 +651,63 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.True(vm.IsTaskCardReady);
     }
 
+    [Fact]
+    public async Task Changing_status_updates_card_and_sends_expected_version()
+    {
+        var projectId = Guid.NewGuid();
+        var todo = Guid.NewGuid();
+        var done = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var details = SimpleTaskDetails(taskId, projectId, todo, "Task");
+        var taskList = new TaskerTaskListData(
+            [
+                new TaskerStatusSummary(todo, "Todo", "#2684FF", ""),
+                new TaskerStatusSummary(done, "Done", "#36B37E", ""),
+            ],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo, done])],
+            [],
+            [new TaskerTaskSummary(taskId, "Task", todo, Guid.NewGuid(), [], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 2, 1, 1, 0, 6), []),
+            null,
+            taskList);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(details),
+            OnUpdateStatus = (_, statusId, _) => details with { StatusId = statusId, Version = "v2" },
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(item => item.IsTask));
+        Assert.True(vm.CanChangeTaskStatus);
+        var doneOption = vm.TaskStatusOptions.Single(option => option.Id == done);
+        Assert.False(doneOption.IsCurrent);
+
+        await vm.ChangeTaskStatusCommand.ExecuteAsync(doneOption);
+
+        var update = Assert.Single(source.StatusUpdates);
+        Assert.Equal(taskId, update.TaskId);
+        Assert.Equal(done, update.StatusId);
+        Assert.Equal("v1", update.Version);
+        Assert.Equal("Done", vm.TaskCardStatusName);
+        Assert.True(vm.TaskStatusOptions.Single(option => option.Id == done).IsCurrent);
+        Assert.False(vm.IsTaskStatusUpdating);
+        Assert.True(vm.CanChangeTaskStatus);
+    }
+
     [Theory]
     [InlineData(new[] { "--workspace", @"C:\work\TaskerNew\.tasker" }, "TaskerNew", false)]
     [InlineData(new[] { "--smoke-test" }, null, true)]
@@ -705,6 +762,10 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public Func<string, Guid, Guid, CancellationToken, Task<TaskerTaskDetails?>>? TaskDetails { get; set; }
 
+        public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
+
+        public List<(Guid TaskId, Guid StatusId, string Version)> StatusUpdates { get; } = [];
+
         public List<Guid> TaskDetailIds { get; } = [];
 
         public int TaskDetailCalls { get; private set; }
@@ -730,6 +791,19 @@ public sealed class MainWindowViewModelTests : IDisposable
             TaskDetailIds.Add(taskId);
             return TaskDetails?.Invoke(workspaceKey, projectId, taskId, cancellationToken) ??
                 Task.FromResult<TaskerTaskDetails?>(null);
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskStatusAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid statusId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            StatusUpdates.Add((taskId, statusId, version));
+            var handler = OnUpdateStatus ?? throw new TaskerApiException("No update handler");
+            return Task.FromResult(handler(taskId, statusId, version));
         }
 
         public ValueTask DisposeAsync()

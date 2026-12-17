@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -188,6 +189,48 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             return null;
         }
 
+        return MapTaskDetails(task);
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskStatusAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid statusId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/tasks/{taskId}";
+        var requestJson = JsonSerializer.Serialize(new UpdateTaskRequest(statusId, version), JsonOptions);
+        using var content = new StringContent(requestJson, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PatchAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        TaskDetailsPayload? task;
+        try
+        {
+            task = JsonSerializer.Deserialize<TaskDetailsPayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Task update returned invalid JSON: " + exception.Message);
+        }
+
+        if (task is null)
+        {
+            throw new TaskerApiException("Task update returned no task");
+        }
+
+        return MapTaskDetails(task);
+    }
+
+    private static TaskerTaskDetails MapTaskDetails(TaskDetailsPayload task)
+    {
         return new TaskerTaskDetails(
             task.Id,
             task.ProjectId,
@@ -218,6 +261,26 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                     link.Task.Title,
                     link.Task.StatusId,
                     link.Task.SeriesNumbers.Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number)).ToArray()))).ToArray());
+    }
+
+    private static TaskerApiException CreateApiException(HttpStatusCode statusCode, string text)
+    {
+        try
+        {
+            var error = JsonSerializer.Deserialize<ApiErrorPayload>(text, JsonOptions);
+            if (error is not null && (!string.IsNullOrWhiteSpace(error.Error) || !string.IsNullOrWhiteSpace(error.Code)))
+            {
+                return new TaskerApiException(
+                    error.Error ?? error.Code ?? "Task update failed",
+                    error.Code,
+                    (int)statusCode);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return new TaskerApiException($"Task update HTTP {(int)statusCode}: {text}", statusCode: (int)statusCode);
     }
 
     private async Task<ProjectsPagePayload> QueryProjectsPageAsync(
@@ -592,4 +655,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         string Title,
         Guid StatusId,
         SeriesNumberPayload[] SeriesNumbers);
+
+    private sealed record UpdateTaskRequest(Guid StatusId, string Version);
+
+    private sealed record ApiErrorPayload(string? Error, string? Code);
 }

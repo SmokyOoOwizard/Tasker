@@ -124,6 +124,17 @@
     <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
   </Style>
+  <Style Selector="Button.status-picker">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="0,4" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.status-picker:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
 
   <Style Selector="Button.locale-chip">
     <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />

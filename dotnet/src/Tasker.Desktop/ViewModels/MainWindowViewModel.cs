@@ -39,6 +39,9 @@ public partial class MainWindowViewModel : ObservableObject
     private TaskStatusGlyph? _taskCardStatusGlyph;
     private string _taskCardCreatedText = string.Empty;
     private string _taskCardUpdatedText = string.Empty;
+    private bool _isTaskStatusUpdating;
+    private string _taskCardActionMessage = string.Empty;
+    private IReadOnlyList<TaskStatusOption> _taskStatusOptions = [];
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -73,6 +76,13 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(TaskCardUpdatedTitle),
         nameof(TaskCardFieldsTitle),
         nameof(TaskCardLinksTitle),
+        nameof(IsTaskStatusUpdating),
+        nameof(CanChangeTaskStatus),
+        nameof(TaskCardActionMessage),
+        nameof(HasTaskCardActionMessage),
+        nameof(TaskStatusOptions),
+        nameof(TaskCardRetryLabel),
+        nameof(CanRetryTask),
         nameof(ContentMessage),
         nameof(HasContentMessage),
     ];
@@ -152,6 +162,21 @@ public partial class MainWindowViewModel : ObservableObject
         IsTaskCardVisible && !_taskCardLoading && _taskCardError is null && _selectedTask is not null;
 
     public bool IsTaskCardLoadingVisible => IsTaskCardVisible && _taskCardLoading;
+
+    public bool IsTaskStatusUpdating => _isTaskStatusUpdating;
+
+    public bool CanChangeTaskStatus =>
+        IsTaskCardReady && !_isTaskStatusUpdating && _taskDetailSource is not null && _taskStatusOptions.Count > 1;
+
+    public string TaskCardActionMessage => _taskCardActionMessage;
+
+    public bool HasTaskCardActionMessage => !string.IsNullOrWhiteSpace(_taskCardActionMessage);
+
+    public IReadOnlyList<TaskStatusOption> TaskStatusOptions => _taskStatusOptions;
+
+    public string TaskCardRetryLabel => T(L10nKeys.TaskListRetry);
+
+    public bool CanRetryTask => IsTaskCardVisible && !_taskCardLoading && _taskCardError is not null;
 
     public string TaskCardMessage
     {
@@ -497,6 +522,89 @@ public partial class MainWindowViewModel : ObservableObject
     private void CloseTask()
     {
         CloseTaskInternal();
+    }
+
+    [RelayCommand]
+    private async Task ChangeTaskStatusAsync(TaskStatusOption? option)
+    {
+        if (option is null || option.IsCurrent || _isTaskStatusUpdating)
+        {
+            return;
+        }
+
+        var details = _selectedTask;
+        var snapshot = _snapshot;
+        if (details is null ||
+            snapshot?.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskStatusUpdating = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            if (_taskDetailSource is null)
+            {
+                _taskCardActionMessage = string.Format(
+                    T(L10nKeys.TaskDetailFailed),
+                    "Task details are not available");
+                return;
+            }
+
+            var updated = await _taskDetailSource.UpdateTaskStatusAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                option.Id,
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            PopulateTaskCard(updated);
+            await RefreshNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (
+            exception.Code == "entity.modified" || exception.StatusCode == 409)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await LoadTaskCardAsync(taskId);
+            if (_selectedTaskId == taskId)
+            {
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+                NotifyTaskCardChanged();
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            if (_selectedTaskId == taskId)
+            {
+                _isTaskStatusUpdating = false;
+                NotifyTaskCardChanged();
+            }
+        }
     }
 
     [RelayCommand]
@@ -850,6 +958,7 @@ public partial class MainWindowViewModel : ObservableObject
         _selectedTask = null;
         _taskCardLoading = true;
         _taskCardError = null;
+        _taskCardActionMessage = string.Empty;
         ResetTaskCardDerived();
         NotifyTaskCardChanged();
 
@@ -939,6 +1048,14 @@ public partial class MainWindowViewModel : ObservableObject
                 ? $"{prefix}-{number.Number}"
                 : $"?-{number.Number}")
             .ToArray();
+        _taskStatusOptions = statuses
+            .Select((status, index) => new TaskStatusOption(
+                status.Id,
+                status.Name,
+                status.Color,
+                ResolveStatusGlyph(status, index, statuses.Length),
+                status.Id == detail.StatusId))
+            .ToArray();
         _taskCardFields = detail.FieldViews
             .Select(field => new TaskCardFieldItem(
                 field.Name,
@@ -964,6 +1081,7 @@ public partial class MainWindowViewModel : ObservableObject
         _selectedTask = null;
         _taskCardLoading = false;
         _taskCardError = null;
+        _isTaskStatusUpdating = false;
         ResetTaskCardDerived();
         NotifyTaskCardChanged();
     }
@@ -990,6 +1108,8 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardStatusGlyph = null;
         _taskCardCreatedText = string.Empty;
         _taskCardUpdatedText = string.Empty;
+        _taskCardActionMessage = string.Empty;
+        _taskStatusOptions = [];
     }
 
     private void NotifyTaskCardChanged()

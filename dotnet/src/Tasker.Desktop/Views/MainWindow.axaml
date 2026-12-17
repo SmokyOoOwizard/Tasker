@@ -560,16 +560,27 @@
                 </Border>
 
                 <Grid Grid.Row="1">
-                  <TextBlock x:Name="TaskCardMessage"
-                             IsVisible="{Binding HasTaskCardMessage}"
-                             Text="{Binding TaskCardMessage}"
-                             Foreground="{DynamicResource DesignMutBrush}"
-                             FontSize="{StaticResource DesignFontSizeBase}"
-                             TextWrapping="Wrap"
-                             TextAlignment="Center"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Center"
-                             Margin="24" />
+                  <StackPanel IsVisible="{Binding HasTaskCardMessage}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Margin="24">
+                    <TextBlock x:Name="TaskCardMessage"
+                               Text="{Binding TaskCardMessage}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               FontSize="{StaticResource DesignFontSizeBase}"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center" />
+                    <Button x:Name="TaskCardRetryButton"
+                            Classes="chrome task-card-back"
+                            IsVisible="{Binding CanRetryTask}"
+                            Command="{Binding RetryTaskCommand}"
+                            HorizontalAlignment="Center"
+                            Margin="0,10,0,0">
+                      <TextBlock Text="{Binding TaskCardRetryLabel}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{Binding $parent[Button].Foreground}" />
+                    </Button>
+                  </StackPanel>
                   <Grid IsVisible="{Binding IsTaskCardReady}" ColumnDefinitions="*,260">
                     <ScrollViewer Grid.Column="0"
                                   x:Name="TaskCardScrollViewer"
@@ -661,17 +672,36 @@
                                        FontSize="{StaticResource DesignFontSizeSmall}"
                                        Foreground="{DynamicResource DesignMutBrush}"
                                        Margin="0,0,0,6" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                              <controls:StatusGlyphIcon Glyph="{Binding TaskCardStatusGlyph}"
-                                                        ColorHex="{Binding TaskCardStatusColorHex}"
-                                                        Width="{StaticResource DesignLayoutStatusIconBox}"
-                                                        Height="{StaticResource DesignLayoutStatusIconBox}"
-                                                        VerticalAlignment="Center" />
-                              <TextBlock Text="{Binding TaskCardStatusName}"
-                                         FontSize="{StaticResource DesignFontSizeBase}"
-                                         Foreground="{DynamicResource DesignTxBrush}"
-                                         VerticalAlignment="Center" />
-                            </StackPanel>
+                            <Button x:Name="TaskCardStatusButton"
+                                    Classes="chrome status-picker"
+                                    IsEnabled="{Binding CanChangeTaskStatus}"
+                                    AutomationProperties.Name="{Binding TaskCardStatusTitle}">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:StatusGlyphIcon Glyph="{Binding TaskCardStatusGlyph}"
+                                                          ColorHex="{Binding TaskCardStatusColorHex}"
+                                                          Width="{StaticResource DesignLayoutStatusIconBox}"
+                                                          Height="{StaticResource DesignLayoutStatusIconBox}"
+                                                          VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding TaskCardStatusName}"
+                                           FontSize="{StaticResource DesignFontSizeBase}"
+                                           Foreground="{DynamicResource DesignTxBrush}"
+                                           VerticalAlignment="Center" />
+                                <controls:MockupIcon Kind="ChevronDown"
+                                                     Width="8"
+                                                     Height="8"
+                                                     Foreground="{DynamicResource DesignDimBrush}"
+                                                     VerticalAlignment="Center" />
+                              </StackPanel>
+                              <Button.Flyout>
+                                <MenuFlyout />
+                              </Button.Flyout>
+                            </Button>
+                            <TextBlock Text="{Binding TaskCardActionMessage}"
+                                       IsVisible="{Binding HasTaskCardActionMessage}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignRedBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,0" />
                           </StackPanel>
                           <StackPanel IsVisible="{Binding HasTaskCardSeries}">
                             <TextBlock Text="{Binding TaskCardSeriesTitle}"

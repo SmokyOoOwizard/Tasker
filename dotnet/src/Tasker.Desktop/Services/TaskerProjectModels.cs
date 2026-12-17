@@ -94,8 +94,14 @@ public sealed record TaskerTaskDetails(
 
 public sealed class TaskerApiException : Exception
 {
-    public TaskerApiException(string message)
+    public TaskerApiException(string message, string? code = null, int? statusCode = null)
         : base(message)
     {
+        Code = code;
+        StatusCode = statusCode;
     }
+
+    public string? Code { get; }
+
+    public int? StatusCode { get; }
 }

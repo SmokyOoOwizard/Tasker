@@ -54,6 +54,34 @@ public partial class MainWindow : Window
         {
             Dispatcher.UIThread.Post(() => TaskCardScrollViewer.Offset = default);
         }
+
+        if (e.PropertyName is nameof(MainWindowViewModel.TaskStatusOptions)
+            or nameof(MainWindowViewModel.IsTaskStatusUpdating)
+            && _viewModel is not null)
+        {
+            RebuildStatusMenu(_viewModel);
+        }
+    }
+
+    private void RebuildStatusMenu(MainWindowViewModel viewModel)
+    {
+        if (TaskCardStatusButton.Flyout is not MenuFlyout menu)
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+        foreach (var option in viewModel.TaskStatusOptions)
+        {
+            menu.Items.Add(new MenuItem
+            {
+                Header = option.Name,
+                IsChecked = option.IsCurrent,
+                IsEnabled = !viewModel.IsTaskStatusUpdating,
+                Command = viewModel.ChangeTaskStatusCommand,
+                CommandParameter = option,
+            });
+        }
     }
 
     private void RebuildProjectMenu(MainWindowViewModel viewModel)
