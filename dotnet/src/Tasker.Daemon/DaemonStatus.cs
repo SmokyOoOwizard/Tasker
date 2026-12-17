@@ -11,7 +11,8 @@ public enum WorkspaceState
 }
 
 /// <param name="Key">Имя области для агента MCP (аргумент <c>workspace</c>); null, пока область не открыта.</param>
-public sealed record WorkspaceStatus(WorkspaceKind Kind, string Path, WorkspaceState State, string? Key, string? Error);
+public sealed record WorkspaceStatus(WorkspaceKind Kind, string Path, WorkspaceState State, string? Key, string? Error,
+    DateTimeOffset? LastCacheReconcileAt = null, int PendingWatcherEvents = 0);
 
 /// <param name="SettingsPort">Порт в настройках: отличается от <paramref name="Port"/> — нужен перезапуск.</param>
 public sealed record DaemonStatus(int Pid, int Port, int SettingsPort, DateTimeOffset StartedAt, WorkspaceStatus[] Workspaces)

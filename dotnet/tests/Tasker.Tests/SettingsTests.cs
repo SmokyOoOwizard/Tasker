@@ -27,6 +27,7 @@ public class SettingsTests : IDisposable
         var settings = _home.Store.Load();
 
         Assert.Equal(5719, settings.Mcp.Port);
+        Assert.Equal(5 * 60, settings.Mcp.CacheReconcileIntervalSeconds);
         Assert.Empty(settings.Mcp.Workspaces);
         Assert.False(File.Exists(_home.SettingsFile));
     }
@@ -40,12 +41,14 @@ public class SettingsTests : IDisposable
 
         var json = JsonNode.Parse(await File.ReadAllTextAsync(_home.SettingsFile))!;
         Assert.Equal(6000, json["mcp"]!["port"]!.GetValue<int>());
+        Assert.Equal(5 * 60, json["mcp"]!["cacheReconcileIntervalSeconds"]!.GetValue<int>());
         var workspace = json["mcp"]!["workspaces"]![0]!;
         Assert.Equal("files", workspace["kind"]!.GetValue<string>());
         Assert.Equal(WorkspaceLocation.Files(Folder("a")).Path, workspace["path"]!.GetValue<string>());
 
         var loaded = store.Load();
         Assert.Equal(6000, loaded.Mcp.Port);
+        Assert.Equal(5 * 60, loaded.Mcp.CacheReconcileIntervalSeconds);
         Assert.Equal(WorkspaceKind.Files, Assert.Single(loaded.Mcp.Workspaces).Kind);
     }
 

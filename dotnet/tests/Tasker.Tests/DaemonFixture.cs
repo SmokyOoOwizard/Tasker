@@ -3,8 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using Autofac;
 using Tasker.Daemon;
+using Tasker.Daemon.Host;
 using Tasker.Global;
+using Tasker.Web.Workspaces;
 
 namespace Tasker.Tests;
 
@@ -72,6 +75,11 @@ public sealed class DaemonFixture : IDisposable
             throw new InvalidOperationException($"start failed: {started.Err}");
         return (await Status())!;
     }
+
+    /// <summary>Запускает daemon в текущем тестовом процессе с уже изолированными home, портом и service label.</summary>
+    public Task<int> RunInProcess(CancellationToken ct, bool watchFiles = true) =>
+        McpDaemon.Run(false, TextWriter.Null, ct, builder =>
+            builder.RegisterInstance(new WorkspaceRegistryOptions(watchFiles)).AsSelf().SingleInstance());
 
     public async Task<DaemonStatus?> Status()
     {

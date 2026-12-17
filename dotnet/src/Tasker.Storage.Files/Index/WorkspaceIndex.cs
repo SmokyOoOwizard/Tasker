@@ -83,6 +83,9 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 {
     // Поднять, если меняется схема или содержимое data: старый индекс пересоберётся.
     private const int SchemaVersion = 12;
+    // За одну транзакцию обрабатываем достаточно файлов, чтобы не тратить время на SQLite по одному,
+    // но между пачками другой процесс уже может взять index.lock для короткого чтения или записи.
+    private const int RescanBatchSize = 128;
 
     private readonly TaskerDirectory directory;
     private readonly ILogger<WorkspaceIndex> log;
@@ -93,6 +96,9 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     private static readonly TimeSpan OwnWriteWindow = TimeSpan.FromSeconds(5);
     private readonly ConcurrentDictionary<string, DateTime> ownWrites = new();
 
+    // Тестовый крючок для проверки, что между транзакциями большой сверки другой процесс получает index.lock.
+    // В production не устанавливается.
+    internal static Func<int, CancellationToken, Task>? AfterRescanBatchForTests;
     /// <summary>Число обходов файлов на диске для регрессионных тестов.</summary>
     internal int DiskScans { get; private set; }
 
@@ -225,6 +231,40 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     {
         await EnsureReady();
         await Sync([directory.Root], ct);
+    }
+
+    /// <summary>
+    /// Полная внешняя сверка без долгого удержания <c>index.lock</c>. Сначала снимаем список существующих
+    /// файлов вне блокировки, затем добавляем известные индексу пути (для удалений) и обрабатываем их
+    /// несколькими обычными короткими транзакциями. Изменение файлов во время обхода безопасно: следующая
+    /// периодическая сверка или событие наблюдателя повторит соответствующую пачку.
+    /// </summary>
+    public async Task RescanInBatches(CancellationToken ct = default)
+    {
+        await EnsureReady();
+
+        var folders = new ProjectFolders(directory);
+        var onDisk = ScanDisk([""], folders).Values.Select(x => x.FullPath);
+        var indexed = await Cache(async connection =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT path FROM files";
+            var paths = new List<string>();
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                paths.Add(Path.Combine(directory.Root, reader.GetString(0)));
+            return paths;
+        }, ct);
+
+        var batchNumber = 0;
+        foreach (var batch in onDisk.Concat(indexed).Distinct(PathRules.Comparer).Chunk(RescanBatchSize))
+        {
+            await Sync(batch, ct, external: true);
+            if (AfterRescanBatchForTests is { } afterBatch)
+                await afterBatch(++batchNumber, ct);
+            else
+                batchNumber++;
+        }
     }
 
     /// <summary>
