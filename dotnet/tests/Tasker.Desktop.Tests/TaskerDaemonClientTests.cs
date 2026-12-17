@@ -284,7 +284,7 @@ public sealed class TaskerDaemonClientTests
                   "updatedAt":"2026-12-17T04:33:32.1022147Z",
                   "version":"1609e10e37378dd2",
                   "fieldViews":[
-                    {"fieldId":"11111111-1111-1111-1111-111111111111","name":"Приоритет","type":"enum","multiple":false,"required":false,"source":"catalog","values":["v1"],"texts":["Высокий"]},
+                    {"fieldId":"11111111-1111-1111-1111-111111111111","name":"Приоритет","type":"enum","multiple":false,"enumId":"33333333-3333-3333-3333-333333333333","required":false,"source":"catalog","values":["v1"],"texts":["Высокий"]},
                     {"fieldId":"22222222-2222-2222-2222-222222222222","name":"Оценка","type":"int","multiple":false,"required":false,"source":"type","values":["3"],"texts":["3"]}
                   ],
                   "linkViews":[
@@ -310,6 +310,8 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Приоритет", details.FieldViews[0].Name);
         Assert.Equal("enum", details.FieldViews[0].Type);
         Assert.Equal(["Высокий"], details.FieldViews[0].Texts);
+        Assert.Equal(Guid.Parse("33333333-3333-3333-3333-333333333333"), details.FieldViews[0].EnumId);
+        Assert.Null(details.FieldViews[1].EnumId);
         Assert.Equal("3", details.FieldViews[1].Values[0]);
         var link = Assert.Single(details.LinkViews);
         Assert.Equal("is part of", link.Name);
@@ -800,6 +802,185 @@ public sealed class TaskerDaemonClientTests
 
         Assert.Null(board);
         Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Vocabulary_query_maps_task_types_fields_and_enums()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var typeId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var statusSetId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var enumId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        var fieldId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+        var highId = Guid.Parse("66666666-6666-6666-6666-666666666666");
+        var lowId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString();
+            Assert.Contains("query TaskVocabulary", query);
+            Assert.Contains("taskTypes(offset: $typesOffset, limit: $limit, descriptionLength: 0)", query);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
+            Assert.Equal(0, variables.GetProperty("typesOffset").GetInt32());
+            Assert.Equal(0, variables.GetProperty("fieldsOffset").GetInt32());
+            Assert.Equal(0, variables.GetProperty("enumsOffset").GetInt32());
+            Assert.Equal(200, variables.GetProperty("limit").GetInt32());
+            return JsonResponse(
+                """
+                {"data":{"project":{
+                  "taskTypes":{"totalCount":1,"data":[{"id":"22222222-2222-2222-2222-222222222222","name":"Bug","statusSetId":"33333333-3333-3333-3333-333333333333","fields":[{"fieldId":"55555555-5555-5555-5555-555555555555"}]}]},
+                  "fields":{"totalCount":1,"data":[{"id":"55555555-5555-5555-5555-555555555555","name":"Priority","type":"enum","multiple":false,"enumId":"44444444-4444-4444-4444-444444444444"}]},
+                  "enums":{"totalCount":1,"data":[{"id":"44444444-4444-4444-4444-444444444444","name":"Priority","values":[{"id":"66666666-6666-6666-6666-666666666666","name":"High"},{"id":"77777777-7777-7777-7777-777777777777","name":"Low"}]}]}
+                }}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var vocabulary = await client.GetTaskVocabularyAsync("TaskerNew", projectId);
+
+        Assert.NotNull(vocabulary);
+        var type = Assert.Single(vocabulary!.TaskTypes);
+        Assert.Equal(typeId, type.Id);
+        Assert.Equal("Bug", type.Name);
+        Assert.Equal(statusSetId, type.StatusSetId);
+        Assert.Equal([fieldId], type.FieldIds);
+        var field = Assert.Single(vocabulary.Fields);
+        Assert.Equal(fieldId, field.Id);
+        Assert.Equal("Priority", field.Name);
+        Assert.Equal("enum", field.Type);
+        Assert.False(field.Multiple);
+        Assert.Equal(enumId, field.EnumId);
+        var enumeration = Assert.Single(vocabulary.Enums);
+        Assert.Equal(enumId, enumeration.Id);
+        Assert.Equal("Priority", enumeration.Name);
+        Assert.Equal([highId, lowId], enumeration.Values.Select(value => value.Id));
+        Assert.Equal(["High", "Low"], enumeration.Values.Select(value => value.Name));
+        Assert.Single(handler.Requests);
+        Assert.Equal("/w/TaskerNew/api/graphql", handler.Requests[0].Path);
+    }
+
+    [Fact]
+    public async Task Update_fields_patches_values_with_version_and_maps_returned_task()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("1750d8ab-a5e2-4dd2-8cbd-1c084ef00880");
+        var fieldId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("PATCH", method);
+            return JsonResponse(
+                """
+                {"id":"1750d8ab-a5e2-4dd2-8cbd-1c084ef00880","projectId":"6cb8f29b-d6d5-4987-a61d-745df39b1ded","title":"Task","description":null,"typeId":"52c69d59-658f-467b-8e64-0eb42c3dd961","statusId":"19d3f76d-e068-4e23-83c9-cebd1c982ca3","seriesNumbers":[],"links":[],"fields":[],"fieldViews":[{"fieldId":"11111111-1111-1111-1111-111111111111","name":"Note","type":"string","multiple":false,"enumId":null,"required":false,"source":"catalog","values":["New value"],"texts":["New value"]}],"linkViews":[],"linkCount":0,"createdAt":"2026-12-17T04:41:25Z","updatedAt":"2026-12-17T04:42:30Z","version":"v2"}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.UpdateTaskFieldsAsync(
+            "TaskerNew",
+            projectId,
+            taskId,
+            [new TaskerTaskFieldChange(fieldId, ["New value"])],
+            "v1");
+
+        Assert.Equal("v2", details.Version);
+        var view = Assert.Single(details.FieldViews);
+        Assert.Equal("Note", view.Name);
+        Assert.Equal(["New value"], view.Values);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("PATCH", request.Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}", request.Path);
+        using var body = JsonDocument.Parse(request.Body!);
+        Assert.Equal("v1", body.RootElement.GetProperty("version").GetString());
+        var values = body.RootElement.GetProperty("fields").GetProperty("values");
+        var value = Assert.Single(values.EnumerateArray());
+        Assert.Equal(fieldId, value.GetProperty("fieldId").GetGuid());
+        Assert.Equal(["New value"], value.GetProperty("values").EnumerateArray().Select(item => item.GetString()));
+        Assert.False(body.RootElement.TryGetProperty("title", out _));
+        Assert.False(body.RootElement.TryGetProperty("statusId", out _));
+    }
+
+    [Fact]
+    public async Task Update_type_patches_type_optional_status_and_version()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var taskId = Guid.Parse("1750d8ab-a5e2-4dd2-8cbd-1c084ef00880");
+        var newTypeId = Guid.Parse("aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb");
+        var newStatusId = Guid.Parse("cccccccc-1111-2222-3333-dddddddddddd");
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("PATCH", method);
+            return JsonResponse(
+                """
+                {"id":"1750d8ab-a5e2-4dd2-8cbd-1c084ef00880","projectId":"6cb8f29b-d6d5-4987-a61d-745df39b1ded","title":"Task","description":null,"typeId":"aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb","statusId":"cccccccc-1111-2222-3333-dddddddddddd","seriesNumbers":[],"links":[],"fields":[],"fieldViews":[],"linkViews":[],"linkCount":0,"createdAt":"2026-12-17T04:41:25Z","updatedAt":"2026-12-17T04:42:30Z","version":"v2"}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var withoutStatus = await client.UpdateTaskTypeAsync("TaskerNew", projectId, taskId, newTypeId, null, "v1");
+        var withStatus = await client.UpdateTaskTypeAsync(
+            "TaskerNew", projectId, taskId, newTypeId, newStatusId, "v1");
+
+        Assert.Equal(newTypeId, withoutStatus.TypeId);
+        Assert.Equal(newTypeId, withStatus.TypeId);
+        Assert.Equal(newStatusId, withStatus.StatusId);
+        Assert.Equal("v2", withStatus.Version);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.Requests, request =>
+            Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}", request.Path));
+        using var firstBody = JsonDocument.Parse(handler.Requests[0].Body!);
+        Assert.Equal(newTypeId, firstBody.RootElement.GetProperty("typeId").GetGuid());
+        Assert.Equal("v1", firstBody.RootElement.GetProperty("version").GetString());
+        Assert.True(
+            !firstBody.RootElement.TryGetProperty("statusId", out var firstStatus) ||
+            firstStatus.ValueKind == JsonValueKind.Null);
+        Assert.False(firstBody.RootElement.TryGetProperty("fields", out _));
+        using var secondBody = JsonDocument.Parse(handler.Requests[1].Body!);
+        Assert.Equal(newTypeId, secondBody.RootElement.GetProperty("typeId").GetGuid());
+        Assert.Equal(newStatusId, secondBody.RootElement.GetProperty("statusId").GetGuid());
+        Assert.Equal("v1", secondBody.RootElement.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task Delete_task_sends_version_query_and_accepts_no_content()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var version = "v1+/=";
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("DELETE", method);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        await client.DeleteTaskAsync("TaskerNew", projectId, taskId, version);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("DELETE", request.Method);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}", request.Path);
+        Assert.Equal($"?version={Uri.EscapeDataString(version)}", request.Query);
+        Assert.Null(request.Body);
+    }
+
+    [Fact]
+    public async Task Delete_task_api_error_exposes_code_status_and_server_message()
+    {
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"error":"Task was changed","code":"entity.modified","params":{},"usages":[]}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.DeleteTaskAsync("TaskerNew", Guid.NewGuid(), Guid.NewGuid(), "v1"));
+
+        Assert.Equal("Task was changed", exception.Message);
+        Assert.Equal("entity.modified", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
     }
 
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)

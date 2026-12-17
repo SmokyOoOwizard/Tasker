@@ -1267,6 +1267,654 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal("1", vm.TaskCommentsCountText);
     }
 
+    [Fact]
+    public async Task Field_editing_normalizes_text_number_bool_date_and_multiple_values()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var noteId = Guid.NewGuid();
+        var countId = Guid.NewGuid();
+        var ratioId = Guid.NewGuid();
+        var flagId = Guid.NewGuid();
+        var dueId = Guid.NewGuid();
+        var tagsId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(noteId, "Note", "string", false, false, "catalog", ["old"], ["old"]),
+                new TaskerTaskFieldView(countId, "Count", "int", false, false, "type", ["3"], ["3"]),
+                new TaskerTaskFieldView(ratioId, "Ratio", "float", false, false, "type", ["1.5"], ["1.5"]),
+                new TaskerTaskFieldView(flagId, "Flag", "bool", false, false, "type", ["false"], ["false"]),
+                new TaskerTaskFieldView(dueId, "Due", "date", false, false, "catalog", ["2026-12-20"], ["2026-12-20"]),
+                new TaskerTaskFieldView(tagsId, "Tags", "string", true, false, "catalog", ["a", "b"], ["a", "b"]),
+            ],
+        };
+        var versionCounter = 1;
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            OnUpdateFields = (id, changes, version) =>
+            {
+                var updates = changes.ToDictionary(change => change.FieldId, change => change.Values.ToArray());
+                currentDetails = currentDetails with
+                {
+                    Version = "v" + (++versionCounter),
+                    FieldViews = currentDetails.FieldViews
+                        .Select(field => updates.TryGetValue(field.FieldId, out var values)
+                            ? field with { Values = values, Texts = values.ToArray() }
+                            : field)
+                        .ToArray(),
+                };
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+
+        TaskCardFieldEditorItem Item(Guid id) => vm.TaskCardFieldEditors.Single(item => item.FieldId == id);
+
+        Assert.True(vm.HasTaskCardFieldEditors);
+        Assert.Equal(6, vm.TaskCardFieldEditors.Count);
+        Assert.Equal("old", Item(noteId).Value);
+        Assert.True(Item(noteId).CanEdit);
+        Assert.NotNull(Item(noteId).EditCommand);
+        Assert.Equal(1, source.VocabularyCalls);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(noteId));
+        Assert.True(vm.IsEditingTaskField);
+        Assert.Equal("Note", vm.FieldEditHeading);
+        Assert.Equal("String", vm.FieldEditTypeLabel);
+        Assert.True(vm.FieldEditUsesTextInput);
+        Assert.False(vm.FieldEditIsBool);
+        Assert.True(vm.CanSaveTaskField);
+        Assert.True(vm.CanClearTaskField);
+        Assert.Equal("old", vm.FieldEditDraft);
+        vm.FieldEditDraft = "  new value  ";
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+
+        var first = Assert.Single(source.FieldUpdates);
+        Assert.Equal(taskId, first.TaskId);
+        Assert.Equal(noteId, Assert.Single(first.Changes).FieldId);
+        Assert.Equal(["new value"], Assert.Single(first.Changes).Values);
+        Assert.Equal("v1", first.Version);
+        Assert.False(vm.IsEditingTaskField);
+        Assert.False(vm.IsTaskFieldSaving);
+        Assert.False(vm.HasTaskCardActionMessage);
+        Assert.Equal("new value", Item(noteId).Value);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(countId));
+        Assert.Equal("Integer", vm.FieldEditTypeLabel);
+        vm.FieldEditDraft = "abc";
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Single(source.FieldUpdates);
+        Assert.True(vm.IsEditingTaskField);
+        Assert.True(vm.HasTaskFieldValidationMessage);
+        Assert.Equal("Invalid value", vm.TaskFieldValidationMessage);
+        vm.FieldEditDraft = " 42 ";
+        Assert.False(vm.HasTaskFieldValidationMessage);
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Equal(2, source.FieldUpdates.Count);
+        Assert.Equal(["42"], source.FieldUpdates[1].Changes.Single().Values);
+        Assert.Equal("v2", source.FieldUpdates[1].Version);
+        Assert.Equal("42", Item(countId).Value);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(ratioId));
+        Assert.Equal("Decimal", vm.FieldEditTypeLabel);
+        Assert.Equal("1.5", vm.FieldEditDraft);
+        vm.FieldEditDraft = "2,5";
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Equal(["2.5"], source.FieldUpdates[2].Changes.Single().Values);
+        Assert.Equal("v3", source.FieldUpdates[2].Version);
+        Assert.Equal("2.5", Item(ratioId).Value);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(flagId));
+        Assert.True(vm.FieldEditIsBool);
+        Assert.False(vm.FieldEditUsesTextInput);
+        Assert.Equal("Yes/no", vm.FieldEditTypeLabel);
+        Assert.False(vm.FieldEditBoolDraft);
+        Assert.Equal("No", vm.FieldEditBoolDisplay);
+        vm.FieldEditBoolDraft = true;
+        Assert.Equal("Yes", vm.FieldEditBoolDisplay);
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Equal(["true"], source.FieldUpdates[3].Changes.Single().Values);
+        Assert.Equal("v4", source.FieldUpdates[3].Version);
+        Assert.Equal("Yes", Item(flagId).Value);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(dueId));
+        Assert.Equal("Date", vm.FieldEditTypeLabel);
+        Assert.Equal("yyyy-MM-dd", vm.FieldEditPlaceholder);
+        vm.FieldEditDraft = "2027-01-05";
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Equal(["2027-01-05"], source.FieldUpdates[4].Changes.Single().Values);
+        Assert.Equal("v5", source.FieldUpdates[4].Version);
+        Assert.Equal("2027-01-05", Item(dueId).Value);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(tagsId));
+        Assert.True(vm.FieldEditAcceptsReturn);
+        Assert.Equal("a\nb", vm.FieldEditDraft);
+        vm.FieldEditDraft = " x \n\n y ";
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Equal(["x", "y"], source.FieldUpdates[5].Changes.Single().Values);
+        Assert.Equal("v6", source.FieldUpdates[5].Version);
+        Assert.Equal("x, y", Item(tagsId).Value);
+        Assert.False(vm.IsTaskFieldSaving);
+    }
+
+    [Fact]
+    public async Task Field_editing_validates_required_and_clears_optional_field()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var requiredId = Guid.NewGuid();
+        var noteId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(requiredId, "Summary", "string", false, true, "type", ["keep"], ["keep"]),
+                new TaskerTaskFieldView(noteId, "Note", "string", false, false, "catalog", ["old"], ["old"]),
+            ],
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            OnUpdateFields = (id, changes, version) =>
+            {
+                var update = Assert.Single(changes);
+                currentDetails = currentDetails with
+                {
+                    Version = "v2",
+                    FieldViews = currentDetails.FieldViews
+                        .Select(field => field.FieldId == update.FieldId
+                            ? field with { Values = update.Values.ToArray(), Texts = update.Values.ToArray() }
+                            : field)
+                        .ToArray(),
+                };
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+
+        TaskCardFieldEditorItem Item(Guid id) => vm.TaskCardFieldEditors.Single(item => item.FieldId == id);
+
+        Assert.Equal("Summary *", Item(requiredId).Label);
+        vm.BeginTaskFieldEditCommand.Execute(Item(requiredId));
+        Assert.True(vm.IsEditingTaskField);
+        Assert.False(vm.CanClearTaskField);
+        vm.FieldEditDraft = "   ";
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Empty(source.FieldUpdates);
+        Assert.True(vm.HasTaskFieldValidationMessage);
+        Assert.Equal("Required", vm.TaskFieldValidationMessage);
+        Assert.True(vm.IsEditingTaskField);
+        vm.CancelTaskFieldEditCommand.Execute(null);
+        Assert.False(vm.IsEditingTaskField);
+        Assert.False(vm.HasTaskFieldValidationMessage);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(noteId));
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+        Assert.Empty(source.FieldUpdates);
+        Assert.False(vm.IsEditingTaskField);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(noteId));
+        Assert.True(vm.CanClearTaskField);
+        await vm.ClearTaskFieldCommand.ExecuteAsync(null);
+        var update = Assert.Single(source.FieldUpdates);
+        Assert.Equal(noteId, update.Changes.Single().FieldId);
+        Assert.Empty(update.Changes.Single().Values);
+        Assert.Equal("v1", update.Version);
+        Assert.False(vm.IsEditingTaskField);
+        Assert.Equal("not set", Item(noteId).Value);
+        Assert.True(Item(noteId).IsEmpty);
+        Assert.False(vm.HasTaskCardActionMessage);
+    }
+
+    [Fact]
+    public async Task Enum_field_editor_uses_vocabulary_values_and_saves_ids_and_multiple_selection()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var enumId = Guid.NewGuid();
+        var otherEnumId = Guid.NewGuid();
+        var highId = Guid.NewGuid();
+        var lowId = Guid.NewGuid();
+        var singleFieldId = Guid.NewGuid();
+        var multiFieldId = Guid.NewGuid();
+        var unknownFieldId = Guid.NewGuid();
+        var high = highId.ToString("D");
+        var low = lowId.ToString("D");
+        var vocabulary = new TaskerTaskVocabulary(
+            [],
+            [],
+            [new TaskerFieldEnum(enumId, "Priority", [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")])]);
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews =
+            [
+                new TaskerTaskFieldView(singleFieldId, "Priority", "enum", false, false, "catalog", [high], ["High"], enumId),
+                new TaskerTaskFieldView(multiFieldId, "Labels", "enum", true, false, "catalog", [high], ["High"], enumId),
+                new TaskerTaskFieldView(unknownFieldId, "Unknown", "enum", false, false, "catalog", ["x"], ["X"], otherEnumId),
+            ],
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateFields = (id, changes, version) =>
+            {
+                var update = Assert.Single(changes);
+                var values = update.Values.ToArray();
+                currentDetails = currentDetails with
+                {
+                    Version = "v" + (currentDetails.Version.TrimStart('v') == "1" ? "2" : "3"),
+                    FieldViews = currentDetails.FieldViews
+                        .Select(field => field.FieldId == update.FieldId
+                            ? field with
+                            {
+                                Values = values,
+                                Texts = values.Select(value => value == low ? "Low" : "High").ToArray(),
+                            }
+                            : field)
+                        .ToArray(),
+                };
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+
+        TaskCardFieldEditorItem Item(Guid id) => vm.TaskCardFieldEditors.Single(item => item.FieldId == id);
+
+        Assert.True(Item(singleFieldId).CanEdit);
+        Assert.True(Item(multiFieldId).CanEdit);
+        Assert.False(Item(unknownFieldId).CanEdit);
+        Assert.Null(Item(unknownFieldId).EditCommand);
+        Assert.Equal("X", Item(unknownFieldId).Value);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(singleFieldId));
+        Assert.True(vm.FieldEditIsSingleEnum);
+        Assert.False(vm.FieldEditIsMultipleEnum);
+        Assert.False(vm.FieldEditUsesTextInput);
+        Assert.Equal("List", vm.FieldEditTypeLabel);
+        Assert.Equal(3, vm.FieldEditEnumOptions.Count);
+        Assert.Equal("Clear", vm.FieldEditEnumOptions[0].Name);
+        Assert.Equal("High", vm.FieldEditSelectedEnumOption!.Name);
+        vm.FieldEditSelectedEnumOption = vm.FieldEditEnumOptions.Single(option => option.Value == low);
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+
+        var first = Assert.Single(source.FieldUpdates);
+        Assert.Equal([low], first.Changes.Single().Values);
+        Assert.Equal("v1", first.Version);
+        Assert.Equal("Low", Item(singleFieldId).Value);
+        Assert.False(vm.IsEditingTaskField);
+
+        vm.BeginTaskFieldEditCommand.Execute(Item(multiFieldId));
+        Assert.True(vm.FieldEditIsMultipleEnum);
+        Assert.False(vm.FieldEditIsSingleEnum);
+        Assert.Equal(2, vm.FieldEditEnumChoices.Count);
+        Assert.True(vm.FieldEditEnumChoices.Single(choice => choice.Value == high).IsSelected);
+        Assert.False(vm.FieldEditEnumChoices.Single(choice => choice.Value == low).IsSelected);
+        vm.FieldEditEnumChoices.Single(choice => choice.Value == low).IsSelected = true;
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, source.FieldUpdates.Count);
+        Assert.Equal([high, low], source.FieldUpdates[1].Changes.Single().Values);
+        Assert.Equal("v2", source.FieldUpdates[1].Version);
+        Assert.Equal("High, Low", Item(multiFieldId).Value);
+    }
+
+    [Fact]
+    public async Task Field_edit_error_keeps_editor_and_conflict_reloads_card()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var noteId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task") with
+        {
+            TypeId = typeId,
+            Version = "v1",
+            FieldViews = [new TaskerTaskFieldView(noteId, "Note", "string", false, false, "catalog", ["old"], ["old"])],
+        };
+        var conflict = false;
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            OnUpdateFields = (id, changes, version) =>
+            {
+                if (conflict)
+                {
+                    currentDetails = currentDetails with { Version = "v2" };
+                    throw new TaskerApiException("Task was changed by someone else", "entity.modified", 409);
+                }
+
+                throw new TaskerApiException("invalid value", "validation.invalid", 400);
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        vm.BeginTaskFieldEditCommand.Execute(vm.TaskCardFieldEditors.Single());
+        vm.FieldEditDraft = "bad";
+
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+
+        Assert.Single(source.FieldUpdates);
+        Assert.True(vm.IsEditingTaskField);
+        Assert.Equal("bad", vm.FieldEditDraft);
+        Assert.False(vm.IsTaskFieldSaving);
+        Assert.Contains("invalid value", vm.TaskCardActionMessage);
+        Assert.Equal(1, source.TaskDetailCalls);
+
+        conflict = true;
+        await vm.SaveTaskFieldCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, source.FieldUpdates.Count);
+        Assert.Equal(2, source.TaskDetailCalls);
+        Assert.False(vm.IsEditingTaskField);
+        Assert.Equal(string.Empty, vm.FieldEditDraft);
+        Assert.False(vm.IsTaskFieldSaving);
+        Assert.True(vm.IsTaskCardReady);
+        Assert.Equal("The task changed while you were editing", vm.TaskCardActionMessage);
+    }
+
+    [Fact]
+    public async Task Type_change_switches_directly_when_current_status_is_valid()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var doneId = Guid.NewGuid();
+        var reviewId = Guid.NewGuid();
+        var oldTypeId = Guid.NewGuid();
+        var newTypeId = Guid.NewGuid();
+        var setA = Guid.NewGuid();
+        var setB = Guid.NewGuid();
+        var snapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""), new TaskerStatusSummary(doneId, "Done", "#36B37E", ""), new TaskerStatusSummary(reviewId, "Review", "#E0A23B", "")],
+            [new TaskerStatusSetSummary(setA, "Set A", [todoId, doneId]), new TaskerStatusSetSummary(setB, "Set B", [todoId, reviewId])],
+            TaskSummary(taskId, todoId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, todoId, "Task") with
+        {
+            TypeId = oldTypeId,
+            Version = "v1",
+        };
+        var vocabulary = new TaskerTaskVocabulary(
+            [
+                new TaskerTaskTypeSummary(oldTypeId, "Task", setA, []),
+                new TaskerTaskTypeSummary(newTypeId, "Feature", setB, []),
+            ],
+            [],
+            []);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateType = (id, typeId, statusId, version) =>
+            {
+                currentDetails = currentDetails with
+                {
+                    TypeId = typeId,
+                    StatusId = statusId ?? currentDetails.StatusId,
+                    Version = "v2",
+                };
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+
+        Assert.Equal("Task", vm.TaskCardTypeName);
+        Assert.Equal(2, vm.TaskTypeOptions.Count);
+        Assert.True(vm.TaskTypeOptions.Single(option => option.Id == oldTypeId).IsCurrent);
+        Assert.True(vm.CanChangeTaskType);
+        Assert.Equal(["Todo", "Done"], vm.TaskStatusOptions.Select(option => option.Name));
+
+        await vm.ChangeTaskTypeCommand.ExecuteAsync(vm.TaskTypeOptions.Single(option => option.Id == newTypeId));
+
+        var update = Assert.Single(source.TypeUpdates);
+        Assert.Equal((taskId, newTypeId, "v1"), (update.TaskId, update.TypeId, update.Version));
+        Assert.Null(update.StatusId);
+        Assert.False(vm.HasPendingTaskTypeChange);
+        Assert.False(vm.IsTaskTypeUpdating);
+        Assert.False(vm.HasTaskCardActionMessage);
+        Assert.Equal("Feature", vm.TaskCardTypeName);
+        Assert.True(vm.TaskTypeOptions.Single(option => option.Id == newTypeId).IsCurrent);
+        Assert.Equal(["Todo", "Review"], vm.TaskStatusOptions.Select(option => option.Name));
+        Assert.Equal(newTypeId, vm.TaskTypeOptions.Single(option => option.IsCurrent).Id);
+    }
+
+    [Fact]
+    public async Task Type_change_requires_status_choice_when_current_status_is_not_in_new_set()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var reviewId = Guid.NewGuid();
+        var oldTypeId = Guid.NewGuid();
+        var newTypeId = Guid.NewGuid();
+        var setA = Guid.NewGuid();
+        var setB = Guid.NewGuid();
+        var snapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""), new TaskerStatusSummary(reviewId, "Review", "#E0A23B", "review")],
+            [new TaskerStatusSetSummary(setA, "Set A", [todoId]), new TaskerStatusSetSummary(setB, "Set B", [reviewId])],
+            TaskSummary(taskId, todoId));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, todoId, "Task") with
+        {
+            TypeId = oldTypeId,
+            Version = "v1",
+        };
+        var vocabulary = new TaskerTaskVocabulary(
+            [
+                new TaskerTaskTypeSummary(oldTypeId, "Task", setA, []),
+                new TaskerTaskTypeSummary(newTypeId, "Feature", setB, []),
+            ],
+            [],
+            []);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+            OnUpdateType = (id, typeId, statusId, version) =>
+            {
+                currentDetails = currentDetails with
+                {
+                    TypeId = typeId,
+                    StatusId = statusId ?? currentDetails.StatusId,
+                    Version = "v2",
+                };
+                return currentDetails;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        var newType = vm.TaskTypeOptions.Single(option => option.Id == newTypeId);
+
+        await vm.ChangeTaskTypeCommand.ExecuteAsync(newType);
+
+        Assert.Empty(source.TypeUpdates);
+        Assert.True(vm.HasPendingTaskTypeChange);
+        Assert.Equal("Type “Feature”: choose a status", vm.TaskTypeChangeTitle);
+        Assert.Equal("The current status is not in this type's status set.", vm.TaskTypeChangeHint);
+        var choice = Assert.Single(vm.TaskTypeStatusChoices);
+        Assert.Equal(reviewId, choice.Id);
+        Assert.Equal("Review", choice.Name);
+        Assert.NotNull(choice.ChooseCommand);
+        vm.CancelTaskTypeChangeCommand.Execute(null);
+        Assert.False(vm.HasPendingTaskTypeChange);
+        Assert.Empty(vm.TaskTypeStatusChoices);
+
+        await vm.ChangeTaskTypeCommand.ExecuteAsync(newType);
+        await vm.ChooseTaskTypeStatusCommand.ExecuteAsync(vm.TaskTypeStatusChoices.Single());
+
+        var update = Assert.Single(source.TypeUpdates);
+        Assert.Equal((taskId, newTypeId, reviewId, "v1"), (update.TaskId, update.TypeId, update.StatusId!.Value, update.Version));
+        Assert.False(vm.HasPendingTaskTypeChange);
+        Assert.Empty(vm.TaskTypeStatusChoices);
+        Assert.Equal("Feature", vm.TaskCardTypeName);
+        Assert.Equal("Review", vm.TaskCardStatusName);
+        Assert.Equal([reviewId], vm.TaskStatusOptions.Select(option => option.Id));
+        Assert.False(vm.CanChangeTaskStatus);
+        Assert.False(vm.IsTaskTypeUpdating);
+    }
+
+    [Fact]
+    public async Task Deleting_task_confirms_closes_card_and_refreshes_removed_task()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var snapshot = SnapshotFor(
+            projectId,
+            TaskSummary(firstId, statusId, "Task A"),
+            TaskSummary(secondId, statusId, "Task B"));
+        var details = SimpleTaskDetails(firstId, projectId, statusId, "Task A");
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(id == firstId ? details : null),
+            OnDeleteTask = (id, version) =>
+            {
+                snapshot = SnapshotFor(projectId, TaskSummary(secondId, statusId, "Task B"));
+                return Task.CompletedTask;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.TaskId == firstId));
+
+        vm.RequestTaskDeleteCommand.Execute(null);
+        Assert.True(vm.IsTaskDeleteConfirmVisible);
+        Assert.StartsWith("Delete ", vm.TaskDeleteTitle);
+        Assert.Contains("#" + firstId.ToString("N")[..8], vm.TaskDeleteTitle);
+        Assert.Equal("Task “Task A” and its links will be deleted permanently.", vm.TaskDeleteMessage);
+        Assert.Empty(source.TaskDeletes);
+        Assert.True(vm.CanConfirmTaskDelete);
+        vm.CancelTaskDeleteCommand.Execute(null);
+        Assert.False(vm.IsTaskDeleteConfirmVisible);
+
+        vm.RequestTaskDeleteCommand.Execute(null);
+        await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
+
+        var delete = Assert.Single(source.TaskDeletes);
+        Assert.Equal((firstId, "v1"), delete);
+        Assert.False(vm.IsTaskCardOpen);
+        Assert.False(vm.IsTaskCardVisible);
+        Assert.False(vm.IsTaskDeleteConfirmVisible);
+        Assert.False(vm.IsTaskDeleting);
+        Assert.Equal(secondId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+        Assert.True(vm.IsTaskListVisible);
+        Assert.Equal("1", vm.TaskCountText);
+        Assert.False(vm.HasTaskCardActionMessage);
+    }
+
+    [Fact]
+    public async Task Delete_task_error_and_conflict_keep_card_and_conflict_reloads_it()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Task A"));
+        var currentDetails = SimpleTaskDetails(taskId, projectId, statusId, "Task A");
+        var conflict = false;
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(currentDetails),
+            OnDeleteTask = (id, version) =>
+            {
+                if (conflict)
+                {
+                    currentDetails = currentDetails with { Version = "v2" };
+                    throw new TaskerApiException("Task was changed by someone else", "entity.modified", 409);
+                }
+
+                throw new TaskerApiException("cannot delete", "validation.invalid", 400);
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        vm.RequestTaskDeleteCommand.Execute(null);
+
+        await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
+
+        Assert.Single(source.TaskDeletes);
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.True(vm.IsTaskCardReady);
+        Assert.False(vm.IsTaskDeleting);
+        Assert.Contains("cannot delete", vm.TaskCardActionMessage);
+        Assert.True(vm.IsTaskDeleteConfirmVisible);
+
+        conflict = true;
+        await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, source.TaskDeletes.Count);
+        Assert.Equal(2, source.TaskDetailCalls);
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.True(vm.IsTaskCardReady);
+        Assert.False(vm.IsTaskDeleting);
+        Assert.False(vm.IsTaskDeleteConfirmVisible);
+        Assert.Equal("The task changed while you were editing", vm.TaskCardActionMessage);
+    }
+
+    [Fact]
+    public async Task Delete_task_not_found_closes_card_and_refreshes_list()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Gone task"));
+        var details = SimpleTaskDetails(taskId, projectId, statusId, "Gone task");
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(details),
+            OnDeleteTask = (id, version) =>
+            {
+                snapshot = SnapshotFor(projectId);
+                throw new TaskerApiException("Task not found", "entity.notFound", 404);
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        vm.RequestTaskDeleteCommand.Execute(null);
+
+        await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
+
+        Assert.Single(source.TaskDeletes);
+        Assert.False(vm.IsTaskCardOpen);
+        Assert.False(vm.IsTaskCardVisible);
+        Assert.Empty(vm.TaskListRows);
+        Assert.False(vm.IsTaskDeleting);
+        Assert.False(vm.IsTaskDeleteConfirmVisible);
+    }
+
     [Theory]
     [InlineData(new[] { "--workspace", @"C:\work\TaskerNew\.tasker" }, "TaskerNew", false)]
     [InlineData(new[] { "--smoke-test" }, null, true)]
@@ -1356,6 +2004,32 @@ public sealed class MainWindowViewModelTests : IDisposable
             taskList);
     }
 
+    private static TaskerWorkspaceSnapshot SnapshotWithStatuses(
+        Guid projectId,
+        IReadOnlyList<TaskerStatusSummary> statuses,
+        IReadOnlyList<TaskerStatusSetSummary> statusSets,
+        params TaskerTaskSummary[] tasks)
+    {
+        var taskList = new TaskerTaskListData(statuses, statusSets, [], tasks);
+        return new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(
+                projectId,
+                "Tasker",
+                "v1",
+                new TaskerProjectStats(tasks.Length, 0, statuses.Count, statusSets.Count, 1, 0, 6),
+                []),
+            null,
+            taskList);
+    }
+
     private static TaskerTaskComment Comment(
         Guid taskId,
         Guid id,
@@ -1411,6 +2085,14 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public Func<string, Guid, Guid, Guid, string, CancellationToken, Task>? OnDeleteComment { get; set; }
 
+        public Func<string, Guid, CancellationToken, Task<TaskerTaskVocabulary?>>? TaskVocabularyAsync { get; set; }
+
+        public Func<Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails>? OnUpdateFields { get; set; }
+
+        public Func<Guid, Guid, Guid?, string, TaskerTaskDetails>? OnUpdateType { get; set; }
+
+        public Func<Guid, string, Task>? OnDeleteTask { get; set; }
+
         public List<(Guid TaskId, Guid StatusId, string Version)> StatusUpdates { get; } = [];
 
         public List<(Guid TaskId, string Title, string Description, string Version)> ContentUpdates { get; } = [];
@@ -1423,7 +2105,15 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public List<(Guid TaskId, Guid CommentId, string Version)> CommentDeletes { get; } = [];
 
+        public List<(Guid TaskId, IReadOnlyList<TaskerTaskFieldChange> Changes, string Version)> FieldUpdates { get; } = [];
+
+        public List<(Guid TaskId, Guid TypeId, Guid? StatusId, string Version)> TypeUpdates { get; } = [];
+
+        public List<(Guid TaskId, string Version)> TaskDeletes { get; } = [];
+
         public int CommentLoadCalls { get; private set; }
+
+        public int VocabularyCalls { get; private set; }
 
         public List<Guid> TaskDetailIds { get; } = [];
 
@@ -1542,6 +2232,55 @@ public sealed class MainWindowViewModelTests : IDisposable
             CommentDeletes.Add((taskId, commentId, version));
             var handler = OnDeleteComment ?? throw new TaskerApiException("No delete comment handler");
             return handler(workspaceKey, projectId, taskId, commentId, version, cancellationToken);
+        }
+
+        public Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            VocabularyCalls++;
+            return TaskVocabularyAsync?.Invoke(workspaceKey, projectId, cancellationToken) ??
+                Task.FromResult<TaskerTaskVocabulary?>(null);
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            IReadOnlyList<TaskerTaskFieldChange> changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            FieldUpdates.Add((taskId, changes, version));
+            var handler = OnUpdateFields ?? throw new TaskerApiException("No field update handler");
+            return Task.FromResult(handler(taskId, changes, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid typeId,
+            Guid? statusId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            TypeUpdates.Add((taskId, typeId, statusId, version));
+            var handler = OnUpdateType ?? throw new TaskerApiException("No type update handler");
+            return Task.FromResult(handler(taskId, typeId, statusId, version));
+        }
+
+        public Task DeleteTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            TaskDeletes.Add((taskId, version));
+            var handler = OnDeleteTask ?? throw new TaskerApiException("No task delete handler");
+            return handler(taskId, version);
         }
 
         public ValueTask DisposeAsync()

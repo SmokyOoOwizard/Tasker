@@ -47,6 +47,35 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         string version,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        IReadOnlyList<TaskerTaskFieldChange> changes,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid typeId,
+        Guid? statusId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
         string workspaceKey,
         Guid projectId,

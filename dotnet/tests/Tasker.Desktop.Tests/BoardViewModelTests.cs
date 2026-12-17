@@ -596,6 +596,47 @@ public sealed class BoardViewModelTests : IDisposable
             return Task.FromResult<TaskerTaskSummary?>(null);
         }
 
+        public Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<TaskerTaskVocabulary?>(null);
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            IReadOnlyList<TaskerTaskFieldChange> changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            throw new TaskerApiException("No fields update handler");
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid typeId,
+            Guid? statusId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            throw new TaskerApiException("No type update handler");
+        }
+
+        public Task DeleteTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            throw new TaskerApiException("No task delete handler");
+        }
+
         public Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
             string workspaceKey,
             Guid projectId,

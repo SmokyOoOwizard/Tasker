@@ -76,6 +76,28 @@ public partial class MainWindowViewModel : ObservableObject
     private string _boardCardsCountText = string.Empty;
     private string _boardError = string.Empty;
     private BoardPhase _boardPhase = BoardPhase.Idle;
+    private TaskerTaskVocabulary? _taskVocabulary;
+    private IReadOnlyList<TaskCardFieldEditorItem> _taskCardFieldEditors = [];
+    private IReadOnlyList<TaskTypeOption> _taskTypeOptions = [];
+    private IReadOnlyList<TaskTypeStatusChoice> _taskTypeStatusChoices = [];
+    private string _taskCardTypeName = string.Empty;
+    private Guid? _pendingTaskTypeId;
+    private bool _isTaskTypeUpdating;
+    private Guid? _editingFieldId;
+    private string _fieldEditDraft = string.Empty;
+    private bool _fieldEditBoolDraft;
+    private bool _fieldEditIsBool;
+    private bool _fieldEditUsesTextInput;
+    private bool _fieldEditIsSingleEnum;
+    private bool _fieldEditIsMultipleEnum;
+    private bool _fieldEditAcceptsReturn;
+    private IReadOnlyList<TaskFieldEditEnumOption> _fieldEditEnumOptions = [];
+    private IReadOnlyList<TaskFieldEnumChoice> _fieldEditEnumChoices = [];
+    private TaskFieldEditEnumOption? _fieldEditSelectedEnumOption;
+    private string _taskFieldValidationMessage = string.Empty;
+    private bool _isTaskFieldSaving;
+    private bool _isConfirmingTaskDelete;
+    private bool _isTaskDeleting;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -178,6 +200,57 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(NewCommentDraft),
         nameof(CommentReplyDraft),
         nameof(CommentEditDraft),
+        nameof(TaskCardFieldEditors),
+        nameof(HasTaskCardFieldEditors),
+        nameof(TaskCardTypeTitle),
+        nameof(TaskCardTypeName),
+        nameof(TaskTypeOptions),
+        nameof(CanChangeTaskType),
+        nameof(IsTaskTypeUpdating),
+        nameof(HasPendingTaskTypeChange),
+        nameof(TaskTypeChangeTitle),
+        nameof(TaskTypeChangeHint),
+        nameof(TaskTypeStatusChoices),
+        nameof(TaskTypeCancelLabel),
+        nameof(IsEditingTaskField),
+        nameof(FieldEditHeading),
+        nameof(FieldEditTypeLabel),
+        nameof(FieldEditPlaceholder),
+        nameof(FieldEditIsBool),
+        nameof(FieldEditIsSingleEnum),
+        nameof(FieldEditIsMultipleEnum),
+        nameof(FieldEditUsesTextInput),
+        nameof(FieldEditAcceptsReturn),
+        nameof(FieldEditDraft),
+        nameof(FieldEditBoolDraft),
+        nameof(FieldEditBoolDisplay),
+        nameof(FieldEditEnumOptions),
+        nameof(FieldEditSelectedEnumOption),
+        nameof(FieldEditEnumChoices),
+        nameof(TaskFieldValidationMessage),
+        nameof(HasTaskFieldValidationMessage),
+        nameof(IsTaskFieldSaving),
+        nameof(CanEditTaskFieldValue),
+        nameof(CanSaveTaskField),
+        nameof(CanClearTaskField),
+        nameof(CanCancelTaskFieldEdit),
+        nameof(TaskFieldSaveLabel),
+        nameof(TaskFieldClearLabel),
+        nameof(TaskFieldCancelLabel),
+        nameof(TaskDetailYesLabel),
+        nameof(TaskDetailNoLabel),
+        nameof(IsTaskDeleting),
+        nameof(IsTaskDeleteConfirmVisible),
+        nameof(CanStartTaskDelete),
+        nameof(CanConfirmTaskDelete),
+        nameof(CanCancelTaskDelete),
+        nameof(TaskCardActionsTitle),
+        nameof(TaskDeleteActionLabel),
+        nameof(TaskDeleteConfirmLabel),
+        nameof(TaskDeleteCancelLabel),
+        nameof(TaskDeleteTitle),
+        nameof(TaskDeleteMessage),
+        nameof(TaskDeleteBusyText),
     ];
 
     private static readonly string[] BoardPropertyNames =
@@ -335,6 +408,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool CanChangeTaskStatus =>
         IsTaskCardReady && !_isTaskStatusUpdating && !IsEditingTaskCard && !_isTaskContentSaving &&
+        !_isTaskFieldSaving && !_isTaskTypeUpdating && !_isTaskDeleting &&
         _taskDetailSource is not null && _taskStatusOptions.Count > 1;
 
     public string TaskCardActionMessage => _taskCardActionMessage;
@@ -603,6 +677,210 @@ public partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(CanSubmitCommentEdit));
         }
     }
+
+    public IReadOnlyList<TaskCardFieldEditorItem> TaskCardFieldEditors => _taskCardFieldEditors;
+
+    public bool HasTaskCardFieldEditors => _taskCardFieldEditors.Count > 0;
+
+    public string TaskCardTypeTitle => T(L10nKeys.TaskDetailType);
+
+    public string TaskCardTypeName =>
+        string.IsNullOrWhiteSpace(_taskCardTypeName) ? "—" : _taskCardTypeName;
+
+    public IReadOnlyList<TaskTypeOption> TaskTypeOptions => _taskTypeOptions;
+
+    public bool CanChangeTaskType =>
+        IsTaskCardReady && !IsTaskCardMutating && _taskDetailSource is not null && _taskTypeOptions.Count > 1;
+
+    public bool IsTaskTypeUpdating => _isTaskTypeUpdating;
+
+    public bool HasPendingTaskTypeChange => IsTaskCardReady && _pendingTaskTypeId is not null;
+
+    public string TaskTypeChangeTitle
+    {
+        get
+        {
+            if (_pendingTaskTypeId is not Guid typeId)
+            {
+                return string.Empty;
+            }
+
+            var name = _taskVocabulary?.TaskTypes.FirstOrDefault(type => type.Id == typeId)?.Name
+                       ?? _taskTypeOptions.FirstOrDefault(type => type.Id == typeId)?.Name
+                       ?? string.Empty;
+            return string.Format(T(L10nKeys.TaskDetailTypeChange), name);
+        }
+    }
+
+    public string TaskTypeChangeHint => T(L10nKeys.TaskDetailTypeChangeHint);
+
+    public IReadOnlyList<TaskTypeStatusChoice> TaskTypeStatusChoices => _taskTypeStatusChoices;
+
+    public string TaskTypeCancelLabel => T(L10nKeys.CommonCancel);
+
+    private TaskerTaskFieldView? EditingTaskField =>
+        _editingFieldId is Guid fieldId
+            ? _selectedTask?.FieldViews.FirstOrDefault(candidate => candidate.FieldId == fieldId)
+            : null;
+
+    public bool IsEditingTaskField => IsTaskCardReady && EditingTaskField is not null;
+
+    public string FieldEditHeading
+    {
+        get
+        {
+            var taskField = EditingTaskField;
+            return taskField is null
+                ? string.Empty
+                : taskField.Required ? taskField.Name + " *" : taskField.Name;
+        }
+    }
+
+    public string FieldEditTypeLabel
+    {
+        get
+        {
+            var taskField = EditingTaskField;
+            if (taskField is null)
+            {
+                return string.Empty;
+            }
+
+            var key = taskField.Type switch
+            {
+                "string" => L10nKeys.TaskDetailTypeString,
+                "int" => L10nKeys.TaskDetailTypeInt,
+                "float" => L10nKeys.TaskDetailTypeFloat,
+                "bool" => L10nKeys.TaskDetailTypeBool,
+                "date" => L10nKeys.TaskDetailTypeDate,
+                "enum" => L10nKeys.TaskDetailTypeEnum,
+                _ => string.Empty,
+            };
+            var label = key.Length == 0 ? taskField.Type : T(key);
+            return taskField.Multiple ? $"{label} · {T(L10nKeys.TaskDetailMultiple)}" : label;
+        }
+    }
+
+    public string FieldEditPlaceholder =>
+        EditingTaskField?.Type == "date" ? "yyyy-MM-dd" : T(L10nKeys.TaskDetailValue);
+
+    public bool FieldEditIsBool => _fieldEditIsBool;
+
+    public bool FieldEditIsSingleEnum => _fieldEditIsSingleEnum;
+
+    public bool FieldEditIsMultipleEnum => _fieldEditIsMultipleEnum;
+
+    public bool FieldEditUsesTextInput => _fieldEditUsesTextInput;
+
+    public bool FieldEditAcceptsReturn => _fieldEditAcceptsReturn;
+
+    public string FieldEditDraft
+    {
+        get => _fieldEditDraft;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (!SetProperty(ref _fieldEditDraft, text))
+            {
+                return;
+            }
+
+            ClearTaskFieldValidation();
+        }
+    }
+
+    public bool FieldEditBoolDraft
+    {
+        get => _fieldEditBoolDraft;
+        set
+        {
+            if (!SetProperty(ref _fieldEditBoolDraft, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(FieldEditBoolDisplay));
+            ClearTaskFieldValidation();
+        }
+    }
+
+    public string FieldEditBoolDisplay =>
+        _fieldEditBoolDraft ? T(L10nKeys.TaskDetailYes) : T(L10nKeys.TaskDetailNo);
+
+    public IReadOnlyList<TaskFieldEditEnumOption> FieldEditEnumOptions => _fieldEditEnumOptions;
+
+    public TaskFieldEditEnumOption? FieldEditSelectedEnumOption
+    {
+        get => _fieldEditSelectedEnumOption;
+        set
+        {
+            if (!SetProperty(ref _fieldEditSelectedEnumOption, value))
+            {
+                return;
+            }
+
+            ClearTaskFieldValidation();
+        }
+    }
+
+    public IReadOnlyList<TaskFieldEnumChoice> FieldEditEnumChoices => _fieldEditEnumChoices;
+
+    public string TaskFieldValidationMessage => _taskFieldValidationMessage;
+
+    public bool HasTaskFieldValidationMessage => _taskFieldValidationMessage.Length > 0;
+
+    public bool IsTaskFieldSaving => _isTaskFieldSaving;
+
+    public bool CanEditTaskFieldValue => IsEditingTaskField && !_isTaskFieldSaving;
+
+    public bool CanSaveTaskField => IsEditingTaskField && !_isTaskFieldSaving;
+
+    public bool CanClearTaskField =>
+        IsEditingTaskField && !_isTaskFieldSaving && EditingTaskField is { Required: false };
+
+    public bool CanCancelTaskFieldEdit => IsEditingTaskField && !_isTaskFieldSaving;
+
+    public string TaskFieldSaveLabel => T(L10nKeys.CommonSave);
+
+    public string TaskFieldClearLabel => T(L10nKeys.TaskDetailClear);
+
+    public string TaskFieldCancelLabel => T(L10nKeys.CommonCancel);
+
+    public string TaskDetailYesLabel => T(L10nKeys.TaskDetailYes);
+
+    public string TaskDetailNoLabel => T(L10nKeys.TaskDetailNo);
+
+    public bool IsTaskDeleting => _isTaskDeleting;
+
+    public bool IsTaskDeleteConfirmVisible => IsTaskCardReady && _isConfirmingTaskDelete;
+
+    public bool CanStartTaskDelete =>
+        IsTaskCardReady && !IsTaskCardMutating && !_isConfirmingTaskDelete && _taskDetailSource is not null;
+
+    public bool CanConfirmTaskDelete =>
+        IsTaskDeleteConfirmVisible && !_isTaskDeleting && !_isTaskFieldSaving && !_isTaskTypeUpdating &&
+        !_isTaskStatusUpdating && !_isTaskContentSaving;
+
+    public bool CanCancelTaskDelete => IsTaskDeleteConfirmVisible && !_isTaskDeleting;
+
+    public string TaskCardActionsTitle => T(L10nKeys.TaskDetailActions);
+
+    public string TaskDeleteActionLabel => T(L10nKeys.TaskDetailDeleteAction);
+
+    public string TaskDeleteConfirmLabel => T(L10nKeys.TaskDetailDelete);
+
+    public string TaskDeleteCancelLabel => T(L10nKeys.CommonCancel);
+
+    public string TaskDeleteTitle => string.Format(
+        T(L10nKeys.TaskDetailDeleteTitle),
+        string.IsNullOrWhiteSpace(TaskCardReference) ? TaskCardTitle : TaskCardReference);
+
+    public string TaskDeleteMessage => string.Format(T(L10nKeys.TaskDetailDeleteMessage), TaskCardTitle);
+
+    public string TaskDeleteBusyText => T(L10nKeys.TaskListLoading);
+
+    private bool IsTaskCardMutating =>
+        _isTaskStatusUpdating || _isTaskContentSaving || _isTaskFieldSaving || _isTaskTypeUpdating || _isTaskDeleting;
 
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
@@ -993,7 +1271,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task ChangeTaskStatusAsync(TaskStatusOption? option)
     {
-        if (option is null || option.IsCurrent || _isTaskStatusUpdating)
+        if (option is null || option.IsCurrent || IsTaskCardMutating)
         {
             return;
         }
@@ -1611,6 +1889,270 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         await LoadTaskCommentsForCardAsync(workspaceKey, projectId, taskId);
+    }
+
+    [RelayCommand]
+    private void BeginTaskFieldEdit(TaskCardFieldEditorItem? item)
+    {
+        if (item is null || !IsTaskCardReady || IsTaskCardMutating || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var field = details.FieldViews.FirstOrDefault(candidate => candidate.FieldId == item.FieldId);
+        if (field is null || !CanEditTaskField(field))
+        {
+            return;
+        }
+
+        _pendingTaskTypeId = null;
+        _taskTypeStatusChoices = [];
+        _isConfirmingTaskDelete = false;
+        _editingFieldId = field.FieldId;
+        InitializeTaskFieldEditor(field);
+        _taskFieldValidationMessage = string.Empty;
+        _taskCardActionMessage = string.Empty;
+        RebuildTaskCardVocabularyState();
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelTaskFieldEdit()
+    {
+        if (_isTaskFieldSaving)
+        {
+            return;
+        }
+
+        ClearTaskFieldEditState();
+        RebuildTaskCardVocabularyState();
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task SaveTaskFieldAsync()
+    {
+        if (!IsTaskCardReady || _isTaskFieldSaving || EditingTaskField is not { } field)
+        {
+            return;
+        }
+
+        if (!TryBuildTaskFieldValues(field, out var values, out var validation))
+        {
+            _taskFieldValidationMessage = validation;
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        _taskFieldValidationMessage = string.Empty;
+        if (FieldValuesEqual(field, values))
+        {
+            ClearTaskFieldEditState();
+            RebuildTaskCardVocabularyState();
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        await PersistTaskFieldValuesAsync(field, values);
+    }
+
+    [RelayCommand]
+    private async Task ClearTaskFieldAsync()
+    {
+        if (!IsTaskCardReady || _isTaskFieldSaving || EditingTaskField is not { } field || field.Required)
+        {
+            return;
+        }
+
+        if (field.Values.Length == 0)
+        {
+            ClearTaskFieldEditState();
+            RebuildTaskCardVocabularyState();
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        await PersistTaskFieldValuesAsync(field, []);
+    }
+
+    [RelayCommand]
+    private async Task ChangeTaskTypeAsync(TaskTypeOption? option)
+    {
+        if (option is null || option.IsCurrent || !IsTaskCardReady || IsTaskCardMutating ||
+            _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        if (_taskVocabulary?.TaskTypes.FirstOrDefault(type => type.Id == option.Id) is not { } target)
+        {
+            return;
+        }
+
+        var allowedStatuses = StatusesForType(target.Id);
+        if (allowedStatuses.Any(status => status.Id == details.StatusId))
+        {
+            _pendingTaskTypeId = null;
+            _taskTypeStatusChoices = [];
+            await ApplyTaskTypeChangeAsync(target.Id, null);
+            return;
+        }
+
+        if (allowedStatuses.Length == 0)
+        {
+            _taskCardActionMessage = string.Format(
+                T(L10nKeys.TaskDetailFailed),
+                "No statuses are available for the selected task type");
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        _pendingTaskTypeId = target.Id;
+        _taskTypeStatusChoices = allowedStatuses
+            .Select((status, index) => new TaskTypeStatusChoice(
+                status.Id,
+                status.Name,
+                status.Color,
+                ResolveStatusGlyph(status, index, allowedStatuses.Length),
+                ChooseTaskTypeStatusCommand))
+            .ToArray();
+        ClearTaskFieldEditState();
+        _isConfirmingTaskDelete = false;
+        _taskCardActionMessage = string.Empty;
+        _taskFieldValidationMessage = string.Empty;
+        RebuildTaskCardVocabularyState();
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task ChooseTaskTypeStatusAsync(TaskTypeStatusChoice? choice)
+    {
+        if (choice is null || _pendingTaskTypeId is not Guid typeId || !IsTaskCardReady || IsTaskCardMutating)
+        {
+            return;
+        }
+
+        await ApplyTaskTypeChangeAsync(typeId, choice.Id);
+    }
+
+    [RelayCommand]
+    private void CancelTaskTypeChange()
+    {
+        if (_isTaskTypeUpdating)
+        {
+            return;
+        }
+
+        _pendingTaskTypeId = null;
+        _taskTypeStatusChoices = [];
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void RequestTaskDelete()
+    {
+        if (!CanStartTaskDelete)
+        {
+            return;
+        }
+
+        _pendingTaskTypeId = null;
+        _taskTypeStatusChoices = [];
+        _isConfirmingTaskDelete = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelTaskDelete()
+    {
+        if (_isTaskDeleting)
+        {
+            return;
+        }
+
+        _isConfirmingTaskDelete = false;
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task ConfirmTaskDeleteAsync()
+    {
+        if (!CanConfirmTaskDelete || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId ||
+            _taskDetailSource is not { } source)
+        {
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskDeleting = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            await source.DeleteTaskAsync(workspaceKey, projectId, taskId, details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            CloseTaskInternal();
+            await RefreshNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await LoadTaskCardAsync(taskId);
+            if (_selectedTaskId == taskId)
+            {
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+                NotifyTaskCardChanged();
+            }
+        }
+        catch (TaskerApiException exception) when (
+            exception.StatusCode == 404 || exception.Code == "entity.notFound")
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            // The task is already gone: close the card and re-read the list.
+            CloseTaskInternal();
+            await RefreshNowAsync();
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            if (_selectedTaskId == taskId)
+            {
+                _isTaskDeleting = false;
+                NotifyTaskCardChanged();
+            }
+        }
     }
 
     [RelayCommand]
@@ -2328,8 +2870,9 @@ public partial class MainWindowViewModel : ObservableObject
             else
             {
                 PopulateTaskCard(detail);
-                // The card is usable while its comments load; the section shows its own loading state.
+                // The card is usable while its vocabulary and comments load; those sections update in place.
                 _taskCardLoading = false;
+                await LoadTaskVocabularyForCardAsync(workspaceKey, projectId, taskId, cts.Token);
                 await LoadTaskCommentsForCardAsync(workspaceKey, projectId, taskId);
             }
         }
@@ -2373,34 +2916,10 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         _taskCardReference = FormatReference(detail.SeriesNumbers, detail.Id, prefixes);
-        var statuses = data is null ? [] : OrderStatuses(data);
-        var statusIndex = Array.FindIndex(statuses, status => status.Id == detail.StatusId);
-        if (statusIndex >= 0)
-        {
-            var status = statuses[statusIndex];
-            _taskCardStatusName = status.Name;
-            _taskCardStatusColorHex = status.Color;
-            _taskCardStatusGlyph = ResolveStatusGlyph(status, statusIndex, statuses.Length);
-        }
-        else
-        {
-            _taskCardStatusName = string.Empty;
-            _taskCardStatusColorHex = "#8B8F99";
-            _taskCardStatusGlyph = TaskStatusGlyph.Named("dashed");
-        }
-
         _taskCardSeries = detail.SeriesNumbers
             .Select(number => prefixes.TryGetValue(number.SeriesId, out var prefix)
                 ? $"{prefix}-{number.Number}"
                 : $"?-{number.Number}")
-            .ToArray();
-        _taskStatusOptions = statuses
-            .Select((status, index) => new TaskStatusOption(
-                status.Id,
-                status.Name,
-                status.Color,
-                ResolveStatusGlyph(status, index, statuses.Length),
-                status.Id == detail.StatusId))
             .ToArray();
         _taskCardFields = detail.FieldViews
             .Select(field => new TaskCardFieldItem(
@@ -2419,6 +2938,7 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardUpdatedText = FormatDateTime(detail.UpdatedAt, CurrentLanguage);
         _taskTitleDraft = detail.Title;
         _taskDescriptionDraft = detail.Description ?? string.Empty;
+        RebuildTaskCardVocabularyState();
         RebuildCommentItems();
     }
 
@@ -2466,6 +2986,17 @@ public partial class MainWindowViewModel : ObservableObject
         _taskStatusOptions = [];
         _taskTitleDraft = string.Empty;
         _taskDescriptionDraft = string.Empty;
+        _taskVocabulary = null;
+        _taskCardFieldEditors = [];
+        _taskTypeOptions = [];
+        _taskTypeStatusChoices = [];
+        _taskCardTypeName = string.Empty;
+        _pendingTaskTypeId = null;
+        _isTaskTypeUpdating = false;
+        ClearTaskFieldEditState();
+        _isTaskFieldSaving = false;
+        _isConfirmingTaskDelete = false;
+        _isTaskDeleting = false;
         ResetTaskComments();
     }
 
@@ -2813,6 +3344,664 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         return sameYear ? local.ToString("MMM d, h:mm tt", culture) : local.ToString("MMM d, yyyy, h:mm tt", culture);
+    }
+
+    private async Task LoadTaskVocabularyForCardAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken cancellationToken)
+    {
+        if (_taskDetailSource is null || _selectedTaskId != taskId)
+        {
+            return;
+        }
+
+        try
+        {
+            var vocabulary = await _taskDetailSource.GetTaskVocabularyAsync(workspaceKey, projectId, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || _selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskVocabulary = vocabulary ?? TaskerTaskVocabulary.Empty;
+            RebuildTaskCardVocabularyState();
+            NotifyTaskCardChanged();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            if (!cancellationToken.IsCancellationRequested && _selectedTaskId == taskId)
+            {
+                // Simple field types stay editable; enum fields and the type menu remain read-only without the vocabulary.
+                _taskVocabulary = null;
+                RebuildTaskCardVocabularyState();
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    private TaskerStatusSummary[] StatusesForType(Guid typeId)
+    {
+        var data = _snapshot?.TaskList;
+        if (data is null)
+        {
+            return [];
+        }
+
+        var ordered = OrderStatuses(data);
+        var type = _taskVocabulary?.TaskTypes.FirstOrDefault(item => item.Id == typeId);
+        if (type is null)
+        {
+            return ordered;
+        }
+
+        var statusSet = data.StatusSets.FirstOrDefault(item => item.Id == type.StatusSetId);
+        if (statusSet is null)
+        {
+            return ordered;
+        }
+
+        var allowed = statusSet.StatusIds
+            .Select(id => ordered.FirstOrDefault(status => status.Id == id))
+            .Where(status => status is not null)
+            .Cast<TaskerStatusSummary>()
+            .ToArray();
+        return allowed.Length > 0 ? allowed : ordered;
+    }
+
+    private void RebuildTaskCardVocabularyState()
+    {
+        var detail = _selectedTask;
+        if (detail is null)
+        {
+            _taskStatusOptions = [];
+            _taskTypeOptions = [];
+            _taskCardTypeName = string.Empty;
+            _taskCardFieldEditors = [];
+            return;
+        }
+
+        var data = _snapshot?.TaskList;
+        var allStatuses = data is null ? [] : OrderStatuses(data);
+        var statuses = StatusesForType(detail.TypeId);
+        _taskStatusOptions = statuses
+            .Select((status, index) => new TaskStatusOption(
+                status.Id,
+                status.Name,
+                status.Color,
+                ResolveStatusGlyph(status, index, statuses.Length),
+                status.Id == detail.StatusId))
+            .ToArray();
+        var statusIndex = Array.FindIndex(statuses, status => status.Id == detail.StatusId);
+        if (statusIndex >= 0)
+        {
+            var status = statuses[statusIndex];
+            _taskCardStatusName = status.Name;
+            _taskCardStatusColorHex = status.Color;
+            _taskCardStatusGlyph = ResolveStatusGlyph(status, statusIndex, statuses.Length);
+        }
+        else
+        {
+            var fallbackIndex = Array.FindIndex(allStatuses, status => status.Id == detail.StatusId);
+            if (fallbackIndex >= 0)
+            {
+                var status = allStatuses[fallbackIndex];
+                _taskCardStatusName = status.Name;
+                _taskCardStatusColorHex = status.Color;
+                _taskCardStatusGlyph = ResolveStatusGlyph(status, fallbackIndex, allStatuses.Length);
+            }
+            else
+            {
+                _taskCardStatusName = string.Empty;
+                _taskCardStatusColorHex = "#8B8F99";
+                _taskCardStatusGlyph = TaskStatusGlyph.Named("dashed");
+            }
+        }
+
+        var types = _taskVocabulary?.TaskTypes ?? [];
+        _taskTypeOptions = types
+            .Select(type => new TaskTypeOption(type.Id, type.Name, type.Id == detail.TypeId))
+            .ToArray();
+        _taskCardTypeName = types.FirstOrDefault(type => type.Id == detail.TypeId)?.Name ?? string.Empty;
+
+        if (_pendingTaskTypeId is Guid pendingTypeId)
+        {
+            var pendingStatuses = StatusesForType(pendingTypeId);
+            if (pendingStatuses.Length > 0)
+            {
+                _taskTypeStatusChoices = pendingStatuses
+                    .Select((status, index) => new TaskTypeStatusChoice(
+                        status.Id,
+                        status.Name,
+                        status.Color,
+                        ResolveStatusGlyph(status, index, pendingStatuses.Length),
+                        ChooseTaskTypeStatusCommand))
+                    .ToArray();
+            }
+            else
+            {
+                _pendingTaskTypeId = null;
+                _taskTypeStatusChoices = [];
+            }
+        }
+
+        _taskCardFieldEditors = detail.FieldViews.Select(BuildTaskFieldEditorItem).ToArray();
+
+        if (_editingFieldId is Guid editingId)
+        {
+            var editingField = detail.FieldViews.FirstOrDefault(field => field.FieldId == editingId);
+            if (editingField is null || !CanEditTaskField(editingField))
+            {
+                ClearTaskFieldEditState();
+            }
+            else if (editingField.Type == "enum")
+            {
+                var hasCurrentSelection = _fieldEditEnumOptions.Count > 0 ||
+                                          _fieldEditEnumChoices.Count > 0 ||
+                                          _fieldEditSelectedEnumOption is not null;
+                RefreshTaskFieldEditEnumOptions(initializeFromField: !hasCurrentSelection);
+            }
+        }
+    }
+
+    private TaskCardFieldEditorItem BuildTaskFieldEditorItem(TaskerTaskFieldView field)
+    {
+        var canEdit = CanEditTaskField(field);
+        return new TaskCardFieldEditorItem
+        {
+            FieldId = field.FieldId,
+            Name = field.Name,
+            Label = field.Required ? field.Name + " *" : field.Name,
+            Value = FormatTaskFieldValue(field),
+            Type = field.Type,
+            Required = field.Required,
+            IsEmpty = field.Values.Length == 0 || field.Values.All(string.IsNullOrWhiteSpace),
+            CanEdit = canEdit,
+            IsSelected = _editingFieldId == field.FieldId,
+            EditCommand = canEdit ? BeginTaskFieldEditCommand : null,
+        };
+    }
+
+    private bool CanEditTaskField(TaskerTaskFieldView field)
+    {
+        if (_taskDetailSource is null)
+        {
+            return false;
+        }
+
+        if (field.Type is "string" or "int" or "float" or "bool" or "date")
+        {
+            return true;
+        }
+
+        return field.Type == "enum" &&
+               field.EnumId is Guid enumId &&
+               _taskVocabulary?.Enums.FirstOrDefault(item => item.Id == enumId) is { Values.Count: > 0 };
+    }
+
+    private string FormatTaskFieldValue(TaskerTaskFieldView field)
+    {
+        if (field.Values.Length == 0)
+        {
+            return T(L10nKeys.TaskDetailNotSet);
+        }
+
+        if (field.Type == "bool")
+        {
+            return string.Join(", ", field.Values.Select(value =>
+                value == "true" ? T(L10nKeys.TaskDetailYes)
+                : value == "false" ? T(L10nKeys.TaskDetailNo)
+                : value));
+        }
+
+        var texts = field.Texts.Where(text => !string.IsNullOrWhiteSpace(text)).ToArray();
+        return texts.Length > 0 ? string.Join(", ", texts) : string.Join(", ", field.Values);
+    }
+
+    private void InitializeTaskFieldEditor(TaskerTaskFieldView field)
+    {
+        _fieldEditDraft = field.Type == "enum" ? string.Empty : string.Join("\n", field.Values);
+        _fieldEditBoolDraft = field.Values.Any(value =>
+            string.Equals(value, "true", StringComparison.OrdinalIgnoreCase));
+        _fieldEditIsBool = field.Type == "bool" && !field.Multiple;
+        _fieldEditUsesTextInput = field.Type is "string" or "int" or "float" or "date" ||
+                                  (field.Type == "bool" && field.Multiple);
+        _fieldEditIsSingleEnum = field.Type == "enum" && !field.Multiple;
+        _fieldEditIsMultipleEnum = field.Type == "enum" && field.Multiple;
+        _fieldEditAcceptsReturn = field.Multiple || field.Type == "string";
+        _fieldEditEnumOptions = [];
+        _fieldEditEnumChoices = [];
+        _fieldEditSelectedEnumOption = null;
+        RefreshTaskFieldEditEnumOptions(initializeFromField: true);
+    }
+
+    private void RefreshTaskFieldEditEnumOptions(bool initializeFromField)
+    {
+        var field = EditingTaskField;
+        if (field is null || field.Type != "enum")
+        {
+            return;
+        }
+
+        var enumValues = field.EnumId is Guid enumId
+            ? _taskVocabulary?.Enums.FirstOrDefault(item => item.Id == enumId)?.Values ?? []
+            : [];
+        if (enumValues.Count == 0)
+        {
+            _fieldEditEnumOptions = [];
+            _fieldEditEnumChoices = [];
+            _fieldEditSelectedEnumOption = null;
+            return;
+        }
+
+        if (field.Multiple)
+        {
+            var selected = initializeFromField
+                ? field.Values.ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : _fieldEditEnumChoices
+                    .Where(choice => choice.IsSelected)
+                    .Select(choice => choice.Value)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _fieldEditEnumChoices = enumValues.Select(value =>
+            {
+                var raw = value.Id.ToString("D");
+                return new TaskFieldEnumChoice(raw, value.Name, selected.Contains(raw));
+            }).ToArray();
+            return;
+        }
+
+        var selectedValue = initializeFromField ? field.Values.FirstOrDefault() : _fieldEditSelectedEnumOption?.Value;
+        var options = new List<TaskFieldEditEnumOption>();
+        if (!field.Required)
+        {
+            options.Add(new TaskFieldEditEnumOption(string.Empty, T(L10nKeys.TaskDetailClear)));
+        }
+
+        options.AddRange(enumValues.Select(value =>
+            new TaskFieldEditEnumOption(value.Id.ToString("D"), value.Name)));
+        _fieldEditEnumOptions = options;
+        _fieldEditSelectedEnumOption =
+            options.FirstOrDefault(option => option.Value.Length > 0 &&
+                string.Equals(option.Value, selectedValue, StringComparison.OrdinalIgnoreCase)) ??
+            (field.Required ? null : options.FirstOrDefault(option => option.Value.Length == 0));
+    }
+
+    private void ClearTaskFieldEditState()
+    {
+        _editingFieldId = null;
+        _fieldEditDraft = string.Empty;
+        _fieldEditBoolDraft = false;
+        _fieldEditIsBool = false;
+        _fieldEditUsesTextInput = false;
+        _fieldEditIsSingleEnum = false;
+        _fieldEditIsMultipleEnum = false;
+        _fieldEditAcceptsReturn = false;
+        _fieldEditEnumOptions = [];
+        _fieldEditEnumChoices = [];
+        _fieldEditSelectedEnumOption = null;
+        _taskFieldValidationMessage = string.Empty;
+    }
+
+    private void ClearTaskFieldValidation()
+    {
+        if (_taskFieldValidationMessage.Length == 0)
+        {
+            return;
+        }
+
+        _taskFieldValidationMessage = string.Empty;
+        OnPropertyChanged(nameof(TaskFieldValidationMessage));
+        OnPropertyChanged(nameof(HasTaskFieldValidationMessage));
+    }
+
+    private bool TryBuildTaskFieldValues(
+        TaskerTaskFieldView field,
+        out IReadOnlyList<string> values,
+        out string validation)
+    {
+        validation = string.Empty;
+        if (field.Type == "enum")
+        {
+            if (field.Multiple)
+            {
+                values = _fieldEditEnumChoices
+                    .Where(choice => choice.IsSelected)
+                    .Select(choice => choice.Value)
+                    .ToArray();
+            }
+            else
+            {
+                var selected = _fieldEditSelectedEnumOption?.Value ?? string.Empty;
+                values = selected.Length == 0 ? [] : [selected];
+            }
+
+            if (field.Required && values.Count == 0)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                return false;
+            }
+
+            return true;
+        }
+
+        if (field.Type == "bool" && !field.Multiple)
+        {
+            values = [_fieldEditBoolDraft ? "true" : "false"];
+            return true;
+        }
+
+        var raw = _fieldEditDraft ?? string.Empty;
+        if (field.Multiple)
+        {
+            var result = new List<string>();
+            foreach (var line in raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            {
+                var text = line.Trim();
+                if (text.Length == 0)
+                {
+                    continue;
+                }
+
+                if (!TryNormalizeFieldValue(field.Type, text, out var normalized))
+                {
+                    validation = T(L10nKeys.TaskDetailInvalid);
+                    values = [];
+                    return false;
+                }
+
+                result.Add(normalized);
+            }
+
+            if (field.Required && result.Count == 0)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                values = [];
+                return false;
+            }
+
+            values = result.ToArray();
+            return true;
+        }
+
+        var single = raw.Trim();
+        if (single.Length == 0)
+        {
+            if (field.Required)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                values = [];
+                return false;
+            }
+
+            values = [];
+            return true;
+        }
+
+        if (!TryNormalizeFieldValue(field.Type, single, out var value))
+        {
+            validation = T(L10nKeys.TaskDetailInvalid);
+            values = [];
+            return false;
+        }
+
+        values = [value];
+        return true;
+    }
+
+    private static bool TryNormalizeFieldValue(string type, string text, out string value)
+    {
+        value = string.Empty;
+        switch (type)
+        {
+            case "string":
+                if (text.Length > 2000)
+                {
+                    return false;
+                }
+
+                value = text;
+                return true;
+            case "int":
+                if (!long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer))
+                {
+                    return false;
+                }
+
+                value = integer.ToString(CultureInfo.InvariantCulture);
+                return true;
+            case "float":
+                var canonical = text.Replace(',', '.');
+                if (!double.TryParse(canonical, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ||
+                    !double.IsFinite(number))
+                {
+                    return false;
+                }
+
+                value = number.ToString("R", CultureInfo.InvariantCulture);
+                return true;
+            case "bool":
+                var lower = text.ToLowerInvariant();
+                if (lower is not ("true" or "false"))
+                {
+                    return false;
+                }
+
+                value = lower;
+                return true;
+            case "date":
+                if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                {
+                    return false;
+                }
+
+                value = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static bool FieldValuesEqual(TaskerTaskFieldView field, IReadOnlyList<string> values)
+    {
+        if (field.Values.Length != values.Count)
+        {
+            return false;
+        }
+
+        var comparison = field.Type == "enum" ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        for (var index = 0; index < values.Count; index++)
+        {
+            if (!string.Equals(field.Values[index], values[index], comparison))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private async Task PersistTaskFieldValuesAsync(TaskerTaskFieldView field, IReadOnlyList<string> values)
+    {
+        if (!IsTaskCardReady || _isTaskFieldSaving || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey || snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        if (_taskDetailSource is not { } source)
+        {
+            _taskCardActionMessage = string.Format(
+                T(L10nKeys.TaskDetailFailed),
+                "Task details are not available");
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskFieldSaving = true;
+        _taskCardActionMessage = string.Empty;
+        _taskFieldValidationMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            var updated = await source.UpdateTaskFieldsAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                [new TaskerTaskFieldChange(field.FieldId, values)],
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            ClearTaskFieldEditState();
+            PopulateTaskCard(updated);
+            await RefreshNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await LoadTaskCardAsync(taskId);
+            if (_selectedTaskId == taskId)
+            {
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+                NotifyTaskCardChanged();
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            if (_selectedTaskId == taskId)
+            {
+                _isTaskFieldSaving = false;
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    private async Task ApplyTaskTypeChangeAsync(Guid typeId, Guid? statusId)
+    {
+        if (!IsTaskCardReady || _isTaskTypeUpdating || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey || snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        if (_taskDetailSource is not { } source)
+        {
+            _taskCardActionMessage = string.Format(
+                T(L10nKeys.TaskDetailFailed),
+                "Task details are not available");
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskTypeUpdating = true;
+        _taskCardActionMessage = string.Empty;
+        _taskFieldValidationMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            var updated = await source.UpdateTaskTypeAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                typeId,
+                statusId,
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _pendingTaskTypeId = null;
+            _taskTypeStatusChoices = [];
+            ClearTaskFieldEditState();
+            PopulateTaskCard(updated);
+            await RefreshNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (IsTaskConflict(exception))
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await LoadTaskCardAsync(taskId);
+            if (_selectedTaskId == taskId)
+            {
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+                NotifyTaskCardChanged();
+            }
+        }
+        catch (TaskerApiException exception) when (
+            exception.StatusCode == 404 || exception.Code == "entity.notFound")
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await LoadTaskCardAsync(taskId);
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            if (_selectedTaskId == taskId)
+            {
+                _isTaskTypeUpdating = false;
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    private static bool IsTaskConflict(TaskerApiException exception)
+    {
+        return exception.Code == "entity.modified" || exception.StatusCode == 409;
     }
 
     private void NotifyTaskCardChanged()

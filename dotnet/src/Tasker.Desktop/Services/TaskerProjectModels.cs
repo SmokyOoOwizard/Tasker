@@ -77,7 +77,8 @@ public sealed record TaskerTaskFieldView(
     bool Required,
     string Source,
     string[] Values,
-    string[] Texts);
+    string[] Texts,
+    Guid? EnumId = null);
 
 public sealed record TaskerLinkedTask(
     Guid Id,
@@ -105,6 +106,36 @@ public sealed record TaskerTaskDetails(
     string Version,
     IReadOnlyList<TaskerTaskFieldView> FieldViews,
     IReadOnlyList<TaskerTaskLinkView> LinkViews);
+
+public sealed record TaskerTaskFieldChange(Guid FieldId, IReadOnlyList<string> Values);
+
+public sealed record TaskerTaskTypeSummary(
+    Guid Id,
+    string Name,
+    Guid StatusSetId,
+    IReadOnlyList<Guid> FieldIds);
+
+public sealed record TaskerFieldDefinition(
+    Guid Id,
+    string Name,
+    string Type,
+    bool Multiple,
+    Guid? EnumId);
+
+public sealed record TaskerFieldEnumValue(Guid Id, string Name);
+
+public sealed record TaskerFieldEnum(
+    Guid Id,
+    string Name,
+    IReadOnlyList<TaskerFieldEnumValue> Values);
+
+public sealed record TaskerTaskVocabulary(
+    IReadOnlyList<TaskerTaskTypeSummary> TaskTypes,
+    IReadOnlyList<TaskerFieldDefinition> Fields,
+    IReadOnlyList<TaskerFieldEnum> Enums)
+{
+    public static TaskerTaskVocabulary Empty { get; } = new([], [], []);
+}
 
 public sealed record TaskerCommentAuthor(Guid Id, string Name, string Kind);
 

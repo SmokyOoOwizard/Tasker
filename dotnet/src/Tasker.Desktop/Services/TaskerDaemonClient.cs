@@ -236,6 +236,80 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             columns);
     }
 
+    public async Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query TaskVocabulary($projectId: UUID!, $typesOffset: Int!, $fieldsOffset: Int!, $enumsOffset: Int!, $limit: Int!) {
+              project(id: $projectId) {
+                taskTypes(offset: $typesOffset, limit: $limit, descriptionLength: 0) {
+                  totalCount
+                  data { id name statusSetId fields { fieldId } }
+                }
+                fields(offset: $fieldsOffset, limit: $limit) {
+                  totalCount
+                  data { id name type multiple enumId }
+                }
+                enums(offset: $enumsOffset, limit: $limit) {
+                  totalCount
+                  data { id name values { id name } }
+                }
+              }
+            }
+            """;
+        const int limit = 200;
+        var taskTypes = new List<TaskerTaskTypeSummary>();
+        var fields = new List<TaskerFieldDefinition>();
+        var enums = new List<TaskerFieldEnum>();
+        var typesOffset = 0;
+        var fieldsOffset = 0;
+        var enumsOffset = 0;
+        while (true)
+        {
+            var data = await PostGraphQlAsync<TaskVocabularyEnvelope>(
+                workspaceKey,
+                query,
+                new { projectId, typesOffset, fieldsOffset, enumsOffset, limit },
+                cancellationToken).ConfigureAwait(false);
+            var project = data.Project;
+            if (project is null)
+            {
+                return null;
+            }
+
+            taskTypes.AddRange(project.TaskTypes.Data.Select(type => new TaskerTaskTypeSummary(
+                type.Id,
+                type.Name,
+                type.StatusSetId,
+                type.Fields.Select(field => field.FieldId).ToArray())));
+            fields.AddRange(project.Fields.Data.Select(field => new TaskerFieldDefinition(
+                field.Id,
+                field.Name,
+                field.Type,
+                field.Multiple,
+                field.EnumId)));
+            enums.AddRange(project.Enums.Data.Select(item => new TaskerFieldEnum(
+                item.Id,
+                item.Name,
+                item.Values.Select(value => new TaskerFieldEnumValue(value.Id, value.Name)).ToArray())));
+
+            typesOffset += project.TaskTypes.Data.Length;
+            fieldsOffset += project.Fields.Data.Length;
+            enumsOffset += project.Enums.Data.Length;
+            var moreTypes = project.TaskTypes.Data.Length > 0 && typesOffset < project.TaskTypes.TotalCount;
+            var moreFields = project.Fields.Data.Length > 0 && fieldsOffset < project.Fields.TotalCount;
+            var moreEnums = project.Enums.Data.Length > 0 && enumsOffset < project.Enums.TotalCount;
+            if (!moreTypes && !moreFields && !moreEnums)
+            {
+                break;
+            }
+        }
+
+        return new TaskerTaskVocabulary(taskTypes, fields, enums);
+    }
+
     public async Task<TaskerTaskDetails?> GetTaskAsync(
         string workspaceKey,
         Guid projectId,
@@ -324,6 +398,90 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         }
 
         return MapTaskDetails(task);
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        IReadOnlyList<TaskerTaskFieldChange> changes,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var requestJson = JsonSerializer.Serialize(
+            new UpdateTaskFieldsRequest(
+                new TaskFieldChangesRequest(
+                    changes.Select(change => new TaskFieldValueRequest(
+                        change.FieldId,
+                        change.Values.ToArray())).ToArray()),
+                version),
+            JsonOptions);
+        return await PatchTaskAsync(workspaceKey, projectId, taskId, requestJson, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid typeId,
+        Guid? statusId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var requestJson = JsonSerializer.Serialize(new UpdateTaskTypeRequest(typeId, statusId, version), JsonOptions);
+        return await PatchTaskAsync(workspaceKey, projectId, taskId, requestJson, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<TaskerTaskDetails> PatchTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string requestJson,
+        CancellationToken cancellationToken)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/tasks/{taskId}";
+        using var content = new StringContent(requestJson, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PatchAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        TaskDetailsPayload? task;
+        try
+        {
+            task = JsonSerializer.Deserialize<TaskDetailsPayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Task update returned invalid JSON: " + exception.Message);
+        }
+
+        if (task is null)
+        {
+            throw new TaskerApiException("Task update returned no task");
+        }
+
+        return MapTaskDetails(task);
+    }
+
+    public async Task DeleteTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/tasks/{taskId}" +
+                   $"?version={Uri.EscapeDataString(version)}";
+        using var response = await _http.DeleteAsync(path, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, text);
+        }
     }
 
     public async Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
@@ -529,7 +687,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 field.Required,
                 field.Source,
                 field.Values,
-                field.Texts)).ToArray(),
+                field.Texts,
+                field.EnumId)).ToArray(),
             task.LinkViews.Select(link => new TaskerTaskLinkView(
                 link.TypeId,
                 link.TypeName,
@@ -815,7 +974,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                   createdAt
                   updatedAt
                   version
-                  fieldViews { fieldId name type multiple required source values texts }
+                  fieldViews { fieldId name type multiple enumId required source values texts }
                   linkViews {
                     typeId
                     typeName
@@ -1001,6 +1160,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         string Name,
         string Type,
         bool Multiple,
+        Guid? EnumId,
         bool Required,
         string Source,
         string[] Values,
@@ -1022,6 +1182,41 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record UpdateTaskRequest(Guid StatusId, string Version);
 
     private sealed record UpdateTaskContentRequest(string Title, string Description, string Version);
+
+    private sealed record TaskFieldChangesRequest(TaskFieldValueRequest[] Values);
+
+    private sealed record TaskFieldValueRequest(Guid FieldId, string[] Values);
+
+    private sealed record UpdateTaskFieldsRequest(TaskFieldChangesRequest Fields, string Version);
+
+    private sealed record UpdateTaskTypeRequest(Guid TypeId, Guid? StatusId, string Version);
+
+    private sealed record TaskVocabularyEnvelope(TaskVocabularyProjectPayload? Project);
+
+    private sealed record TaskVocabularyProjectPayload(
+        TaskTypePagePayload TaskTypes,
+        FieldDefinitionPagePayload Fields,
+        FieldEnumPagePayload Enums);
+
+    private sealed record TaskTypePagePayload(int TotalCount, TaskTypeItemPayload[] Data);
+
+    private sealed record TaskTypeItemPayload(
+        Guid Id,
+        string Name,
+        Guid StatusSetId,
+        TaskTypeFieldPayload[] Fields);
+
+    private sealed record TaskTypeFieldPayload(Guid FieldId);
+
+    private sealed record FieldDefinitionPagePayload(int TotalCount, FieldDefinitionPayload[] Data);
+
+    private sealed record FieldDefinitionPayload(Guid Id, string Name, string Type, bool Multiple, Guid? EnumId);
+
+    private sealed record FieldEnumPagePayload(int TotalCount, FieldEnumPayload[] Data);
+
+    private sealed record FieldEnumPayload(Guid Id, string Name, FieldEnumValuePayload[] Values);
+
+    private sealed record FieldEnumValuePayload(Guid Id, string Name);
 
     private sealed record AddTaskCommentRequest(string Body, Guid? ParentId);
 

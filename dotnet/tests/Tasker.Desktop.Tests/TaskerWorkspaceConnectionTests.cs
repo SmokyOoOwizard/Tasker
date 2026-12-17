@@ -328,6 +328,101 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal("network", exception.Code);
     }
 
+    [Fact]
+    public async Task Field_vocabulary_type_and_delete_methods_delegate_and_invalidate_task_list_cache()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var taskId = Guid.NewGuid();
+        var taskTypeId = Guid.NewGuid();
+        var fieldId = Guid.NewGuid();
+        var details = new TaskerTaskDetails(
+            taskId,
+            TaskerProjectId,
+            "Task",
+            "Description",
+            taskTypeId,
+            Guid.NewGuid(),
+            [],
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            "v1",
+            [],
+            []);
+        var vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(taskTypeId, "Bug", Guid.NewGuid(), [fieldId])],
+            [new TaskerFieldDefinition(fieldId, "Note", "string", false, null)],
+            []);
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            TaskDetails = (_, _, _) => details,
+            Vocabulary = (_, _) => vocabulary,
+            UpdateFields = (_, _, _, _, _) => details with { Version = "v2" },
+            UpdateType = (_, _, _, typeId, statusId, _) =>
+                details with { TypeId = typeId, StatusId = statusId ?? details.StatusId, Version = "v3" },
+            DeleteTask = (_, _, _, _) => true,
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(1, fake.TaskListCalls);
+
+        var loadedVocabulary = await connection.GetTaskVocabularyAsync("TaskerNew", TaskerProjectId);
+        var fieldUpdate = await connection.UpdateTaskFieldsAsync(
+            "TaskerNew",
+            TaskerProjectId,
+            taskId,
+            [new TaskerTaskFieldChange(fieldId, ["value"])],
+            "v1");
+        await connection.RefreshAsync(null, null);
+        var typeUpdate = await connection.UpdateTaskTypeAsync(
+            "TaskerNew", TaskerProjectId, taskId, taskTypeId, null, "v2");
+        await connection.RefreshAsync(null, null);
+        await connection.DeleteTaskAsync("TaskerNew", TaskerProjectId, taskId, "v3");
+        await connection.RefreshAsync(null, null);
+
+        Assert.Same(vocabulary, loadedVocabulary);
+        Assert.Equal("v2", fieldUpdate.Version);
+        Assert.Equal(taskTypeId, typeUpdate.TypeId);
+        Assert.Equal(4, fake.TaskListCalls);
+        Assert.Equal((TaskerProjectId, taskId, "value", "v1"), (
+            fake.FieldUpdates[0].ProjectId,
+            fake.FieldUpdates[0].TaskId,
+            Assert.Single(fake.FieldUpdates[0].Changes).Values.Single(),
+            fake.FieldUpdates[0].Version));
+        Assert.Equal((taskId, taskTypeId, "v2"), (
+            fake.TypeUpdates[0].TaskId,
+            fake.TypeUpdates[0].TypeId,
+            fake.TypeUpdates[0].Version));
+        Assert.Null(fake.TypeUpdates[0].StatusId);
+        Assert.Equal((TaskerProjectId, taskId, "v3"), Assert.Single(fake.TaskDeletes));
+
+        var failing = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(TaskerProjectId, "Tasker", "v1")],
+            Project = (_, _) => Details(TaskerProjectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            UpdateFields = (_, _, _, _, _) => throw new TaskerApiException("task changed", "entity.modified", 409),
+        };
+        await using var second = new TaskerWorkspaceConnection(() => info, _ => failing);
+        await second.RefreshAsync(null, null);
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            second.UpdateTaskFieldsAsync(
+                "TaskerNew",
+                TaskerProjectId,
+                taskId,
+                [new TaskerTaskFieldChange(fieldId, ["value"])],
+                "v1"));
+
+        Assert.Equal("task changed", exception.Message);
+        Assert.Equal("entity.modified", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -378,11 +473,28 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, Guid, Guid, string, bool> DeleteComment { get; init; } =
             (_, _, _, _, _) => throw new TaskerApiException("No delete comment handler");
 
+        public Func<string, Guid, TaskerTaskVocabulary?> Vocabulary { get; init; } = (_, _) => null;
+
+        public Func<string, Guid, Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails> UpdateFields { get; init; } =
+            (_, _, _, _, _) => throw new TaskerApiException("No field update handler");
+
+        public Func<string, Guid, Guid, Guid, Guid?, string, TaskerTaskDetails> UpdateType { get; init; } =
+            (_, _, _, _, _, _) => throw new TaskerApiException("No type update handler");
+
+        public Func<string, Guid, Guid, string, bool> DeleteTask { get; init; } =
+            (_, _, _, _) => throw new TaskerApiException("No delete task handler");
+
         public List<(string WorkspaceKey, Guid ProjectId, Guid TaskId, string Body, Guid? ParentId)> CommentAdds { get; } = [];
 
         public List<(Guid ProjectId, Guid TaskId, Guid CommentId, string Body, string Version)> CommentUpdates { get; } = [];
 
         public List<(Guid ProjectId, Guid TaskId, Guid CommentId, string Version)> CommentDeletes { get; } = [];
+
+        public List<(Guid ProjectId, Guid TaskId, IReadOnlyList<TaskerTaskFieldChange> Changes, string Version)> FieldUpdates { get; } = [];
+
+        public List<(Guid ProjectId, Guid TaskId, Guid TypeId, Guid? StatusId, string Version)> TypeUpdates { get; } = [];
+
+        public List<(Guid ProjectId, Guid TaskId, string Version)> TaskDeletes { get; } = [];
 
         public int ProjectsCalls { get; private set; }
 
@@ -523,6 +635,51 @@ public sealed class TaskerWorkspaceConnectionTests
         {
             CommentDeletes.Add((projectId, taskId, commentId, version));
             DeleteComment(workspaceKey, projectId, taskId, commentId, version);
+            return Task.CompletedTask;
+        }
+
+        public Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Vocabulary(workspaceKey, projectId));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            IReadOnlyList<TaskerTaskFieldChange> changes,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            FieldUpdates.Add((projectId, taskId, changes, version));
+            return Task.FromResult(UpdateFields(workspaceKey, projectId, taskId, changes, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            Guid typeId,
+            Guid? statusId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            TypeUpdates.Add((projectId, taskId, typeId, statusId, version));
+            return Task.FromResult(UpdateType(workspaceKey, projectId, taskId, typeId, statusId, version));
+        }
+
+        public Task DeleteTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            TaskDeletes.Add((projectId, taskId, version));
+            DeleteTask(workspaceKey, projectId, taskId, version);
             return Task.CompletedTask;
         }
 

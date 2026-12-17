@@ -28,6 +28,7 @@ public partial class MainWindow : Window
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
             viewModel.Start();
             RebuildProjectMenu(viewModel);
+            RebuildTypeMenu(viewModel);
         }
     }
 
@@ -63,6 +64,14 @@ public partial class MainWindow : Window
             RebuildStatusMenu(_viewModel);
         }
 
+        if (e.PropertyName is nameof(MainWindowViewModel.TaskTypeOptions)
+            or nameof(MainWindowViewModel.CanChangeTaskType)
+            or nameof(MainWindowViewModel.IsTaskTypeUpdating)
+            && _viewModel is not null)
+        {
+            RebuildTypeMenu(_viewModel);
+        }
+
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingTaskCard) &&
             _viewModel?.IsEditingTaskCard == true)
         {
@@ -79,6 +88,36 @@ public partial class MainWindow : Window
             _viewModel?.HasCommentReplyTarget == true)
         {
             Dispatcher.UIThread.Post(() => CommentReplyTextBox.Focus());
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsEditingTaskField) &&
+            _viewModel?.IsEditingTaskField == true &&
+            _viewModel.FieldEditUsesTextInput)
+        {
+            Dispatcher.UIThread.Post(() => TaskFieldEditTextBox.Focus());
+        }
+    }
+
+    private void OnTaskFieldEditKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter &&
+            (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+        {
+            e.Handled = true;
+            if (viewModel.CanSaveTaskField)
+            {
+                viewModel.SaveTaskFieldCommand.Execute(null);
+            }
+        }
+        else if (e.Key == Key.Escape && viewModel.IsEditingTaskField)
+        {
+            e.Handled = true;
+            viewModel.CancelTaskFieldEditCommand.Execute(null);
         }
     }
 
@@ -244,6 +283,27 @@ public partial class MainWindow : Window
                     IsChecked = viewModel.ProjectName == project.Name,
                 });
             }
+        }
+    }
+
+    private void RebuildTypeMenu(MainWindowViewModel viewModel)
+    {
+        if (TaskCardTypeButton.Flyout is not MenuFlyout menu)
+        {
+            return;
+        }
+
+        menu.Items.Clear();
+        foreach (var option in viewModel.TaskTypeOptions)
+        {
+            menu.Items.Add(new MenuItem
+            {
+                Header = option.Name,
+                IsChecked = option.IsCurrent,
+                IsEnabled = viewModel.CanChangeTaskType,
+                Command = viewModel.ChangeTaskTypeCommand,
+                CommandParameter = option,
+            });
         }
     }
 

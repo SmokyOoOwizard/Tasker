@@ -85,6 +85,35 @@ public interface ITaskerTaskDetailSource
         string version,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        IReadOnlyList<TaskerTaskFieldChange> changes,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid typeId,
+        Guid? statusId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string version,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
         string workspaceKey,
         Guid projectId,
@@ -414,6 +443,76 @@ public sealed class TaskerWorkspaceConnection :
         _taskListCache = null;
         _taskListCacheKey = null;
         return details;
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskFieldsAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        IReadOnlyList<TaskerTaskFieldChange> changes,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        var details = await client.UpdateTaskFieldsAsync(
+            workspaceKey,
+            projectId,
+            taskId,
+            changes,
+            version,
+            cancellationToken).ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+        return details;
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskTypeAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        Guid typeId,
+        Guid? statusId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        var details = await client.UpdateTaskTypeAsync(
+            workspaceKey,
+            projectId,
+            taskId,
+            typeId,
+            statusId,
+            version,
+            cancellationToken).ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+        return details;
+    }
+
+    public async Task DeleteTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        await client.DeleteTaskAsync(workspaceKey, projectId, taskId, version, cancellationToken)
+            .ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+    }
+
+    public async Task<TaskerTaskVocabulary?> GetTaskVocabularyAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.GetTaskVocabularyAsync(workspaceKey, projectId, cancellationToken)
+                .ConfigureAwait(false);
     }
 
     public async Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
