@@ -108,9 +108,11 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     // под write.lock, может заблокировать саму Initialize, ожидающую ту же блокировку.
     public Task EnsureReady() => FileLock.Run(directory.WriteLock, async () =>
     {
-        if (!ready.IsValueCreated)
-            await TaskBatchJournal.Recover(directory, CancellationToken.None);
+        var initialized = ready.IsValueCreated;
+        var recovered = await TaskBatchJournal.Recover(directory, CancellationToken.None);
         await ready.Value;
+        if (initialized && recovered.Length != 0)
+            await Sync([directory.Root], CancellationToken.None);
     });
 
     public async Task<T[]> All<T>(IndexQuery query, CancellationToken ct = default)

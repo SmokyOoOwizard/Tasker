@@ -306,7 +306,8 @@ public class SeriesFilesStorageTests : IDisposable
 
         await Assert.ThrowsAsync<IOException>(() => _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0)));
 
-        Assert.Equal("existing", (await _h.Tasks.GetById(_h.ProjectId, task.Id))!.Description);
+        await Assert.ThrowsAsync<IOException>(() => _h.Tasks.GetById(_h.ProjectId, task.Id));
+        Assert.Equal("existing", (await TaskFile.Read(_h.ProjectId, _h.Project.TaskFile(task.Id, task.Title), default))!.Description);
         Assert.True(Directory.Exists(folder));
     }
 

@@ -20,7 +20,7 @@ internal static class TaskBatchJournal
     private static readonly AsyncLocal<Action<string>?> Checkpoint = new();
     internal static Action<string>? CrashTestCheckpoint { get => Checkpoint.Value; set => Checkpoint.Value = value; }
     internal sealed record MixedEntry(string Destination, string? Original, string? OriginalHash, string Hash, string Stage);
-    internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames, string[]? Hashes = null, MixedEntry[]? Mixed = null);
+    internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames, string[]? Hashes = null, MixedEntry[]? Mixed = null, bool ProjectRelative = false);
 
     public static async Task<string[]> Add(TaskerDirectory directory, IReadOnlyList<TaskItem> tasks, CancellationToken ct)
     {
@@ -187,6 +187,12 @@ internal static class TaskBatchJournal
                 originals[i] = path;
             }
         }
+        // A project-relative journal must not silently remap an original from a second
+        // directory of the same project. Refuse before the commit point instead.
+        var projectDirs = directory.ProjectDirs(all[0].ProjectId);
+        if (projectDirs.Length > 1 || originals.Any(path => path != null &&
+            !PathRules.SamePath(Path.GetDirectoryName(path)!, project.Tasks)))
+            throw new IOException("Mixed batch requires an unambiguous project directory");
         var destinations = all.Select(x => project.TaskFile(x.Id, x.Title)).ToArray();
         if (destinations.Distinct(PathRules.Comparer).Count() != all.Length)
             throw new IOException("Mixed batch contains duplicate destinations");
@@ -207,8 +213,8 @@ internal static class TaskBatchJournal
                 var name = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 var staged = Path.Combine(stage, name);
                 versions[i] = await TaskFile.WriteDurable(staged, all[i], ct);
-                entries[i] = new MixedEntry(Path.GetRelativePath(directory.Root, destination),
-                    originals[i] == null ? null : Path.GetRelativePath(directory.Root, originals[i]!),
+                entries[i] = new MixedEntry(Path.GetRelativePath(project.Tasks, destination),
+                    originals[i] == null ? null : Path.GetRelativePath(project.Tasks, originals[i]!),
                     originals[i] == null ? null : Hash(originals[i]!), Hash(staged), name);
             }
             // Recheck after staging, before the commit marker. External writers do not take our lock.
@@ -218,7 +224,7 @@ internal static class TaskBatchJournal
                 if (!File.Exists(path) || YamlFile.VersionOf(AtomicFile.ReadAllBytesSync(path)) != updates[i].ExpectedVersion || Hash(path) != entries[adds.Count + i].OriginalHash)
                 { TryDelete(folder); return null; }
             }
-            var manifest = new Manifest(all[0].ProjectId, false, [], Mixed: entries);
+            var manifest = new Manifest(all[0].ProjectId, false, [], Mixed: entries, ProjectRelative: true);
             await WriteManifest(manifestPath, manifest, ct);
             CrashTestCheckpoint?.Invoke("before-commit");
             manifest = manifest with { Committed = true };
@@ -237,11 +243,27 @@ internal static class TaskBatchJournal
     {
         string SafePath(string relative)
         {
+            if (Path.IsPathRooted(relative)) throw new IOException("Invalid mixed journal path");
+            var projects = directory.ProjectDirs(manifest.ProjectId);
+            if (manifest.ProjectRelative)
+            {
+                if (projects.Length != 1 || Path.GetFileName(relative) != relative || relative is "." or "..")
+                    throw new IOException("Ambiguous project or invalid mixed journal path");
+                return Path.Combine(projects[0].Tasks, relative);
+            }
+            // Legacy workspace-relative paths: accept the original path when it still belongs to
+            // this project. After a rename, remap only a recognizable project folder and only
+            // when there is exactly one current project directory.
             var full = Path.GetFullPath(Path.Combine(directory.Root, relative));
-            var allowed = directory.ProjectDirs(manifest.ProjectId).Any(p =>
-                PathRules.SamePath(Path.GetDirectoryName(full)!, p.Tasks));
-            if (Path.IsPathRooted(relative) || !allowed) throw new IOException("Invalid mixed journal path");
-            return full;
+            if (projects.Any(p => PathRules.SamePath(Path.GetDirectoryName(full)!, p.Tasks))) return full;
+            var parts = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]);
+            var id = manifest.ProjectId.ToString();
+            if (projects.Length != 1 || parts.Length != 4 || parts[0] != "projects" || parts[2] != "tasks" ||
+                (parts[1] != id && !parts[1].EndsWith("-" + id[..8], StringComparison.OrdinalIgnoreCase)) ||
+                parts[3] is "." or ".." || Path.GetFileName(parts[3]) != parts[3] ||
+                Directory.Exists(Path.Combine(directory.Projects, parts[1])))
+                throw new IOException("Invalid or ambiguous legacy mixed journal path");
+            return Path.Combine(projects[0].Tasks, parts[3]);
         }
         foreach (var entry in manifest.Mixed!)
         {
