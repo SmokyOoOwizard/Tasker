@@ -410,21 +410,87 @@ public static class MarkdownParser
             var character = text[index];
             if (character == '\\' && index + 1 < end)
             {
-                buffer.Append(text[index + 1]);
-                index += 2;
+                var next = text[index + 1];
+                if (next == '\n')
+                {
+                    buffer.Append('\n');
+                    index += 2;
+                    continue;
+                }
+
+                if (EscapablePunctuation.Contains(next))
+                {
+                    buffer.Append(next);
+                    index += 2;
+                    continue;
+                }
+
+                buffer.Append('\\');
+                index++;
                 continue;
             }
 
             if (character == '`')
             {
-                var close = text.IndexOf('`', index + 1, end - index - 1);
+                var run = CountRun(text, index, end, '`');
+                var close = FindCodeSpanClose(text, index + run, end, run);
                 if (close >= 0)
                 {
                     Flush();
-                    result.Add(new MarkdownInlineSegment(text[(index + 1)..close], Code: true));
-                    index = close + 1;
+                    var raw = text[(index + run)..close].Replace("\r\n", "\n").Replace('\n', ' ');
+                    if (raw.Length >= 2 && raw[0] == ' ' && raw[^1] == ' ' &&
+                        raw.Any(character => character != ' '))
+                    {
+                        raw = raw[1..^1];
+                    }
+
+                    result.Add(new MarkdownInlineSegment(raw, Code: true));
+                    index = close + run;
                     continue;
                 }
+
+                buffer.Append('`', run);
+                index += run;
+                continue;
+            }
+
+            if (character == '<' && TryAutoLink(text, index, end, out var linkText, out var linkEnd))
+            {
+                Flush();
+                result.Add(new MarkdownInlineSegment(linkText, Link: true));
+                index = linkEnd;
+                continue;
+            }
+
+            if (character == '!' && index + 1 < end && text[index + 1] == '[' &&
+                TryLink(text, index + 1, end, out var imageLabelEnd, out var imageUrlEnd))
+            {
+                Flush();
+                var imageText = new List<MarkdownInlineSegment>();
+                ParseInlineRange(text, index + 2, imageLabelEnd, imageText);
+                result.AddRange(imageText.Select(segment => segment with { Link = true }));
+                index = imageUrlEnd;
+                continue;
+            }
+
+            if (TryDelimiter(text, ref index, end, "***", out var strongEmphasisClose))
+            {
+                Flush();
+                var nested = new List<MarkdownInlineSegment>();
+                ParseInlineRange(text, index + 3, strongEmphasisClose, nested);
+                result.AddRange(nested.Select(segment => segment with { Bold = true, Italic = true }));
+                index = strongEmphasisClose + 3;
+                continue;
+            }
+
+            if (TryDelimiter(text, ref index, end, "___", out var strongEmphasisUnderscoreClose))
+            {
+                Flush();
+                var nested = new List<MarkdownInlineSegment>();
+                ParseInlineRange(text, index + 3, strongEmphasisUnderscoreClose, nested);
+                result.AddRange(nested.Select(segment => segment with { Bold = true, Italic = true }));
+                index = strongEmphasisUnderscoreClose + 3;
+                continue;
             }
 
             if (TryDelimiter(text, ref index, end, "**", out var boldClose))
@@ -503,12 +569,132 @@ public static class MarkdownParser
             return false;
         }
 
-        close = text.IndexOf(delimiter, index + delimiter.Length, StringComparison.Ordinal);
+        if (delimiter.Length == 1 && index + 1 < end && text[index + 1] == delimiter[0])
+        {
+            return false;
+        }
+
+        var afterOpen = index + delimiter.Length;
+        if (afterOpen >= end || char.IsWhiteSpace(text[afterOpen]))
+        {
+            return false;
+        }
+
+        if (delimiter[0] == '_' && index > 0 && IsWordCharacter(text[index - 1]))
+        {
+            return false;
+        }
+
+        for (var candidate = afterOpen; candidate + delimiter.Length <= end; candidate++)
+        {
+            if (text[candidate] == '\\')
+            {
+                candidate++;
+                continue;
+            }
+
+            if (text[candidate] == '`')
+            {
+                var run = CountRun(text, candidate, end, '`');
+                var codeClose = FindCodeSpanClose(text, candidate + run, end, run);
+                if (codeClose >= 0)
+                {
+                    candidate = codeClose + run - 1;
+                    continue;
+                }
+
+                candidate += run - 1;
+                continue;
+            }
+
+            if (candidate + delimiter.Length > end ||
+                string.CompareOrdinal(text, candidate, delimiter, 0, delimiter.Length) != 0 ||
+                candidate == index ||
+                char.IsWhiteSpace(text[candidate - 1]))
+            {
+                continue;
+            }
+
+            if (delimiter[0] == '_' &&
+                candidate + delimiter.Length < end &&
+                IsWordCharacter(text[candidate + delimiter.Length]))
+            {
+                continue;
+            }
+
+            close = candidate;
+            return true;
+        }
+
+        return false;
+    }
+
+    private const string EscapablePunctuation = "\\`*_{}[]()#+-.!|~<>";
+
+    private static bool IsWordCharacter(char character) =>
+        char.IsLetterOrDigit(character) || character == '_';
+
+    private static int CountRun(string text, int start, int end, char character)
+    {
+        var index = start;
+        while (index < end && text[index] == character)
+        {
+            index++;
+        }
+
+        return index - start;
+    }
+
+    private static int FindCodeSpanClose(string text, int start, int end, int runLength)
+    {
+        var index = start;
+        while (index < end)
+        {
+            if (text[index] != '`')
+            {
+                index++;
+                continue;
+            }
+
+            var run = CountRun(text, index, end, '`');
+            if (run == runLength)
+            {
+                return index;
+            }
+
+            index += run;
+        }
+
+        return -1;
+    }
+
+    private static bool TryAutoLink(string text, int start, int end, out string linkText, out int linkEnd)
+    {
+        linkText = string.Empty;
+        linkEnd = -1;
+        var close = text.IndexOf('>', start + 1);
         if (close < 0 || close >= end)
         {
             return false;
         }
 
+        var inner = text[(start + 1)..close];
+        if (inner.Length == 0 || inner.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var isUri = inner.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            inner.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            inner.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+        var isEmail = inner.Contains('@') && inner.Contains('.') && !inner.Contains(':');
+        if (!isUri && !isEmail)
+        {
+            return false;
+        }
+
+        linkText = inner;
+        linkEnd = close + 1;
         return true;
     }
 

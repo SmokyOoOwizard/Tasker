@@ -87,4 +87,36 @@ public sealed class MarkdownParserTests
         Assert.Equal(new MarkdownListItem("☑", 0, "done"), blocks[1]);
         Assert.Equal(new MarkdownListItem("•", 2, "tabbed"), blocks[2]);
     }
+
+    [Fact]
+    public void Inline_edge_cases_follow_commonmark_rules()
+    {
+        var underscoreWord = MarkdownParser.ParseInline("foo_bar_baz");
+        Assert.Equal("foo_bar_baz", string.Concat(underscoreWord.Select(segment => segment.Text)));
+        Assert.DoesNotContain(underscoreWord, segment => segment.Italic);
+
+        var escaped = MarkdownParser.ParseInline("\\*literal\\* and \\q");
+        Assert.Equal("*literal* and \\q", string.Concat(escaped.Select(segment => segment.Text)));
+        Assert.DoesNotContain(escaped, segment => segment.Italic);
+
+        var codeSpan = MarkdownParser.ParseInline("``code ` span``");
+        var code = Assert.Single(codeSpan);
+        Assert.True(code.Code);
+        Assert.Equal("code ` span", code.Text);
+
+        var strongEmphasis = MarkdownParser.ParseInline("***both***");
+        var both = Assert.Single(strongEmphasis);
+        Assert.True(both.Bold);
+        Assert.True(both.Italic);
+        Assert.Equal("both", both.Text);
+
+        var nested = MarkdownParser.ParseInline("**bold *italic* rest**");
+        Assert.All(nested, segment => Assert.True(segment.Bold));
+        Assert.Contains(nested, segment => segment is { Text: "italic", Italic: true });
+        Assert.Equal("bold italic rest", string.Concat(nested.Select(segment => segment.Text)));
+
+        var autoLink = Assert.Single(MarkdownParser.ParseInline("<https://example.test>"));
+        Assert.True(autoLink.Link);
+        Assert.Equal("https://example.test", autoLink.Text);
+    }
 }

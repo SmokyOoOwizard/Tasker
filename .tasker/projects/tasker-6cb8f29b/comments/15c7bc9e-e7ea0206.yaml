@@ -1,0 +1,24 @@
+formatVersion: 13
+id: e7ea0206-95c3-4bc6-94a7-2fe6aef8bb18
+taskId: 15c7bc9e-0c81-484e-b9c7-27afae9eafe1
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T05:12:27.4867279+00:00
+body: |-
+  TSK-270 готово к проверке (2026-12-17).
+
+  Улучшен inline-парсер по CommonMark-поведению macOS AttributedString.inline:
+  - code spans произвольной длины (``...``) с поиском парного run, нормализацией переносов и снятием одного обрамляющего пробела;
+  - escape-последовательности только для пунктуации; `\q` остаётся `\q`; backslash-newline как жёсткий перенос;
+  - вложенные strong/emphasis, `***both***`/`___both___` как bold+italic, границы слов для `_` (`foo_bar_baz` не курсив), проверка открытия/закрытия по пробелам и пунктуации, поиск закрывающего delimiter с пропуском code spans/escapes;
+  - autolinks `<https://…>`/`<mailto:…>`/email, images `![alt](url)` → link-текст;
+  - inline-ссылки с сбалансированными скобками в label.
+  Task refs по-прежнему исключаются внутри code и ссылок.
+
+  **Проверка**
+  - Release: **73/73 теста**; новые `Inline_edge_cases_follow_commonmark_rules` + прежние inline/block/headless тесты. Сборка полная 0 ошибок; генераторы/`git diff --check` ок; win/linux publish обновлены; Windows smoke — 0.
+  - Живой прогон не выполнялся отдельно — изменения затрагивают только inline-рендер и проверены unit/headless тестами; реальный DENT-11/TSK-267 уже ранее проверен на блоках/inline-code. (Зафиксировано, чтобы не заявлять лишнего.)
+
+  **Ограничения**
+  Формальный полный паритет с алгоритмом delimiter runs CommonMark/AttributedString и экзотические перекрывающиеся emphasis не гарантированы — заведена задача **TSK-280** на эталонную сверку на корпусе CommonMark. Внешние ссылки `[text](url)` не открываются — **TSK-279**.
