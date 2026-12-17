@@ -129,6 +129,56 @@ public class TaskImportConsoleTests
     }
 
     [Fact]
+    public async Task Existing_row_link_updates_the_task_version_and_a_foreign_lock_blocks_its_component()
+    {
+        using var home = new IsolatedHome();
+        await using var api = await ApiHost.Start("files");
+        Task<CliResult> Cli(string? input, params string[] args) =>
+            TestWorkspace.Invoke([.. args, "--project", api.ProjectId.ToString(), "--workspace", api.Root], input);
+        var first = await api.Post(api.P("/tasks/batch"), new
+        {
+            items = new[] { new { @ref = "old", externalId = "source-1", task = new { title = "Old", typeId = api.TypeId } } }
+        });
+        Assert.Equal(System.Net.HttpStatusCode.OK, first.Status);
+        var old = first.Body!["items"]![0]!["task"]!;
+        var oldId = old["id"]!.GetValue<string>();
+        var oldVersion = old["version"]!.GetValue<string>();
+        // REST и консоль — разные держатели блокировки правки.
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await api.Post(api.P($"/tasks/{oldId}/lock"))).Status);
+        var rows = System.Text.Json.JsonSerializer.Serialize(new object[]
+        {
+            new { @ref = "old", title = "Old", type = "Task", externalId = "source-1",
+                links = new[] { new { type = "Blocks", @ref = "new" } } },
+            new { @ref = "new", title = "New", type = "Task", externalId = "source-2" },
+            new { title = "Independent", type = "Task" }
+        });
+        var blocked = await Cli(rows, "task", "import", "-", "--continue", "--json");
+        Assert.Equal(1, blocked.Code);
+        Assert.Equal(["error", "error", "created"], blocked.Json["items"]!.AsArray().Select(x => x!["status"]!.GetValue<string>()));
+        Assert.Equal(1, blocked.Json["created"]!.GetValue<int>());
+        var unchanged = (await Cli(null, "task", "get", oldId, "--json")).Json;
+        Assert.Equal(oldVersion, unchanged["version"]!.GetValue<string>());
+        Assert.Empty(unchanged["links"]!.AsArray());
+
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await api.Delete(api.P($"/tasks/{oldId}/lock"))).Status);
+        var success = await Cli(System.Text.Json.JsonSerializer.Serialize(new object[]
+        {
+            new { @ref = "old", title = "Old", type = "Task", externalId = "source-1",
+                links = new[] { new { type = "Blocks", @ref = "new" } } },
+            new { @ref = "new", title = "New", type = "Task", externalId = "source-2" }
+        }), "task", "import", "-", "--json");
+        await Ok(Task.FromResult(success));
+        Assert.Equal(["existing", "created"], success.Json["items"]!.AsArray().Select(x => x!["status"]!.GetValue<string>()));
+        var created = success.Json["items"]![1]!["task"]!;
+        var changed = success.Json["items"]![0]!["task"]!;
+        Assert.NotEqual(oldVersion, changed["version"]!.GetValue<string>());
+        Assert.Equal(created["id"]!.GetValue<string>(), Assert.Single(changed["links"]!.AsArray())!["targetId"]!.GetValue<string>());
+        var after = (await Cli(null, "task", "get", oldId, "--json")).Json;
+        Assert.Equal(changed["version"]!.GetValue<string>(), after["version"]!.GetValue<string>());
+        Assert.Equal(created["id"]!.GetValue<string>(), Assert.Single(after["links"]!.AsArray())!["targetId"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Concurrent_process_imports_reuse_external_id_in_files()
     {
         using var home = new IsolatedHome(); using var ws = TestWorkspace.Create("files"); await Seed(ws);

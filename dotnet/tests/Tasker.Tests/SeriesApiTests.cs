@@ -169,6 +169,43 @@ public class SeriesApiTests
     }
 
     [Fact]
+    public async Task Batch_import_updates_an_existing_task_through_its_new_link_and_reports_the_new_version()
+    {
+        await using var api = await ApiHost.Start("files");
+        var first = await api.Post(api.P("/tasks/batch"), new
+        {
+            items = new[] { new { @ref = "old", externalId = "source:old", task = new { title = "Old", typeId = api.TypeId } } }
+        });
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        var old = first.Body!["items"]![0]!["task"]!;
+        var oldId = Guid.Parse(Id(old));
+        var oldVersion = Version(old);
+        var blocks = Guid.Parse(Id((await api.Get(api.P("/link-types"))).Body!["data"]!.AsArray()
+            .Single(x => x!["name"]!.GetValue<string>() == "Blocks")!));
+        var items = new object[]
+        {
+            new { @ref = "old", externalId = "source:old", task = new { title = "Old", typeId = api.TypeId },
+                links = new[] { new { typeId = blocks, @ref = "new" } } },
+            new { @ref = "new", externalId = "source:new", task = new { title = "New", typeId = api.TypeId } }
+        };
+
+        var result = await api.Post(api.P("/tasks/batch"), new { items });
+
+        Assert.Equal(HttpStatusCode.OK, result.Status);
+        var existing = result.Body!["items"]!.AsArray().Single(x => x!["status"]!.GetValue<string>() == "existing")!;
+        var created = result.Body!["items"]!.AsArray().Single(x => x!["status"]!.GetValue<string>() == "created")!;
+        var newId = Guid.Parse(Id(created["task"]!));
+        Assert.NotEqual(oldVersion, Version(existing["task"]!));
+        Assert.Equal(newId, Guid.Parse(Assert.Single(existing["task"]!["links"]!.AsArray())!["targetId"]!.GetValue<string>()));
+        var read = (await api.Get(api.P($"/tasks/{oldId}"))).Body!;
+        Assert.Equal(Version(existing["task"]!), Version(read));
+        Assert.Contains(newId.ToString(), read["links"]!.ToJsonString());
+        var stale = await api.Patch(api.P($"/tasks/{oldId}"), new { title = "Stale", version = oldVersion });
+        Assert.Equal(HttpStatusCode.Conflict, stale.Status);
+        Assert.Equal("Old", (await api.Get(api.P($"/tasks/{oldId}"))).Body!["title"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Batch_create_accepts_500_tasks_and_allocates_consecutive_numbers()
     {
         await using var api = await ApiHost.Start("files");
