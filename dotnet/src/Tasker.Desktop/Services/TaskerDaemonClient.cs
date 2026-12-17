@@ -229,6 +229,44 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return MapTaskDetails(task);
     }
 
+    public async Task<TaskerTaskDetails> UpdateTaskContentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string title,
+        string description,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/tasks/{taskId}";
+        var requestJson = JsonSerializer.Serialize(new UpdateTaskContentRequest(title, description, version), JsonOptions);
+        using var content = new StringContent(requestJson, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PatchAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        TaskDetailsPayload? task;
+        try
+        {
+            task = JsonSerializer.Deserialize<TaskDetailsPayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Task update returned invalid JSON: " + exception.Message);
+        }
+
+        if (task is null)
+        {
+            throw new TaskerApiException("Task update returned no task");
+        }
+
+        return MapTaskDetails(task);
+    }
+
     private static TaskerTaskDetails MapTaskDetails(TaskDetailsPayload task)
     {
         return new TaskerTaskDetails(
@@ -657,6 +695,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         SeriesNumberPayload[] SeriesNumbers);
 
     private sealed record UpdateTaskRequest(Guid StatusId, string Version);
+
+    private sealed record UpdateTaskContentRequest(string Title, string Description, string Version);
 
     private sealed record ApiErrorPayload(string? Error, string? Code);
 }

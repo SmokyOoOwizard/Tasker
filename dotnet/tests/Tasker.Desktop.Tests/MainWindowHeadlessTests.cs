@@ -309,6 +309,8 @@ public sealed class MainWindowHeadlessTests
                 taskList);
             var source = new FixedWorkspaceSource(snapshot, details);
             source.OnUpdateStatus = (_, statusId, _) => details with { StatusId = statusId, Version = "v2" };
+            source.OnUpdateContent = (_, title, description, _) =>
+                details with { Title = title, Description = description, Version = "v3" };
             var vm = new MainWindowViewModel(
                 new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
                 store,
@@ -330,7 +332,8 @@ public sealed class MainWindowHeadlessTests
             Assert.True(vm.IsTaskCardReady);
             Assert.False(list.IsVisible);
             Assert.Null(list.SelectedItem);
-            Assert.Equal("Card task title", window.FindControl<TextBlock>("TaskCardTitleText")!.Text);
+            var titleBox = window.FindControl<TextBox>("TaskTitleEditBox")!;
+            Assert.Equal("Card task title", titleBox.Text);
             Assert.Equal("TSK-265", window.FindControl<TextBlock>("TaskCardReferenceText")!.Text);
             var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToArray();
             Assert.Contains("First description line.\nSecond description line.", texts);
@@ -351,6 +354,22 @@ public sealed class MainWindowHeadlessTests
             Assert.Equal("Done", vm.TaskCardStatusName);
             Assert.True(vm.TaskStatusOptions.Single(option => option.Id == done).IsCurrent);
             Assert.Contains("Done", window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
+
+            vm.TaskTitleDraft = "Edited card title";
+            await vm.CommitTaskTitleCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsEditingTaskCard);
+            Assert.Equal("Edited card title", titleBox.Text);
+
+            vm.BeginEditTaskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsEditingTaskCard);
+            Assert.True(window.FindControl<TextBox>("TaskDescriptionEditBox")!.IsVisible);
+            vm.TaskDescriptionDraft = "Edited description";
+            await vm.CommitTaskDescriptionCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsEditingTaskCard);
+            Assert.Contains("Edited description", window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text));
 
             vm.CloseTaskCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
@@ -380,6 +399,8 @@ public sealed class MainWindowHeadlessTests
         private readonly TaskerTaskDetails? _details;
 
         public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
+
+        public Func<Guid, string, string, string, TaskerTaskDetails>? OnUpdateContent { get; set; }
 
         public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
@@ -413,6 +434,18 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(OnUpdateStatus!(taskId, statusId, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskContentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string title,
+            string description,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(OnUpdateContent!(taskId, title, description, version));
         }
     }
 }

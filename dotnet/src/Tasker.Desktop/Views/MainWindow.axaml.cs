@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tasker.Desktop.Models;
@@ -60,6 +61,56 @@ public partial class MainWindow : Window
             && _viewModel is not null)
         {
             RebuildStatusMenu(_viewModel);
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsEditingTaskCard) &&
+            _viewModel?.IsEditingTaskCard == true)
+        {
+            Dispatcher.UIThread.Post(() => TaskDescriptionEditBox.Focus());
+        }
+    }
+
+    private void OnTaskTitleLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel { IsTaskCardReady: true, IsTaskContentSaving: false } viewModel)
+        {
+            viewModel.CommitTaskTitleCommand.Execute(null);
+        }
+    }
+
+    private void OnTaskTitleKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            viewModel.CommitTaskTitleCommand.Execute(null);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            viewModel.CancelEditTaskCommand.Execute(null);
+        }
+    }
+
+    private void OnTaskDescriptionLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel { IsEditingTaskCard: true, IsTaskContentSaving: false } viewModel)
+        {
+            viewModel.CommitTaskDescriptionCommand.Execute(null);
+        }
+    }
+
+    private void OnTaskDescriptionKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && DataContext is MainWindowViewModel viewModel)
+        {
+            e.Handled = true;
+            viewModel.CancelEditTaskCommand.Execute(null);
         }
     }
 

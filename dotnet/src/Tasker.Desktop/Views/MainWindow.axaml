@@ -587,20 +587,57 @@
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                       <StackPanel Margin="36,26,24,60">
-                        <TextBlock x:Name="TaskCardTitleText"
-                                   Text="{Binding TaskCardTitle}"
-                                   FontSize="{StaticResource DesignFontSizeTitle}"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource DesignTxBrush}"
-                                   TextWrapping="Wrap" />
-                        <TextBlock x:Name="TaskCardDescriptionText"
-                                   Text="{Binding TaskCardDescription}"
-                                   IsVisible="{Binding HasTaskCardDescription}"
-                                   Margin="0,12,0,0"
-                                   FontSize="{StaticResource DesignFontSizeBase}"
-                                   Foreground="{DynamicResource DesignTxBrush}"
-                                   TextWrapping="Wrap"
-                                   LineHeight="20" />
+                        <TextBox x:Name="TaskTitleEditBox"
+                                 Text="{Binding TaskTitleDraft, Mode=TwoWay}"
+                                 IsEnabled="{Binding IsTaskTitleEditable}"
+                                 FontSize="21"
+                                 FontWeight="SemiBold"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="0"
+                                 Foreground="{DynamicResource DesignTxBrush}"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="False"
+                                 LostFocus="OnTaskTitleLostFocus"
+                                 KeyDown="OnTaskTitleKeyDown" />
+                        <Button x:Name="TaskDescriptionPreviewButton"
+                                Classes="chrome task-description-preview"
+                                IsVisible="{Binding IsTaskCardViewMode}"
+                                Command="{Binding BeginEditTaskCommand}"
+                                Focusable="False"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Margin="0,12,0,0">
+                          <StackPanel>
+                            <TextBlock x:Name="TaskCardDescriptionText"
+                                       Text="{Binding TaskCardDescription}"
+                                       IsVisible="{Binding HasTaskCardDescription}"
+                                       FontSize="{StaticResource DesignFontSizeBase}"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       TextWrapping="Wrap"
+                                       LineHeight="20" />
+                            <TextBlock x:Name="TaskDescriptionPlaceholderText"
+                                       Text="{Binding TaskDescriptionPlaceholder}"
+                                       IsVisible="{Binding IsTaskDescriptionPlaceholderVisible}"
+                                       FontSize="{StaticResource DesignFontSizeBase}"
+                                       Foreground="{DynamicResource DesignDimBrush}" />
+                          </StackPanel>
+                        </Button>
+                        <TextBox x:Name="TaskDescriptionEditBox"
+                                 Text="{Binding TaskDescriptionDraft, Mode=TwoWay}"
+                                 IsVisible="{Binding IsEditingTaskCard}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MinHeight="140"
+                                 FontSize="{StaticResource DesignFontSizeBase}"
+                                 Background="{DynamicResource DesignPanelBrush}"
+                                 Foreground="{DynamicResource DesignTxBrush}"
+                                 BorderBrush="{DynamicResource DesignAccBrush}"
+                                 BorderThickness="1"
+                                 Padding="6"
+                                 Margin="0,12,0,0"
+                                 LostFocus="OnTaskDescriptionLostFocus"
+                                 KeyDown="OnTaskDescriptionKeyDown" />
 
                         <StackPanel IsVisible="{Binding HasTaskCardFields}" Margin="0,24,0,0">
                           <TextBlock Text="{Binding TaskCardFieldsTitle}"

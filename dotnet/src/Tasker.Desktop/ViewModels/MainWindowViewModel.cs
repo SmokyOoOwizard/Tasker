@@ -42,6 +42,10 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isTaskStatusUpdating;
     private string _taskCardActionMessage = string.Empty;
     private IReadOnlyList<TaskStatusOption> _taskStatusOptions = [];
+    private bool _isEditingTaskCard;
+    private bool _isTaskContentSaving;
+    private string _taskTitleDraft = string.Empty;
+    private string _taskDescriptionDraft = string.Empty;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -83,6 +87,21 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(TaskStatusOptions),
         nameof(TaskCardRetryLabel),
         nameof(CanRetryTask),
+        nameof(IsEditingTaskCard),
+        nameof(IsTaskCardViewMode),
+        nameof(IsTaskCardDescriptionVisible),
+        nameof(IsTaskContentSaving),
+        nameof(IsTaskTitleEditable),
+        nameof(IsTaskDescriptionPlaceholderVisible),
+        nameof(TaskDescriptionPlaceholder),
+        nameof(CanBeginEditingTask),
+        nameof(CanSaveTaskContent),
+        nameof(CanCancelTaskEdit),
+        nameof(TaskTitleDraft),
+        nameof(TaskDescriptionDraft),
+        nameof(TaskCardEditLabel),
+        nameof(TaskCardSaveLabel),
+        nameof(TaskCardCancelLabel),
         nameof(ContentMessage),
         nameof(HasContentMessage),
     ];
@@ -166,7 +185,8 @@ public partial class MainWindowViewModel : ObservableObject
     public bool IsTaskStatusUpdating => _isTaskStatusUpdating;
 
     public bool CanChangeTaskStatus =>
-        IsTaskCardReady && !_isTaskStatusUpdating && _taskDetailSource is not null && _taskStatusOptions.Count > 1;
+        IsTaskCardReady && !_isTaskStatusUpdating && !IsEditingTaskCard && !_isTaskContentSaving &&
+        _taskDetailSource is not null && _taskStatusOptions.Count > 1;
 
     public string TaskCardActionMessage => _taskCardActionMessage;
 
@@ -177,6 +197,44 @@ public partial class MainWindowViewModel : ObservableObject
     public string TaskCardRetryLabel => T(L10nKeys.TaskListRetry);
 
     public bool CanRetryTask => IsTaskCardVisible && !_taskCardLoading && _taskCardError is not null;
+
+    public bool IsEditingTaskCard => IsTaskCardReady && _isEditingTaskCard;
+
+    public bool IsTaskCardViewMode => IsTaskCardReady && !_isEditingTaskCard;
+
+    public bool IsTaskCardDescriptionVisible => IsTaskCardViewMode && HasTaskCardDescription;
+
+    public bool IsTaskDescriptionPlaceholderVisible => IsTaskCardViewMode && !HasTaskCardDescription;
+
+    public string TaskDescriptionPlaceholder => T(L10nKeys.TaskDetailDescriptionPlaceholder);
+
+    public bool IsTaskContentSaving => _isTaskContentSaving;
+
+    public bool IsTaskTitleEditable => IsTaskCardReady && !_isTaskContentSaving;
+
+    public bool CanBeginEditingTask => IsTaskCardViewMode && !_isTaskContentSaving && _taskDetailSource is not null;
+
+    public bool CanSaveTaskContent => IsEditingTaskCard && !_isTaskContentSaving;
+
+    public bool CanCancelTaskEdit => IsEditingTaskCard && !_isTaskContentSaving;
+
+    public string TaskTitleDraft
+    {
+        get => _taskTitleDraft;
+        set => SetProperty(ref _taskTitleDraft, value);
+    }
+
+    public string TaskDescriptionDraft
+    {
+        get => _taskDescriptionDraft;
+        set => SetProperty(ref _taskDescriptionDraft, value);
+    }
+
+    public string TaskCardEditLabel => T(L10nKeys.TaskDetailCommentEdit);
+
+    public string TaskCardSaveLabel => T(L10nKeys.CommonSave);
+
+    public string TaskCardCancelLabel => T(L10nKeys.CommonCancel);
 
     public string TaskCardMessage
     {
@@ -608,6 +666,265 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void BeginEditTask()
+    {
+        if (!CanBeginEditingTask || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        _taskDescriptionDraft = details.Description ?? string.Empty;
+        _isEditingTaskCard = true;
+        _taskCardActionMessage = string.Empty;
+        OnPropertyChanged(nameof(TaskTitleDraft));
+        OnPropertyChanged(nameof(TaskDescriptionDraft));
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private void CancelEditTask()
+    {
+        if (!_isEditingTaskCard || _isTaskContentSaving)
+        {
+            return;
+        }
+
+        _isEditingTaskCard = false;
+        _taskTitleDraft = _selectedTask?.Title ?? string.Empty;
+        _taskDescriptionDraft = _selectedTask?.Description ?? string.Empty;
+        _taskCardActionMessage = string.Empty;
+        OnPropertyChanged(nameof(TaskTitleDraft));
+        OnPropertyChanged(nameof(TaskDescriptionDraft));
+        NotifyTaskCardChanged();
+    }
+
+    [RelayCommand]
+    private async Task CommitTaskTitleAsync()
+    {
+        if (!IsTaskCardReady || _isTaskContentSaving || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var title = TaskTitleDraft.Trim();
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            TaskTitleDraft = details.Title;
+            return;
+        }
+
+        if (title == details.Title)
+        {
+            return;
+        }
+
+        await PersistTaskContentAsync(title, details.Description ?? string.Empty);
+    }
+
+    [RelayCommand]
+    private async Task CommitTaskDescriptionAsync()
+    {
+        if (!_isEditingTaskCard || _isTaskContentSaving || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var description = TaskDescriptionDraft ?? string.Empty;
+        if (description == (details.Description ?? string.Empty))
+        {
+            _isEditingTaskCard = false;
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        await PersistTaskContentAsync(details.Title, description, finishDescriptionEditing: true);
+    }
+
+    private async Task PersistTaskContentAsync(
+        string title,
+        string description,
+        bool finishDescriptionEditing = false)
+    {
+        var details = _selectedTask;
+        var snapshot = _snapshot;
+        if (details is null ||
+            snapshot?.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskContentSaving = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            if (_taskDetailSource is null)
+            {
+                _taskCardActionMessage = string.Format(
+                    T(L10nKeys.TaskDetailFailed),
+                    "Task details are not available");
+                return;
+            }
+
+            var updated = await _taskDetailSource.UpdateTaskContentAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                title,
+                description,
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            PopulateTaskCard(updated);
+            if (finishDescriptionEditing)
+            {
+                _isEditingTaskCard = false;
+            }
+
+            await RefreshNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (
+            exception.Code == "entity.modified" || exception.StatusCode == 409)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await LoadTaskCardAsync(taskId);
+            if (_selectedTaskId == taskId)
+            {
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            if (_selectedTaskId == taskId)
+            {
+                _isTaskContentSaving = false;
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveTaskContentAsync()
+    {
+        if (!_isEditingTaskCard || _isTaskContentSaving || _selectedTask is not { } details)
+        {
+            return;
+        }
+
+        var title = TaskTitleDraft.Trim();
+        var description = TaskDescriptionDraft ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            _taskCardActionMessage = T(L10nKeys.TaskCreateTitleRequired);
+            NotifyTaskCardChanged();
+            return;
+        }
+
+        if (title == details.Title && description == (details.Description ?? string.Empty))
+        {
+            CancelEditTask();
+            return;
+        }
+
+        var snapshot = _snapshot;
+        if (snapshot?.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        var taskId = details.Id;
+        _isTaskContentSaving = true;
+        _taskCardActionMessage = string.Empty;
+        NotifyTaskCardChanged();
+        try
+        {
+            if (_taskDetailSource is null)
+            {
+                _taskCardActionMessage = string.Format(
+                    T(L10nKeys.TaskDetailFailed),
+                    "Task details are not available");
+                return;
+            }
+
+            var updated = await _taskDetailSource.UpdateTaskContentAsync(
+                workspaceKey,
+                projectId,
+                taskId,
+                title,
+                description,
+                details.Version);
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            PopulateTaskCard(updated);
+            _isEditingTaskCard = false;
+            _taskTitleDraft = string.Empty;
+            _taskDescriptionDraft = string.Empty;
+            await RefreshNowAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (TaskerApiException exception) when (
+            exception.Code == "entity.modified" || exception.StatusCode == 409)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            await LoadTaskCardAsync(taskId);
+            if (_selectedTaskId == taskId)
+            {
+                _taskCardActionMessage = T(L10nKeys.TaskDetailConflictTitle);
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId != taskId)
+            {
+                return;
+            }
+
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailFailed), exception.Message);
+        }
+        finally
+        {
+            if (_selectedTaskId == taskId)
+            {
+                _isTaskContentSaving = false;
+                NotifyTaskCardChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
     private async Task SelectProjectAsync(TaskerProjectSummary project)
     {
         if (_preferredProjectId == project.Id)
@@ -959,6 +1276,7 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardLoading = true;
         _taskCardError = null;
         _taskCardActionMessage = string.Empty;
+        _isEditingTaskCard = false;
         ResetTaskCardDerived();
         NotifyTaskCardChanged();
 
@@ -1071,6 +1389,8 @@ public partial class MainWindowViewModel : ObservableObject
             .ToArray();
         _taskCardCreatedText = FormatDateTime(detail.CreatedAt, CurrentLanguage);
         _taskCardUpdatedText = FormatDateTime(detail.UpdatedAt, CurrentLanguage);
+        _taskTitleDraft = detail.Title;
+        _taskDescriptionDraft = detail.Description ?? string.Empty;
     }
 
     private void CloseTaskInternal()
@@ -1082,6 +1402,8 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardLoading = false;
         _taskCardError = null;
         _isTaskStatusUpdating = false;
+        _isEditingTaskCard = false;
+        _isTaskContentSaving = false;
         ResetTaskCardDerived();
         NotifyTaskCardChanged();
     }
@@ -1110,6 +1432,8 @@ public partial class MainWindowViewModel : ObservableObject
         _taskCardUpdatedText = string.Empty;
         _taskCardActionMessage = string.Empty;
         _taskStatusOptions = [];
+        _taskTitleDraft = string.Empty;
+        _taskDescriptionDraft = string.Empty;
     }
 
     private void NotifyTaskCardChanged()

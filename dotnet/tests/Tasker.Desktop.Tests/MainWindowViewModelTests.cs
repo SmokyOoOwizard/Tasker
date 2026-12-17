@@ -764,7 +764,11 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
 
+        public Func<Guid, string, string, string, TaskerTaskDetails>? OnUpdateContent { get; set; }
+
         public List<(Guid TaskId, Guid StatusId, string Version)> StatusUpdates { get; } = [];
+
+        public List<(Guid TaskId, string Title, string Description, string Version)> ContentUpdates { get; } = [];
 
         public List<Guid> TaskDetailIds { get; } = [];
 
@@ -804,6 +808,20 @@ public sealed class MainWindowViewModelTests : IDisposable
             StatusUpdates.Add((taskId, statusId, version));
             var handler = OnUpdateStatus ?? throw new TaskerApiException("No update handler");
             return Task.FromResult(handler(taskId, statusId, version));
+        }
+
+        public Task<TaskerTaskDetails> UpdateTaskContentAsync(
+            string workspaceKey,
+            Guid projectId,
+            Guid taskId,
+            string title,
+            string description,
+            string version,
+            CancellationToken cancellationToken = default)
+        {
+            ContentUpdates.Add((taskId, title, description, version));
+            var handler = OnUpdateContent ?? throw new TaskerApiException("No content update handler");
+            return Task.FromResult(handler(taskId, title, description, version));
         }
 
         public ValueTask DisposeAsync()

@@ -379,6 +379,35 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal(409, exception.StatusCode);
     }
 
+    [Fact]
+    public async Task Update_content_patches_title_description_and_version()
+    {
+        var taskId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var handler = new StubHandler((method, _) =>
+        {
+            Assert.Equal("PATCH", method);
+            return JsonResponse(
+                """
+                {"id":"760d00bf-e812-4304-a3bf-5d784bea590b","projectId":"6cb8f29b-d6d5-4987-a61d-745df39b1ded","title":"New title","description":"New body","typeId":"52c69d59-658f-467b-8e64-0eb42c3dd961","statusId":"19d3f76d-e068-4e23-83c9-cebd1c982ca3","seriesNumbers":[],"links":[],"fields":[],"fieldViews":[],"linkViews":[],"linkCount":0,"createdAt":"2026-12-17T04:41:25Z","updatedAt":"2026-12-17T04:42:30Z","version":"v2"}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.UpdateTaskContentAsync("TaskerNew", projectId, taskId, "New title", "New body", "v1");
+
+        Assert.Equal("New title", details.Title);
+        Assert.Equal("New body", details.Description);
+        Assert.Equal("v2", details.Version);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks/{taskId}", request.Path);
+        using var body = JsonDocument.Parse(request.Body!);
+        Assert.Equal("New title", body.RootElement.GetProperty("title").GetString());
+        Assert.Equal("New body", body.RootElement.GetProperty("description").GetString());
+        Assert.Equal("v1", body.RootElement.GetProperty("version").GetString());
+        Assert.False(body.RootElement.TryGetProperty("statusId", out _));
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

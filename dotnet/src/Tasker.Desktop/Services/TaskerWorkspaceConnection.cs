@@ -75,6 +75,15 @@ public interface ITaskerTaskDetailSource
         Guid statusId,
         string version,
         CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskDetails> UpdateTaskContentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string title,
+        string description,
+        string version,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -314,6 +323,29 @@ public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, ITaskerT
             projectId,
             taskId,
             statusId,
+            version,
+            cancellationToken).ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+        return details;
+    }
+
+    public async Task<TaskerTaskDetails> UpdateTaskContentAsync(
+        string workspaceKey,
+        Guid projectId,
+        Guid taskId,
+        string title,
+        string description,
+        string version,
+        CancellationToken cancellationToken = default)
+    {
+        var client = _client ?? throw new TaskerApiException("The daemon connection is not ready");
+        var details = await client.UpdateTaskContentAsync(
+            workspaceKey,
+            projectId,
+            taskId,
+            title,
+            description,
             version,
             cancellationToken).ConfigureAwait(false);
         _taskListCache = null;
