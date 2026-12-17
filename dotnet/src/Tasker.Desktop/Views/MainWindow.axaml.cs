@@ -28,11 +28,15 @@ public partial class MainWindow : Window
     private Guid? _pendingBoardFocusTaskId;
     private bool _wasSettingsEditorOpen;
     private Control? _adminFocusBeforeDialog;
+    private const double TaskListAutoLoadThreshold = 120;
+    private bool _taskListAutoLoadQueued;
+    private int _taskListAutoLoadLoadedCount = -1;
 
     public MainWindow()
     {
         InitializeComponent();
         TaskCommentsList.LayoutUpdated += OnTaskCommentsLayoutUpdated;
+        AddHandler(ScrollViewer.ScrollChangedEvent, OnTaskListScrollChanged, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnBoardPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnBoardPointerMoved, RoutingStrategies.Tunnel);
@@ -1103,6 +1107,57 @@ public partial class MainWindow : Window
                 });
             }
         }
+    }
+
+    private void OnTaskListScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel ||
+            e.Source is not ScrollViewer viewer ||
+            !viewer.GetVisualAncestors().Contains(TaskListBox))
+        {
+            return;
+        }
+
+        // Infinite scroll: reaching the end of the loaded rows asks for the next page. The
+        // "Load more" button stays as the fallback (including lists that fit the viewport and
+        // therefore have no scrollbar).
+        var maximum = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
+        if (maximum <= 1 || viewer.Offset.Y < maximum - TaskListAutoLoadThreshold)
+        {
+            _taskListAutoLoadLoadedCount = -1;
+            return;
+        }
+
+        if (_taskListAutoLoadQueued || !viewModel.CanLoadMoreTaskList)
+        {
+            return;
+        }
+
+        var loaded = viewModel.TaskListLoadedCount;
+        if (loaded == _taskListAutoLoadLoadedCount)
+        {
+            // No new rows arrived since the last automatic request: do not spin on an error or
+            // on a pager that keeps returning the same list.
+            return;
+        }
+
+        _taskListAutoLoadLoadedCount = loaded;
+        _taskListAutoLoadQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _taskListAutoLoadQueued = false;
+            if (_viewModel is not { } current ||
+                !current.CanLoadMoreTaskList ||
+                current.TaskListLoadedCount != loaded)
+            {
+                return;
+            }
+
+            if (current.LoadMoreTasksCommand.CanExecute(null))
+            {
+                current.LoadMoreTasksCommand.Execute(null);
+            }
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnTaskListSelectionChanged(object? sender, SelectionChangedEventArgs e)

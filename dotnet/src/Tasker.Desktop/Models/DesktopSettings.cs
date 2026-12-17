@@ -13,4 +13,25 @@ public sealed record DesktopSettings
     public string? WorkspacePath { get; init; }
 
     public Guid? ProjectId { get; init; }
+
+    /// <summary>Per-project task list view state (grouping, sorting, search, filters, collapsed groups).</summary>
+    public Dictionary<string, TaskListState>? TaskListStates { get; init; }
+}
+
+/// <summary>The persisted task list controls of one project.</summary>
+public sealed record TaskListState
+{
+    public TaskListGroupMode GroupMode { get; init; } = TaskListGroupMode.Status;
+
+    public TaskListSortMode SortMode { get; init; } = TaskListSortMode.Default;
+
+    public bool SortDescending { get; init; }
+
+    public Guid? StatusFilterId { get; init; }
+
+    public Guid? TypeFilterId { get; init; }
+
+    public string SearchQuery { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> CollapsedGroups { get; init; } = [];
 }
