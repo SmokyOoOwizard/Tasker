@@ -62,7 +62,8 @@ internal static class DefaultProject
             if (context.MatchedPrimitive is not McpServerTool tool || !TakesProject(tool.ProtocolTool) || HasArgument(context.Params))
                 return await next(context, ct);
 
-            var projects = (context.Services ?? context.Server.Services)!.GetRequiredService<ProjectService>();
+            var services = (context.Services ?? context.Server.Services)!;
+            var projects = services.GetRequiredService<ProjectService>();
             var found = await projects.GetRange(new Page(0, 2), ct);
             switch (found.TotalCount)
             {
@@ -72,9 +73,11 @@ internal static class DefaultProject
                     return await next(context, ct);
 
                 case 0:
+                    await TaskActivityAudit.RecordProjectSelectionFailure(services, context.Params?.Name);
                     return ErrorText.Error($"[invalid] projectId is required: this workspace has no projects (only a person can create one: in the Tasker app or with `tasker project create`)");
 
                 default:
+                    await TaskActivityAudit.RecordProjectSelectionFailure(services, context.Params?.Name);
                     return ErrorText.Error($"[invalid] projectId is required: this workspace has {found.TotalCount} projects; list_projects shows them");
             }
         };
