@@ -20432,6 +20432,185 @@
         }
       }
     },
+    "workspace.format.copyMigrate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy command"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать команду"
+          }
+        }
+      }
+    },
+    "workspace.format.dismiss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Понятно"
+          }
+        }
+      }
+    },
+    "workspace.format.migrateCommand" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tasker migrate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tasker migrate"
+          }
+        }
+      }
+    },
+    "workspace.format.newerBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This workspace contains %lld file in a newer format. Update Tasker before working with them."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This workspace contains %lld files in a newer format. Update Tasker before working with them."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "В этой области есть %lld файла более нового формата. Обновите Tasker, прежде чем работать с ними."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "В этой области есть %lld файл более нового формата. Обновите Tasker, прежде чем работать с ними."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "В этой области есть %lld файлов более нового формата. Обновите Tasker, прежде чем работать с ними."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "workspace.format.newerTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files use a newer format"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы более нового формата"
+          }
+        }
+      }
+    },
+    "workspace.format.oldBody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This workspace contains %lld file in an old format. Run the command below in Terminal to migrate them."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This workspace contains %lld files in an old format. Run the command below in Terminal to migrate them."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "В этой области есть %lld файла старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "В этой области есть %lld файл старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "В этой области есть %lld файлов старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "workspace.format.oldTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files use an old format"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы старого формата"
+          }
+        }
+      }
+    },
     "workspace.noTasker.body" : {
       "extractionState" : "manual",
       "localizations" : {

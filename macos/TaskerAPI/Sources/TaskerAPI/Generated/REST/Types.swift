@@ -254,6 +254,9 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/users/{id}/password`.
     /// - Remark: Generated from `#/paths//api/users/{id}/password/post(changeUserPassword)`.
     func changeUserPassword(_ input: Operations.ChangeUserPassword.Input) async throws -> Operations.ChangeUserPassword.Output
+    /// - Remark: HTTP `GET /daemon/formats`.
+    /// - Remark: Generated from `#/paths//daemon/formats/get(getDaemonWorkspaceFormats)`.
+    func getDaemonWorkspaceFormats(_ input: Operations.GetDaemonWorkspaceFormats.Input) async throws -> Operations.GetDaemonWorkspaceFormats.Output
     /// - Remark: HTTP `POST /daemon/search`.
     /// - Remark: Generated from `#/paths//daemon/search/post(searchDaemonWorkspace)`.
     func searchDaemonWorkspace(_ input: Operations.SearchDaemonWorkspace.Input) async throws -> Operations.SearchDaemonWorkspace.Output
@@ -1233,6 +1236,17 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /daemon/formats`.
+    /// - Remark: Generated from `#/paths//daemon/formats/get(getDaemonWorkspaceFormats)`.
+    public func getDaemonWorkspaceFormats(
+        query: Operations.GetDaemonWorkspaceFormats.Input.Query = .init(),
+        headers: Operations.GetDaemonWorkspaceFormats.Input.Headers = .init()
+    ) async throws -> Operations.GetDaemonWorkspaceFormats.Output {
+        try await getDaemonWorkspaceFormats(Operations.GetDaemonWorkspaceFormats.Input(
+            query: query,
+            headers: headers
         ))
     }
     /// - Remark: HTTP `POST /daemon/search`.

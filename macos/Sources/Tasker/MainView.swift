@@ -112,6 +112,11 @@ struct MainView: View {
                 ShortcutsDialog { runner.shortcuts.hide() }
             }
         }
+        .overlay {
+            if let warning = session.live.formatWarning {
+                WorkspaceFormatWarningDialog(warning: warning) { session.live.dismissFormatWarning() }
+            }
+        }
         .environment(\.workspaceWindow, window.id)
         .environment(session)
         .environment(session.live)
@@ -126,13 +131,19 @@ struct MainView: View {
         .tint(DesignColor.acc.color)
         .navigationTitle(window.title(fallback: l.string(.appName)))
         .focusedSceneValue(\.activeWorkspaceWindow, active)
-        .task { connection.start() }
+        .task {
+            connection.start()
+            while !Task.isCancelled {
+                sessions.sync(with: connection)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
         .onChange(of: connection.state, initial: true) {
             workspaces.sync(with: connection.state)
-            sessions.sync(with: connection.state)
+            sessions.sync(with: connection)
         }
         .onChange(of: layout.openPaths) {
-            sessions.sync(with: connection.state)
+            sessions.sync(with: connection)
         }
     }
 }

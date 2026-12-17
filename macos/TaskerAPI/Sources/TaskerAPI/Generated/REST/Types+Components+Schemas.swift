@@ -2721,6 +2721,10 @@ extension Components {
             public var problems: [Components.Schemas.WorkspaceProblem]
             /// - Remark: Generated from `#/components/schemas/SyncResult/series`.
             public var series: [Components.Schemas.ProjectSeriesHealth]
+            /// - Remark: Generated from `#/components/schemas/SyncResult/oldFormatCount`.
+            public var oldFormatCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/SyncResult/newerFormatCount`.
+            public var newerFormatCount: Swift.Int32
             /// Creates a new `SyncResult`.
             ///
             /// - Parameters:
@@ -2728,22 +2732,30 @@ extension Components {
             ///   - problemCount:
             ///   - problems:
             ///   - series:
+            ///   - oldFormatCount:
+            ///   - newerFormatCount:
             public init(
                 path: Swift.String,
                 problemCount: Swift.Int32,
                 problems: [Components.Schemas.WorkspaceProblem],
-                series: [Components.Schemas.ProjectSeriesHealth]
+                series: [Components.Schemas.ProjectSeriesHealth],
+                oldFormatCount: Swift.Int32,
+                newerFormatCount: Swift.Int32
             ) {
                 self.path = path
                 self.problemCount = problemCount
                 self.problems = problems
                 self.series = series
+                self.oldFormatCount = oldFormatCount
+                self.newerFormatCount = newerFormatCount
             }
             public enum CodingKeys: String, CodingKey {
                 case path
                 case problemCount
                 case problems
                 case series
+                case oldFormatCount
+                case newerFormatCount
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskActivityEntry`.
@@ -4610,6 +4622,35 @@ extension Components {
             case human = "human"
             case agent = "agent"
         }
+        /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts`.
+        public struct WorkspaceFormatCounts: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts/path`.
+            public var path: Swift.String
+            /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts/oldFormatCount`.
+            public var oldFormatCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/WorkspaceFormatCounts/newerFormatCount`.
+            public var newerFormatCount: Swift.Int32
+            /// Creates a new `WorkspaceFormatCounts`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - oldFormatCount:
+            ///   - newerFormatCount:
+            public init(
+                path: Swift.String,
+                oldFormatCount: Swift.Int32,
+                newerFormatCount: Swift.Int32
+            ) {
+                self.path = path
+                self.oldFormatCount = oldFormatCount
+                self.newerFormatCount = newerFormatCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case path
+                case oldFormatCount
+                case newerFormatCount
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/WorkspaceKind`.
         @frozen public enum WorkspaceKind: String, Codable, Hashable, Sendable, CaseIterable {
             case files = "files"
@@ -4656,6 +4697,10 @@ extension Components {
             public var key: Swift.String?
             /// - Remark: Generated from `#/components/schemas/WorkspaceStatus/error`.
             public var error: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/WorkspaceStatus/lastCacheReconcileAt`.
+            public var lastCacheReconcileAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/WorkspaceStatus/pendingWatcherEvents`.
+            public var pendingWatcherEvents: Swift.Int32
             /// Creates a new `WorkspaceStatus`.
             ///
             /// - Parameters:
@@ -4664,18 +4709,24 @@ extension Components {
             ///   - state:
             ///   - key:
             ///   - error:
+            ///   - lastCacheReconcileAt:
+            ///   - pendingWatcherEvents:
             public init(
                 kind: Components.Schemas.WorkspaceKind,
                 path: Swift.String,
                 state: Components.Schemas.WorkspaceState,
                 key: Swift.String? = nil,
-                error: Swift.String? = nil
+                error: Swift.String? = nil,
+                lastCacheReconcileAt: Foundation.Date? = nil,
+                pendingWatcherEvents: Swift.Int32
             ) {
                 self.kind = kind
                 self.path = path
                 self.state = state
                 self.key = key
                 self.error = error
+                self.lastCacheReconcileAt = lastCacheReconcileAt
+                self.pendingWatcherEvents = pendingWatcherEvents
             }
             public enum CodingKeys: String, CodingKey {
                 case kind
@@ -4683,6 +4734,8 @@ extension Components {
                 case state
                 case key
                 case error
+                case lastCacheReconcileAt
+                case pendingWatcherEvents
             }
         }
     }

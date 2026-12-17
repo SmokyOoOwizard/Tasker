@@ -7845,6 +7845,77 @@
         ]
       }
     },
+    "/daemon/formats": {
+      "get": {
+        "tags": [
+          "daemon"
+        ],
+        "operationId": "getDaemonWorkspaceFormats",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFormatCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "daemonControl": []
+          }
+        ],
+        "x-tasker-modes": [
+          "daemon"
+        ]
+      },
+      "servers": [
+        {
+          "url": "http://127.0.0.1:{port}",
+          "description": "Tasker daemon (control interface, no workspace prefix)",
+          "variables": {
+            "port": {
+              "default": "5719"
+            }
+          }
+        }
+      ]
+    },
     "/daemon/search": {
       "post": {
         "tags": [
@@ -10227,7 +10298,9 @@
           "path",
           "problemCount",
           "problems",
-          "series"
+          "series",
+          "oldFormatCount",
+          "newerFormatCount"
         ],
         "type": "object",
         "properties": {
@@ -10249,6 +10322,14 @@
             "items": {
               "$ref": "#/components/schemas/ProjectSeriesHealth"
             }
+          },
+          "oldFormatCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newerFormatCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -11519,6 +11600,27 @@
           "agent"
         ]
       },
+      "WorkspaceFormatCounts": {
+        "required": [
+          "path",
+          "oldFormatCount",
+          "newerFormatCount"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "oldFormatCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newerFormatCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "WorkspaceKind": {
         "type": "string",
         "enum": [
@@ -11553,7 +11655,8 @@
         "required": [
           "kind",
           "path",
-          "state"
+          "state",
+          "pendingWatcherEvents"
         ],
         "type": "object",
         "properties": {
@@ -11573,6 +11676,16 @@
           "error": {
             "type": "string",
             "nullable": true
+          },
+          "lastCacheReconcileAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "pendingWatcherEvents": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       }

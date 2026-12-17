@@ -30,7 +30,7 @@ public class FileStorageModule(string workspacePath, bool watchFiles = true, boo
         // (модуль регистрируется в контейнере рабочей области, см. Tasker.Web.Workspaces.WorkspaceRegistry).
         Single<WorkspaceIndex>(builder, x => x.AsSelf().As<IWorkspaceIndex>().SingleInstance());
         if (watchFiles)
-            builder.RegisterType<WorkspaceWatcher>().As<IStorageLifecycle>().SingleInstance();
+            builder.RegisterType<WorkspaceWatcher>().As<IStorageLifecycle>().As<IWorkspaceWatchStatus>().SingleInstance();
         else
             Single<IndexOnlyLifecycle>(builder, x => x.As<IStorageLifecycle>().SingleInstance());
         // Миграция файлов к текущему формату — только для папок: у БД файлов нет.
