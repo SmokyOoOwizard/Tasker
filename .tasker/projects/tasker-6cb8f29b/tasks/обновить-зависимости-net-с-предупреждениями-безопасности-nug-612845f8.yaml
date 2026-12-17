@@ -2,9 +2,9 @@ formatVersion: 13
 id: 612845f8-6df4-497e-91ce-d4314ff1aa2b
 title: Обновить зависимости .NET с предупреждениями безопасности NuGet
 typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-16T17:33:06.8861450+00:00
-updatedAt: 2026-12-17T03:48:18.3813220+00:00
+updatedAt: 2026-12-17T09:01:59.4277620+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 257
