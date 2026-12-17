@@ -75,7 +75,24 @@ internal class TaskStorage(TaskerDirectory directory, WorkspaceIndex index) : IT
 
     public Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
         IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default) =>
-        throw new NotSupportedException("Mixed task batches are not supported by file storage");
+        FileLock.Run(directory.WriteLock, async () =>
+        {
+            var recovered = await TaskBatchJournal.Recover(directory, ct);
+            var all = adds.Concat(updates.Select(x => x.Task)).ToArray();
+            foreach (var id in recovered.Concat(all.Take(1).Select(x => x.ProjectId)).Distinct())
+            {
+                var folders = directory.ProjectDirs(id).Select(x => x.Tasks).ToArray();
+                await index.Refresh(folders.Length > 0 ? folders : [directory.Project(id).Tasks], ct);
+            }
+            var result = await TaskBatchJournal.Mixed(directory, adds, updates,
+                (project, id) => files.ResolvePath(project, id, ct), ct);
+            if (result != null && all.Length > 0)
+            {
+                var folders = directory.ProjectDirs(all[0].ProjectId).Select(x => x.Tasks).ToArray();
+                await index.Refresh(folders.Length > 0 ? folders : [directory.Project(all[0].ProjectId).Tasks], ct);
+            }
+            return result;
+        }, ct);
 
     /// <summary>Файл переименовывается вместе с заголовком; задача со старым именем (Guid) получает новое при первой же записи.</summary>
     public Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default) =>

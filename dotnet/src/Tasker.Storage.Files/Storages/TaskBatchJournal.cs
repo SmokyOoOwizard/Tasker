@@ -17,8 +17,10 @@ internal static class TaskBatchJournal
     private const string ManifestName = "manifest.json";
     private const string StageName = "stage";
     // Test-only process crash synchronization; unset in normal operation.
-    internal static Action<string>? CrashTestCheckpoint;
-    internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames, string[]? Hashes = null);
+    private static readonly AsyncLocal<Action<string>?> Checkpoint = new();
+    internal static Action<string>? CrashTestCheckpoint { get => Checkpoint.Value; set => Checkpoint.Value = value; }
+    internal sealed record MixedEntry(string Destination, string? Original, string? OriginalHash, string Hash, string Stage);
+    internal sealed record Manifest(Guid ProjectId, bool Committed, string[] FileNames, string[]? Hashes = null, MixedEntry[]? Mixed = null);
 
     public static async Task<string[]> Add(TaskerDirectory directory, IReadOnlyList<TaskItem> tasks, CancellationToken ct)
     {
@@ -110,6 +112,11 @@ internal static class TaskBatchJournal
 
     private static async Task Publish(TaskerDirectory directory, string folder, Manifest manifest, CancellationToken ct)
     {
+        if (manifest.Mixed != null)
+        {
+            PublishMixed(directory, folder, manifest);
+            return;
+        }
         var project = directory.Project(manifest.ProjectId);
         var stage = Path.Combine(folder, StageName);
         if (manifest.FileNames == null || (manifest.Hashes != null && manifest.Hashes.Length != manifest.FileNames.Length))
@@ -152,6 +159,116 @@ internal static class TaskBatchJournal
         }
         TryDelete(folder);
         await Task.CompletedTask;
+    }
+
+    public static async Task<(string[] Added, string[] Updated)?> Mixed(TaskerDirectory directory,
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates,
+        Func<Guid, Guid, Task<string?>> resolve, CancellationToken ct)
+    {
+        var all = adds.Concat(updates.Select(x => x.Task)).ToArray();
+        if (all.Select(x => x.ProjectId).Distinct().Skip(1).Any() || all.Select(x => x.Id).Distinct().Count() != all.Length)
+            throw new ArgumentException("Mixed batch must have one project and distinct task IDs");
+        if (all.Length == 0) return ([], []);
+        var project = directory.Project(all[0].ProjectId);
+        if (!File.Exists(project.ProjectFile) && File.Exists(directory.DeletedProjectMarker(all[0].ProjectId)))
+            throw Tasker.Core.TaskerErrors.Invalid($"ProjectId: project not found: {all[0].ProjectId}");
+        var originals = new string?[all.Length];
+        for (var i = 0; i < all.Length; i++)
+        {
+            var path = await resolve(all[i].ProjectId, all[i].Id);
+            if (i < adds.Count)
+            {
+                if (path != null) throw new IOException("Task already exists");
+            }
+            else
+            {
+                if (path == null || !File.Exists(path) || YamlFile.VersionOf(AtomicFile.ReadAllBytesSync(path)) != updates[i - adds.Count].ExpectedVersion)
+                    return null;
+                originals[i] = path;
+            }
+        }
+        var destinations = all.Select(x => project.TaskFile(x.Id, x.Title)).ToArray();
+        if (destinations.Distinct(PathRules.Comparer).Count() != all.Length)
+            throw new IOException("Mixed batch contains duplicate destinations");
+        directory.EnsureServiceFilesIgnored(includeTransactions: true);
+        var folder = Path.Combine(directory.BatchTransactions, Guid.NewGuid().ToString("N"));
+        var stage = Path.Combine(folder, StageName);
+        var manifestPath = Path.Combine(folder, ManifestName);
+        Directory.CreateDirectory(stage);
+        try
+        {
+            var entries = new MixedEntry[all.Length];
+            var versions = new string[all.Length];
+            for (var i = 0; i < all.Length; i++)
+            {
+                var destination = project.TaskFile(all[i].Id, all[i].Title);
+                if (File.Exists(destination) && (originals[i] == null || !PathRules.SamePath(destination, originals[i]!)))
+                    throw new IOException("Mixed batch destination already exists");
+                var name = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var staged = Path.Combine(stage, name);
+                versions[i] = await TaskFile.WriteDurable(staged, all[i], ct);
+                entries[i] = new MixedEntry(Path.GetRelativePath(directory.Root, destination),
+                    originals[i] == null ? null : Path.GetRelativePath(directory.Root, originals[i]!),
+                    originals[i] == null ? null : Hash(originals[i]!), Hash(staged), name);
+            }
+            // Recheck after staging, before the commit marker. External writers do not take our lock.
+            for (var i = 0; i < updates.Count; i++)
+            {
+                var path = originals[adds.Count + i]!;
+                if (!File.Exists(path) || YamlFile.VersionOf(AtomicFile.ReadAllBytesSync(path)) != updates[i].ExpectedVersion || Hash(path) != entries[adds.Count + i].OriginalHash)
+                { TryDelete(folder); return null; }
+            }
+            var manifest = new Manifest(all[0].ProjectId, false, [], Mixed: entries);
+            await WriteManifest(manifestPath, manifest, ct);
+            CrashTestCheckpoint?.Invoke("before-commit");
+            manifest = manifest with { Committed = true };
+            await WriteManifest(manifestPath, manifest, ct);
+            await Publish(directory, folder, manifest, ct);
+            return (versions[..adds.Count], versions[adds.Count..]);
+        }
+        catch
+        {
+            if (!await IsCommitted(manifestPath, CancellationToken.None)) TryDelete(folder);
+            throw;
+        }
+    }
+
+    private static void PublishMixed(TaskerDirectory directory, string folder, Manifest manifest)
+    {
+        string SafePath(string relative)
+        {
+            var full = Path.GetFullPath(Path.Combine(directory.Root, relative));
+            var allowed = directory.ProjectDirs(manifest.ProjectId).Any(p =>
+                PathRules.SamePath(Path.GetDirectoryName(full)!, p.Tasks));
+            if (Path.IsPathRooted(relative) || !allowed) throw new IOException("Invalid mixed journal path");
+            return full;
+        }
+        foreach (var entry in manifest.Mixed!)
+        {
+            if (Path.GetFileName(entry.Stage) != entry.Stage) throw new IOException("Invalid mixed journal stage");
+            var source = Path.Combine(folder, StageName, entry.Stage);
+            var dest = SafePath(entry.Destination);
+            var original = entry.Original == null ? null : SafePath(entry.Original);
+            var same = original != null && PathRules.SamePath(original, dest);
+            if (File.Exists(source))
+            {
+                if (Hash(source) != entry.Hash) throw new IOException("Damaged mixed journal stage");
+                if (original != null && (!File.Exists(original) || Hash(original) != entry.OriginalHash))
+                    throw new IOException("Mixed journal original changed externally");
+                if (!same && File.Exists(dest)) throw new IOException("Mixed journal destination exists");
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                AtomicFile.Move(source, dest, overwrite: same);
+                CrashTestCheckpoint?.Invoke("after-publish");
+            }
+            else if (!File.Exists(dest) || Hash(dest) != entry.Hash)
+                throw new IOException("Mixed journal published file changed or missing");
+            if (original != null && !same && File.Exists(original))
+            {
+                if (Hash(original) != entry.OriginalHash) throw new IOException("Mixed journal original changed externally");
+                AtomicFile.Delete(original);
+            }
+        }
+        TryDelete(folder);
     }
 
     private static Task WriteManifest(string path, Manifest manifest, CancellationToken ct) =>

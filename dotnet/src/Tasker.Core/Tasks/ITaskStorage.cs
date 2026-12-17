@@ -111,11 +111,14 @@ public interface ITaskStorage
     Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default);
 
     /// <summary>
-    /// Atomic mixed batch in one project. IDs must be distinct across both lists. Returns
-    /// versions in input order, or null when any update is missing or has a stale version.
-    /// On mismatch or exception no batch writes remain, including within an outer transaction;
-    /// a successful call inside one is still subject to its commit/rollback. The caller must
-    /// provide any required edit-lock protection; this API only checks task versions.
+    /// Mixed batch in one project, with distinct IDs. Returns versions in input order, or null
+    /// on a missing or stale update, before publication. Database implementations roll back on
+    /// mismatch or exception (also inside an outer transaction); outer commit/rollback still applies.
+    /// File storage journals the batch: after its commit marker an error has an indeterminate outcome
+    /// until recovery, not a rollback. Readers may observe partial publication. Cooperative Tasker
+    /// writers lock; external YAML/Git writers do not. Conflicts are checked but there is no filesystem
+    /// compare-and-swap, so an external edit racing a check and replacement may be lost. Power-loss
+    /// durability is not promised. Caller supplies edit-lock protection; only versions are checked.
     /// Unsupported implementations throw NotSupportedException before writing.
     /// </summary>
     Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
