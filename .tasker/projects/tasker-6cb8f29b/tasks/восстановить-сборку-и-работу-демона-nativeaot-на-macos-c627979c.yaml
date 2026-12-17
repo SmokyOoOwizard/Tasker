@@ -1,0 +1,11 @@
+formatVersion: 13
+id: c627979c-58ae-4fd2-8128-ccf6d9bf1aee
+title: Восстановить сборку и работу демона NativeAOT на macOS
+typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
+statusId: 4d53dac5-0d44-44d0-adcc-135d1d5acb26
+createdAt: 2026-12-16T23:12:03.4276930+00:00
+updatedAt: 2026-12-17T01:10:24.6399530+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 259
+description: Сборка демона NativeAOT на macOS arm64 завершается assertion системного компоновщика `too many large addends`; проблема воспроизводится также на базовой ветке без изменений TSK-15. Найти первопричину, восстановить сборку и проверить работу собранного демона на изолированном стенде, включая list_workspaces и основные вызовы MCP. Указать поддерживаемые версии инструментов и ограничения.
