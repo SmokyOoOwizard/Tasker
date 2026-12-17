@@ -11,6 +11,18 @@ namespace Tasker.Storage.Files.Storages;
 /// </summary>
 internal class WriteScope(TaskerDirectory directory, WorkspaceIndex index) : IWriteScope
 {
+    public Task<T> Read<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default) =>
+        FileLock.Run(directory.WriteLock, async () =>
+        {
+            var recovered = await TaskBatchJournal.Recover(directory, ct);
+            foreach (var id in recovered)
+            {
+                var folders = directory.ProjectDirs(id).Select(x => x.Tasks).ToArray();
+                await index.Refresh(folders.Length > 0 ? folders : [directory.Project(id).Tasks], ct);
+            }
+            return await action();
+        }, ct);
+
     public Task<T> Exclusive<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default) =>
         FileLock.Run(directory.WriteLock, async () =>
         {

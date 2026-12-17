@@ -158,7 +158,10 @@ public class TaskLinkService(
     /// Связи, у которых нет типа или другой задачи (удалены в другой ветке), пропускаются. Порядок: тип, исходящие раньше входящих, заголовок.
     /// </summary>
     /// <returns>null — задачи нет.</returns>
-    public async Task<TaskLinkView[]?> GetLinks(Guid projectId, Guid taskId, CancellationToken ct = default)
+    public Task<TaskLinkView[]?> GetLinks(Guid projectId, Guid taskId, CancellationToken ct = default) =>
+        writes.Read(projectId, () => GetLinksCore(projectId, taskId, ct), ct);
+
+    private async Task<TaskLinkView[]?> GetLinksCore(Guid projectId, Guid taskId, CancellationToken ct)
     {
         return await tasks.GetById(projectId, taskId, ct) is { } task ? await GetLinks(projectId, task, ct) : null;
     }

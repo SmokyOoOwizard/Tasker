@@ -465,7 +465,10 @@ public partial class TaskService(
     /// (удалены в другой ветке), пропускаются.
     /// </summary>
     /// <returns>null — задачи нет.</returns>
-    public async Task<TaskFieldView[]?> GetFields(Guid projectId, Guid taskId, CancellationToken ct = default)
+    public Task<TaskFieldView[]?> GetFields(Guid projectId, Guid taskId, CancellationToken ct = default) =>
+        writes.Read(projectId, () => GetFieldsCore(projectId, taskId, ct), ct);
+
+    private async Task<TaskFieldView[]?> GetFieldsCore(Guid projectId, Guid taskId, CancellationToken ct)
     {
         var task = await tasks.GetById(projectId, taskId, ct);
         return task == null ? null : await GetFields(projectId, task, ct);
@@ -620,9 +623,14 @@ public partial class TaskService(
     /// <paramref name="sort"/> — порядок текстом клиента (<see cref="ParseSort"/>: <c>status,-updated,Estimate</c>); null или пусто — по умолчанию (по времени создания).
     /// Порядок не меняет ни отбор, ни <c>TotalCount</c>.
     /// </summary>
-    public async Task<ListDto<TaskListItem>> List(
+    public Task<ListDto<TaskListItem>> List(
         Guid projectId, TaskFilter? filter, IEnumerable<string>? fieldFilters, Page page, int descriptionLength = DescriptionPreview.Full,
-        CancellationToken ct = default, string? sort = null, string? query = null)
+        CancellationToken ct = default, string? sort = null, string? query = null) =>
+        writes.Read(projectId, () => ListCore(projectId, filter, fieldFilters, page, descriptionLength, ct, sort, query), ct);
+
+    private async Task<ListDto<TaskListItem>> ListCore(
+        Guid projectId, TaskFilter? filter, IEnumerable<string>? fieldFilters, Page page, int descriptionLength,
+        CancellationToken ct, string? sort, string? query)
     {
         DescriptionPreview.Check(descriptionLength);
         filter = await ListFilter(projectId, filter, fieldFilters, sort, query, ct);
@@ -668,9 +676,14 @@ public partial class TaskService(
     /// Загрузка: id найденных задач в порядке списка (одним запросом), иерархические связи проекта (id, одним запросом на тип) и затем только показанные задачи;
     /// все задачи проекта в память не читаются. Нет иерархических связей — это обычная страница <see cref="List"/> (все строки на верхнем уровне).
     /// </summary>
-    public async Task<TaskTreeList> ListTree(
+    public Task<TaskTreeList> ListTree(
         Guid projectId, TaskFilter? filter, IEnumerable<string>? fieldFilters, Page page, int descriptionLength = DescriptionPreview.Full,
-        CancellationToken ct = default, string? sort = null, Guid? parentId = null, int levels = TaskHierarchy.MaxDepth, string? query = null)
+        CancellationToken ct = default, string? sort = null, Guid? parentId = null, int levels = TaskHierarchy.MaxDepth, string? query = null) =>
+        writes.Read(projectId, () => ListTreeCore(projectId, filter, fieldFilters, page, descriptionLength, ct, sort, parentId, levels, query), ct);
+
+    private async Task<TaskTreeList> ListTreeCore(
+        Guid projectId, TaskFilter? filter, IEnumerable<string>? fieldFilters, Page page, int descriptionLength,
+        CancellationToken ct, string? sort, Guid? parentId, int levels, string? query)
     {
         DescriptionPreview.Check(descriptionLength);
         filter = await ListFilter(projectId, filter, fieldFilters, sort, query, ct);
@@ -713,7 +726,10 @@ public partial class TaskService(
     public const int MaxAncestorRequest = 1000;
     public const int MaxAncestors = 2000;
 
-    public async Task<TaskRef[]> Ancestors(Guid projectId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    public Task<TaskRef[]> Ancestors(Guid projectId, IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        writes.Read(projectId, () => AncestorsCore(projectId, ids, ct), ct);
+
+    private async Task<TaskRef[]> AncestorsCore(Guid projectId, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         if (ids.Count > MaxAncestorRequest)
             throw TaskerErrors.Invalid($"ids: at most {MaxAncestorRequest}");
@@ -766,8 +782,9 @@ public partial class TaskService(
     }
 
     /// <returns>null — задачи нет.</returns>
-    public async Task<TaskDetails?> Describe(Guid projectId, Guid taskId, CancellationToken ct = default) =>
-        await tasks.GetById(projectId, taskId, ct) is { } task ? await Describe(projectId, task, ct) : null;
+    public Task<TaskDetails?> Describe(Guid projectId, Guid taskId, CancellationToken ct = default) =>
+        writes.Read<TaskDetails?>(projectId, async () =>
+            await tasks.GetById(projectId, taskId, ct) is { } task ? await Describe(projectId, task, ct) : null, ct);
 
     /// <summary>На задачи ничего не ссылается, поэтому удаление без проверок ссылок.</summary>
     /// <returns>false — задачи нет.</returns>
@@ -916,7 +933,10 @@ public partial class TaskService(
     /// <exception cref="TaskerValidationException">
     /// Ссылка не похожа ни на Guid, ни на «ПРЕФИКС-номер»; префикс id подходит нескольким задачам (в сообщении — их полные id).
     /// </exception>
-    public async Task<TaskItem[]> Resolve(Guid projectId, string reference, CancellationToken ct = default, bool allowIdPrefix = false)
+    public Task<TaskItem[]> Resolve(Guid projectId, string reference, CancellationToken ct = default, bool allowIdPrefix = false) =>
+        writes.Read(projectId, () => ResolveCore(projectId, reference, ct, allowIdPrefix), ct);
+
+    private async Task<TaskItem[]> ResolveCore(Guid projectId, string reference, CancellationToken ct, bool allowIdPrefix)
     {
         var parsed = TaskSeries.TaskReference.Parse(reference, allowIdPrefix);
         if (parsed.Id is { } id)
