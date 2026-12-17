@@ -36,7 +36,8 @@ public sealed record MarkdownInlineSegment(
     bool Code = false,
     bool Strike = false,
     bool Link = false,
-    bool TaskReference = false);
+    bool TaskReference = false,
+    string? LinkUrl = null);
 
 /// <summary>
 /// Port of macos/Sources/Tasker/TaskDetail/MarkdownBlocks.swift.
@@ -454,20 +455,21 @@ public static class MarkdownParser
                 continue;
             }
 
-            if (character == '<' && TryAutoLink(text, index, end, out var linkText, out var linkEnd))
+            if (character == '<' && TryAutoLink(text, index, end, out var linkText, out var linkEnd, out var linkUrl))
             {
                 Flush();
-                result.Add(new MarkdownInlineSegment(linkText, Link: true));
+                result.Add(new MarkdownInlineSegment(linkText, Link: true, LinkUrl: linkUrl));
                 index = linkEnd;
                 continue;
             }
 
             if (character == '!' && index + 1 < end && text[index + 1] == '[' &&
-                TryLink(text, index + 1, end, out var imageLabelEnd, out var imageUrlEnd))
+                TryLink(text, index + 1, end, out var imageLabelEnd, out var imageUrlEnd, out _))
             {
                 Flush();
                 var imageText = new List<MarkdownInlineSegment>();
                 ParseInlineRange(text, index + 2, imageLabelEnd, imageText);
+                // Alt text is not a link destination: keep the Link flag, but never make it clickable.
                 result.AddRange(imageText.Select(segment => segment with { Link = true }));
                 index = imageUrlEnd;
                 continue;
@@ -543,12 +545,12 @@ public static class MarkdownParser
                 continue;
             }
 
-            if (character == '[' && TryLink(text, index, end, out var labelEnd, out var urlEnd))
+            if (character == '[' && TryLink(text, index, end, out var labelEnd, out var urlEnd, out var url))
             {
                 Flush();
                 var nested = new List<MarkdownInlineSegment>();
                 ParseInlineRange(text, index + 1, labelEnd, nested);
-                result.AddRange(nested.Select(segment => segment with { Link = true }));
+                result.AddRange(nested.Select(segment => segment with { Link = true, LinkUrl = url }));
                 index = urlEnd;
                 continue;
             }
@@ -668,10 +670,17 @@ public static class MarkdownParser
         return -1;
     }
 
-    private static bool TryAutoLink(string text, int start, int end, out string linkText, out int linkEnd)
+    private static bool TryAutoLink(
+        string text,
+        int start,
+        int end,
+        out string linkText,
+        out int linkEnd,
+        out string linkUrl)
     {
         linkText = string.Empty;
         linkEnd = -1;
+        linkUrl = string.Empty;
         var close = text.IndexOf('>', start + 1);
         if (close < 0 || close >= end)
         {
@@ -695,27 +704,258 @@ public static class MarkdownParser
 
         linkText = inner;
         linkEnd = close + 1;
+        linkUrl = isUri ? inner : "mailto:" + inner;
         return true;
     }
 
-    private static bool TryLink(string text, int start, int end, out int labelEnd, out int urlEnd)
+    private static bool TryLink(
+        string text,
+        int start,
+        int end,
+        out int labelEnd,
+        out int urlEnd,
+        out string url)
     {
         labelEnd = -1;
         urlEnd = -1;
-        var closeLabel = text.IndexOf("](", start + 1, StringComparison.Ordinal);
-        if (closeLabel < 0 || closeLabel + 2 >= end)
+        url = string.Empty;
+        if (start >= end || text[start] != '[')
         {
             return false;
         }
 
-        var closeUrl = text.IndexOf(')', closeLabel + 2);
-        if (closeUrl < 0 || closeUrl >= end)
+        var depth = 1;
+        var index = start + 1;
+        while (index < end)
+        {
+            var character = text[index];
+            if (character == '\\' && index + 1 < end)
+            {
+                index += 2;
+                continue;
+            }
+
+            if (character == '[')
+            {
+                depth++;
+            }
+            else if (character == ']')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    break;
+                }
+            }
+
+            index++;
+        }
+
+        if (index >= end || depth != 0)
+        {
+            return false;
+        }
+
+        var closeLabel = index;
+        if (closeLabel + 1 >= end || text[closeLabel + 1] != '(')
+        {
+            return false;
+        }
+
+        if (!TryLinkDestination(text, closeLabel + 2, end, out var destination, out var afterLink))
         {
             return false;
         }
 
         labelEnd = closeLabel;
-        urlEnd = closeUrl + 1;
+        urlEnd = afterLink;
+        url = destination;
         return true;
+    }
+
+    private static bool TryLinkDestination(
+        string text,
+        int start,
+        int end,
+        out string destination,
+        out int next)
+    {
+        destination = string.Empty;
+        next = -1;
+        var index = SkipLinkWhitespace(text, start, end);
+        if (index >= end)
+        {
+            return false;
+        }
+
+        string url;
+        if (text[index] == '<')
+        {
+            var builder = new StringBuilder();
+            index++;
+            var closed = false;
+            while (index < end)
+            {
+                var character = text[index];
+                if (character == '\n' || character == '\r' || character == '<')
+                {
+                    return false;
+                }
+
+                if (character == '\\' && index + 1 < end &&
+                    EscapablePunctuation.Contains(text[index + 1]))
+                {
+                    builder.Append(text[index + 1]);
+                    index += 2;
+                    continue;
+                }
+
+                if (character == '>')
+                {
+                    closed = true;
+                    index++;
+                    break;
+                }
+
+                builder.Append(character);
+                index++;
+            }
+
+            if (!closed)
+            {
+                return false;
+            }
+
+            url = builder.ToString();
+        }
+        else
+        {
+            var builder = new StringBuilder();
+            var depth = 0;
+            while (index < end)
+            {
+                var character = text[index];
+                if (char.IsWhiteSpace(character) || char.IsControl(character))
+                {
+                    break;
+                }
+
+                if (character == '\\' && index + 1 < end &&
+                    EscapablePunctuation.Contains(text[index + 1]))
+                {
+                    builder.Append(text[index + 1]);
+                    index += 2;
+                    continue;
+                }
+
+                if (character == '(')
+                {
+                    depth++;
+                }
+                else if (character == ')')
+                {
+                    if (depth == 0)
+                    {
+                        break;
+                    }
+
+                    depth--;
+                }
+
+                builder.Append(character);
+                index++;
+            }
+
+            if (depth != 0)
+            {
+                return false;
+            }
+
+            url = builder.ToString();
+        }
+
+        var afterUrl = index;
+        index = SkipLinkWhitespace(text, index, end);
+        if (index >= end)
+        {
+            return false;
+        }
+
+        if (text[index] == ')')
+        {
+            destination = url;
+            next = index + 1;
+            return true;
+        }
+
+        // An optional title must be separated from the destination by whitespace.
+        if (index == afterUrl)
+        {
+            return false;
+        }
+
+        var opener = text[index];
+        var closer = opener switch
+        {
+            '"' => '"',
+            '\'' => '\'',
+            '(' => ')',
+            _ => '\0',
+        };
+        if (closer == '\0')
+        {
+            return false;
+        }
+
+        index++;
+        var titleClosed = false;
+        while (index < end)
+        {
+            var character = text[index];
+            if (character == '\\' && index + 1 < end)
+            {
+                index += 2;
+                continue;
+            }
+
+            if (opener == '(' && character == '(')
+            {
+                return false;
+            }
+
+            if (character == closer)
+            {
+                titleClosed = true;
+                index++;
+                break;
+            }
+
+            index++;
+        }
+
+        if (!titleClosed)
+        {
+            return false;
+        }
+
+        index = SkipLinkWhitespace(text, index, end);
+        if (index >= end || text[index] != ')')
+        {
+            return false;
+        }
+
+        destination = url;
+        next = index + 1;
+        return true;
+    }
+
+    private static int SkipLinkWhitespace(string text, int index, int end)
+    {
+        while (index < end && char.IsWhiteSpace(text[index]))
+        {
+            index++;
+        }
+
+        return index;
     }
 }

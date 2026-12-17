@@ -13,6 +13,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly LocalizationService _localization;
     private readonly ITaskerWorkspaceSource? _workspaceSource;
     private readonly ITaskerTaskDetailSource? _taskDetailSource;
+    private readonly IExternalLinkOpener _externalLinkOpener;
     private readonly string? _systemCulture;
     private readonly TimeSpan _pollInterval;
     private readonly string? _fixedRequestedWorkspacePath;
@@ -128,13 +129,15 @@ public partial class MainWindowViewModel : ObservableObject
         ITaskerWorkspaceSource? workspaceSource = null,
         string? requestedWorkspacePath = null,
         TimeSpan? pollInterval = null,
-        ITaskerTaskDetailSource? taskDetailSource = null)
+        ITaskerTaskDetailSource? taskDetailSource = null,
+        IExternalLinkOpener? externalLinkOpener = null)
     {
         _store = store;
         _workspaceName = workspaceName;
         _systemCulture = systemCulture;
         _workspaceSource = workspaceSource;
         _taskDetailSource = taskDetailSource;
+        _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
             : requestedWorkspacePath;
@@ -630,6 +633,30 @@ public partial class MainWindowViewModel : ObservableObject
                 _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailLoadFailed), exception.Message);
                 NotifyTaskCardChanged();
             }
+        }
+    }
+
+    [RelayCommand]
+    private void OpenExternalLink(string? url)
+    {
+        if (!ExternalLinkPolicy.TryCreateAllowedUri(url, out var uri))
+        {
+            return;
+        }
+
+        try
+        {
+            _externalLinkOpener.Open(uri);
+            if (_taskCardActionMessage.Length > 0)
+            {
+                _taskCardActionMessage = string.Empty;
+                NotifyTaskCardChanged();
+            }
+        }
+        catch (Exception exception)
+        {
+            _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailOpenLinkFailed), exception.Message);
+            NotifyTaskCardChanged();
         }
     }
 

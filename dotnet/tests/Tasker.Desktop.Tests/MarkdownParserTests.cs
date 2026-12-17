@@ -119,4 +119,112 @@ public sealed class MarkdownParserTests
         Assert.True(autoLink.Link);
         Assert.Equal("https://example.test", autoLink.Text);
     }
+
+    [Fact]
+    public void Inline_links_keep_destination_with_balanced_parentheses_and_titles()
+    {
+        var simple = Assert.Single(MarkdownParser.ParseInline("[link](https://example.test)"));
+        Assert.True(simple.Link);
+        Assert.Equal("link", simple.Text);
+        Assert.Equal("https://example.test", simple.LinkUrl);
+
+        var titled = Assert.Single(MarkdownParser.ParseInline("[x](https://e.test/a_(b) \"title\")"));
+        Assert.True(titled.Link);
+        Assert.Equal("x", titled.Text);
+        Assert.Equal("https://e.test/a_(b)", titled.LinkUrl);
+
+        var singleQuoted = Assert.Single(MarkdownParser.ParseInline("[x](https://e.test/a 'tip')"));
+        Assert.Equal("https://e.test/a", singleQuoted.LinkUrl);
+
+        var parenthesizedTitle = Assert.Single(
+            MarkdownParser.ParseInline("[x]( https://e.test/a_(b) (tip) )"));
+        Assert.Equal("https://e.test/a_(b)", parenthesizedTitle.LinkUrl);
+
+        var nested = Assert.Single(MarkdownParser.ParseInline("[x](https://e.test/a_(b(c))/d)"));
+        Assert.Equal("https://e.test/a_(b(c))/d", nested.LinkUrl);
+
+        var angled = Assert.Single(MarkdownParser.ParseInline("[x](<https://e.test/a_(b)> \"tip\")"));
+        Assert.Equal("https://e.test/a_(b)", angled.LinkUrl);
+
+        var escaped = Assert.Single(MarkdownParser.ParseInline("[x](https://e.test/a\\)b)"));
+        Assert.Equal("https://e.test/a)b", escaped.LinkUrl);
+
+        var trailing = MarkdownParser.ParseInline("[x](https://e.test/a_(b)) tail");
+        Assert.Equal("x tail", string.Concat(trailing.Select(segment => segment.Text)));
+        Assert.Equal("https://e.test/a_(b)", trailing[0].LinkUrl);
+        Assert.False(trailing[1].Link);
+    }
+
+    [Fact]
+    public void Link_labels_do_not_turn_task_references_into_navigation_links()
+    {
+        var segments = MarkdownParser.ParseInline(
+            "[**see** TSK-12](https://e.test/a_(b) \"title\") and TSK-13",
+            ["TSK"]);
+
+        Assert.DoesNotContain(segments, segment => segment.Link && segment.TaskReference);
+        Assert.DoesNotContain(segments, segment => segment is { Text: "TSK-12", TaskReference: true });
+        Assert.All(
+            segments.Where(segment => segment.Link),
+            segment => Assert.Equal("https://e.test/a_(b)", segment.LinkUrl));
+        Assert.Contains(segments, segment => segment is
+        {
+            Text: "see",
+            Bold: true,
+            Link: true,
+            LinkUrl: "https://e.test/a_(b)",
+        });
+        Assert.Contains(segments, segment => segment is
+        {
+            Text: " TSK-12",
+            Link: true,
+            LinkUrl: "https://e.test/a_(b)",
+        });
+        Assert.Contains(segments, segment => segment is { Text: "TSK-13", TaskReference: true });
+        Assert.Equal("see TSK-12 and TSK-13", string.Concat(segments.Select(segment => segment.Text)));
+    }
+
+    [Fact]
+    public void Autolinks_store_destination_and_email_gets_mailto()
+    {
+        var url = Assert.Single(MarkdownParser.ParseInline("<https://example.test/a_(b)>"));
+        Assert.True(url.Link);
+        Assert.Equal("https://example.test/a_(b)", url.Text);
+        Assert.Equal("https://example.test/a_(b)", url.LinkUrl);
+
+        var email = Assert.Single(MarkdownParser.ParseInline("<user@example.test>"));
+        Assert.True(email.Link);
+        Assert.Equal("user@example.test", email.Text);
+        Assert.Equal("mailto:user@example.test", email.LinkUrl);
+
+        var explicitMailto = Assert.Single(MarkdownParser.ParseInline("<mailto:user@example.test>"));
+        Assert.True(explicitMailto.Link);
+        Assert.Equal("mailto:user@example.test", explicitMailto.Text);
+        Assert.Equal("mailto:user@example.test", explicitMailto.LinkUrl);
+    }
+
+    [Fact]
+    public void Malformed_links_stay_text_and_image_alt_is_not_clickable()
+    {
+        var unbalanced = MarkdownParser.ParseInline("[x](https://e.test/a_(b)");
+        Assert.DoesNotContain(unbalanced, segment => segment.Link);
+        Assert.Equal("[x](https://e.test/a_(b)", string.Concat(unbalanced.Select(segment => segment.Text)));
+
+        var unterminatedTitle = MarkdownParser.ParseInline("[x](https://e.test \"title)");
+        Assert.DoesNotContain(unterminatedTitle, segment => segment.Link);
+        Assert.Equal("[x](https://e.test \"title)", string.Concat(unterminatedTitle.Select(segment => segment.Text)));
+
+        var empty = Assert.Single(MarkdownParser.ParseInline("[x]()"));
+        Assert.True(empty.Link);
+        Assert.Equal(string.Empty, empty.LinkUrl);
+
+        var image = Assert.Single(MarkdownParser.ParseInline("![alt](https://e.test/image.png)"));
+        Assert.True(image.Link);
+        Assert.Equal("alt", image.Text);
+        Assert.Null(image.LinkUrl);
+
+        var bareAngleScheme = MarkdownParser.ParseInline("<file:///etc/passwd>");
+        Assert.DoesNotContain(bareAngleScheme, segment => segment.Link);
+        Assert.Equal("<file:///etc/passwd>", string.Concat(bareAngleScheme.Select(segment => segment.Text)));
+    }
 }

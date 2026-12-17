@@ -484,6 +484,7 @@
     "taskDetail.linkSearch": {"ru": "Ключ или заголовок задачи", "en": "Task key or title"},
     "taskDetail.linkNothing": {"ru": "Задач не найдено", "en": "No tasks found"},
     "taskDetail.loadFailed": {"ru": "Не удалось загрузить задачу: {0}", "en": "Couldn't load the task: {0}"},
+    "taskDetail.openLinkFailed": {"ru": "Не удалось открыть ссылку: {0}", "en": "Couldn't open the link: {0}"},
     "taskDetail.failed": {"ru": "Не удалось сохранить: {0}", "en": "Couldn't save: {0}"},
     "taskDetail.forbidden": {"ru": "Нет прав на правку: {0}", "en": "You can't edit this: {0}"},
     "taskDetail.offline": {"ru": "Не удалось сохранить: нет связи с демоном", "en": "Couldn't save: no connection to the daemon"},

@@ -485,6 +485,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskDetailLinkSearch = "taskDetail.linkSearch"
     case taskDetailLinkNothing = "taskDetail.linkNothing"
     case taskDetailLoadFailed = "taskDetail.loadFailed"
+    case taskDetailOpenLinkFailed = "taskDetail.openLinkFailed"
     case taskDetailFailed = "taskDetail.failed"
     case taskDetailForbidden = "taskDetail.forbidden"
     case taskDetailOffline = "taskDetail.offline"

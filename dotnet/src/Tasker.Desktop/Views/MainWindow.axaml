@@ -610,6 +610,7 @@
                                                    Text="{Binding TaskCardDescription}"
                                                    Prefixes="{Binding TaskCardSeriesPrefixes}"
                                                    OpenReferenceCommand="{Binding OpenTaskReferenceCommand}"
+                                                   OpenLinkCommand="{Binding OpenExternalLinkCommand}"
                                                    IsVisible="{Binding HasTaskCardDescription}" />
                             <TextBlock x:Name="TaskDescriptionPlaceholderText"
                                        Text="{Binding TaskDescriptionPlaceholder}"

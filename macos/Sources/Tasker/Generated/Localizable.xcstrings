@@ -14867,6 +14867,23 @@
         }
       }
     },
+    "taskDetail.openLinkFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't open the link: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось открыть ссылку: %@"
+          }
+        }
+      }
+    },
     "taskDetail.ownField" : {
       "extractionState" : "manual",
       "localizations" : {

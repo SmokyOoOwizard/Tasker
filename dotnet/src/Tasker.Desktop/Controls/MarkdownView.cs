@@ -7,6 +7,7 @@ using Avalonia.Media;
 using System.Windows.Input;
 using Tasker.Desktop.Design;
 using Tasker.Desktop.Models;
+using Tasker.Desktop.Services;
 
 namespace Tasker.Desktop.Controls;
 
@@ -23,6 +24,9 @@ public sealed class MarkdownView : StackPanel
 
     public static readonly StyledProperty<ICommand?> OpenReferenceCommandProperty =
         AvaloniaProperty.Register<MarkdownView, ICommand?>(nameof(OpenReferenceCommand));
+
+    public static readonly StyledProperty<ICommand?> OpenLinkCommandProperty =
+        AvaloniaProperty.Register<MarkdownView, ICommand?>(nameof(OpenLinkCommand));
 
     public MarkdownView()
     {
@@ -47,12 +51,19 @@ public sealed class MarkdownView : StackPanel
         set => SetValue(OpenReferenceCommandProperty, value);
     }
 
+    public ICommand? OpenLinkCommand
+    {
+        get => GetValue(OpenLinkCommandProperty);
+        set => SetValue(OpenLinkCommandProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         if (change.Property == TextProperty ||
             change.Property == PrefixesProperty ||
-            change.Property == OpenReferenceCommandProperty)
+            change.Property == OpenReferenceCommandProperty ||
+            change.Property == OpenLinkCommandProperty)
         {
             Rebuild();
         }
@@ -218,29 +229,37 @@ public sealed class MarkdownView : StackPanel
         var accent = this.TryFindResource("DesignAccBrush", out var resource) ? resource as IBrush : null;
         foreach (var segment in MarkdownParser.ParseInline(source, Prefixes))
         {
+            var isSafeLink = false;
+            if (segment.Link && ExternalLinkPolicy.TryCreateAllowedUri(segment.LinkUrl, out var linkUri))
+            {
+                isSafeLink = true;
+                if (OpenLinkCommand is { } openLinkCommand)
+                {
+                    var uri = linkUri.AbsoluteUri;
+                    text.Inlines!.Add(new InlineUIContainer
+                    {
+                        Child = CreateLinkControl(
+                            segment,
+                            fontSize,
+                            weight,
+                            accent,
+                            () => openLinkCommand.Execute(uri)),
+                    });
+                    continue;
+                }
+            }
+
             if (segment.TaskReference && OpenReferenceCommand is { } command)
             {
-                var linkText = new TextBlock
+                text.Inlines!.Add(new InlineUIContainer
                 {
-                    Text = segment.Text,
-                    FontSize = fontSize,
-                    FontWeight = weight,
-                    Foreground = accent ?? Brushes.DodgerBlue,
-                    TextDecorations = TextDecorations.Underline,
-                };
-                var link = new Border
-                {
-                    Child = linkText,
-                    Background = Brushes.Transparent,
-                    Padding = new Thickness(0),
-                    Cursor = new Cursor(StandardCursorType.Hand),
-                };
-                link.PointerPressed += (_, eventArgs) =>
-                {
-                    eventArgs.Handled = true;
-                    command.Execute(segment.Text);
-                };
-                text.Inlines!.Add(new InlineUIContainer { Child = link });
+                    Child = CreateLinkControl(
+                        segment,
+                        fontSize,
+                        weight,
+                        accent,
+                        () => command.Execute(segment.Text)),
+                });
                 continue;
             }
 
@@ -265,10 +284,10 @@ public sealed class MarkdownView : StackPanel
                 run.FontFamily = new FontFamily(DesignTypography.MonoFamily);
             }
 
-            if (segment.Link || segment.TaskReference)
+            if (isSafeLink || segment.TaskReference)
             {
                 run.Foreground = accent;
-                if (segment.Link)
+                if (isSafeLink)
                 {
                     run.TextDecorations = TextDecorations.Underline;
                 }
@@ -278,5 +297,41 @@ public sealed class MarkdownView : StackPanel
         }
 
         return text;
+    }
+
+    private static Border CreateLinkControl(
+        MarkdownInlineSegment segment,
+        double fontSize,
+        FontWeight weight,
+        IBrush? accent,
+        Action activate)
+    {
+        var linkText = new TextBlock
+        {
+            Text = segment.Text,
+            FontSize = fontSize,
+            FontWeight = segment.Bold ? FontWeight.Bold : weight,
+            FontStyle = segment.Italic ? FontStyle.Italic : FontStyle.Normal,
+            Foreground = accent ?? Brushes.DodgerBlue,
+            TextDecorations = TextDecorations.Underline,
+        };
+        if (segment.Code)
+        {
+            linkText.FontFamily = new FontFamily(DesignTypography.MonoFamily);
+        }
+
+        var link = new Border
+        {
+            Child = linkText,
+            Background = Brushes.Transparent,
+            Padding = new Thickness(0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        link.PointerPressed += (_, eventArgs) =>
+        {
+            eventArgs.Handled = true;
+            activate();
+        };
+        return link;
     }
 }

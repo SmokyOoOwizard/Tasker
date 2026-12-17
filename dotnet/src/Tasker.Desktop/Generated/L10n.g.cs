@@ -489,6 +489,7 @@ public static class L10nKeys
     public const string TaskDetailLinkSearch = "taskDetail.linkSearch";
     public const string TaskDetailLinkNothing = "taskDetail.linkNothing";
     public const string TaskDetailLoadFailed = "taskDetail.loadFailed";
+    public const string TaskDetailOpenLinkFailed = "taskDetail.openLinkFailed";
     public const string TaskDetailFailed = "taskDetail.failed";
     public const string TaskDetailForbidden = "taskDetail.forbidden";
     public const string TaskDetailOffline = "taskDetail.offline";
@@ -1622,6 +1623,7 @@ internal static class L10nData
         [L10nKeys.TaskDetailLinkSearch] = "Ключ или заголовок задачи",
         [L10nKeys.TaskDetailLinkNothing] = "Задач не найдено",
         [L10nKeys.TaskDetailLoadFailed] = "Не удалось загрузить задачу: {0}",
+        [L10nKeys.TaskDetailOpenLinkFailed] = "Не удалось открыть ссылку: {0}",
         [L10nKeys.TaskDetailFailed] = "Не удалось сохранить: {0}",
         [L10nKeys.TaskDetailForbidden] = "Нет прав на правку: {0}",
         [L10nKeys.TaskDetailOffline] = "Не удалось сохранить: нет связи с демоном",
@@ -2753,6 +2755,7 @@ internal static class L10nData
         [L10nKeys.TaskDetailLinkSearch] = "Task key or title",
         [L10nKeys.TaskDetailLinkNothing] = "No tasks found",
         [L10nKeys.TaskDetailLoadFailed] = "Couldn't load the task: {0}",
+        [L10nKeys.TaskDetailOpenLinkFailed] = "Couldn't open the link: {0}",
         [L10nKeys.TaskDetailFailed] = "Couldn't save: {0}",
         [L10nKeys.TaskDetailForbidden] = "You can't edit this: {0}",
         [L10nKeys.TaskDetailOffline] = "Couldn't save: no connection to the daemon",
