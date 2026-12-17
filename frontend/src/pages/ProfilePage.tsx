@@ -19,6 +19,19 @@ function ProfilePage() {
 
   if (tab && tab !== 'agents') return <Navigate to="/profile" replace />
 
+  if (tab === 'agents') return (
+    <div className="agents-screen">
+      <header className="agents-top">{t('web.profile.title')} <span>/</span> {t('web.profile.tabAgents')}</header>
+      <div className="agents-layout-inner">
+        <nav className="agents-subnav" aria-label={t('web.profile.title')}>
+          <NavLink to="/profile" end>{t('web.profile.tabProfile')}</NavLink>
+          <NavLink to="/profile/agents" className="active">{t('web.profile.tabAgents')}</NavLink>
+        </nav>
+        <div className="agents-scroll"><div className="agents-content"><AgentsSection /></div></div>
+      </div>
+    </div>
+  )
+
   return (
     <div className="page">
       <h1 className="page-title">{t('web.profile.title')}</h1>

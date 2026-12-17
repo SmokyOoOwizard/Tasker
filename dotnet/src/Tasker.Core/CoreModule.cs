@@ -34,6 +34,7 @@ public class CoreModule(bool lazy) : Module
         Scoped<UserService>(builder, x => x.AsSelf().InstancePerLifetimeScope());
         Scoped<Agents.AgentGuard>(builder, x => x.AsSelf().InstancePerLifetimeScope());
         Scoped<Agents.AgentService>(builder, x => x.AsSelf().InstancePerLifetimeScope());
+        Scoped<AgentActivity.AgentActivityReader>(builder, x => x.AsSelf().InstancePerLifetimeScope());
         Scoped<ProjectService>(builder, x => x.AsSelf().InstancePerLifetimeScope());
         Scoped<StatusService>(builder, x => x.AsSelf().InstancePerLifetimeScope());
         Scoped<StatusSetService>(builder, x => x.AsSelf().InstancePerLifetimeScope());

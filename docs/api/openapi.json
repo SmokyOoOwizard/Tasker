@@ -306,6 +306,106 @@
         ]
       }
     },
+    "/api/agents/{id}/activity": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "operationId": "getAgentActivity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "beforeSequence",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskActivityPageItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "x-tasker-modes": [
+          "local",
+          "server"
+        ]
+      }
+    },
     "/api/agents/{id}/tokens": {
       "post": {
         "tags": [
@@ -10411,6 +10511,122 @@
           }
         }
       },
+      "TaskActivityEntry": {
+        "required": [
+          "agentId",
+          "operation",
+          "outcome",
+          "at",
+          "entityBefore",
+          "entityAfter"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "operation": {
+            "$ref": "#/components/schemas/TaskActivityOperation"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TaskActivityOutcome"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskContentSnapshot"
+              }
+            ],
+            "nullable": true
+          },
+          "after": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskContentSnapshot"
+              }
+            ],
+            "nullable": true
+          },
+          "tool": {
+            "type": "string",
+            "nullable": true
+          },
+          "entityKind": {
+            "type": "string",
+            "nullable": true
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "commentBefore": {
+            "type": "string",
+            "nullable": true
+          },
+          "commentAfter": {
+            "type": "string",
+            "nullable": true
+          },
+          "entityBefore": {},
+          "entityAfter": {}
+        }
+      },
+      "TaskActivityOperation": {
+        "type": "string",
+        "enum": [
+          "create",
+          "update",
+          "delete",
+          "other"
+        ]
+      },
+      "TaskActivityOutcome": {
+        "type": "string",
+        "enum": [
+          "success",
+          "error"
+        ]
+      },
+      "TaskActivityPageItem": {
+        "required": [
+          "sequence",
+          "entry"
+        ],
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/TaskActivityEntry"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true
+          },
+          "taskTitle": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "TaskCommentView": {
         "required": [
           "id",
@@ -10469,6 +10685,91 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "TaskContentSnapshot": {
+        "required": [
+          "projectId",
+          "taskId",
+          "title",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskField"
+            }
+          },
+          "typeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "statusId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "seriesNumbers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSeriesNumber"
+            },
+            "nullable": true
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskLink"
+            },
+            "nullable": true
+          },
+          "seriesReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSeriesReferenceSnapshot"
+            },
+            "nullable": true
+          },
+          "typeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusName": {
+            "type": "string",
+            "nullable": true
+          },
+          "linkReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskLinkReferenceSnapshot"
+            },
+            "nullable": true
+          },
+          "fieldReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskFieldReferenceSnapshot"
+            },
+            "nullable": true
           }
         }
       },
@@ -10622,6 +10923,50 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            },
+            "nullable": true
+          }
+        }
+      },
+      "TaskFieldReferenceSnapshot": {
+        "required": [
+          "fieldId"
+        ],
+        "type": "object",
+        "properties": {
+          "fieldId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FieldType"
+              }
+            ],
+            "nullable": true
+          },
+          "required": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "multiple": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "enumId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "type": "string"
             },
             "nullable": true
           }
@@ -10796,6 +11141,38 @@
           }
         }
       },
+      "TaskLinkReferenceSnapshot": {
+        "required": [
+          "typeId",
+          "targetId"
+        ],
+        "type": "object",
+        "properties": {
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "typeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "targetSeriesReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSeriesReferenceSnapshot"
+            },
+            "nullable": true
+          }
+        }
+      },
       "TaskLinkView": {
         "required": [
           "typeId",
@@ -10926,6 +11303,27 @@
           "number": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "TaskSeriesReferenceSnapshot": {
+        "required": [
+          "seriesId",
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "prefix": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

@@ -55,9 +55,6 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
         // Коммит журнала означает «допубликовать». Это делается до первой сверки и до запуска
         // watcher, поэтому read-only открытие не увидит только уже опубликованный префикс.
         await FileWorkspaceRecovery.Run(directory, ct);
-        // Первая сверка — до того, как хост начнёт отвечать: списки сразу актуальны.
-        await index.EnsureReady();
-
         watcher = new FileSystemWatcher(directory.Root)
         {
             IncludeSubdirectories = true,
@@ -82,6 +79,22 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
             Signal();
         };
         watcher.EnableRaisingEvents = true;
+
+        try
+        {
+            // Наблюдение включено до первой сверки: изменение, сделанное, пока индекс читает папку,
+            // попадёт в очередь и будет разобрано. Если же индекс уже сверяли до этого Start,
+            // EnsureReady больше не читает файлы — тогда нужна сверка уже под наблюдением.
+            var initializedBeforeWatch = index.InitializationStarted;
+            await index.EnsureReady();
+            if (initializedBeforeWatch)
+                await index.RescanExternal(ct);
+        }
+        catch
+        {
+            watcher.EnableRaisingEvents = false;
+            throw;
+        }
 
         loop = Task.Run(() => Loop(stopping.Token), CancellationToken.None);
     }

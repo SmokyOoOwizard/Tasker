@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { useSession, type User } from '../../auth'
-import Avatar from '../../components/Avatar'
 import { IconEdit, IconTrash } from '../../components/Icons'
 import RichText from '../../components/RichText'
 import { IconButton, RenameForm } from '../../components/ui'
@@ -11,6 +10,7 @@ import { useLoad } from '../../hooks/useLoad'
 import { loadAgents, loadAgentTokens, loadUsers, loadWorkspaceMcp, type LocalMcp } from '../../reads'
 import type { AgentToken } from '../../types'
 import { isDesktop } from '../../workspace'
+import AgentActivity from './AgentActivity'
 
 function daemonState(mcp: LocalMcp, t: Translate): { text: string; error: boolean } {
   const reason = mcp.error ?? t('web.agents.reasonInLog')
@@ -42,8 +42,11 @@ function AgentsSection() {
   const { busy, error, run } = useAction(reload)
   const [username, setUsername] = useState('')
   const [createdId, setCreatedId] = useState<string | null>(null)
+  const [activityAgent, setActivityAgent] = useState<User | null>(null)
 
   if (!data) return loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>
+
+  if (activityAgent) return <section><AgentActivity agent={activityAgent.id} agentName={activityAgent.username} full onFull={() => {}} onBack={() => setActivityAgent(null)} /></section>
 
   const userById = new Map(data.users.map((u) => [u.id, u]))
 
@@ -58,17 +61,20 @@ function AgentsSection() {
 
   return (
     <>
-      <div className="card">
-        <p>
-          {isDesktop
-            ? t('web.agents.introDesktop')
-            : t('web.agents.introServer')}
-        </p>
-      </div>
-
-      {data.mcp && (
-        <div className={daemonState(data.mcp, t).error ? 'error-message' : 'card muted'}>{daemonState(data.mcp, t).text}</div>
-      )}
+      <h1 className="agents-title">{t('web.profile.tabAgents')}</h1>
+      <p className="agents-lead">{isDesktop ? t('web.agents.introDesktop') : t('web.agents.introServer')}</p>
+      <details className="agents-create">
+        <summary className="button button-secondary button-small">＋ {t('web.agents.create')}</summary>
+        <form className="inline-form" onSubmit={create}>
+          <input className="input" placeholder={t('web.agents.newPlaceholder')} value={username} onChange={(e) => setUsername(e.target.value)} />
+          <button className="button" type="submit" disabled={busy || !username.trim()}>{t('web.agents.create')}</button>
+          {error && <div className="error-message form-row-error">{error}</div>}
+        </form>
+      </details>
+      {data.mcp && <div className="agents-mcp">
+        <div className={daemonState(data.mcp, t).error ? 'agents-mcp-status is-error' : data.mcp.daemon === 'starting' || data.mcp.workspaceState === 'opening' ? 'agents-mcp-status is-pending' : 'agents-mcp-status'}><span aria-hidden="true" />{daemonState(data.mcp, t).text}</div>
+        {data.mcp.url && <><code>{data.mcp.url}</code>{data.mcp.workspace && <div>{t('web.profile.folder', data.mcp.workspace)}</div>}<p>{t('web.agents.connectInClaude')}</p><CopyField value={`claude mcp add --transport http tasker ${data.mcp.url}`} /></>}
+      </div>}
 
       {data.agents.map((agent) => (
         <AgentCard
@@ -78,16 +84,10 @@ function AgentsSection() {
           mcp={data.mcp}
           connectOpen={agent.id === createdId}
           reload={reload}
+          showActivity={() => setActivityAgent(agent)}
         />
       ))}
 
-      <form className="card inline-form" onSubmit={create}>
-        <input className="input" placeholder={t('web.agents.newPlaceholder')} value={username} onChange={(e) => setUsername(e.target.value)} />
-        <button className="button" type="submit" disabled={busy || !username.trim()}>
-          {t('web.agents.create')}
-        </button>
-        {error && <div className="error-message form-row-error">{error}</div>}
-      </form>
     </>
   )
 }
@@ -98,15 +98,16 @@ function AgentCard({
   mcp,
   connectOpen,
   reload,
+  showActivity,
 }: {
   agent: User
   owner: User | undefined
   mcp: LocalMcp | null
   connectOpen: boolean
   reload: () => void
+  showActivity: () => void
 }) {
   const t = useT()
-  const locale = useLocale()
   const { busy, error, run } = useAction(reload)
   const [renaming, setRenaming] = useState(false)
   const [connecting, setConnecting] = useState(connectOpen)
@@ -121,9 +122,8 @@ function AgentCard({
   }
 
   return (
-    <section className="card agent-card">
+    <section className="agent-card">
       <div className="agent-header">
-        <Avatar name={agent.username} className="member-avatar member-avatar-agent" />
         {renaming ? (
           <RenameForm initial={agent.username} busy={busy} onSave={rename} onCancel={() => setRenaming(false)} />
         ) : (
@@ -132,7 +132,7 @@ function AgentCard({
               <span className="item-name">{agent.username}</span>
               <span className="item-meta">
                 {owner ? t('web.agents.ownerPrefix', owner.username) : ''}
-                {t('web.agents.created', formatDate(locale, agent.createdAt))}
+                {agent.id}
               </span>
             </div>
             <span className="item-actions">
@@ -154,6 +154,7 @@ function AgentCard({
       {error && <div className="error-message">{error}</div>}
       {mcp?.url && connecting && <LocalConnect agent={agent} mcp={mcp as LocalMcp & { url: string }} onClose={() => setConnecting(false)} />}
       {!isDesktop && <Tokens agent={agent} />}
+      <details className="activity-disclosure"><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
     </section>
   )
 }
