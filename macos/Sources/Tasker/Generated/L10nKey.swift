@@ -437,6 +437,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskCreateLinkExists = "taskCreate.linkExists"
     case taskCreateLinkSelectType = "taskCreate.linkSelectType"
     case taskCreateLinkNeedsTarget = "taskCreate.linkNeedsTarget"
+    case taskCreateLinkTarget = "taskCreate.linkTarget"
     case taskDetailStatus = "taskDetail.status"
     case taskDetailType = "taskDetail.type"
     case taskDetailSeries = "taskDetail.series"

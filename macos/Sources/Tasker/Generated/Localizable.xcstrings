@@ -13893,6 +13893,23 @@
         }
       }
     },
+    "taskCreate.linkTarget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача"
+          }
+        }
+      }
+    },
     "taskCreate.missingFields" : {
       "extractionState" : "manual",
       "localizations" : {
