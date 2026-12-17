@@ -1059,6 +1059,15 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, TaskerTaskListData> TaskList { get; init; } = (_, _) =>
             new TaskerTaskListData([], [], [], []);
 
+        public Func<string, Guid, TaskerTaskListQuery, int, TaskerTaskListData> TaskListQuery { get; init; } =
+            (_, _, _, _) => new TaskerTaskListData([], [], [], []);
+
+        public Func<string, Guid, TaskerTaskListQuery, int, int, TaskerTaskListPage> TaskListQueryPage { get; init; } =
+            (_, _, _, _, _) => new TaskerTaskListPage([], 0, 0, 100);
+
+        public Func<string, Guid, string, int?, TaskerTaskQueryAnalysis?> TaskQueryAnalysis { get; init; } =
+            (_, _, _, _) => null;
+
         public Func<string, Guid, Guid, TaskerTaskDetails?> TaskDetails { get; init; } = (_, _, _) => null;
 
         public Func<string, Guid, Guid, TaskerBoardData?> Board { get; init; } = (_, _, _) => null;
@@ -1253,6 +1262,31 @@ public sealed class TaskerWorkspaceConnectionTests
             TaskPageCalls.Add((workspaceKey, projectId, offset, limit));
             return Task.FromResult(TaskListPage(workspaceKey, projectId));
         }
+
+        public Task<TaskerTaskListData> QueryTaskListFirstPageAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerTaskListQuery query,
+            int limit,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(TaskListQuery(workspaceKey, projectId, query, limit));
+
+        public Task<TaskerTaskListPage> QueryTaskListPageAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerTaskListQuery query,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(TaskListQueryPage(workspaceKey, projectId, query, offset, limit));
+
+        public Task<TaskerTaskQueryAnalysis?> AnalyzeTaskQueryAsync(
+            string workspaceKey,
+            Guid projectId,
+            string text,
+            int? cursor = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(TaskQueryAnalysis(workspaceKey, projectId, text, cursor));
 
         public IAsyncEnumerable<TaskerLiveEvent> WatchWorkspaceChangesAsync(
             string workspaceKey,

@@ -3444,6 +3444,108 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("relates to", updatedLink.InwardName);
     }
 
+    [Fact]
+    public async Task Task_query_posts_server_filters_sort_and_query_with_pagination()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var statusId = Guid.Parse("11111111-aaaa-aaaa-aaaa-111111111111");
+        var typeId = Guid.Parse("77777777-1111-1111-1111-777777777777");
+        var seriesId = Guid.Parse("44444444-dddd-dddd-dddd-444444444444");
+        var taskId = Guid.Parse("55555555-eeee-eeee-eeee-555555555555");
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString() ?? string.Empty;
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Contains("query Tasks", query);
+            Assert.Contains("tasks(statusIds: $statusIds, typeIds: $typeIds, seriesIds: $seriesIds, search: $search, field: $field, sort: $sort, query: $query", query);
+            Assert.Equal("needle", variables.GetProperty("search").GetString());
+            Assert.Equal([statusId], variables.GetProperty("statusIds").EnumerateArray().Select(item => item.GetGuid()));
+            Assert.Equal([typeId], variables.GetProperty("typeIds").EnumerateArray().Select(item => item.GetGuid()));
+            Assert.Equal([seriesId], variables.GetProperty("seriesIds").EnumerateArray().Select(item => item.GetGuid()));
+            Assert.Equal(["Estimate>=3", "Level=high"], variables.GetProperty("field").EnumerateArray().Select(item => item.GetString()));
+            Assert.Equal("-updated", variables.GetProperty("sort").GetString());
+            Assert.Equal(".Field.Estimate > 3", variables.GetProperty("query").GetString());
+            Assert.Equal(25, variables.GetProperty("offset").GetInt32());
+            Assert.Equal(40, variables.GetProperty("limit").GetInt32());
+            return JsonResponse(
+                """
+                {"data":{"project":{"tasks":{"totalCount":61,"offset":25,"limit":40,"data":[
+                  {"id":"55555555-eeee-eeee-eeee-555555555555","title":"Filtered task","description":"Details","statusId":"11111111-aaaa-aaaa-aaaa-111111111111","typeId":"77777777-1111-1111-1111-777777777777","seriesNumbers":[],"fields":[{"fieldId":"99999999-9999-9999-9999-999999999999","values":["3"]}],"updatedAt":"2026-12-17T10:20:30.000000Z"}
+                ]}}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var page = await client.QueryTaskListPageAsync(
+            "TaskerNew",
+            projectId,
+            new TaskerTaskListQuery(
+                "needle",
+                [statusId],
+                [typeId],
+                [seriesId],
+                ["Estimate>=3", "Level=high"],
+                "-updated",
+                ".Field.Estimate > 3"),
+            25,
+            40);
+
+        Assert.Equal(61, page.TotalCount);
+        Assert.Equal(25, page.Offset);
+        Assert.Equal(40, page.Limit);
+        var task = Assert.Single(page.Tasks);
+        Assert.Equal(taskId, task.Id);
+        Assert.Equal("Filtered task", task.Title);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Task_query_analysis_posts_cursor_and_maps_errors_and_suggestions()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString() ?? string.Empty;
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Contains("taskQueryAnalysis", query);
+            Assert.Contains("errors { code message params { name value } start end }", query);
+            Assert.Contains("suggestions { kind label insert start end caret detail }", query);
+            Assert.Equal("Status", variables.GetProperty("text").GetString());
+            Assert.Equal(6, variables.GetProperty("cursor").GetInt32());
+            return JsonResponse(
+                """
+                {"data":{"project":{"taskQueryAnalysis":{
+                  "valid":false,"hasSort":true,
+                  "errors":[{"code":"query.expectedOperator","message":"Expected an operator","params":[{"name":"property","value":"Status"}],"start":0,"end":6}],
+                  "suggestions":[{"kind":"operator","label":"==","insert":" == ","start":6,"end":6,"caret":4,"detail":"equal"}]
+                }}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var analysis = await client.AnalyzeTaskQueryAsync("TaskerNew", projectId, "Status", 6);
+
+        Assert.NotNull(analysis);
+        Assert.False(analysis.Valid);
+        Assert.True(analysis.HasSort);
+        var error = Assert.Single(analysis.Errors);
+        Assert.Equal("query.expectedOperator", error.Code);
+        Assert.Equal("Expected an operator", error.Message);
+        Assert.Equal(new TaskerTaskQueryParam("property", "Status"), Assert.Single(error.Params));
+        Assert.Equal(0, error.Start);
+        Assert.Equal(6, error.End);
+        var suggestion = Assert.Single(analysis.Suggestions);
+        Assert.Equal("operator", suggestion.Kind);
+        Assert.Equal("==", suggestion.Label);
+        Assert.Equal(" == ", suggestion.Insert);
+        Assert.Equal(6, suggestion.Start);
+        Assert.Equal(6, suggestion.End);
+        Assert.Equal(4, suggestion.Caret);
+        Assert.Equal("equal", suggestion.Detail);
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Func<string, string?, HttpResponseMessage> _responder;

@@ -635,7 +635,7 @@
                        VerticalAlignment="Center" />
             <Grid x:Name="TaskListArea"
                   IsVisible="{Binding IsTaskListVisible}"
-                  RowDefinitions="Auto,*">
+                  RowDefinitions="Auto,Auto,Auto,*">
               <Border Grid.Row="0"
                       BorderBrush="{DynamicResource DesignLineBrush}"
                       BorderThickness="0,0,0,1"
@@ -644,6 +644,7 @@
                   <Button x:Name="TaskListSortButton"
                           Grid.Column="0"
                           Classes="chrome list-control"
+                          IsEnabled="{Binding CanChangeTaskListSort}"
                           ToolTip.Tip="{Binding TaskListSortLabel}"
                           AutomationProperties.Name="{Binding TaskListSortLabel}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -746,7 +747,183 @@
                              TextAlignment="Right" />
                 </Grid>
               </Border>
-              <Grid Grid.Row="1" RowDefinitions="*,Auto">
+              <Border Grid.Row="1"
+                      x:Name="TaskListQueryBar"
+                      BorderBrush="{DynamicResource DesignLineBrush}"
+                      BorderThickness="0,0,0,1"
+                      Padding="20,6">
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                    <TextBox Grid.Column="0"
+                             x:Name="TaskListQueryTextBox"
+                             Classes="field-input board-query-input"
+                             Text="{Binding TaskListQueryText, Mode=TwoWay}"
+                             PlaceholderText="{Binding TaskListQueryPlaceholder}"
+                             ToolTip.Tip="{Binding TaskListQueryPlaceholder}"
+                             AutomationProperties.Name="{Binding TaskListQueryLabel}"
+                             IsEnabled="{Binding CanUseTaskListServerQuery}"
+                             KeyDown="OnTaskListQueryKeyDown" />
+                    <Button Grid.Column="1"
+                            x:Name="ApplyTaskListQueryButton"
+                            Classes="comment-secondary"
+                            Command="{Binding ApplyTaskListQueryCommand}"
+                            IsEnabled="{Binding CanApplyTaskListQuery}"
+                            Content="{Binding TaskListQueryApplyLabel}"
+                            AutomationProperties.Name="{Binding TaskListQueryLabel}" />
+                    <Button Grid.Column="2"
+                            x:Name="ClearTaskListQueryButton"
+                            Classes="comment-action"
+                            Command="{Binding ClearTaskListQueryCommand}"
+                            IsVisible="{Binding HasTaskListQueryClearable}"
+                            Content="{Binding TaskListQueryClearLabel}"
+                            AutomationProperties.Name="{Binding TaskListQueryClearLabel}" />
+                  </Grid>
+                  <TextBlock x:Name="TaskListQueryErrorText"
+                             IsVisible="{Binding HasTaskListQueryError}"
+                             Text="{Binding TaskListQueryError}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignRedBrush}"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Row="2"
+                      x:Name="TaskListFieldFilterBar"
+                      BorderBrush="{DynamicResource DesignLineBrush}"
+                      BorderThickness="0,0,0,1"
+                      Padding="20,6">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Button x:Name="TaskListFieldFilterButton"
+                            Grid.Column="0"
+                            Classes="chrome list-control"
+                            Command="{Binding ToggleTaskListFieldFilterEditorCommand}"
+                            IsEnabled="{Binding CanFilterTaskListByField}"
+                            ToolTip.Tip="{Binding TaskListFieldFilterTitle}"
+                            AutomationProperties.Name="{Binding TaskListFieldFilterTitle}"
+                            Content="{Binding TaskListFieldFilterButtonLabel}" />
+                    <ItemsControl x:Name="TaskListFieldFilterChips"
+                                  Grid.Column="1"
+                                  ItemsSource="{Binding TaskListFieldFilters}"
+                                  VerticalAlignment="Center">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:TaskListFieldFilterItem">
+                          <Border Background="{DynamicResource DesignPanelBrush}"
+                                  BorderBrush="{DynamicResource DesignLineBrush}"
+                                  BorderThickness="1"
+                                  CornerRadius="10"
+                                  Padding="7,2,3,2"
+                                  Margin="0,0,6,0">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                              <TextBlock Text="{Binding Text}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         VerticalAlignment="Center" />
+                              <Button Classes="chrome comment-icon"
+                                      Command="{Binding $parent[Window].DataContext.RemoveTaskListFieldFilterCommand}"
+                                      CommandParameter="{Binding}"
+                                      ToolTip.Tip="{Binding $parent[Window].DataContext.TaskListFieldFilterRemoveLabel}"
+                                      AutomationProperties.Name="{Binding $parent[Window].DataContext.TaskListFieldFilterRemoveLabel}">
+                                <controls:MockupIcon Kind="X"
+                                                     Width="9"
+                                                     Height="9"
+                                                     Foreground="{Binding $parent[Button].Foreground}" />
+                              </Button>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Grid>
+                  <Border x:Name="TaskListFieldFilterEditor"
+                          IsVisible="{Binding IsTaskListFieldFilterEditorOpen}"
+                          Background="{DynamicResource DesignPanelBrush}"
+                          BorderBrush="{DynamicResource DesignLineBrush}"
+                          BorderThickness="1"
+                          CornerRadius="8"
+                          Padding="12">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="{Binding TaskListFieldFilterTitle}"
+                                 FontWeight="SemiBold" />
+                      <TextBlock x:Name="TaskListFieldFilterNoFieldsText"
+                                 IsVisible="{Binding !CanFilterTaskListByField}"
+                                 Text="{Binding TaskListFieldFilterNoFieldsText}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{DynamicResource DesignMutBrush}"
+                                 TextWrapping="Wrap" />
+                      <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8"
+                            IsVisible="{Binding CanFilterTaskListByField}">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding TaskListFieldFilterFieldLabel}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1"
+                                  x:Name="TaskListFieldFilterFieldBox"
+                                  ItemsSource="{Binding TaskListFieldFilterFieldOptions}"
+                                  SelectedItem="{Binding SelectedTaskListFieldFilterField, Mode=TwoWay}"
+                                  AutomationProperties.Name="{Binding TaskListFieldFilterFieldLabel}">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:TaskListFieldFilterFieldOption">
+                              <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding TaskListFieldFilterOperatorLabel}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="3"
+                                  x:Name="TaskListFieldFilterOperatorBox"
+                                  ItemsSource="{Binding TaskListFieldFilterOperatorOptions}"
+                                  SelectedItem="{Binding SelectedTaskListFieldFilterOperator, Mode=TwoWay}"
+                                  AutomationProperties.Name="{Binding TaskListFieldFilterOperatorLabel}">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:TaskListFieldFilterOperatorOption">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </Grid>
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"
+                            IsVisible="{Binding CanFilterTaskListByField}">
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding TaskListFieldFilterValueLabel}"
+                                   Foreground="{DynamicResource DesignMutBrush}"
+                                   VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1"
+                                 x:Name="TaskListFieldFilterValueBox"
+                                 Classes="field-input"
+                                 IsVisible="{Binding IsTaskListFieldFilterValueVisible}"
+                                 Text="{Binding TaskListFieldFilterValueDraft, Mode=TwoWay}"
+                                 PlaceholderText="{Binding TaskListFieldFilterValuePlaceholder}"
+                                 AutomationProperties.Name="{Binding TaskListFieldFilterValueLabel}" />
+                      </Grid>
+                      <TextBlock IsVisible="{Binding !IsTaskListFieldFilterValueVisible}"
+                                 Text="{Binding TaskListFieldFilterPresenceHint}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{DynamicResource DesignMutBrush}"
+                                 TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="AddTaskListFieldFilterButton"
+                                Classes="comment-secondary"
+                                Command="{Binding AddTaskListFieldFilterCommand}"
+                                IsEnabled="{Binding CanAddTaskListFieldFilter}"
+                                Content="{Binding TaskListFieldFilterAddLabel}" />
+                        <TextBlock x:Name="TaskListFieldFilterErrorText"
+                                   IsVisible="{Binding HasTaskListFieldFilterError}"
+                                   Text="{Binding TaskListFieldFilterError}"
+                                   Foreground="{DynamicResource DesignRedBrush}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+              <Grid Grid.Row="3" RowDefinitions="*,Auto">
                 <ListBox x:Name="TaskListBox"
                      Grid.Row="0"
                      Classes="task-list"

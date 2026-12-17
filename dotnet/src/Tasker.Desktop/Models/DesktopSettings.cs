@@ -35,5 +35,9 @@ public sealed record TaskListState
 
     public string SearchQuery { get; init; } = string.Empty;
 
+    public string TaskQuery { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> FieldFilters { get; init; } = [];
+
     public IReadOnlyList<string> CollapsedGroups { get; init; } = [];
 }

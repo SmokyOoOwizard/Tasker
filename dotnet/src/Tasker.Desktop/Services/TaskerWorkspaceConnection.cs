@@ -430,6 +430,31 @@ public interface ITaskerTaskListPager
         CancellationToken cancellationToken = default);
 }
 
+public interface ITaskerTaskListQuerySource
+{
+    Task<TaskerTaskListData?> QueryTaskListAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int limit = 100,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskListPage?> QueryTaskListPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit = 100,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskQueryAnalysis?> AnalyzeTaskQueryAsync(
+        string workspaceKey,
+        Guid projectId,
+        string text,
+        int? cursor = null,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Owns the local daemon connection. Every refresh re-reads daemon.json so a restarted daemon
 /// (new port/token/pid) is picked up without restarting the Avalonia app.
@@ -444,6 +469,7 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerLiveSource,
     ITaskerTaskSearchSource,
     ITaskerTaskListPager,
+    ITaskerTaskListQuerySource,
     IAsyncDisposable
 {
     private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
@@ -1362,6 +1388,68 @@ public sealed class TaskerWorkspaceConnection :
 
             yield return liveEvent;
         }
+    }
+
+    public async Task<TaskerTaskListData?> QueryTaskListAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        return await client.QueryTaskListFirstPageAsync(
+            workspaceKey,
+            projectId,
+            query,
+            Math.Clamp(limit, 1, 200),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskListPage?> QueryTaskListPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        return await client.QueryTaskListPageAsync(
+            workspaceKey,
+            projectId,
+            query,
+            Math.Max(0, offset),
+            Math.Clamp(limit, 1, 200),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskQueryAnalysis?> AnalyzeTaskQueryAsync(
+        string workspaceKey,
+        Guid projectId,
+        string text,
+        int? cursor = null,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.AnalyzeTaskQueryAsync(
+                workspaceKey,
+                projectId,
+                text,
+                cursor,
+                cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskerTaskListData?> LoadMoreTasksAsync(

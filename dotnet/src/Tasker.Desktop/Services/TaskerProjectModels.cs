@@ -118,6 +118,39 @@ public sealed record TaskerTaskListPage(
     int Offset,
     int Limit);
 
+public sealed record TaskerTaskListQuery(
+    string? Search = null,
+    IReadOnlyList<Guid>? StatusIds = null,
+    IReadOnlyList<Guid>? TypeIds = null,
+    IReadOnlyList<Guid>? SeriesIds = null,
+    IReadOnlyList<string>? FieldFilters = null,
+    string? Sort = null,
+    string? Query = null);
+
+public sealed record TaskerTaskQueryParam(string Name, string Value);
+
+public sealed record TaskerTaskQueryError(
+    string Code,
+    string Message,
+    IReadOnlyList<TaskerTaskQueryParam> Params,
+    int Start,
+    int End);
+
+public sealed record TaskerTaskQuerySuggestion(
+    string Kind,
+    string Label,
+    string Insert,
+    int Start,
+    int End,
+    int Caret,
+    string? Detail);
+
+public sealed record TaskerTaskQueryAnalysis(
+    bool Valid,
+    bool HasSort,
+    IReadOnlyList<TaskerTaskQueryError> Errors,
+    IReadOnlyList<TaskerTaskQuerySuggestion> Suggestions);
+
 public sealed record TaskerChangeAuthor(string Key, string Name);
 
 public sealed record TaskerWorkspaceChange(
