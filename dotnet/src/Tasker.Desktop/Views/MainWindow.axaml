@@ -2619,7 +2619,13 @@
                           IsEnabled="{Binding CanSaveOwnField}"
                           HorizontalAlignment="Stretch"
                           MinHeight="28"
-                          AutomationProperties.Name="{Binding OwnFieldTypeLabel}" />
+                          AutomationProperties.Name="{Binding OwnFieldTypeLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:TaskFieldTypeOption">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </StackPanel>
               <StackPanel IsVisible="{Binding OwnFieldIsEnum}" Spacing="4">
                 <TextBlock Text="{Binding OwnFieldEnumLabel}"
@@ -2631,7 +2637,13 @@
                           IsEnabled="{Binding CanSaveOwnField}"
                           HorizontalAlignment="Stretch"
                           MinHeight="28"
-                          AutomationProperties.Name="{Binding OwnFieldEnumLabel}" />
+                          AutomationProperties.Name="{Binding OwnFieldEnumLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:TaskFieldEnumOption">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock x:Name="OwnFieldNoEnumsText"
                            Text="{Binding OwnFieldEnumRequiredText}"
                            IsVisible="{Binding OwnFieldShowNoEnums}"
@@ -2679,7 +2691,13 @@
                           IsEnabled="{Binding CanSaveOwnField}"
                           HorizontalAlignment="Stretch"
                           MinHeight="28"
-                          AutomationProperties.Name="{Binding OwnFieldValueLabel}" />
+                          AutomationProperties.Name="{Binding OwnFieldValueLabel}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:TaskFieldEditEnumOption">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
                 <ItemsControl x:Name="OwnFieldEnumValueChoicesList"
                               IsVisible="{Binding OwnFieldIsMultipleEnum}"
                               ItemsSource="{Binding OwnFieldEnumValueChoices}">
