@@ -461,6 +461,8 @@ public sealed class MainWindowHeadlessTests
 
         public Func<Guid, string, string, string, TaskerTaskDetails>? OnUpdateContent { get; set; }
 
+        public Func<string, Guid, string, TaskerTaskSummary?>? OnResolveReference { get; set; }
+
         public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
             _snapshot = snapshot;
@@ -505,6 +507,15 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(OnUpdateContent!(taskId, title, description, version));
+        }
+
+        public Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
+            string workspaceKey,
+            Guid projectId,
+            string reference,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(OnResolveReference?.Invoke(workspaceKey, projectId, reference));
         }
     }
 }

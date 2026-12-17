@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using System.Windows.Input;
 using Tasker.Desktop.Design;
 using Tasker.Desktop.Models;
 
@@ -18,6 +20,9 @@ public sealed class MarkdownView : StackPanel
 
     public static readonly StyledProperty<IReadOnlyList<string>?> PrefixesProperty =
         AvaloniaProperty.Register<MarkdownView, IReadOnlyList<string>?>(nameof(Prefixes));
+
+    public static readonly StyledProperty<ICommand?> OpenReferenceCommandProperty =
+        AvaloniaProperty.Register<MarkdownView, ICommand?>(nameof(OpenReferenceCommand));
 
     public MarkdownView()
     {
@@ -36,10 +41,18 @@ public sealed class MarkdownView : StackPanel
         set => SetValue(PrefixesProperty, value);
     }
 
+    public ICommand? OpenReferenceCommand
+    {
+        get => GetValue(OpenReferenceCommandProperty);
+        set => SetValue(OpenReferenceCommandProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TextProperty || change.Property == PrefixesProperty)
+        if (change.Property == TextProperty ||
+            change.Property == PrefixesProperty ||
+            change.Property == OpenReferenceCommandProperty)
         {
             Rebuild();
         }
@@ -205,6 +218,32 @@ public sealed class MarkdownView : StackPanel
         var accent = this.TryFindResource("DesignAccBrush", out var resource) ? resource as IBrush : null;
         foreach (var segment in MarkdownParser.ParseInline(source, Prefixes))
         {
+            if (segment.TaskReference && OpenReferenceCommand is { } command)
+            {
+                var linkText = new TextBlock
+                {
+                    Text = segment.Text,
+                    FontSize = fontSize,
+                    FontWeight = weight,
+                    Foreground = accent ?? Brushes.DodgerBlue,
+                    TextDecorations = TextDecorations.Underline,
+                };
+                var link = new Border
+                {
+                    Child = linkText,
+                    Background = Brushes.Transparent,
+                    Padding = new Thickness(0),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                };
+                link.PointerPressed += (_, eventArgs) =>
+                {
+                    eventArgs.Handled = true;
+                    command.Execute(segment.Text);
+                };
+                text.Inlines!.Add(new InlineUIContainer { Child = link });
+                continue;
+            }
+
             var run = new Run(segment.Text);
             if (segment.Bold)
             {

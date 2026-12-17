@@ -708,6 +708,67 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.True(vm.CanChangeTaskStatus);
     }
 
+    [Fact]
+    public async Task Task_reference_navigation_uses_history_and_back_returns_to_the_list()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+            [
+                new TaskerTaskSummary(firstId, "First task", statusId, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 266)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                new TaskerTaskSummary(secondId, "Second task", statusId, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 267)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+            ]);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(2, 0, 1, 1, 1, 1, 6), []),
+            null,
+            taskList);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(
+                SimpleTaskDetails(id, projectId, statusId, id == firstId ? "First details" : "Second details")),
+            OnResolveReference = (_, _, reference) => reference == "TSK-267"
+                ? new TaskerTaskSummary(secondId, "Second task", statusId, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 267)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))
+                : null,
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source);
+        await vm.RefreshNowAsync();
+
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.TaskId == firstId));
+        Assert.Equal("First details", vm.TaskCardTitle);
+        await vm.OpenTaskReferenceCommand.ExecuteAsync("TSK-267");
+
+        Assert.Equal("Second details", vm.TaskCardTitle);
+        Assert.Equal(projectId, Assert.Single(source.ReferenceResolutions).ProjectId);
+        Assert.Equal("TSK-267", source.ReferenceResolutions[0].Reference);
+
+        await vm.CloseTaskCommand.ExecuteAsync(null);
+        Assert.Equal("First details", vm.TaskCardTitle);
+        Assert.True(vm.IsTaskCardOpen);
+
+        await vm.CloseTaskCommand.ExecuteAsync(null);
+        Assert.False(vm.IsTaskCardOpen);
+        Assert.True(vm.IsTaskListVisible);
+    }
+
     [Theory]
     [InlineData(new[] { "--workspace", @"C:\work\TaskerNew\.tasker" }, "TaskerNew", false)]
     [InlineData(new[] { "--smoke-test" }, null, true)]
@@ -766,9 +827,13 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public Func<Guid, string, string, string, TaskerTaskDetails>? OnUpdateContent { get; set; }
 
+        public Func<string, Guid, string, TaskerTaskSummary?>? OnResolveReference { get; set; }
+
         public List<(Guid TaskId, Guid StatusId, string Version)> StatusUpdates { get; } = [];
 
         public List<(Guid TaskId, string Title, string Description, string Version)> ContentUpdates { get; } = [];
+
+        public List<(Guid ProjectId, string Reference)> ReferenceResolutions { get; } = [];
 
         public List<Guid> TaskDetailIds { get; } = [];
 
@@ -822,6 +887,16 @@ public sealed class MainWindowViewModelTests : IDisposable
             ContentUpdates.Add((taskId, title, description, version));
             var handler = OnUpdateContent ?? throw new TaskerApiException("No content update handler");
             return Task.FromResult(handler(taskId, title, description, version));
+        }
+
+        public Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
+            string workspaceKey,
+            Guid projectId,
+            string reference,
+            CancellationToken cancellationToken = default)
+        {
+            ReferenceResolutions.Add((projectId, reference));
+            return Task.FromResult(OnResolveReference?.Invoke(workspaceKey, projectId, reference));
         }
 
         public ValueTask DisposeAsync()

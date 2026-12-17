@@ -267,6 +267,43 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return MapTaskDetails(task);
     }
 
+    public async Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
+        string workspaceKey,
+        Guid projectId,
+        string reference,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query ResolveTaskReference($projectId: UUID!, $ref: String!) {
+              project(id: $projectId) {
+                resolveTasks(ref: $ref) {
+                  id
+                  title
+                  statusId
+                  typeId
+                  seriesNumbers { seriesId number }
+                  updatedAt
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<ResolveTaskEnvelope>(
+            workspaceKey,
+            query,
+            new { projectId, @ref = reference },
+            cancellationToken).ConfigureAwait(false);
+        var task = data.Project?.ResolveTasks.FirstOrDefault();
+        return task is null
+            ? null
+            : new TaskerTaskSummary(
+                task.Id,
+                task.Title,
+                task.StatusId,
+                task.TypeId,
+                task.SeriesNumbers.Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number)).ToArray(),
+                task.UpdatedAt);
+    }
+
     private static TaskerTaskDetails MapTaskDetails(TaskDetailsPayload task)
     {
         return new TaskerTaskDetails(
@@ -699,4 +736,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record UpdateTaskContentRequest(string Title, string Description, string Version);
 
     private sealed record ApiErrorPayload(string? Error, string? Code);
+
+    private sealed record ResolveTaskEnvelope(ResolveTaskProjectPayload? Project);
+
+    private sealed record ResolveTaskProjectPayload(TaskPayload[] ResolveTasks);
 }

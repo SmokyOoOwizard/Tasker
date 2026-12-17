@@ -26,6 +26,7 @@ public partial class MainWindowViewModel : ObservableObject
     private IReadOnlyList<TaskListRow> _taskListRows = [];
     private Guid? _selectedTaskId;
     private Guid? _taskCardProjectId;
+    private readonly List<Guid> _taskHistory = [];
     private TaskerTaskDetails? _selectedTask;
     private CancellationTokenSource? _taskCardCts;
     private bool _taskCardLoading;
@@ -567,6 +568,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (row.TaskId is Guid taskId)
         {
+            _taskHistory.Clear();
             await LoadTaskCardAsync(taskId);
         }
     }
@@ -581,9 +583,54 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void CloseTask()
+    private async Task CloseTaskAsync()
     {
+        if (_taskHistory.Count > 0 && IsTaskCardOpen)
+        {
+            var previous = _taskHistory[^1];
+            _taskHistory.RemoveAt(_taskHistory.Count - 1);
+            await LoadTaskCardAsync(previous);
+            return;
+        }
+
         CloseTaskInternal();
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task OpenTaskReferenceAsync(string? reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference) ||
+            _selectedTask is not { } current ||
+            _snapshot?.WorkspaceKey is not { } workspaceKey ||
+            _snapshot.SelectedProject?.Id is not { } projectId ||
+            _taskDetailSource is not { } detailSource)
+        {
+            return;
+        }
+
+        var currentId = current.Id;
+        try
+        {
+            var target = await detailSource.ResolveTaskReferenceAsync(
+                workspaceKey,
+                projectId,
+                reference.Trim());
+            if (_selectedTaskId != currentId || target is null || target.Id == currentId)
+            {
+                return;
+            }
+
+            _taskHistory.Add(currentId);
+            await LoadTaskCardAsync(target.Id);
+        }
+        catch (Exception exception)
+        {
+            if (_selectedTaskId == currentId)
+            {
+                _taskCardActionMessage = string.Format(T(L10nKeys.TaskDetailLoadFailed), exception.Message);
+                NotifyTaskCardChanged();
+            }
+        }
     }
 
     [RelayCommand]
@@ -1401,6 +1448,7 @@ public partial class MainWindowViewModel : ObservableObject
     private void CloseTaskInternal()
     {
         CancelTaskCardRequest();
+        _taskHistory.Clear();
         _selectedTaskId = null;
         _taskCardProjectId = null;
         _selectedTask = null;

@@ -609,6 +609,7 @@
                             <controls:MarkdownView x:Name="TaskCardDescriptionMarkdown"
                                                    Text="{Binding TaskCardDescription}"
                                                    Prefixes="{Binding TaskCardSeriesPrefixes}"
+                                                   OpenReferenceCommand="{Binding OpenTaskReferenceCommand}"
                                                    IsVisible="{Binding HasTaskCardDescription}" />
                             <TextBlock x:Name="TaskDescriptionPlaceholderText"
                                        Text="{Binding TaskDescriptionPlaceholder}"

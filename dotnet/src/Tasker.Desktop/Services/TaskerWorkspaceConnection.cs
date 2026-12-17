@@ -84,6 +84,12 @@ public interface ITaskerTaskDetailSource
         string description,
         string version,
         CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
+        string workspaceKey,
+        Guid projectId,
+        string reference,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -351,6 +357,26 @@ public sealed class TaskerWorkspaceConnection : ITaskerWorkspaceSource, ITaskerT
         _taskListCache = null;
         _taskListCacheKey = null;
         return details;
+    }
+
+    public async Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
+        string workspaceKey,
+        Guid projectId,
+        string reference,
+        CancellationToken cancellationToken = default)
+    {
+        var client = _client;
+        if (client is null && _infoProvider() is { } info)
+        {
+            _clientInfo = info;
+            _client = _clientFactory(info);
+            client = _client;
+        }
+
+        return client is null
+            ? null
+            : await client.ResolveTaskReferenceAsync(workspaceKey, projectId, reference, cancellationToken)
+                .ConfigureAwait(false);
     }
 
     private async ValueTask ResetClientAsync()

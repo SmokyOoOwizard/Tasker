@@ -408,6 +408,35 @@ public sealed class TaskerDaemonClientTests
         Assert.False(body.RootElement.TryGetProperty("statusId", out _));
     }
 
+    [Fact]
+    public async Task Resolve_reference_queries_project_tasks_and_maps_first_task()
+    {
+        var projectId = Guid.NewGuid();
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            Assert.Contains("ResolveTaskReference", document.RootElement.GetProperty("query").GetString());
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
+            Assert.Equal("TSK-267", variables.GetProperty("ref").GetString());
+            return JsonResponse(
+                """
+                {"data":{"project":{"resolveTasks":[
+                  {"id":"760d00bf-e812-4304-a3bf-5d784bea590b","title":"Resolved task","statusId":"4ce1556d-867c-4e2a-a7a6-8de92081babc","typeId":"52c69d59-658f-467b-8e64-0eb42c3dd961","seriesNumbers":[{"seriesId":"d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1","number":267}],"updatedAt":"2026-12-17T04:54:39Z"}
+                ]}}}
+                """);
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var resolved = await client.ResolveTaskReferenceAsync("TaskerNew", projectId, "TSK-267");
+
+        Assert.NotNull(resolved);
+        Assert.Equal(Guid.Parse("760d00bf-e812-4304-a3bf-5d784bea590b"), resolved!.Id);
+        Assert.Equal("Resolved task", resolved.Title);
+        Assert.Equal(267, resolved.SeriesNumbers[0].Number);
+        Assert.Single(handler.Requests);
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

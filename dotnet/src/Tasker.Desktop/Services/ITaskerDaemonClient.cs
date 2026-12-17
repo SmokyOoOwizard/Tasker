@@ -40,4 +40,10 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         string description,
         string version,
         CancellationToken cancellationToken = default);
+
+    Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
+        string workspaceKey,
+        Guid projectId,
+        string reference,
+        CancellationToken cancellationToken = default);
 }
