@@ -12,5 +12,8 @@ namespace Tasker.Core.TaskSeries;
 /// </summary>
 public interface IWriteScope
 {
+    /// <summary>Этот поток выполнения уже внутри <see cref="Exclusive{T}"/>: запись и так сериализована, вторичные очереди брать нельзя.</summary>
+    bool IsInside { get; }
+
     Task<T> Exclusive<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default);
 }
