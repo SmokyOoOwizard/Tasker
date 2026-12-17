@@ -15,7 +15,25 @@ export type Status = { id: string; projectId: string; name: string; color: strin
 
 export type StatusSet = { id: string; projectId: string; name: string; statusIds: string[]; version: string }
 
-export type TaskType = { id: string; projectId: string; name: string; description: string; statusSetId: string; version: string }
+export type TaskTypeField = { fieldId: string; required: boolean }
+
+export type TaskType = { id: string; projectId: string; name: string; description: string; statusSetId: string; fields: TaskTypeField[]; version: string }
+
+export type FieldType = 'string' | 'int' | 'float' | 'bool' | 'date' | 'enum' | 'person'
+
+export type FieldDefinition = { id: string; projectId: string; name: string; type: FieldType; multiple: boolean; enumId: string | null; version: string }
+
+export type TaskFieldView = {
+  fieldId: string
+  name: string
+  type: FieldType
+  multiple: boolean
+  enumId: string | null
+  required: boolean
+  source: 'type' | 'extra' | 'own'
+  values: string[]
+  texts: string[]
+}
 
 export type Task = {
   id: string
@@ -28,6 +46,8 @@ export type Task = {
   updatedAt: string
   version: string
 }
+
+export type TaskDetail = Task & { createdBy: string | null; fieldViews: TaskFieldView[] }
 
 export type ColumnFieldCondition = { fieldId: string; operator: string; value?: string | null }
 
@@ -56,7 +76,7 @@ export type LockIndex = {
   byOther: (entity: LockKind, id: string) => EditLock | undefined
 }
 
-export type ProjectSettings = { statuses: Status[]; statusSets: StatusSet[]; taskTypes: TaskType[] }
+export type ProjectSettings = { statuses: Status[]; statusSets: StatusSet[]; taskTypes: TaskType[]; fields: FieldDefinition[] }
 
 export type SettingsSectionProps = { base: string; settings: ProjectSettings; reload: () => void; locks: LockIndex }
 

@@ -47,6 +47,8 @@ enum ErrorCatalog {
         "fieldValue.empty": ErrorCatalogEntry(key: .errorFieldValueEmpty, params: ["field"], shown: 1, plural: nil),
         "fieldValue.invalid": ErrorCatalogEntry(key: .errorFieldValueInvalid, params: ["field", "value", "type"], shown: 3, plural: nil),
         "fieldValue.notInEnum": ErrorCatalogEntry(key: .errorFieldValueNotInEnum, params: ["field", "value", "enumName", "values"], shown: 4, plural: nil),
+        "fieldValue.personNotFound": ErrorCatalogEntry(key: .errorFieldValuePersonNotFound, params: ["value"], shown: 1, plural: nil),
+        "fieldValue.personNotMember": ErrorCatalogEntry(key: .errorFieldValuePersonNotMember, params: ["username"], shown: 1, plural: nil),
         "fieldValue.repeated": ErrorCatalogEntry(key: .errorFieldValueRepeated, params: ["field", "value"], shown: 2, plural: nil),
         "fieldValue.single": ErrorCatalogEntry(key: .errorFieldValueSingle, params: ["field", "count"], shown: 2, plural: nil),
         "fieldValue.tooLong": ErrorCatalogEntry(key: .errorFieldValueTooLong, params: ["field", "max"], shown: 2, plural: nil),

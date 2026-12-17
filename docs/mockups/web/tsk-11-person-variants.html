@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TSK-11 · Поле «Персона» — выбран вариант 03 · Tasker</title>
+<style>
+:root{--bg:#0f1013;--side:#0c0d10;--panel:#14151a;--hov:#17181e;--sel:#1c1e26;--line:#202228;--line2:#2c2f38;--tx:#e4e5e9;--mut:#8b8f99;--dim:#5d616b;--acc:#7b83f5;--accbg:rgba(123,131,245,.14);--red:#e5604d;--green:#4cb782;--amber:#e0a23b;--shadow:0 16px 48px rgba(0,0,0,.55)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--tx);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.page{max-width:1420px;margin:0 auto;padding:38px 30px 70px}
+.hero{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:20px}
+.eyebrow{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--acc);font-weight:650;margin-bottom:8px}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 9px}
+.lead{color:var(--mut);font-size:14px;line-height:1.55;margin:0;max-width:900px}
+.mktag{flex:none;border:1px solid var(--line2);border-radius:999px;color:var(--mut);font-size:11.5px;padding:4px 10px;margin-top:3px;white-space:nowrap}
+.mktag b{color:var(--tx);font-weight:550}
+.topnotes{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+.topnote{border:1px solid var(--line);border-radius:8px;color:var(--mut);background:var(--panel);padding:5px 10px;font-size:11.5px}
+.topnote b{color:var(--tx);font-weight:550}
+.chosen-banner{display:flex;align-items:center;gap:9px;margin-top:15px;border:1px solid color-mix(in srgb,var(--acc) 45%,var(--line));background:var(--accbg);color:var(--tx);border-radius:9px;padding:8px 12px;font-size:12.5px;line-height:1.45}
+.chosen-banner b{color:var(--acc)}
+.chosen-banner .dot{width:7px;height:7px;border-radius:50%;background:var(--acc);flex:none}
+.variant.chosen{border-color:color-mix(in srgb,var(--acc) 65%,var(--line));box-shadow:0 0 0 1px var(--acc),var(--shadow)}
+.vtag.chosen-tag{border-color:color-mix(in srgb,var(--acc) 50%,var(--line2));background:var(--accbg);color:var(--acc);font-weight:600}
+.nav{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 0;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.nav a{color:var(--mut);text-decoration:none;border:1px solid var(--line2);border-radius:7px;padding:3px 8px;font-size:11.5px}
+.nav a:hover{color:var(--tx);background:var(--hov)}
+.variant{margin-top:26px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:19px 20px 18px;box-shadow:var(--shadow)}
+.vhead{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:11px;align-items:start}
+.vnum{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--accbg);color:var(--acc);font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:1px}
+.vtitle h2{margin:0 0 3px;font-size:17px;letter-spacing:-.01em}
+.vtitle p{margin:0;color:var(--mut);font-size:12.5px;line-height:1.5;max-width:1050px}
+.vtag{flex:none;border:1px solid var(--line2);border-radius:999px;color:var(--mut);font-size:10.5px;padding:2px 8px;white-space:nowrap}
+.vmain{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:12px;margin-top:13px}
+.states{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.state{border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:9px 12px 10px;min-height:90px;display:flex;flex-direction:column;gap:7px}
+.cap{font-size:10px;letter-spacing:.065em;text-transform:uppercase;color:var(--dim);line-height:1.2}
+.approw{display:grid;grid-template-columns:98px minmax(0,1fr);gap:8px;align-items:center;font-size:12.5px;min-height:27px}
+.approw .lbl{color:var(--mut);font-size:12px;line-height:1.25}
+.req{color:var(--red);font-weight:600}
+.snote{font-size:11px;color:var(--dim);line-height:1.35;margin-top:auto}
+.errline{color:var(--red);font-size:11px;line-height:1.35}
+.muted{color:var(--mut)}
+.dim{color:var(--dim)}
+.quiet-action{color:var(--mut);font-size:12px;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:2px}
+.quiet-action:hover{color:var(--tx)}
+.openwrap{border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:9px 12px 12px;display:flex;flex-direction:column;gap:7px}
+.openctx{display:flex;align-items:center;gap:8px;font-size:12px}
+.openctx .lbl{color:var(--mut);font-size:12px;flex:none;width:98px}
+.menu{background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);overflow:hidden;width:100%;margin-top:1px}
+.mh{display:flex;align-items:center;justify-content:space-between;padding:9px 11px 7px;font-size:12px;font-weight:650}
+.mx{color:var(--dim);font-size:16px;line-height:1}
+.msearch{margin:0 8px 5px;border:1px solid var(--line2);border-radius:6px;background:var(--bg);padding:4px 7px;color:var(--dim);font-size:11.5px}
+.msearch.focus{border-color:var(--acc);color:var(--tx);box-shadow:0 0 0 2px var(--accbg)}
+.msearch:before{content:"⌕ ";}
+.mlist{padding:0 0 4px}
+.mlabel{color:var(--dim);font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;padding:6px 11px 3px}
+.mopt{display:flex;align-items:center;gap:7px;width:100%;padding:4px 10px;min-height:27px;font-size:12px}
+.mopt:hover{background:var(--hov)}
+.mopt .mname{flex:1;min-width:0}
+.mopt .ck{color:var(--acc);font-weight:700}
+.mopt .you{color:var(--dim);font-size:10.5px;margin-left:4px}
+.mopt .small{color:var(--dim);font-size:10.5px}
+.msep{height:1px;background:var(--line);margin:4px 0}
+.mhf{display:flex;justify-content:space-between;align-items:center;padding:6px 11px;border-top:1px solid var(--line);color:var(--dim);font-size:10.5px}
+.mres{color:var(--dim);font-size:10.5px;padding:0 11px 4px}
+.verdict{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:11px;margin-top:11px}
+.vbox{border-top:1px solid var(--line);padding-top:8px;color:var(--mut);font-size:11.5px;line-height:1.45}
+.vbox b{display:block;color:var(--tx);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:600;margin-bottom:3px}
+.vbox.plus b{color:var(--green)}
+.vbox.minus b{color:var(--amber)}
+.vbox.fit b{color:var(--acc)}
+.av{display:inline-grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--accbg);color:var(--acc);font-size:9.5px;font-weight:650;flex:none;letter-spacing:.01em}
+.av.av2{background:rgba(224,162,59,.14);color:var(--amber)}
+.av.av3{background:rgba(229,96,77,.12);color:var(--red)}
+.av.av4{background:rgba(76,183,130,.14);color:var(--green)}
+.av.none{background:transparent;border:1px solid var(--line2);color:var(--dim)}
+.chev{color:var(--dim);font-size:12px;line-height:1}
+/* 01 — just a person */
+.bare{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;line-height:1.3;color:var(--tx);max-width:100%}
+.bare .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bare:hover .nm{text-decoration:underline;text-decoration-color:var(--dim);text-underline-offset:2px}
+.bare .chev{opacity:.6}
+.bareempty{display:inline-flex;align-items:center;gap:6px;font-size:12.5px}
+.bareempty .dash{color:var(--dim)}
+.barelist{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+/* 02 — chip */
+.chip{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:1px 6px 1px 2px;border:1px solid var(--line2);border-radius:999px;background:var(--hov);font-size:12px;line-height:1.25}
+.chip:hover{border-color:var(--dim)}
+.chip .x{color:var(--dim);font-size:12px;padding:0 1px}
+.chip .x:hover{color:var(--tx)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.addchip{display:inline-grid;place-items:center;width:22px;height:22px;border:1px solid var(--line2);border-radius:999px;color:var(--mut);font-size:14px;line-height:1}
+.addchip:hover{color:var(--tx);border-color:var(--dim);background:var(--hov)}
+.addtext{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px}
+.addtext:hover{color:var(--tx)}
+/* 03 — combobox */
+.combo{display:flex;align-items:center;gap:6px;width:min(100%,245px);min-height:27px;padding:2px 7px;border:1px solid var(--line2);border-radius:7px;background:var(--bg);font-size:12px}
+.combo:hover{border-color:var(--dim)}
+.combo.focus{border-color:var(--acc);box-shadow:0 0 0 2px var(--accbg)}
+.combo .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.combo .ph{flex:1;color:var(--dim);font-size:11.5px}
+.combo .sr{color:var(--dim);font-size:11px}
+.combo-multi{width:100%;flex-wrap:wrap;gap:4px;padding:2px 5px}
+.tok{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:6px;background:var(--hov);padding:0 4px 0 1px;font-size:11.5px;line-height:1.4}
+.tok .x{color:var(--dim);padding:0 1px}
+.combo-searchmark{color:var(--dim);font-size:11px;margin-left:2px}
+/* 04 — avatar row/stack */
+.stack{display:inline-flex;align-items:center;padding-left:4px}
+.stack .av{width:24px;height:24px;border:2px solid var(--bg);margin-left:-5px;font-size:10px}
+.stack .av:first-child{margin-left:0}
+.stack .more{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;margin-left:-5px;border:2px solid var(--bg);background:var(--sel);color:var(--mut);font-size:9px;font-weight:650}
+.stackline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stacknames{color:var(--mut);font-size:11.5px}
+/* 05 — integrated row */
+.plainvalue{color:var(--tx);font-size:12.5px}
+.plainempty{color:var(--dim)}
+.genericlist{display:flex;flex-direction:column;gap:0}
+.genericlist .gr{display:grid;grid-template-columns:98px minmax(0,1fr);gap:8px;align-items:center;padding:3px 0;font-size:12.5px}
+.genericlist .gl{color:var(--mut);font-size:12px}
+.catalogcard{border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:9px 12px 10px;margin-top:9px}
+.cat-head{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.catrow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:3px 0;font-size:12px;color:var(--mut)}
+.catrow .ct{color:var(--dim);font-size:11px}
+.catrow.on{color:var(--tx)}
+.legend{margin-top:26px;border-top:1px solid var(--line);padding-top:15px;display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}
+.legend p{margin:0;color:var(--mut);font-size:11.5px;line-height:1.5}
+.legend b{color:var(--tx);font-weight:550}
+.footer{margin-top:22px;color:var(--dim);font-size:11px}
+.kbd{font:10.5px ui-monospace,Menlo,monospace;border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;padding:0 4px;color:var(--mut);background:var(--panel)}
+@media (max-width:1120px){.vmain{grid-template-columns:1fr}.openwrap{min-height:0}.verdict{grid-template-columns:1fr}.states{grid-template-columns:1fr 1fr}}
+@media (max-width:720px){.hero{display:block}.mktag{display:inline-block;margin-top:10px}.states{grid-template-columns:1fr}.legend{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">TSK-11 · сравнение вариантов · решение владельца</div>
+      <h1>Поле «Персона»: пять вариантов в карточке и форме</h1>
+      <p class="lead">Один интерфейс для веба и macOS. Во всех вариантах нет технического бейджа типа, зелёных «person» и пунктирных коробок: пустое состояние — спокойное «—» или «Назначить». Тип поля виден только в настройках каталога полей. Ниже у каждого варианта: выбранное значение, пустое необязательное, несколько значений, обязательное и открытый список участников.</p>
+    </div>
+    <span class="mktag"><b>Web + macOS</b> · один макет</span>
+  </header>
+  <div class="topnotes">
+    <span class="topnote"><b>Автор</b> — системное поле, всегда в карточке только для чтения</span>
+    <span class="topnote"><b>Тип «Персона»</b> — обычное поле каталога, без системной колонки в списке</span>
+    <span class="topnote"><b>Данные:</b> Анна Петрова (вы), Иван Петров, Мария Соколова, Сборщик (агент)</span>
+  </div>
+  <div class="chosen-banner"><span class="dot"></span><span><b>Владелец выбрал вариант 03 «Комбобокс-поиск».</b> Именно он финализируется в общем интерфейсе Web и macOS. Остальные варианты оставлены на листе для сравнения.</span></div>
+  <nav class="nav">
+    <a href="#v1">01 · только человек</a><a href="#v2">02 · чип-пилюля</a><a href="#v3">03 · комбобокс-поиск</a><a href="#v4">04 · стек аватаров</a><a href="#v5">05 · интегрированный ряд</a>
+  </nav>
+
+  <!-- 01 -->
+  <section class="variant" id="v1">
+    <div class="vhead">
+      <span class="vnum">01</span>
+      <div class="vtitle"><h2>Только человек — без обвязки</h2><p>Значение поля — просто аватар и имя. Никакой рамки, фона и бейджа типа. Наведение подчёркивает имя и показывает шеврон; клик открывает список.</p></div>
+      <span class="vtag">минимум</span>
+    </div>
+    <div class="vmain">
+      <div class="states">
+        <div class="state">
+          <div class="cap">Выбрано</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><button class="bare"><span class="av">ИП</span><span class="nm">Иван Петров</span><span class="chev">⌄</span></button></div>
+        </div>
+        <div class="state">
+          <div class="cap">Пусто · необязательное</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><span class="bareempty"><span class="dash">—</span><span class="quiet-action">Назначить</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Несколько</div>
+          <div class="approw"><div class="lbl">Проверяющий</div><span class="barelist"><button class="bare"><span class="av">АП</span><span class="nm">Анна Петрова</span></button><span class="dim">,</span><button class="bare"><span class="av">ИП</span><span class="nm">Иван Петров</span></button><span class="quiet-action">＋</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Обязательное · форма</div>
+          <div class="approw"><div class="lbl">Проверяющий <span class="req">*</span></div><button class="bare"><span class="av">АП</span><span class="nm">Анна Петрова</span><span class="chev">⌄</span></button></div>
+          <div class="snote">Пустое значение → ошибка валидации.</div>
+        </div>
+      </div>
+      <div class="openwrap">
+        <div class="cap">Открытый список участников</div>
+        <div class="openctx"><span class="lbl">Исполнитель</span><button class="bare"><span class="av">ИП</span><span class="nm">Иван Петров</span><span class="chev">⌄</span></button></div>
+        <div class="menu">
+          <div class="mh"><span>Исполнитель</span><span class="mx">×</span></div>
+          <div class="msearch">Найти участника…</div>
+          <div class="mlist">
+            <button class="mopt"><span class="av none">–</span><span class="mname">Без исполнителя</span></button>
+            <div class="msep"></div>
+            <div class="mlabel">Участники проекта</div>
+            <button class="mopt"><span class="av">АП</span><span class="mname">Анна Петрова</span><span class="you">вы</span></button>
+            <button class="mopt"><span class="av">ИП</span><span class="mname">Иван Петров</span><span class="ck">✓</span></button>
+            <button class="mopt"><span class="av">МС</span><span class="mname">Мария Соколова</span></button>
+            <button class="mopt"><span class="av">С</span><span class="mname">Сборщик</span><span class="you">агент</span></button>
+          </div>
+          <div class="mhf"><span>На сервере — участники проекта</span><span>локально — все</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="verdict">
+      <div class="vbox plus"><b>Плюсы</b>Минимум визуального шума: строка свойств читается как текст; не отвлекает от задачи.</div>
+      <div class="vbox minus"><b>Минусы</b>Слабая аффорданс: не сразу видно, что значение кликабельно; поиск спрятан в меню.</div>
+      <div class="vbox fit"><b>Когда подойдёт</b>Если людей в проекте немного и карточка должна оставаться максимально «тихой».</div>
+    </div>
+  </section>
+
+  <!-- 02 -->
+  <section class="variant" id="v2">
+    <div class="vhead">
+      <span class="vnum">02</span>
+      <div class="vtitle"><h2>Компактный person-чип</h2><p>Значение — нейтральная пилюля с аватаром и именем. Чип явно кликабелен; у множественного значения чипы стоят в ряд и каждый снимается крестиком. Пустое состояние — «Назначить» без рамки.</p></div>
+      <span class="vtag">универсальный</span>
+    </div>
+    <div class="vmain">
+      <div class="states">
+        <div class="state">
+          <div class="cap">Выбрано</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><span class="chip"><span class="av">ИП</span>Иван Петров<span class="x">×</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Пусто · необязательное</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><span class="bareempty"><span class="dash">—</span><span class="quiet-action">Назначить</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Несколько</div>
+          <div class="approw"><div class="lbl">Проверяющий</div><span class="chips"><span class="chip"><span class="av">АП</span>Анна Петрова<span class="x">×</span></span><span class="chip"><span class="av">ИП</span>Иван Петров<span class="x">×</span></span><span class="addchip">+</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Обязательное · форма</div>
+          <div class="approw"><div class="lbl">Проверяющий <span class="req">*</span></div><span class="chip"><span class="av">АП</span>Анна Петрова<span class="x">×</span></span></div>
+          <div class="snote">Пустое значение → ошибка валидации.</div>
+        </div>
+      </div>
+      <div class="openwrap">
+        <div class="cap">Открытый список участников</div>
+        <div class="openctx"><span class="lbl">Исполнитель</span><span class="chip"><span class="av">ИП</span>Иван Петров<span class="chev">⌄</span></span></div>
+        <div class="menu">
+          <div class="mh"><span>Исполнитель</span><span class="mx">×</span></div>
+          <div class="msearch">Найти участника…</div>
+          <div class="mlist">
+            <button class="mopt"><span class="av none">–</span><span class="mname">Без исполнителя</span></button>
+            <div class="msep"></div>
+            <div class="mlabel">Участники проекта</div>
+            <button class="mopt"><span class="av">АП</span><span class="mname">Анна Петрова</span><span class="you">вы</span></button>
+            <button class="mopt"><span class="av">ИП</span><span class="mname">Иван Петров</span><span class="ck">✓</span></button>
+            <button class="mopt"><span class="av">МС</span><span class="mname">Мария Соколова</span></button>
+            <button class="mopt"><span class="av">С</span><span class="mname">Сборщик</span><span class="you">агент</span></button>
+          </div>
+          <div class="mhf"><span>На сервере — участники проекта</span><span>локально — все</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="verdict">
+      <div class="vbox plus"><b>Плюсы</b>Сразу видно, что это выбираемое значение; легко снять ×; хорошо переносит несколько человек.</div>
+      <div class="vbox minus"><b>Минусы</b>Чипы добавляют веса; при 3+ значениях строка растёт и становится похожа на набор тегов.</div>
+      <div class="vbox fit"><b>Когда подойдёт</b>Сбалансированный универсальный вариант; особенно если поля «Персона» часто множественные.</div>
+    </div>
+  </section>
+
+  <!-- 03 -->
+  <section class="variant chosen" id="v3">
+    <div class="vhead">
+      <span class="vnum">03</span>
+      <div class="vtitle"><h2>Комбобокс-поиск прямо в строке</h2><p>Поле выглядит как поле ввода: клик открывает список и фокус в поиске. Для нескольких значений — токены в том же контроле и ввод продолжает искать. Обычный элемент формы, привычный по формам и фильтрам.</p></div>
+      <span class="vtag chosen-tag">выбран владельцем</span>
+    </div>
+    <div class="vmain">
+      <div class="states">
+        <div class="state">
+          <div class="cap">Выбрано</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><span class="combo"><span class="av">ИП</span><span class="nm">Иван Петров</span><span class="chev">⌄</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Пусто · необязательное</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><span class="combo"><span class="sr">⌕</span><span class="ph">Найти участника…</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Несколько</div>
+          <div class="approw"><div class="lbl">Проверяющий</div><span class="combo combo-multi"><span class="tok"><span class="av">АП</span>Анна Петрова<span class="x">×</span></span><span class="tok"><span class="av">ИП</span>Иван Петров<span class="x">×</span></span><span class="sr">⌕</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Обязательное · форма</div>
+          <div class="approw"><div class="lbl">Проверяющий <span class="req">*</span></div><span class="combo"><span class="av">АП</span><span class="nm">Анна Петрова</span><span class="chev">⌄</span></span></div>
+          <div class="snote">Пустое значение → ошибка валидации.</div>
+        </div>
+      </div>
+      <div class="openwrap">
+        <div class="cap">Открытый список · поиск в фокусе</div>
+        <div class="menu">
+          <div class="mh"><span>Исполнитель</span><span class="mx">×</span></div>
+          <div class="msearch focus">ив</div>
+          <div class="mlist">
+            <div class="mres">1 совпадение · Enter — выбрать</div>
+            <button class="mopt"><span class="av">ИП</span><span class="mname">Иван Петров</span><span class="ck">✓</span></button>
+            <div class="msep"></div>
+            <button class="mopt"><span class="av none">–</span><span class="mname">Очистить значение</span></button>
+          </div>
+          <div class="mhf"><span>На сервере — участники проекта</span><span>локально — все</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="verdict">
+      <div class="vbox plus"><b>Плюсы</b>Лучший поиск при большом числе участников; привычное поле формы; поддерживает клавиатуру и несколько значений токенами.</div>
+      <div class="vbox minus"><b>Минусы</b>Больше хрома в строке свойств; визуально тяжелее остальных вариантов; нужен аккуратный пустой placeholder.</div>
+      <div class="vbox fit"><b>Когда подойдёт</b>Большие проекты и сервер с многими участниками, когда поиск по имени обязателен.</div>
+    </div>
+  </section>
+
+  <!-- 04 -->
+  <section class="variant" id="v4">
+    <div class="vhead">
+      <span class="vnum">04</span>
+      <div class="vtitle"><h2>Стек аватаров и компактное добавление</h2><p>Для нескольких значений — перекрывающиеся аватары с «+N», рядом краткая подпись имён. Одиночное значение — тот же аватар с именем. Добавление — маленький плюс, без рамок.</p></div>
+      <span class="vtag">компактно для нескольких</span>
+    </div>
+    <div class="vmain">
+      <div class="states">
+        <div class="state">
+          <div class="cap">Выбрано</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><button class="bare"><span class="av">ИП</span><span class="nm">Иван Петров</span><span class="chev">⌄</span></button></div>
+        </div>
+        <div class="state">
+          <div class="cap">Пусто · необязательное</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><span class="bareempty"><span class="dash">—</span><span class="quiet-action">Добавить</span></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Несколько</div>
+          <div class="approw"><div class="lbl">Проверяющий</div><span class="stackline"><span class="stack"><span class="av">АП</span><span class="av av2">ИП</span><span class="av av3">МС</span><span class="more">+2</span></span><span class="stacknames">Анна, Иван, Мария</span><button class="addtext">＋</button></span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Обязательное · форма</div>
+          <div class="approw"><div class="lbl">Проверяющий <span class="req">*</span></div><span class="stackline"><span class="stack"><span class="av">АП</span><span class="av av2">ИП</span></span><span class="stacknames">Анна, Иван</span></span></div>
+          <div class="snote">Пустое значение → ошибка валидации.</div>
+        </div>
+      </div>
+      <div class="openwrap">
+        <div class="cap">Открытый список участников</div>
+        <div class="openctx"><span class="lbl">Проверяющий</span><span class="stack"><span class="av">АП</span><span class="av av2">ИП</span></span><button class="addtext">＋</button></div>
+        <div class="menu">
+          <div class="mh"><span>Проверяющий</span><span class="mx">×</span></div>
+          <div class="msearch">Найти участника…</div>
+          <div class="mlist">
+            <div class="mlabel">Участники проекта · можно несколько</div>
+            <button class="mopt"><span class="av">АП</span><span class="mname">Анна Петрова</span><span class="you">вы</span><span class="ck">✓</span></button>
+            <button class="mopt"><span class="av">ИП</span><span class="mname">Иван Петров</span><span class="ck">✓</span></button>
+            <button class="mopt"><span class="av">МС</span><span class="mname">Мария Соколова</span></button>
+            <button class="mopt"><span class="av">С</span><span class="mname">Сборщик</span><span class="you">агент</span></button>
+          </div>
+          <div class="mhf"><span>На сервере — участники проекта</span><span>локально — все</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="verdict">
+      <div class="vbox plus"><b>Плюсы</b>Максимально компактно для нескольких человек; инициалы читаются быстро; красивый «командный» вид.</div>
+      <div class="vbox minus"><b>Минусы</b>Имена скрыты за инициалами; для одного значения мало пользы; дубли инициалов сбивают с толку.</div>
+      <div class="vbox fit"><b>Когда подойдёт</b>Множественные поля вроде «Проверяющий» или «Наблюдатель» с 2–5 людьми.</div>
+    </div>
+  </section>
+
+  <!-- 05 -->
+  <section class="variant" id="v5">
+    <div class="vhead">
+      <span class="vnum">05</span>
+      <div class="vtitle"><h2>Интегрированный в общий ряд полей</h2><p>Person-поле ничем не отличается от остальных полей карточки: имя поля уже говорит, что это человек. Никаких аватаров и обвязки по умолчанию; тип «Персона» виден только в настройках каталога.</p></div>
+      <span class="vtag">максимальная интеграция</span>
+    </div>
+    <div class="vmain">
+      <div class="states">
+        <div class="state">
+          <div class="cap">Выбрано · в общем ряду</div>
+          <div class="genericlist">
+            <div class="gr"><span class="gl">Статус</span><span>В работе</span></div>
+            <div class="gr"><span class="gl">Оценка</span><span>3</span></div>
+            <div class="gr"><span class="gl">Исполнитель</span><button class="bare"><span class="nm">Иван Петров</span><span class="chev">⌄</span></button></div>
+            <div class="gr"><span class="gl">Дедлайн</span><span>20 дек 2026</span></div>
+          </div>
+        </div>
+        <div class="state">
+          <div class="cap">Пусто · необязательное</div>
+          <div class="approw"><div class="lbl">Исполнитель</div><span class="plainempty">—</span></div>
+          <div class="snote">Значение можно не заполнять — как любое необязательное поле.</div>
+        </div>
+        <div class="state">
+          <div class="cap">Несколько</div>
+          <div class="approw"><div class="lbl">Проверяющий</div><span class="plainvalue">Анна Петрова, Иван Петров</span></div>
+        </div>
+        <div class="state">
+          <div class="cap">Обязательное · форма</div>
+          <div class="approw"><div class="lbl">Проверяющий <span class="req">*</span></div><span class="plainvalue">Анна Петрова</span></div>
+          <div class="snote">Пустое значение → ошибка валидации.</div>
+        </div>
+      </div>
+      <div class="openwrap">
+        <div class="cap">Открытый список участников</div>
+        <div class="openctx"><span class="lbl">Исполнитель</span><span class="plainvalue">Иван Петров</span></div>
+        <div class="menu">
+          <div class="mh"><span>Исполнитель</span><span class="mx">×</span></div>
+          <div class="msearch">Найти участника…</div>
+          <div class="mlist">
+            <button class="mopt"><span class="av none">–</span><span class="mname">Без исполнителя</span></button>
+            <div class="msep"></div>
+            <div class="mlabel">Участники проекта</div>
+            <button class="mopt"><span class="av">АП</span><span class="mname">Анна Петрова</span><span class="you">вы</span></button>
+            <button class="mopt"><span class="av">ИП</span><span class="mname">Иван Петров</span><span class="ck">✓</span></button>
+            <button class="mopt"><span class="av">МС</span><span class="mname">Мария Соколова</span></button>
+            <button class="mopt"><span class="av">С</span><span class="mname">Сборщик</span><span class="you">агент</span></button>
+          </div>
+          <div class="mhf"><span>На сервере — участники проекта</span><span>локально — все</span></div>
+        </div>
+        <div class="catalogcard">
+          <div class="cat-head">Тип виден только здесь · Настройки → Каталог полей</div>
+          <div class="catrow on"><span>Исполнитель</span><span class="ct">Персона</span></div>
+          <div class="catrow"><span>Проверяющий</span><span class="ct">Персона</span></div>
+          <div class="catrow"><span>Оценка</span><span class="ct">Целое число</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="verdict">
+      <div class="vbox plus"><b>Плюсы</b>Самый спокойный и последовательный вид: Person-поля живут по законам остальных полей, тип не мозолит глаза.</div>
+      <div class="vbox minus"><b>Минусы</b>Меньше «человечности» и хуже аффорданс: без подсказки не очевидно, что значение выбирается из людей.</div>
+      <div class="vbox fit"><b>Когда подойдёт</b>Если карточка строится на единой типографике и поле «Персона» — рядовое поле типа.</div>
+    </div>
+  </section>
+
+  <section class="legend">
+    <p><b>Общее для всех вариантов.</b> Аватар с инициалом и имя; поиск; пометки «вы» и «агент»; «Без исполнителя» первым пунктом открытого списка; при включённом required пустое значение — ошибка валидации. Ошибки: «Пользователь не найден» / «Не участвует в проекте».</p>
+    <p><b>Чего во всех вариантах нет.</b> Технического зелёного бейджа «person» у имени, пунктирных коробок, отдельной системной колонки «Исполнитель» в списке. В списке поле фильтруется общим фильтром по полю. Автор — отдельный системный read-only блок карточки.</p>
+  </section>
+  <div class="footer">TSK-11 · выбран вариант 03 «Комбобокс-поиск» · один интерфейс Web + macOS · финальная реализация.</div>
+</div>
+</body>
+</html>

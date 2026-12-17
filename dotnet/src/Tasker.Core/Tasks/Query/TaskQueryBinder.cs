@@ -239,6 +239,17 @@ internal sealed class TaskQueryBinder(TaskQueryVocabulary vocabulary, DateTimeOf
 
     private string? Canonical(QueryField field, QueryScalar scalar)
     {
+        if (field.Type == FieldType.Person)
+        {
+            var text = scalar.Text.Trim();
+            var found = vocabulary.People.FirstOrDefault(x =>
+                string.Equals(x.Name, text, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(x.Id.ToString("D"), text, StringComparison.OrdinalIgnoreCase));
+            if (found != null)
+                return found.Id.ToString("D");
+            Error(TaskerErrors.QueryBadValue(field.Name, scalar.Text), scalar.Start, scalar.End);
+            return null;
+        }
         if (field.Type == FieldType.Date && !scalar.IsNumber && TaskQueryDates.IsRelative(scalar.Text))
         {
             if (TaskQueryDates.DateOnlyText(scalar.Text, _now) is { } day)

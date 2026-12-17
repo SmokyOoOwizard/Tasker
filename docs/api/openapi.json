@@ -8544,6 +8544,8 @@
               "fieldValue.empty",
               "fieldValue.invalid",
               "fieldValue.notInEnum",
+              "fieldValue.personNotFound",
+              "fieldValue.personNotMember",
               "fieldValue.repeated",
               "fieldValue.single",
               "fieldValue.tooLong",
@@ -9605,7 +9607,8 @@
           "float",
           "bool",
           "date",
-          "enum"
+          "enum",
+          "person"
         ]
       },
       "FieldValueMapping": {
@@ -10835,6 +10838,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
           "seriesNumbers": {
             "type": "array",
             "items": {
@@ -11092,6 +11100,11 @@
           "statusId": {
             "type": "string",
             "format": "uuid"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           },
           "seriesNumbers": {
             "type": "array",

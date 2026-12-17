@@ -10,6 +10,7 @@ internal class TaskDbModel
 
     public Guid TypeId { get; set; }
     public Guid StatusId { get; set; }
+    public Guid? CreatedBy { get; set; }
 
     // UTC. DateTime, а не DateTimeOffset: провайдер SQLite не умеет сортировать DateTimeOffset.
     public DateTime CreatedAt { get; set; }

@@ -48,7 +48,7 @@ internal static class FieldCommands
         var enumeration = new Option<string?>("--enum") { Description = "Enum of the values (id or name): required for the type enum, not allowed for the others" };
         var reference = Kit.Ref("Field");
         var newName = new Option<string?>("--name") { Description = "New name" };
-        var newType = new Option<string?>("--type") { Description = $"New type of the values: {TypeNames}. Allowed: any to string, int to float, string to int/float/bool/date/enum; the values in tasks are converted" };
+        var newType = new Option<string?>("--type") { Description = $"New type of the values: {TypeNames}. Allowed: any to string, int to float, string to int/float/bool/date/enum/person; the values in tasks are converted" };
         var setMultiple = new Option<bool>("--multiple") { Description = "The field holds several values from now on" };
         var setSingle = new Option<bool>("--single") { Description = "The field holds one value from now on (tasks with several values: choose --several)" };
         var newEnum = new Option<string?>("--enum") { Description = "New enum of the values (id or name); values of the tasks are matched by name, see --map" };

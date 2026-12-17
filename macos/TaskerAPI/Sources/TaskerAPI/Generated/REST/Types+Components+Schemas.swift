@@ -299,6 +299,8 @@ extension Components {
                 case fieldValue_empty = "fieldValue.empty"
                 case fieldValue_invalid = "fieldValue.invalid"
                 case fieldValue_notInEnum = "fieldValue.notInEnum"
+                case fieldValue_personNotFound = "fieldValue.personNotFound"
+                case fieldValue_personNotMember = "fieldValue.personNotMember"
                 case fieldValue_repeated = "fieldValue.repeated"
                 case fieldValue_single = "fieldValue.single"
                 case fieldValue_tooLong = "fieldValue.tooLong"
@@ -1742,6 +1744,7 @@ extension Components {
             case bool = "bool"
             case date = "date"
             case _enum = "enum"
+            case person = "person"
         }
         /// - Remark: Generated from `#/components/schemas/FieldValueMapping`.
         public struct FieldValueMapping: Codable, Hashable, Sendable {
@@ -3258,6 +3261,8 @@ extension Components {
             public var typeId: Swift.String
             /// - Remark: Generated from `#/components/schemas/TaskDetails/statusId`.
             public var statusId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskDetails/createdBy`.
+            public var createdBy: Swift.String?
             /// - Remark: Generated from `#/components/schemas/TaskDetails/seriesNumbers`.
             public var seriesNumbers: [Components.Schemas.TaskSeriesNumber]
             /// - Remark: Generated from `#/components/schemas/TaskDetails/links`.
@@ -3283,6 +3288,7 @@ extension Components {
             ///   - externalId:
             ///   - typeId:
             ///   - statusId:
+            ///   - createdBy:
             ///   - seriesNumbers:
             ///   - links:
             ///   - fields:
@@ -3300,6 +3306,7 @@ extension Components {
                 externalId: Swift.String? = nil,
                 typeId: Swift.String,
                 statusId: Swift.String,
+                createdBy: Swift.String? = nil,
                 seriesNumbers: [Components.Schemas.TaskSeriesNumber],
                 links: [Components.Schemas.TaskLink],
                 fields: [Components.Schemas.TaskField],
@@ -3317,6 +3324,7 @@ extension Components {
                 self.externalId = externalId
                 self.typeId = typeId
                 self.statusId = statusId
+                self.createdBy = createdBy
                 self.seriesNumbers = seriesNumbers
                 self.links = links
                 self.fields = fields
@@ -3335,6 +3343,7 @@ extension Components {
                 case externalId
                 case typeId
                 case statusId
+                case createdBy
                 case seriesNumbers
                 case links
                 case fields
@@ -3606,6 +3615,8 @@ extension Components {
             public var typeId: Swift.String
             /// - Remark: Generated from `#/components/schemas/TaskItem/statusId`.
             public var statusId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TaskItem/createdBy`.
+            public var createdBy: Swift.String?
             /// - Remark: Generated from `#/components/schemas/TaskItem/seriesNumbers`.
             public var seriesNumbers: [Components.Schemas.TaskSeriesNumber]
             /// - Remark: Generated from `#/components/schemas/TaskItem/links`.
@@ -3628,6 +3639,7 @@ extension Components {
             ///   - externalId:
             ///   - typeId:
             ///   - statusId:
+            ///   - createdBy:
             ///   - seriesNumbers:
             ///   - links:
             ///   - fields:
@@ -3642,6 +3654,7 @@ extension Components {
                 externalId: Swift.String? = nil,
                 typeId: Swift.String,
                 statusId: Swift.String,
+                createdBy: Swift.String? = nil,
                 seriesNumbers: [Components.Schemas.TaskSeriesNumber],
                 links: [Components.Schemas.TaskLink],
                 fields: [Components.Schemas.TaskField],
@@ -3656,6 +3669,7 @@ extension Components {
                 self.externalId = externalId
                 self.typeId = typeId
                 self.statusId = statusId
+                self.createdBy = createdBy
                 self.seriesNumbers = seriesNumbers
                 self.links = links
                 self.fields = fields
@@ -3671,6 +3685,7 @@ extension Components {
                 case externalId
                 case typeId
                 case statusId
+                case createdBy
                 case seriesNumbers
                 case links
                 case fields

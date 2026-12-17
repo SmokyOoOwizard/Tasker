@@ -271,7 +271,8 @@ public class GoldenFilesTests
                 }
             }
             Assert.True(failures.Count == 0, $"{failures.Count} files differ:\n{string.Join("\n", failures)}");
-            Assert.True(viaMigrate >= 100, $"only {viaMigrate} older-format files checked");
+            Assert.True(exact >= 100, $"only {exact} current-format files checked");
+            Assert.Equal(19, viaMigrate);
         }
         finally
         {

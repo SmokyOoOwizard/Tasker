@@ -109,6 +109,8 @@ public class SeriesMcpTests : IDisposable
         var first = await agent.Call("create_tasks", new { items });
         var second = await agent.Call("create_tasks", new { items });
         Assert.Equal(first["items"]![0]!["task"]!["id"]!.ToString(), second["items"]![0]!["task"]!["id"]!.ToString());
+        var me = await agent.Call("whoami");
+        Assert.Equal(me["id"]!.GetValue<string>(), first["items"]![0]!["task"]!["createdBy"]!.GetValue<string>());
         Assert.Equal(1, (await agent.Call("list_tasks"))["totalCount"]!.GetValue<int>());
     }
 

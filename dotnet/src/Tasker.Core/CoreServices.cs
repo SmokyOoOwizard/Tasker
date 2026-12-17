@@ -85,8 +85,8 @@ public sealed class CoreServices(
 
     public Agents.AgentGuard Guard => One(() => new Agents.AgentGuard(currentUser, storage.Users, options, members));
 
-    public UserService Users => One(() => new UserService(storage.Users, currentUser, options, Time, EditLocks));
-    public AgentService Agents => One(() => new AgentService(Users, storage.Users, options, Time, EditLocks, Guard, storage.AgentTokens));
+    public UserService Users => One(() => new UserService(storage.Users, currentUser, options, Time, EditLocks, Tasks));
+    public AgentService Agents => One(() => new AgentService(Users, storage.Users, options, Time, EditLocks, Guard, storage.AgentTokens, Tasks));
 
     public ProjectService Projects => One(() => new ProjectService(storage.Projects, access, Time, EditLocks, storage.Tasks, storage.Boards,
         storage.Statuses, storage.StatusSets, storage.TaskTypes, storage.Series, storage.LinkTypes, Guard));
@@ -100,7 +100,8 @@ public sealed class CoreServices(
         storage.Writes, Time, EditLocks, storage.Series, Guard));
 
     public TaskService Tasks => One(() => new TaskService(storage.Tasks, storage.TaskTypes, storage.StatusSets, Time, storage.Series,
-        storage.Writes, EditLocks, storage.Fields, storage.FieldEnums, TaskLinks, storage.Statuses, Guard, storage.Comments));
+        storage.Writes, EditLocks, storage.Fields, storage.FieldEnums, TaskLinks, storage.Statuses, Guard, storage.Comments,
+        storage.Users, currentUser, localHuman, members, storage.Projects));
 
     public BoardService Boards => One(() => new BoardService(storage.Boards, storage.StatusSets, storage.Statuses, storage.TaskTypes, storage.Tasks, storage.Fields,
         Tasks, storage.Writes, EditLocks, Guard));
@@ -114,7 +115,7 @@ public sealed class CoreServices(
     public LinkHealthService LinkHealth => One(() => new LinkHealthService(storage.Tasks, storage.LinkTypes, storage.Writes));
 
     public FieldService Fields => One(() => new FieldService(storage.Fields, storage.FieldEnums, storage.TaskTypes, storage.Tasks,
-        storage.Writes, Time, EditLocks, storage.Series, Guard));
+        storage.Writes, Time, EditLocks, storage.Series, Guard, storage.Users, members));
 
     public FieldEnumService FieldEnums => One(() => new FieldEnumService(storage.FieldEnums, storage.Fields, storage.TaskTypes, storage.Tasks,
         storage.Writes, Time, EditLocks, Guard));

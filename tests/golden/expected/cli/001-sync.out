@@ -1,5 +1,5 @@
 Synced <ROOT>/golden (via direct)
-122 file(s) are in an old format: run 'tasker migrate'
+19 file(s) are in an old format: run 'tasker migrate'
 1 file(s) use a newer format: update Tasker
 2 file(s) cannot be read and are missing from the lists until fixed:
   projects/22222222-2222-4222-8222-222222222222/tasks/conflicted-title-ours-cccccccc.yaml: Unresolved git merge conflict (line 3)

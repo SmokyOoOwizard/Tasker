@@ -88,6 +88,7 @@ internal class DbInitializer(ILifetimeScope scope) : IHostedService, IStorageLif
         await AddTextColumn(context, "statuses", "Icon", ct);
         await AddTextColumn(context, "board_columns", "Query", ct, "text");
         await AddIntColumn(context, "project_members", "AgentRights", ct);
+        await AddTextColumn(context, "tasks", "CreatedBy", ct, "uuid");
         await context.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS board_column_field_filters", ct);
     }
 

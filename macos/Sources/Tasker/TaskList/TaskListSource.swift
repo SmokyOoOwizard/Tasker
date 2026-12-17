@@ -28,7 +28,16 @@ struct GraphQLTaskListSource: TaskListSource {
         guard let data = try await client.graphQL.fetch(TaskListVocabularyQuery(projectId: project)).project else {
             throw TaskerAPIError.notFound(Refusal(code: "entity.notFound", message: project.uuidString))
         }
-        return TaskListVocabulary(data)
+        var value = TaskListVocabulary(data)
+        if let response = try? await client.graphQL.fetch(SettingsUsersQuery()) {
+            value.people = response.users.data.map {
+                TaskListVocabulary.Person(id: $0.id, username: $0.username, isAgent: $0.kind == .agent)
+            }
+        }
+        if let name = try? UserNameStore().current() {
+            value.currentUserName = name
+        }
+        return value
     }
 
     func flat(project: UUID, request: TaskListRequest, offset: Int, limit: Int) async throws -> TaskRowPage {

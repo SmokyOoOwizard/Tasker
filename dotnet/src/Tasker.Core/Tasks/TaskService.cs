@@ -1,6 +1,8 @@
 using Tasker.Core.Dto;
 using Tasker.Core.Fields;
+using Tasker.Core.Projects;
 using Tasker.Core.Statuses;
+using Tasker.Core.Users;
 
 namespace Tasker.Core.Tasks;
 
@@ -9,6 +11,7 @@ namespace Tasker.Core.Tasks;
 /// <param name="Fields">Значения полей и дополнительные поля; обязательные поля типа и собственные обязательные должны получить значения.
 /// Убирать поля (<see cref="TaskFieldChanges.RemoveFields"/>) у новой задачи нечего.</param>
 /// <param name="Links">Связи новой задачи с другими задачами проекта. Создание и связи — одна операция: не удалась любая связь — задачи нет.</param>
+/// <param name="Description">Описание задачи; null — без описания.</param>
 public record CreateTask(string Title, string? Description, Guid TypeId, Guid? StatusId, Guid[]? SeriesIds = null, TaskFieldChanges? Fields = null, NewTaskLink[]? Links = null);
 
 /// <summary>Связь новой задачи: <paramref name="TaskId"/> — другая задача; Outward — «новая —тип→ другая», Inward — «другая —тип→ новая».</summary>
@@ -54,7 +57,12 @@ public partial class TaskService(
     Links.TaskLinkService links,
     IStatusStorage statuses,
     Agents.AgentGuard guard,
-    Comments.ITaskCommentStorage? comments = null)
+    Comments.ITaskCommentStorage? comments = null,
+    IUserStorage? users = null,
+    ICurrentUser? currentUser = null,
+    LocalHuman? human = null,
+    IProjectMemberStorage? members = null,
+    IProjectStorage? projects = null)
 {
     public const int MaxTitleLength = 500;
 
@@ -128,6 +136,7 @@ public partial class TaskService(
             var seriesNumbers = new Dictionary<Guid, int>();
             var knownSeries = new HashSet<Guid>();
             var prepared = new List<TaskItem>(commands.Count);
+            var createdBy = dryRun ? await PreviewAuthor(ct) : await Author(ct);
 
             foreach (var (command, commandIndex) in commands.Select((command, index) => (command, index)))
             {
@@ -150,6 +159,7 @@ public partial class TaskService(
                     Description = Validate.Description(command.Description),
                     TypeId = type.Id,
                     StatusId = statusId,
+                    CreatedBy = createdBy,
                     CreatedAt = now,
                     UpdatedAt = now,
                     Version = Versioning.New
@@ -388,6 +398,7 @@ public partial class TaskService(
             Description = Validate.Description(command.Description),
             TypeId = type.Id,
             StatusId = statusId,
+            CreatedBy = await Author(ct),
             CreatedAt = now,
             UpdatedAt = now,
             Version = Versioning.New
@@ -468,8 +479,13 @@ public partial class TaskService(
 
         var catalog = (await fields.GetAll(projectId, ct)).ToDictionary(x => x.Id);
         var enumerations = changes == null ? new Dictionary<Guid, FieldEnum>() : (await enums.GetAll(projectId, ct)).ToDictionary(x => x.Id);
+        var needsPeople = catalog.Values.Any(x => x.Type == FieldType.Person)
+            || task.Fields.Any(x => x.Own?.Type == FieldType.Person)
+            || changes?.NewOwnFields?.Any(x => x.Type == FieldType.Person) == true;
+        var people = needsPeople ? await People(projectId, ct) : null;
 
-        var entries = TaskFieldRules.Normalize(TaskFieldRules.Apply(task.Fields, type, catalog, enumerations, changes), type);
+        var entries = TaskFieldRules.Normalize(
+            TaskFieldRules.Apply(task.Fields, type, catalog, enumerations, changes, people is null ? null : people.Resolve), type);
 
         if (contentChanged)
         {
@@ -504,11 +520,14 @@ public partial class TaskService(
 
         var catalog = (await fields.GetAll(projectId, ct)).ToDictionary(x => x.Id);
         var enumerations = (await enums.GetAll(projectId, ct)).ToDictionary(x => x.Id);
+        var resolved = TaskFieldRules.Resolve(task.Fields, type, catalog);
+        var people = resolved.Any(x => x.Type == FieldType.Person) ? await People(projectId, ct) : null;
+        var userNames = people?.Users.ToDictionary(x => x.Id, x => x.Username);
 
-        return TaskFieldRules.Resolve(task.Fields, type, catalog)
+        return resolved
             .Select(x => new TaskFieldView(
                 x.Id, x.Name, x.Type, x.Multiple, x.EnumId, x.Required, x.Source, x.Values,
-                FieldValues.Texts(x.Type, x.EnumId is { } enumId ? enumerations.GetValueOrDefault(enumId) : null, x.Values)))
+                FieldValues.Texts(x.Type, x.EnumId is { } enumId ? enumerations.GetValueOrDefault(enumId) : null, x.Values, userNames)))
             .ToArray();
     }
 
@@ -632,7 +651,8 @@ public partial class TaskService(
         FieldEnum? enumeration = null;
         if (field.EnumId is { } enumId)
             enumeration = await enums.GetById(projectId, enumId, ct);
-        var value = FieldValues.Normalize(field.Name, field.Type, false, enumeration, [expression[(at + text.Length)..]])[0];
+        var people = field.Type == FieldType.Person ? await People(projectId, ct) : null;
+        var value = FieldValues.Normalize(field.Name, field.Type, false, enumeration, [expression[(at + text.Length)..]], people is null ? null : people.Resolve)[0];
         double? number = ordered && field.Type is (FieldType.Int or FieldType.Float) ? FieldNumbers.Parse(value) : null;
         return new FieldCondition(field.Name, field.Type, op, value, number, field.FieldId);
     }
@@ -830,6 +850,100 @@ public partial class TaskService(
     }
 
     private static ErrorSubject Subject(TaskItem task) => ErrorSubject.Task(task.Title);
+
+    /// <summary>
+    /// Автор новой задачи — текущий пользователь. В консоли и десктопе его claim ещё может отсутствовать
+    /// (пользователь области создаётся при первом изменении), тогда его создаёт <see cref="LocalHuman.Ensure"/>.
+    /// Нет пользователей вовсе (например, голый сервис в тестах) — автора не записываем.
+    /// </summary>
+    private async Task<Guid?> Author(CancellationToken ct)
+    {
+        if (currentUser?.Id is { } id)
+            return id;
+        return users != null && human != null ? await human.Ensure(users, ct) : null;
+    }
+
+    /// <summary>Автор для dry-run: тот же, что записала бы настоящая правка, но без создания пользователя области.</summary>
+    private async Task<Guid?> PreviewAuthor(CancellationToken ct)
+    {
+        if (currentUser?.Id is { } id)
+            return id;
+        return users != null && human != null ? await human.Find(users, ct) : null;
+    }
+
+    private async Task<PersonDirectory?> People(Guid projectId, CancellationToken ct) =>
+        await PersonDirectory.Load(users, members, projectId, ct);
+
+    /// <summary>
+    /// Убирает пользователя из всех значений полей типа <see cref="FieldType.Person"/>: при удалении пользователя
+    /// (<paramref name="projectId"/> null — во всех проектах) или исключении из проекта. Значения полей типа без
+    /// оставшихся значений убираются из задачи, как при обычной правке. Автор (<see cref="TaskItem.CreatedBy"/>)
+    /// не меняется — это история. Возвращает число изменённых задач.
+    /// </summary>
+    public async Task<int> ClearPersonValues(Guid userId, Guid? projectId = null, CancellationToken ct = default)
+    {
+        var targets = new List<Guid>();
+        if (projectId is { } single)
+            targets.Add(single);
+        else if (projects != null)
+        {
+            for (var offset = 0;;)
+            {
+                var page = await projects.GetRange(null, new Page(offset, Page.MaxLimit), ct);
+                targets.AddRange(page.Data.Select(x => x.Id));
+                offset += page.Data.Length;
+                if (page.Data.Length == 0 || offset >= page.TotalCount)
+                    break;
+            }
+        }
+
+        var value = userId.ToString("D");
+        var cleared = 0;
+        foreach (var target in targets)
+        {
+            var catalog = (await fields.GetAll(target, ct)).ToDictionary(x => x.Id);
+            var taskTypes = (await types.GetAll(target, ct)).ToDictionary(x => x.Id);
+            foreach (var task in await tasks.GetAll(target, new TaskFilter(), ct))
+            {
+                if (!task.Fields.Any(x => x.Values.Contains(value, StringComparer.Ordinal) && IsPersonField(x, catalog)))
+                    continue;
+                var updated = await TaskSeries.TaskRewrites.Modify(
+                    tasks, time, task, x => WithoutPersonValue(x, catalog, taskTypes, value), 3, ct);
+                if (updated != null)
+                    cleared++;
+            }
+        }
+        return cleared;
+    }
+
+    private static bool IsPersonField(TaskField field, IReadOnlyDictionary<Guid, FieldDefinition> catalog) =>
+        field.Own?.Type == FieldType.Person
+        || (field.Own == null && catalog.TryGetValue(field.FieldId, out var definition) && definition.Type == FieldType.Person);
+
+    private static TaskItem? WithoutPersonValue(
+        TaskItem task, IReadOnlyDictionary<Guid, FieldDefinition> catalog, IReadOnlyDictionary<Guid, TaskType> taskTypes, string userId)
+    {
+        var changed = false;
+        var entries = new List<TaskField>();
+        foreach (var entry in task.Fields)
+        {
+            if (!entry.Values.Contains(userId, StringComparer.Ordinal) || !IsPersonField(entry, catalog))
+            {
+                entries.Add(entry);
+                continue;
+            }
+
+            var values = entry.Values.Where(x => !string.Equals(x, userId, StringComparison.Ordinal)).ToArray();
+            changed = true;
+            // Поле типа без значений в задаче не записывается (см. TaskFieldRules.Normalize); дополнительное и собственное остаются.
+            var isTypeField = entry.Own == null && taskTypes.TryGetValue(task.TypeId, out var type)
+                && type.Fields.Any(x => x.FieldId == entry.FieldId);
+            if (values.Length == 0 && isTypeField)
+                continue;
+            entries.Add(entry with { Values = values });
+        }
+        return changed ? task with { Fields = entries } : null;
+    }
 
     private async Task<(TaskType Type, StatusSet Set)> GetType(Guid projectId, Guid typeId, CancellationToken ct)
     {

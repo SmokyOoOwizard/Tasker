@@ -147,7 +147,7 @@
       },
       {
         "name": "get_task",
-        "description": "Gets a task by id (`taskId` is the task's id (Guid) or its short id: the first 8 or more hex characters of the Guid (as the console lists it), if they match one task only.), including its current `version` needed to update or delete it. `fieldViews` lists the task's fields with definitions: fieldId, name, type, multiple, required, source (type: field of its task type, extra: field added from the catalog, own: defined in the task), values (enum: value ids) and texts (enum: value names). `fields` holds only the stored values. `linkViews` lists the task's links from both sides (the ones it starts and the ones pointing at it, same shape as get_task_links: typeId, typeName, direction outward|inward, name from this task's side such as 'blocks' / 'is blocked by', task {id, title, statusId, seriesNumbers}); `linkCount` is the total (linkViews holds at most 100, use get_task_links for all). `links` holds only the stored outgoing links (typeId, targetId); list_tasks has no linkViews.",
+        "description": "Gets a task by id (`taskId` is the task's id (Guid) or its short id: the first 8 or more hex characters of the Guid (as the console lists it), if they match one task only.), including its current `version` needed to update or delete it. `fieldViews` lists the task's fields with definitions: fieldId, name, type, multiple, required, source (type: field of its task type, extra: field added from the catalog, own: defined in the task), values (enum: value ids, person: user ids) and texts (enum: value names, person: usernames). `fields` holds only the stored values. `createdBy` is the id of the user who created the task and never changes. `linkViews` lists the task's links from both sides (the ones it starts and the ones pointing at it, same shape as get_task_links: typeId, typeName, direction outward|inward, name from this task's side such as 'blocks' / 'is blocked by', task {id, title, statusId, seriesNumbers}); `linkCount` is the total (linkViews holds at most 100, use get_task_links for all). `links` holds only the stored outgoing links (typeId, targetId); list_tasks has no linkViews.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -174,7 +174,7 @@
       },
       {
         "name": "list_fields",
-        "description": "Lists the field catalog of a project by name. A field has a name, a value `type` (string, int, float, bool, date, enum), `multiple` (several values) and, for enum, `enumId`. Paged: offset/limit (limit 1-200, default 50); the result has totalCount.",
+        "description": "Lists the field catalog of a project by name. A field has a name, a value `type` (string, int, float, bool, date, enum, person), `multiple` (several values) and, for enum, `enumId`. Paged: offset/limit (limit 1-200, default 50); the result has totalCount.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1237,7 +1237,7 @@
       },
       {
         "name": "create_field",
-        "description": "Creates a field in the catalog. type: string, int, float, bool, date or enum. multiple: the field may hold several values (default: one). A field of type enum needs `enumId` (an enum of this project, see list_enums); other types must not have one. The name is unique in the project (fails with [in_use] if taken). Type, `multiple` and enum can be changed later with update_field. A new field is not used anywhere yet: connect it to a task type with the `fields` parameter of create_task_type/update_task_type, or give a task its value with the `fields` parameter of create_task/update_task.",
+        "description": "Creates a field in the catalog. type: string, int, float, bool, date, enum or person (a user reference: user id or username; server — project members only). multiple: the field may hold several values (default: one). A field of type enum needs `enumId` (an enum of this project, see list_enums); other types must not have one. The name is unique in the project (fails with [in_use] if taken). Type, `multiple` and enum can be changed later with update_field. A new field is not used anywhere yet: connect it to a task type with the `fields` parameter of create_task_type/update_task_type, or give a task its value with the `fields` parameter of create_task/update_task.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1257,7 +1257,8 @@
                 "float",
                 "bool",
                 "date",
-                "enum"
+                "enum",
+                "person"
               ]
             },
             "multiple": {
@@ -1288,7 +1289,7 @@
       },
       {
         "name": "update_field",
-        "description": "Changes a field: its name, `type`, `multiple` and enum (`enumId`); null keeps. The values already chosen in tasks are converted atomically (all values and the field, or nothing). Allowed type changes: any type to string (the value becomes text; for enum its name), int to float, string to int/float/bool/date (every value must parse) or to enum (matched by name); enum to another enum (`enumId`; matched by name). Other changes (e.g. float to int) are refused: go through string. A field that becomes enum needs `enumId`; one that stops being enum must not pass it. `multiple`: one to several makes the value a list; several to one needs a choice for tasks having several values. If tasks are affected and their values cannot be kept as they are, the call fails with [in_use] giving the number of tasks (and example values); repeat it with a choice: clearUnconvertible=true clears the values that do not parse / have no counterpart in the new enum (the others are converted); mapping=[{from, to}] matches old values to values of the new enum explicitly (from: the old value or, for enum, its id or name; to: a value id or name); several=keepFirst keeps the first value of tasks that have several, several=clear clears them. A required field left empty by a choice stays empty on the task until its next content edit. Board column queries name fields by name: after a rename or a type change a column whose query no longer parses shows an error until its query is fixed. `version` is the entity's current version (from the list/get call); if someone changed it since, the call fails with [modified] — re-read and retry.",
+        "description": "Changes a field: its name, `type`, `multiple` and enum (`enumId`); null keeps. The values already chosen in tasks are converted atomically (all values and the field, or nothing). Allowed type changes: any type to string (the value becomes text; for enum its name), int to float, string to int/float/bool/date (every value must parse), to enum (matched by name) or to person (a username or user id); enum to another enum (`enumId`; matched by name). Other changes (e.g. float to int) are refused: go through string. A field that becomes enum needs `enumId`; one that stops being enum must not pass it. `multiple`: one to several makes the value a list; several to one needs a choice for tasks having several values. If tasks are affected and their values cannot be kept as they are, the call fails with [in_use] giving the number of tasks (and example values); repeat it with a choice: clearUnconvertible=true clears the values that do not parse / have no counterpart in the new enum (the others are converted); mapping=[{from, to}] matches old values to values of the new enum explicitly (from: the old value or, for enum, its id or name; to: a value id or name); several=keepFirst keeps the first value of tasks that have several, several=clear clears them. A required field left empty by a choice stays empty on the task until its next content edit. Board column queries name fields by name: after a rename or a type change a column whose query no longer parses shows an error until its query is fixed. `version` is the entity's current version (from the list/get call); if someone changed it since, the call fails with [modified] — re-read and retry.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1323,6 +1324,7 @@
                 "bool",
                 "date",
                 "enum",
+                "person",
                 null
               ],
               "default": null
@@ -1833,7 +1835,8 @@
                                 "float",
                                 "bool",
                                 "date",
-                                "enum"
+                                "enum",
+                                "person"
                               ]
                             },
                             "values": {
@@ -2059,7 +2062,8 @@
                                     "float",
                                     "bool",
                                     "date",
-                                    "enum"
+                                    "enum",
+                                    "person"
                                   ]
                                 },
                                 "values": {
@@ -2559,7 +2563,7 @@
       },
       {
         "name": "create_task",
-        "description": "Creates a task. statusId must be in the status set of the task type; omit it to use the set's first status. seriesIds (optional): ids of series the new task joins, it gets the next number in each (see the result's seriesNumbers; reference it as PREFIX-number). fields (optional): values and extra fields, see `fields` is an object, every part optional (applied in this order): removeFields [fieldId] - remove extra and own fields with their values (fields of the task type cannot be removed); addFields [fieldId] - add catalog fields without values; values [{fieldId, values: [text]}] - set values (an empty list clears them; a catalog field the task does not have yet is added as extra); newOwnFields [{name, type, values?, required?, multiple?, enumId?}] - fields defined in this task only. fieldId is a field of the task type, an extra field, or an own field (its id is in `fieldViews`). Values are text: int, float (decimal point), bool (true/false), date (yyyy-MM-dd), enum (value id or name); several only for a `multiple` field. `fieldViews` of get_task shows the task's fields, list_fields the catalog. Required fields of the task type must get values, otherwise the call fails with [invalid].",
+        "description": "Creates a task. statusId must be in the status set of the task type; omit it to use the set's first status. The creator is the current user (the agent in MCP), stored in `createdBy`. seriesIds (optional): ids of series the new task joins, it gets the next number in each (see the result's seriesNumbers; reference it as PREFIX-number). fields (optional): values and extra fields, see `fields` is an object, every part optional (applied in this order): removeFields [fieldId] - remove extra and own fields with their values (fields of the task type cannot be removed); addFields [fieldId] - add catalog fields without values; values [{fieldId, values: [text]}] - set values (an empty list clears them; a catalog field the task does not have yet is added as extra); newOwnFields [{name, type, values?, required?, multiple?, enumId?}] - fields defined in this task only. fieldId is a field of the task type, an extra field, or an own field (its id is in `fieldViews`). Values are text: int, float (decimal point), bool (true/false), date (yyyy-MM-dd), enum (value id or name); several only for a `multiple` field. `fieldViews` of get_task shows the task's fields, list_fields the catalog. Required fields of the task type must get values, otherwise the call fails with [invalid].",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2675,7 +2679,8 @@
                           "float",
                           "bool",
                           "date",
-                          "enum"
+                          "enum",
+                          "person"
                         ]
                       },
                       "values": {
@@ -3229,7 +3234,8 @@
                           "float",
                           "bool",
                           "date",
-                          "enum"
+                          "enum",
+                          "person"
                         ]
                       },
                       "values": {

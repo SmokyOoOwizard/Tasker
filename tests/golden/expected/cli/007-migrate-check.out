@@ -10,7 +10,7 @@ Nothing is written (dry run):
   would migrate  projects/22222222-2222-4222-8222-222222222222/link-types/problem-incident-c614d497.yaml  (format 9 -> 14)
   would migrate  projects/22222222-2222-4222-8222-222222222222/link-types/relates-6cad151c.yaml  (format 6 -> 14)
   would migrate  projects/22222222-2222-4222-8222-222222222222/project.yaml  (format 1 -> 14)
-  ... and 112 more
+  ... and 9 more
   would rename  projects/22222222-2222-4222-8222-222222222222/enums/00000076-0000-4000-8000-000000000076.yaml  ->  kind-00000076.yaml
   would rename  projects/22222222-2222-4222-8222-222222222222/status-sets/00000071-0000-4000-8000-000000000071.yaml  ->  flow-00000071.yaml
   would rename  projects/22222222-2222-4222-8222-222222222222/statuses/00000075-0000-4000-8000-000000000075.yaml  ->  closed-00000075.yaml
@@ -18,6 +18,6 @@ Nothing is written (dry run):
   would rename  projects/22222222-2222-4222-8222-222222222222/tasks/0000007e-0000-4000-8000-00000000007e.yaml  ->  legacy-two-0000007e.yaml
   skipped  projects/22222222-2222-4222-8222-222222222222/tasks/from-the-future-ffffffff.yaml  (format 99 is newer than this Tasker supports (14): update Tasker)
   skipped  projects/22222222-2222-4222-8222-222222222222/tasks/conflicted-title-ours-cccccccc.yaml  (Unresolved git merge conflict: fix the file first)
-122 file(s) would be migrated to format 14
+19 file(s) would be migrated to format 14
 1 project folder(s) would be renamed after the names of their projects
 5 file(s) would be renamed after the names of their entities

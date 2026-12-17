@@ -99,7 +99,7 @@ struct PropertyRow<Value: View>: View {
             label
                 .font(.design(DesignTypography.smallSize))
                 .foregroundStyle(DesignColor.mut.color)
-                .frame(width: 84, alignment: .leading)
+                .frame(width: 96, alignment: .leading)
                 .lineLimit(1)
             value()
                 .frame(maxWidth: .infinity, alignment: .leading)
