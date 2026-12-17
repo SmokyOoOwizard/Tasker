@@ -1,0 +1,387 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Tasker.Desktop.Controls"
+        xmlns:models="using:Tasker.Desktop.Models"
+        xmlns:vm="using:Tasker.Desktop.ViewModels"
+        x:Class="Tasker.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Width="960"
+        Height="640"
+        MinWidth="640"
+        MinHeight="420"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource DesignBgBrush}"
+        Foreground="{DynamicResource DesignTxBrush}"
+        FontFamily="{DynamicResource DesignSansFont}"
+        FontSize="{StaticResource DesignFontSizeBase}"
+        Icon="/Assets/tasker.png"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="34">
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource DesignBgBrush}">
+    <!-- The 34 px workspace strip is the first row of the macOS window. Padding is 12 px on
+         Windows/Linux because there are no traffic lights; macOS uses 80 px for them. -->
+    <Border Grid.Row="0"
+            x:Name="TabBarHost"
+            Height="{StaticResource DesignLayoutTabBarHeight}"
+            Background="{DynamicResource DesignSideBrush}"
+            BorderBrush="{DynamicResource DesignLineBrush}"
+            BorderThickness="0,0,0,1"
+            PointerPressed="OnTitleBarPointerPressed">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,0,12,0">
+        <Border Grid.Column="0"
+                x:Name="WorkspaceTab"
+                IsVisible="{Binding HasWorkspace}"
+                Height="27"
+                VerticalAlignment="Bottom"
+                Background="{DynamicResource DesignBgBrush}"
+                BorderBrush="{DynamicResource DesignLineBrush}"
+                BorderThickness="1,1,1,0"
+                CornerRadius="7,7,0,0"
+                Padding="12,0"
+                Margin="0,0,2,0">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <controls:MockupIcon Kind="Folder"
+                                 Width="12"
+                                 Height="12"
+                                 Foreground="{DynamicResource DesignMutBrush}"
+                                 VerticalAlignment="Center" />
+            <TextBlock Text="{Binding WorkspaceTabTitle}"
+                       FontSize="{StaticResource DesignFontSizeSmall}"
+                       Foreground="{DynamicResource DesignTxBrush}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       MaxWidth="260" />
+            <Button Classes="chrome tab-close"
+                    Command="{Binding CloseWorkspaceTabCommand}"
+                    ToolTip.Tip="{Binding TabCloseHelp}"
+                    AutomationProperties.Name="{Binding TabCloseHelp}">
+              <controls:MockupIcon Kind="X"
+                                   Width="8"
+                                   Height="8"
+                                   Foreground="{Binding $parent[Button].Foreground}" />
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <Button Grid.Column="1"
+                x:Name="OpenFolderButton"
+                Classes="chrome tab-action"
+                ToolTip.Tip="{Binding WorkspaceOpenLabel}"
+                AutomationProperties.Name="{Binding WorkspaceOpenLabel}">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <controls:MockupIcon Kind="Plus"
+                                 Width="10"
+                                 Height="10"
+                                 Foreground="{Binding $parent[Button].Foreground}" />
+            <TextBlock Text="{Binding WorkspaceOpenLabel}"
+                       FontSize="{StaticResource DesignFontSizeSmall}"
+                       Foreground="{Binding $parent[Button].Foreground}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+      <Border Grid.Column="0"
+              x:Name="SidebarHost"
+              Width="{StaticResource DesignLayoutSidebarWidth}"
+              IsVisible="{Binding SidebarVisible}"
+              Background="{DynamicResource DesignSideBrush}"
+              BorderBrush="{DynamicResource DesignLineBrush}"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*,Auto" Margin="8,6,8,10">
+          <StackPanel Grid.Row="0" Spacing="2">
+            <Button x:Name="ProjectSwitcherButton"
+                    Classes="chrome project-switcher"
+                    ToolTip.Tip="{Binding SidebarProjectTooltip}"
+                    AutomationProperties.Name="{Binding SidebarProjectTooltip}">
+              <Grid ColumnDefinitions="20,*,Auto">
+                <Border Grid.Column="0"
+                        Width="20"
+                        Height="20"
+                        CornerRadius="{StaticResource DesignCornerRadiusChip}"
+                        Background="{DynamicResource DesignAccBrush}">
+                  <TextBlock Text="{Binding LogoLetter}"
+                             Foreground="{DynamicResource DesignOnAccBrush}"
+                             FontSize="{StaticResource DesignFontSizeLogo}"
+                             FontWeight="Bold"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding ProjectName}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Margin="8,0,0,0"
+                           TextTrimming="CharacterEllipsis" />
+                <controls:MockupIcon Grid.Column="2"
+                                     Kind="ChevronsUpDown"
+                                     Width="12"
+                                     Height="12"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Button Classes="chrome sidebar-search"
+                    ToolTip.Tip="{Binding SearchLabel}"
+                    AutomationProperties.Name="{Binding SearchLabel}">
+              <Grid ColumnDefinitions="14,*,Auto">
+                <controls:MockupIcon Grid.Column="0"
+                                     Kind="Search"
+                                     Width="14"
+                                     Height="14"
+                                     Foreground="{Binding $parent[Button].Foreground}"
+                                     VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding SearchLabel}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center"
+                           Margin="8,0,8,0"
+                           TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="2"
+                        Height="17"
+                        Background="{DynamicResource DesignPanelBrush}"
+                        BorderBrush="{DynamicResource DesignLine2Brush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource DesignCornerRadiusKbd}"
+                        Padding="5,0"
+                        VerticalAlignment="Center">
+                  <Grid>
+                    <TextBlock Text="{Binding SearchShortcut}"
+                               FontFamily="{DynamicResource DesignMonoFont}"
+                               FontSize="{StaticResource DesignFontSizeKbd}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                    <Border Height="2"
+                            Margin="2,0,2,0"
+                            VerticalAlignment="Bottom"
+                            Background="{DynamicResource DesignLine2Brush}" />
+                  </Grid>
+                </Border>
+              </Grid>
+            </Button>
+
+            <Button x:Name="TasksButton"
+                    Classes="chrome sidebar-row"
+                    Classes.selected="{Binding IsTasksSelected}"
+                    Command="{Binding SelectSectionCommand}"
+                    CommandParameter="{x:Static models:AppSection.Tasks}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Grid Grid.Column="0" Width="16" Margin="0,0,9,0">
+                  <controls:MockupIcon Kind="List"
+                                       Width="14"
+                                       Height="14"
+                                       Foreground="{Binding $parent[Button].Foreground}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding SectionTasks}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="BoardsButton"
+                    Classes="chrome sidebar-row"
+                    Classes.selected="{Binding IsBoardsSelected}"
+                    Command="{Binding SelectSectionCommand}"
+                    CommandParameter="{x:Static models:AppSection.Boards}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Grid Grid.Column="0" Width="16" Margin="0,0,9,0">
+                  <controls:MockupIcon Kind="Board"
+                                       Width="14"
+                                       Height="14"
+                                       Foreground="{Binding $parent[Button].Foreground}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding SectionBoards}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+          </StackPanel>
+
+          <StackPanel Grid.Row="2" Spacing="2">
+            <Button x:Name="SettingsButton"
+                    Classes="chrome sidebar-row"
+                    Classes.selected="{Binding IsSettingsSelected}"
+                    Command="{Binding SelectSectionCommand}"
+                    CommandParameter="{x:Static models:AppSection.Settings}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Grid Grid.Column="0" Width="16" Margin="0,0,9,0">
+                  <controls:MockupIcon Kind="Gear"
+                                       Width="14"
+                                       Height="14"
+                                       Foreground="{Binding $parent[Button].Foreground}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding SectionSettings}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="AdminButton"
+                    Classes="chrome sidebar-row"
+                    Classes.selected="{Binding IsAdminSelected}"
+                    Command="{Binding SelectSectionCommand}"
+                    CommandParameter="{x:Static models:AppSection.Admin}">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Grid Grid.Column="0" Width="16" Margin="0,0,9,0">
+                  <controls:MockupIcon Kind="Shield"
+                                       Width="14"
+                                       Height="14"
+                                       Foreground="{Binding $parent[Button].Foreground}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding SectionAdmin}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Border Height="1" Margin="0,6" Background="{DynamicResource DesignLineBrush}" />
+
+            <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,5">
+              <Ellipse Grid.Column="0"
+                       Width="{StaticResource DesignLayoutStatusDot}"
+                       Height="{StaticResource DesignLayoutStatusDot}"
+                       Fill="{DynamicResource DesignAmberBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding DaemonTitle}"
+                         FontSize="{StaticResource DesignFontSizeCaption}"
+                         Foreground="{DynamicResource DesignMutBrush}"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2"
+                         Text="{Binding DaemonStatusText}"
+                         FontSize="{StaticResource DesignFontSizeCaption}"
+                         Foreground="{DynamicResource DesignAmberBrush}"
+                         VerticalAlignment="Center" />
+            </Grid>
+
+            <Button Classes="chrome sidebar-row profile-row">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <controls:MockupIcon Grid.Column="0"
+                                     Kind="Account"
+                                     Width="18"
+                                     Height="18"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     Margin="0,0,8,0"
+                                     VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding SidebarProfile}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           VerticalAlignment="Center" />
+                <controls:MockupIcon Grid.Column="2"
+                                     Kind="More"
+                                     Width="14"
+                                     Height="14"
+                                     Foreground="{DynamicResource DesignMutBrush}"
+                                     VerticalAlignment="Center" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="LanguageThemeButton"
+                    Classes="chrome locale-chip"
+                    ToolTip.Tip="{Binding SidebarLanguageTooltip}"
+                    AutomationProperties.Name="{Binding SidebarLanguageTooltip}">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="{Binding LanguageLabel}"
+                           FontSize="{StaticResource DesignFontSizeCaption}"
+                           Foreground="{DynamicResource DesignTxBrush}"
+                           VerticalAlignment="Center" />
+                <controls:MockupIcon Kind="ChevronDown"
+                                     Width="8"
+                                     Height="8"
+                                     Foreground="{DynamicResource DesignTxBrush}"
+                                     VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <MenuFlyout x:CompileBindings="False">
+                  <MenuItem Header="{Binding ThemeMenuLabel}" IsEnabled="False" />
+                  <MenuItem Header="{Binding ThemeSystemLabel}"
+                            Command="{Binding SetThemeCommand}"
+                            CommandParameter="{x:Static models:AppTheme.System}" />
+                  <MenuItem Header="{Binding ThemeLightLabel}"
+                            Command="{Binding SetThemeCommand}"
+                            CommandParameter="{x:Static models:AppTheme.Light}" />
+                  <MenuItem Header="{Binding ThemeDarkLabel}"
+                            Command="{Binding SetThemeCommand}"
+                            CommandParameter="{x:Static models:AppTheme.Dark}" />
+                  <Separator />
+                  <MenuItem Header="{Binding SidebarLanguageTooltip}" IsEnabled="False" />
+                  <MenuItem Header="{Binding LanguageSystemLabel}"
+                            Command="{Binding SetLanguageCommand}"
+                            CommandParameter="{x:Static models:AppLanguage.System}" />
+                  <MenuItem Header="{Binding LanguageRuLabel}"
+                            Command="{Binding SetLanguageCommand}"
+                            CommandParameter="{x:Static models:AppLanguage.Ru}" />
+                  <MenuItem Header="{Binding LanguageEnLabel}"
+                            Command="{Binding SetLanguageCommand}"
+                            CommandParameter="{x:Static models:AppLanguage.En}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" Background="{DynamicResource DesignBgBrush}">
+        <Border Grid.Row="0"
+                x:Name="TopBarHost"
+                Height="{StaticResource DesignLayoutTopBarHeight}"
+                BorderBrush="{DynamicResource DesignLineBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="20,0">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Button x:Name="SidebarToggleButton"
+                    Classes="chrome icon-button"
+                    IsVisible="{Binding IsSidebarHidden}"
+                    Command="{Binding ToggleSidebarCommand}"
+                    ToolTip.Tip="{Binding SidebarToggleHelp}"
+                    AutomationProperties.Name="{Binding SidebarToggleHelp}">
+              <controls:MockupIcon Kind="List"
+                                   Width="14"
+                                   Height="14"
+                                   Foreground="{Binding $parent[Button].Foreground}" />
+            </Button>
+            <TextBlock Text="{Binding AppName}"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+            <TextBlock Text="{Binding BreadcrumbSeparator}"
+                       Foreground="{DynamicResource DesignDimBrush}"
+                       VerticalAlignment="Center" />
+            <TextBlock x:Name="BreadcrumbSection"
+                       Text="{Binding CurrentBreadcrumbTitle}"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource DesignBgBrush}">
+          <TextBlock x:Name="ContentMessage"
+                     Text="{Binding ContentMessage}"
+                     Foreground="{DynamicResource DesignMutBrush}"
+                     FontSize="{StaticResource DesignFontSizeBase}"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>

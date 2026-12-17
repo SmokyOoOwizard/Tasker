@@ -1,0 +1,18 @@
+formatVersion: 13
+id: 45eb24da-bb57-40a1-9627-f0ef9b3f0a82
+taskId: 9bc39c41-07c7-4f37-a025-f348aad179f4
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T03:40:37.9092514+00:00
+body: |-
+  Решение пользователя (2026-12-17): выбираем **Avalonia UI** (C#, .NET 10, XAML) для одного настольного клиента Tasker под Windows и Linux. Мотив — не делать отдельный Linux-клиент; macOS остаётся на SwiftUI + AppKit.
+
+  Замерный спайк до выбора не проводится: сравнение закончено по продуктовым критериям и стоимости разработки. Производительность измеряем уже на каркасе и MVP, чтобы не тратить время на три одноразовых прототипа.
+
+  Следствия:
+  - ориентир — актуальная стабильная Avalonia 12.x; конкретную версию и минимальные ОС зафиксировать при создании каркаса;
+  - Windows GUI: официально Windows 11 24H2+ (Tier 1), Windows 10 22H2 и Windows 11 22H2 (Tier 2); Windows 10 1809–21H2 вне Tier 1/2. Консоль и демон сохраняют Windows 10 1809+;
+  - Linux GUI: десктопные glibc-дистрибутивы, X11; Wayland — через XWayland или opt-in native backend Avalonia 12.1+; Alpine/musl без отдельной сборки Skia не цель;
+  - один C# UI-код на Windows и Linux; платформенные интеграции прячем за сервисами;
+  - поставка self-contained/NativeAOT, Windows x64/arm64 и Linux x64 (arm64 — по возможности).

@@ -1,0 +1,8 @@
+formatVersion: 13
+id: a3cc7092-64a2-4e08-9c7f-090d873f842d
+taskId: b1044998-b100-47c9-a110-524c2d70a71e
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T03:41:05.3489402+00:00
+body: 'Обновление решения (2026-12-17): для Windows и Linux выбран **Avalonia UI** (TSK-260), а не предварительно указанный здесь WinUI 3. Причина — один настольный клиент на C# для Windows и Linux, без отдельной реализации под Linux. Эпик и объём работ — TSK-261; macOS-эпик TSK-178 остаётся на SwiftUI + AppKit.'
