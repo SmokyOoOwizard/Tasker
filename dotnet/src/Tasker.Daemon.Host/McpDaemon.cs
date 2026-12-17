@@ -190,6 +190,21 @@ public static class McpDaemon
         })
             .RespondsControl<SyncResult>("syncDaemonWorkspace", StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound);
 
+        // Читает уже запущенную при открытии проверку форматов. В отличие от /daemon/sync не пересканирует область.
+        routes.MapGet("/daemon/formats", async (HttpContext context, string? path, CancellationToken ct) =>
+        {
+            if (!Authorized(context))
+                return Results.Unauthorized();
+            if (path is not { Length: > 0 })
+                return Results.BadRequest(new ControlError("Query parameter 'path' is required"));
+
+            var location = Tasker.Storage.Files.Workspaces.WorkspaceLocation.Files(path);
+            return await sync.GetFormats(location, ct) is { } formats
+                ? Results.Ok(formats)
+                : Results.NotFound(new ControlError($"Format check is unavailable for {location.Path}"));
+        })
+            .RespondsControl<WorkspaceFormatCounts>("getDaemonWorkspaceFormats", StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound);
+
         routes.MapPost("/daemon/search", async (HttpContext context, SearchRequest? request, CancellationToken ct) =>
         {
             if (!Authorized(context))

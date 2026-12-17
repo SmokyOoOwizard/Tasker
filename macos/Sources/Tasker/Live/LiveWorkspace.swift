@@ -69,6 +69,7 @@ final class LiveWorkspace {
     private(set) var connection: LiveConnection = .connecting
     private(set) var projects: [ProjectFields]?
     private(set) var revision = 0
+    private(set) var formatWarning: WorkspaceFormatWarning?
 
     @ObservationIgnored private let makeClient: (LiveWorkspaceAddress) -> TaskerAPIClient
     @ObservationIgnored private let reconnect: ReconnectPolicy
@@ -77,6 +78,9 @@ final class LiveWorkspace {
     @ObservationIgnored private let ownAuthorKey: String
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var projectsTask: Task<Void, Never>?
+    @ObservationIgnored private var formatSyncTask: Task<Void, Never>?
+    @ObservationIgnored private var lastFormatCounts: DaemonFormatCounts?
+    @ObservationIgnored private var daemonPid: Int?
     @ObservationIgnored private var everConnected = false
     @ObservationIgnored var onUpdate: ((LiveUpdate) -> Void)?
 
@@ -100,12 +104,23 @@ final class LiveWorkspace {
 
     func follow(_ state: DaemonConnectionState) {
         guard case .running(let status) = state else { return }
+        noteDaemon(status.pid)
         follow(LiveWorkspaceAddress(status: status))
     }
 
     func follow(_ state: DaemonConnectionState, selected path: String?) {
         guard case .running(let status) = state else { return }
+        noteDaemon(status.pid)
         follow(path.flatMap { LiveWorkspaceAddress(status: status, path: $0) })
+    }
+
+    private func noteDaemon(_ pid: Int) {
+        if let daemonPid, daemonPid != pid {
+            formatSyncTask?.cancel()
+            formatSyncTask = nil
+            lastFormatCounts = nil
+        }
+        daemonPid = pid
     }
 
     private func follow(_ address: LiveWorkspaceAddress?) {
@@ -128,6 +143,8 @@ final class LiveWorkspace {
         connection = .connecting
         everConnected = false
         projects = nil
+        formatWarning = nil
+        lastFormatCounts = nil
         task = Task { [weak self] in
             await self?.run(client)
         }
@@ -143,6 +160,30 @@ final class LiveWorkspace {
         task = nil
         projectsTask?.cancel()
         projectsTask = nil
+        formatSyncTask?.cancel()
+        formatSyncTask = nil
+    }
+
+    func refreshFormatWarning(_ fetch: @escaping @Sendable () async -> DaemonFormatCounts?) {
+        guard address != nil, formatSyncTask == nil else { return }
+        formatSyncTask = Task { [weak self] in
+            let counts = await fetch()
+            guard !Task.isCancelled, let self else { return }
+            formatSyncTask = nil
+            guard let counts else { return }
+            if counts != lastFormatCounts {
+                lastFormatCounts = counts
+                applyFormatCounts(counts)
+            }
+        }
+    }
+
+    func applyFormatCounts(_ counts: DaemonFormatCounts) {
+        formatWarning = WorkspaceFormatWarning(oldFormatCount: counts.oldFormatCount, newerFormatCount: counts.newerFormatCount)
+    }
+
+    func dismissFormatWarning() {
+        formatWarning = nil
     }
 
     func dismiss(_ id: UUID) {

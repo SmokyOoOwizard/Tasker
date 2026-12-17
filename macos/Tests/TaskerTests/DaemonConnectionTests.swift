@@ -11,6 +11,8 @@ private final class FakeDaemon: DaemonTransport, DaemonService, @unchecked Senda
     var startError: String?
     var stopCalls = 0
     var stopError: Error?
+    var formatCounts = DaemonFormatCounts(oldFormatCount: 0, newerFormatCount: 0)
+    var formatPaths: [String] = []
     var onStop: @Sendable () -> Void = {}
     var onStarted: @Sendable () -> Void = {}
     let onStart: @Sendable () -> Void
@@ -39,6 +41,11 @@ private final class FakeDaemon: DaemonTransport, DaemonService, @unchecked Senda
         if let stopError { throw stopError }
         reachable = false
         onStop()
+    }
+
+    func formatCounts(path: String, of info: DaemonInfo) async throws -> DaemonFormatCounts {
+        formatPaths.append(path)
+        return formatCounts
     }
 
     func start(program: String) async throws {
@@ -131,6 +138,34 @@ struct DaemonConnectionTests {
         _ = await model.step()
         #expect(fake.startCalls == 0)
         #expect(model.state.status != nil)
+    }
+
+    @Test func fetchesFormatCountsFromARunningDaemon() async throws {
+        let paths = try makeDirectory()
+        try writeInfo(paths)
+        let descriptor = hold(paths)
+        defer { close(descriptor) }
+        let fake = FakeDaemon()
+        fake.reachable = true
+        fake.formatCounts = DaemonFormatCounts(oldFormatCount: 2, newerFormatCount: 1)
+        let model = connection(fake, paths: paths)
+        _ = await model.step()
+
+        let counts = await model.formatCounts(for: "/work/project")
+
+        #expect(counts == DaemonFormatCounts(oldFormatCount: 2, newerFormatCount: 1))
+        #expect(fake.formatPaths == ["/work/project"])
+    }
+
+    @Test func doesNotFetchFormatCountsUntilDaemonIsRunning() async throws {
+        let paths = try makeDirectory()
+        let fake = FakeDaemon()
+        let model = connection(fake, paths: paths)
+
+        let counts = await model.formatCounts(for: "/work/project")
+
+        #expect(counts == nil)
+        #expect(fake.formatPaths.isEmpty)
     }
 
     @Test func blocksOnVersionMismatch() async throws {
