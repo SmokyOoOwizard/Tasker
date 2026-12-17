@@ -355,31 +355,36 @@ public partial class MainWindow : Window
             }
         }
 
-        if (viewModel.IsEditingOwnField &&
-            e.Source is Visual ownFieldSource &&
-            OwnFieldEditorPanel.GetVisualDescendants().Contains(ownFieldSource))
+        if (viewModel.IsEditingOwnField)
         {
-            if (e.Key == Key.Escape)
+            if (e.Source is Visual ownFieldSource &&
+                (ReferenceEquals(ownFieldSource, OwnFieldEditorPanel) ||
+                 OwnFieldEditorPanel.GetVisualDescendants().Contains(ownFieldSource)))
             {
-                if (viewModel.CanCancelOwnFieldEdit)
+                if (e.Key == Key.Escape)
                 {
-                    e.Handled = true;
-                    viewModel.CancelOwnFieldEditCommand.Execute(null);
+                    if (viewModel.CanCancelOwnFieldEdit)
+                    {
+                        e.Handled = true;
+                        viewModel.CancelOwnFieldEditCommand.Execute(null);
+                    }
+
+                    return;
                 }
 
-                return;
-            }
-
-            if (e.Key == Key.Enter && primary)
-            {
-                if (viewModel.CanSaveOwnField)
+                if (e.Key == Key.Enter && primary)
                 {
-                    e.Handled = true;
-                    viewModel.SaveOwnFieldCommand.Execute(null);
-                }
+                    if (viewModel.CanSaveOwnField)
+                    {
+                        e.Handled = true;
+                        viewModel.SaveOwnFieldCommand.Execute(null);
+                    }
 
-                return;
+                    return;
+                }
             }
+
+            return;
         }
 
         if (viewModel.IsCreateTaskOpen)
@@ -848,16 +853,6 @@ public partial class MainWindow : Window
         }
 
         menu.Items.Clear();
-        if (viewModel.AddableTaskFields.Count == 0)
-        {
-            menu.Items.Add(new MenuItem
-            {
-                Header = viewModel.AddTaskFieldEmptyText,
-                IsEnabled = false,
-            });
-            return;
-        }
-
         foreach (var option in viewModel.AddableTaskFields)
         {
             menu.Items.Add(new MenuItem
@@ -868,6 +863,18 @@ public partial class MainWindow : Window
                 CommandParameter = option,
             });
         }
+
+        if (viewModel.AddableTaskFields.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+        }
+
+        menu.Items.Add(new MenuItem
+        {
+            Header = viewModel.CreateOwnFieldLabel,
+            IsEnabled = viewModel.CanCreateOwnField,
+            Command = viewModel.BeginCreateOwnFieldCommand,
+        });
     }
 
     private void RebuildTaskListMenus(MainWindowViewModel viewModel)

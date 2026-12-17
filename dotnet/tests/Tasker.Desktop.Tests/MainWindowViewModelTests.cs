@@ -2022,7 +2022,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal("v1", add.Version);
         Assert.Equal("v2", currentDetails.Version);
         Assert.Empty(vm.AddableTaskFields);
-        Assert.False(vm.CanAddTaskField);
+        Assert.True(vm.CanAddTaskField);
         Assert.True(vm.CanManageTaskFields);
         var tags = Item(tagsId);
         Assert.Equal("Tags", tags.Name);
