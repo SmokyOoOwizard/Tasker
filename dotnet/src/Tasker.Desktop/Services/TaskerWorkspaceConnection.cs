@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace Tasker.Desktop.Services;
@@ -167,6 +168,21 @@ public interface ITaskerBoardSource
         CancellationToken cancellationToken = default);
 }
 
+public interface ITaskerLiveSource
+{
+    IAsyncEnumerable<TaskerLiveEvent> WatchAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default);
+}
+
+public interface ITaskerTaskListPager
+{
+    Task<TaskerTaskListData?> LoadMoreTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Owns the local daemon connection. Every refresh re-reads daemon.json so a restarted daemon
 /// (new port/token/pid) is picked up without restarting the Avalonia app.
@@ -175,12 +191,16 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerWorkspaceSource,
     ITaskerTaskDetailSource,
     ITaskerBoardSource,
+    ITaskerLiveSource,
+    ITaskerTaskListPager,
     IAsyncDisposable
 {
     private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
+    private const int TaskListPageSize = 100;
 
     private readonly Func<TaskerDaemonInfo?> _infoProvider;
     private readonly Func<TaskerDaemonInfo, ITaskerDaemonClient> _clientFactory;
+    private readonly TaskerLiveReconnectPolicy _liveReconnectPolicy;
     private ITaskerDaemonClient? _client;
     private TaskerDaemonInfo? _clientInfo;
     private string? _taskListCacheKey;
@@ -194,10 +214,12 @@ public sealed class TaskerWorkspaceConnection :
 
     public TaskerWorkspaceConnection(
         Func<TaskerDaemonInfo?> infoProvider,
-        Func<TaskerDaemonInfo, ITaskerDaemonClient> clientFactory)
+        Func<TaskerDaemonInfo, ITaskerDaemonClient> clientFactory,
+        TaskerLiveReconnectPolicy? liveReconnectPolicy = null)
     {
         _infoProvider = infoProvider;
         _clientFactory = clientFactory;
+        _liveReconnectPolicy = liveReconnectPolicy ?? TaskerLiveReconnectPolicy.Default;
     }
 
     public async Task<TaskerWorkspaceSnapshot> RefreshAsync(
@@ -328,7 +350,8 @@ public sealed class TaskerWorkspaceConnection :
                 !string.Equals(_taskListCacheKey, taskListKey, StringComparison.Ordinal) ||
                 now - _taskListFetchedAt >= TaskListCacheTtl)
             {
-                _taskListCache = await _client.GetTaskListAsync(key, selected.Id, cancellationToken).ConfigureAwait(false);
+                _taskListCache = await _client.GetTaskListFirstPageAsync(
+                    key, selected.Id, TaskListPageSize, cancellationToken).ConfigureAwait(false);
                 _taskListCacheKey = taskListKey;
                 _taskListFetchedAt = now;
             }
@@ -612,6 +635,89 @@ public sealed class TaskerWorkspaceConnection :
         var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
         await client.DeleteTaskCommentAsync(workspaceKey, projectId, taskId, commentId, version, cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    public async IAsyncEnumerable<TaskerLiveEvent> WatchAsync(
+        string workspaceKey,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await foreach (var liveEvent in TaskerLiveUpdateStream.WatchAsync(
+            token =>
+            {
+                var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+                return client.WatchWorkspaceChangesAsync(workspaceKey, token);
+            },
+            _liveReconnectPolicy,
+            cancellationToken).ConfigureAwait(false))
+        {
+            if (liveEvent.Kind == TaskerLiveEventKind.Connected && liveEvent.Reconnected)
+            {
+                _taskListCache = null;
+                _taskListCacheKey = null;
+            }
+
+            if (liveEvent.Kind == TaskerLiveEventKind.Change &&
+                liveEvent.Change is { } change &&
+                !string.Equals(change.Entity, "lock", StringComparison.OrdinalIgnoreCase))
+            {
+                var sameProject = change.ProjectId is not Guid changedProjectId ||
+                    string.Equals(
+                        _taskListCacheKey,
+                        $"{workspaceKey}:{changedProjectId:N}",
+                        StringComparison.Ordinal);
+                if (sameProject)
+                {
+                    _taskListCache = null;
+                    _taskListCacheKey = null;
+                }
+            }
+
+            yield return liveEvent;
+        }
+    }
+
+    public async Task<TaskerTaskListData?> LoadMoreTasksAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        var taskListKey = $"{workspaceKey}:{projectId:N}";
+        if (_taskListCache is null || !string.Equals(_taskListCacheKey, taskListKey, StringComparison.Ordinal))
+        {
+            _taskListCache = await client.GetTaskListFirstPageAsync(
+                workspaceKey, projectId, TaskListPageSize, cancellationToken).ConfigureAwait(false);
+            _taskListCacheKey = taskListKey;
+            _taskListFetchedAt = DateTimeOffset.UtcNow;
+            return _taskListCache;
+        }
+
+        var current = _taskListCache;
+        if (!current.HasMoreTasks)
+        {
+            return current;
+        }
+
+        var page = await client.GetTaskListPageAsync(
+            workspaceKey,
+            projectId,
+            current.Tasks.Count,
+            TaskListPageSize,
+            cancellationToken).ConfigureAwait(false);
+        var known = current.Tasks.Select(task => task.Id).ToHashSet();
+        var merged = current.Tasks.Concat(page.Tasks.Where(task => known.Add(task.Id))).ToArray();
+        _taskListCache = current with
+        {
+            Tasks = merged,
+            TotalCount = Math.Max(current.TotalTasks, page.TotalCount),
+        };
+        _taskListFetchedAt = DateTimeOffset.UtcNow;
+        return _taskListCache;
     }
 
     private ITaskerDaemonClient? EnsureClient()

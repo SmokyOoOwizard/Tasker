@@ -15,8 +15,11 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly ITaskerWorkspaceSource? _workspaceSource;
     private readonly ITaskerTaskDetailSource? _taskDetailSource;
     private readonly ITaskerBoardSource? _boardSource;
+    private readonly ITaskerLiveSource? _liveSource;
+    private readonly ITaskerTaskListPager? _taskListPager;
     private readonly IExternalLinkOpener _externalLinkOpener;
     private readonly TimeSpan _taskSearchDebounce;
+    private readonly TimeSpan _liveRefreshDebounce;
     private readonly string? _systemCulture;
     private readonly TimeSpan _pollInterval;
     private readonly string? _fixedRequestedWorkspacePath;
@@ -141,6 +144,17 @@ public partial class MainWindowViewModel : ObservableObject
     private Guid? _createTaskProjectId;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
+    private CancellationTokenSource? _liveCts;
+    private Task? _liveTask;
+    private string? _liveWorkspaceKey;
+    private CancellationTokenSource? _liveRefreshCts;
+    private bool _liveRefreshInProgress;
+    private bool _liveRefreshPending;
+    private bool _isLiveConnected;
+    private bool _liveVocabularyInvalidated;
+    private bool _isLoadingMoreTasks;
+    private string _taskListLoadMoreError = string.Empty;
+    private CancellationTokenSource? _taskListLoadMoreCts;
 
     private const string NewCommentSlot = "new";
 
@@ -391,7 +405,10 @@ public partial class MainWindowViewModel : ObservableObject
         ITaskerTaskDetailSource? taskDetailSource = null,
         IExternalLinkOpener? externalLinkOpener = null,
         ITaskerBoardSource? boardSource = null,
-        TimeSpan? taskSearchDebounce = null)
+        TimeSpan? taskSearchDebounce = null,
+        ITaskerLiveSource? liveSource = null,
+        ITaskerTaskListPager? taskListPager = null,
+        TimeSpan? liveRefreshDebounce = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -401,6 +418,8 @@ public partial class MainWindowViewModel : ObservableObject
         _boardSource = boardSource ??
             taskDetailSource as ITaskerBoardSource ??
             workspaceSource as ITaskerBoardSource;
+        _liveSource = liveSource ?? workspaceSource as ITaskerLiveSource;
+        _taskListPager = taskListPager ?? workspaceSource as ITaskerTaskListPager;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
@@ -409,6 +428,7 @@ public partial class MainWindowViewModel : ObservableObject
         _preferredProjectId = settings.ProjectId;
         _pollInterval = pollInterval ?? TimeSpan.FromSeconds(2);
         _taskSearchDebounce = taskSearchDebounce ?? TimeSpan.FromMilliseconds(250);
+        _liveRefreshDebounce = liveRefreshDebounce ?? TimeSpan.FromMilliseconds(300);
         _localization = new LocalizationService(settings.Language, systemCulture);
         _selectedSection = settings.Section;
         _selectedTheme = settings.Theme;
@@ -585,6 +605,31 @@ public partial class MainWindowViewModel : ObservableObject
             (_taskListStatusFilterId is null ? 0 : 1) + (_taskListTypeFilterId is null ? 0 : 1));
 
     public string TaskListClearFiltersLabel => T(L10nKeys.TaskListFilterClear);
+
+    public int TaskListLoadedCount => _snapshot?.TaskList?.Tasks.Count ?? 0;
+
+    public int TaskListTotalCount => _snapshot?.TaskList?.TotalTasks ?? 0;
+
+    public bool HasMoreTaskListTasks =>
+        _snapshot?.TaskList?.HasMoreTasks == true && _taskListPager is not null;
+
+    public bool IsLoadingMoreTasks => _isLoadingMoreTasks;
+
+    public bool CanLoadMoreTaskList => HasMoreTaskListTasks && !_isLoadingMoreTasks;
+
+    public bool ShowTaskListPagination => IsTaskListVisible && TaskListTotalCount > 0;
+
+    public string TaskListPaginationText =>
+        string.Format(T(L10nKeys.TaskListPaginationLoaded), TaskListLoadedCount, TaskListTotalCount);
+
+    public string TaskListLoadMoreLabel =>
+        _isLoadingMoreTasks ? T(L10nKeys.TaskListLoading) : T(L10nKeys.TaskListPaginationLoadMore);
+
+    public string TaskListLoadMoreError => _taskListLoadMoreError;
+
+    public bool HasTaskListLoadMoreError => _taskListLoadMoreError.Length > 0;
+
+    public bool IsLiveConnected => _isLiveConnected;
 
     public bool IsTaskCardOpen => _selectedTaskId is not null;
 
@@ -1416,6 +1461,15 @@ public partial class MainWindowViewModel : ObservableObject
         UnsubscribeCreateTaskFields();
         CancelTaskSearchDebounce();
         CancelListVocabularyRequest();
+        CancelTaskListLoadMoreRequest();
+        CancelLiveRefreshDebounce();
+        _liveRefreshPending = false;
+        var liveCts = _liveCts;
+        var live = _liveTask;
+        _liveCts = null;
+        _liveTask = null;
+        _liveWorkspaceKey = null;
+        liveCts?.Cancel();
         var cts = _pollCts;
         var poll = _pollTask;
         _pollCts = null;
@@ -1436,6 +1490,18 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
 
+        if (live is not null)
+        {
+            try
+            {
+                await live;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        liveCts?.Dispose();
         cts?.Dispose();
         if (_workspaceSource is IAsyncDisposable disposable)
         {
@@ -2734,6 +2800,65 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task LoadMoreTasksAsync()
+    {
+        if (!CanLoadMoreTaskList || _snapshot is not { } snapshot || _taskListPager is not { } pager ||
+            snapshot.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject?.Id is not { } projectId)
+        {
+            return;
+        }
+
+        CancelTaskListLoadMoreRequest();
+        var cts = new CancellationTokenSource();
+        _taskListLoadMoreCts = cts;
+        _isLoadingMoreTasks = true;
+        _taskListLoadMoreError = string.Empty;
+        NotifyTaskListChanged();
+        try
+        {
+            var updated = await pager.LoadMoreTasksAsync(workspaceKey, projectId, cts.Token);
+            if (cts.IsCancellationRequested ||
+                !ReferenceEquals(_taskListLoadMoreCts, cts) ||
+                !string.Equals(_snapshot?.WorkspaceKey, workspaceKey, StringComparison.Ordinal) ||
+                _snapshot?.SelectedProject?.Id != projectId)
+            {
+                return;
+            }
+
+            if (updated is not null && _snapshot is { } currentSnapshot)
+            {
+                _snapshot = currentSnapshot with { TaskList = updated };
+                RebuildTaskListControlOptions();
+                RebuildTaskListRows(force: true);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (ReferenceEquals(_taskListLoadMoreCts, cts) &&
+                string.Equals(_snapshot?.WorkspaceKey, workspaceKey, StringComparison.Ordinal) &&
+                _snapshot?.SelectedProject?.Id == projectId)
+            {
+                _taskListLoadMoreError = string.Format(T(L10nKeys.TaskListLoadFailed), exception.Message);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_taskListLoadMoreCts, cts))
+            {
+                _taskListLoadMoreCts = null;
+                _isLoadingMoreTasks = false;
+                cts.Dispose();
+                NotifyTaskListChanged();
+            }
+        }
+    }
+
+    [RelayCommand]
     private async Task SelectProjectAsync(TaskerProjectSummary project)
     {
         if (_preferredProjectId == project.Id)
@@ -2818,6 +2943,285 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    private void UpdateLiveSubscription(TaskerWorkspaceSnapshot snapshot)
+    {
+        var key = snapshot.WorkspaceKey;
+        var valid = snapshot.State == TaskerDaemonState.Running &&
+                    key is not null &&
+                    string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase);
+        if (!valid)
+        {
+            StopLiveUpdates();
+            return;
+        }
+
+        if (_liveSource is null)
+        {
+            return;
+        }
+
+        if (string.Equals(_liveWorkspaceKey, key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        StartLiveUpdates(key!);
+    }
+
+    private void StartLiveUpdates(string workspaceKey)
+    {
+        StopLiveUpdates();
+        var cts = new CancellationTokenSource();
+        _liveCts = cts;
+        _liveWorkspaceKey = workspaceKey;
+        var task = RunLiveUpdatesAsync(workspaceKey, cts);
+        _liveTask = task.IsCompleted ? null : task;
+    }
+
+    private void StopLiveUpdates()
+    {
+        CancelLiveRefreshDebounce();
+        _liveRefreshPending = false;
+        var cts = _liveCts;
+        _liveCts = null;
+        _liveTask = null;
+        _liveWorkspaceKey = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
+        if (_isLiveConnected)
+        {
+            _isLiveConnected = false;
+            OnPropertyChanged(nameof(IsLiveConnected));
+        }
+    }
+
+    private async Task RunLiveUpdatesAsync(string workspaceKey, CancellationTokenSource cts)
+    {
+        try
+        {
+            await foreach (var liveEvent in _liveSource!.WatchAsync(workspaceKey, cts.Token)
+                               .WithCancellation(cts.Token))
+            {
+                if (cts.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                switch (liveEvent.Kind)
+                {
+                    case TaskerLiveEventKind.Connected:
+                        if (!_isLiveConnected)
+                        {
+                            _isLiveConnected = true;
+                            OnPropertyChanged(nameof(IsLiveConnected));
+                        }
+
+                        if (liveEvent.Reconnected)
+                        {
+                            _liveVocabularyInvalidated = true;
+                        }
+
+                        if (liveEvent.Reconnected || _liveVocabularyInvalidated)
+                        {
+                            ScheduleLiveRefresh();
+                        }
+
+                        break;
+                    case TaskerLiveEventKind.Disconnected:
+                        if (_isLiveConnected)
+                        {
+                            _isLiveConnected = false;
+                            OnPropertyChanged(nameof(IsLiveConnected));
+                        }
+
+                        break;
+                    case TaskerLiveEventKind.Change:
+                        if (liveEvent.Change is { } change && IsLiveChangeRelevant(change))
+                        {
+                            if (IsLiveVocabularyChange(change.Entity))
+                            {
+                                _liveVocabularyInvalidated = true;
+                            }
+
+                            ScheduleLiveRefresh();
+                        }
+
+                        break;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (Exception)
+        {
+            // The live source is best effort; polling stays active as the fallback.
+        }
+        finally
+        {
+            if (ReferenceEquals(_liveCts, cts))
+            {
+                _liveCts = null;
+                _liveTask = null;
+                if (_isLiveConnected)
+                {
+                    _isLiveConnected = false;
+                    OnPropertyChanged(nameof(IsLiveConnected));
+                }
+            }
+        }
+    }
+
+    private bool IsLiveChangeRelevant(TaskerWorkspaceChange change)
+    {
+        if (string.Equals(change.Entity, "lock", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.Equals(change.Entity, "project", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return change.ProjectId is not Guid projectId ||
+               _snapshot?.SelectedProject?.Id == projectId;
+    }
+
+    private static bool IsLiveVocabularyChange(string entity)
+    {
+        return entity.ToLowerInvariant() is
+            "status" or "statusset" or "tasktype" or "field" or "enum" or "series" or "linktype" or "project";
+    }
+
+    private void ScheduleLiveRefresh()
+    {
+        CancelLiveRefreshDebounce();
+        var cts = new CancellationTokenSource();
+        _liveRefreshCts = cts;
+        _ = DebouncedLiveRefreshAsync(cts);
+    }
+
+    private async Task DebouncedLiveRefreshAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            if (_liveRefreshDebounce > TimeSpan.Zero)
+            {
+                await Task.Delay(_liveRefreshDebounce, cts.Token);
+            }
+
+            if (cts.IsCancellationRequested || !ReferenceEquals(_liveRefreshCts, cts))
+            {
+                return;
+            }
+
+            if (_liveRefreshInProgress)
+            {
+                _liveRefreshPending = true;
+                return;
+            }
+
+            if (_liveVocabularyInvalidated)
+            {
+                _liveVocabularyInvalidated = false;
+                CancelListVocabularyRequest();
+                _listVocabulary = null;
+                _listVocabularyKey = null;
+            }
+
+            _liveRefreshInProgress = true;
+            try
+            {
+                var cardTaskId = IsTaskCardOpen && CanLiveReloadTaskCard()
+                    ? _selectedTaskId
+                    : null;
+                await RefreshNowAsync(refreshBoard: SelectedSection == AppSection.Boards);
+                if (cardTaskId is Guid taskId &&
+                    _selectedTaskId == taskId &&
+                    IsTaskCardOpen &&
+                    CanLiveReloadTaskCard())
+                {
+                    await LoadTaskCardAsync(taskId);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception)
+            {
+            }
+            finally
+            {
+                _liveRefreshInProgress = false;
+                if (_liveRefreshPending)
+                {
+                    _liveRefreshPending = false;
+                    ScheduleLiveRefresh();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_liveRefreshCts, cts))
+            {
+                _liveRefreshCts = null;
+                cts.Dispose();
+            }
+        }
+    }
+
+    private void CancelLiveRefreshDebounce()
+    {
+        var cts = _liveRefreshCts;
+        _liveRefreshCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private bool CanLiveReloadTaskCard()
+    {
+        if (!IsTaskCardOpen || _selectedTask is not { } details)
+        {
+            return false;
+        }
+
+        if (_isEditingTaskCard ||
+            _isTaskContentSaving ||
+            _isTaskFieldSaving ||
+            _isTaskTypeUpdating ||
+            _isTaskDeleting ||
+            _isTaskStatusUpdating ||
+            _isCommentMutating ||
+            _editingFieldId is not null ||
+            _commentReplyTargetId is not null ||
+            _commentEditTargetId is not null ||
+            _commentDeleteTargetId is not null ||
+            HasPendingTaskTypeChange ||
+            IsTaskDeleteConfirmVisible)
+        {
+            return false;
+        }
+
+        if (_newCommentDraft.Length > 0 || _commentReplyDraft.Length > 0 || _commentEditDraft.Length > 0)
+        {
+            return false;
+        }
+
+        return string.Equals(_taskTitleDraft, details.Title, StringComparison.Ordinal) &&
+               string.Equals(_taskDescriptionDraft, details.Description ?? string.Empty, StringComparison.Ordinal);
+    }
+
     private void ApplySnapshot(TaskerWorkspaceSnapshot snapshot)
     {
         var previousWorkspacePath = _selectedWorkspacePath;
@@ -2825,6 +3229,7 @@ public partial class MainWindowViewModel : ObservableObject
         var previousWorkspaceName = _workspaceName;
 
         _snapshot = snapshot;
+        UpdateLiveSubscription(snapshot);
         if (IsTaskCardOpen &&
             (_taskCardProjectId != snapshot.SelectedProject?.Id ||
              (_taskCardWorkspaceKey is not null &&
@@ -2868,6 +3273,8 @@ public partial class MainWindowViewModel : ObservableObject
         else
         {
             CancelListVocabularyRequest();
+            _listVocabulary = null;
+            _listVocabularyKey = null;
         }
 
         var boardSnapshotValid = snapshot.State == TaskerDaemonState.Running &&
@@ -3940,6 +4347,17 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(TaskListClearFiltersLabel),
         nameof(TaskListSearchPlaceholder),
         nameof(TaskListSearchClearHelp),
+        nameof(TaskListLoadedCount),
+        nameof(TaskListTotalCount),
+        nameof(HasMoreTaskListTasks),
+        nameof(IsLoadingMoreTasks),
+        nameof(CanLoadMoreTaskList),
+        nameof(ShowTaskListPagination),
+        nameof(TaskListPaginationText),
+        nameof(TaskListLoadMoreLabel),
+        nameof(TaskListLoadMoreError),
+        nameof(HasTaskListLoadMoreError),
+        nameof(IsLiveConnected),
     ];
 
     private void ApplyTaskListControlChange()
@@ -4072,6 +4490,9 @@ public partial class MainWindowViewModel : ObservableObject
     {
         CancelTaskSearchDebounce();
         CancelListVocabularyRequest();
+        CancelTaskListLoadMoreRequest();
+        _isLoadingMoreTasks = false;
+        _taskListLoadMoreError = string.Empty;
         _taskListSearchQuery = string.Empty;
         _appliedTaskListSearchQuery = string.Empty;
         _taskListSortMode = TaskListSortMode.Default;
@@ -4082,6 +4503,7 @@ public partial class MainWindowViewModel : ObservableObject
         _collapsedTaskGroups.Clear();
         _listVocabulary = null;
         _listVocabularyKey = null;
+        _liveVocabularyInvalidated = false;
         _taskListMatchedTaskCount = 0;
     }
 
@@ -4145,6 +4567,17 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var cts = _listVocabularyCts;
         _listVocabularyCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void CancelTaskListLoadMoreRequest()
+    {
+        var cts = _taskListLoadMoreCts;
+        _taskListLoadMoreCts = null;
         if (cts is not null)
         {
             cts.Cancel();

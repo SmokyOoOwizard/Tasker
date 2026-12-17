@@ -368,6 +368,8 @@ public static class L10nKeys
     public const string TaskListFilterAllTypes = "taskList.filter.allTypes";
     public const string TaskListFilterClear = "taskList.filter.clear";
     public const string TaskListFilterActive = "taskList.filter.active";
+    public const string TaskListPaginationLoaded = "taskList.pagination.loaded";
+    public const string TaskListPaginationLoadMore = "taskList.pagination.loadMore";
     public const string TaskListChangeStatus = "taskList.changeStatus";
     public const string TaskListStatusTitle = "taskList.statusTitle";
     public const string QueryPlaceholder = "query.placeholder";
@@ -1519,6 +1521,8 @@ internal static class L10nData
         [L10nKeys.TaskListFilterAllTypes] = "Все типы",
         [L10nKeys.TaskListFilterClear] = "Сбросить фильтры",
         [L10nKeys.TaskListFilterActive] = "Фильтров: {0}",
+        [L10nKeys.TaskListPaginationLoaded] = "Загружено {0} из {1}",
+        [L10nKeys.TaskListPaginationLoadMore] = "Загрузить ещё",
         [L10nKeys.TaskListChangeStatus] = "Сменить статус",
         [L10nKeys.TaskListStatusTitle] = "{0} — статус",
         [L10nKeys.QueryPlaceholder] = "Запрос: .Status == \"Todo\" && .Field.Estimate > 3 | sort -.Updated",
@@ -2668,6 +2672,8 @@ internal static class L10nData
         [L10nKeys.TaskListFilterAllTypes] = "All types",
         [L10nKeys.TaskListFilterClear] = "Clear filters",
         [L10nKeys.TaskListFilterActive] = "Filters: {0}",
+        [L10nKeys.TaskListPaginationLoaded] = "Loaded {0} of {1}",
+        [L10nKeys.TaskListPaginationLoadMore] = "Load more",
         [L10nKeys.TaskListChangeStatus] = "Change status",
         [L10nKeys.TaskListStatusTitle] = "{0} — status",
         [L10nKeys.QueryPlaceholder] = "Query: .Status == \"Todo\" && .Field.Estimate > 3 | sort -.Updated",

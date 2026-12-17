@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
@@ -18,22 +19,30 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private static readonly MediaTypeHeaderValue JsonMediaType = new("application/json") { CharSet = "utf-8" };
 
     private readonly HttpClient _http;
+    private readonly HttpClient _streamHttp;
     private readonly string _controlToken;
 
-    public TaskerDaemonClient(HttpClient http, string controlToken)
+    public TaskerDaemonClient(HttpClient http, string controlToken, HttpClient? streamHttp = null)
     {
         _http = http;
+        _streamHttp = streamHttp ?? http;
         _controlToken = controlToken;
     }
 
     public static TaskerDaemonClient Create(TaskerDaemonInfo info)
     {
+        var baseAddress = new Uri($"http://127.0.0.1:{info.Port}/");
         var http = new HttpClient
         {
-            BaseAddress = new Uri($"http://127.0.0.1:{info.Port}/"),
+            BaseAddress = baseAddress,
             Timeout = TimeSpan.FromSeconds(5),
         };
-        return new TaskerDaemonClient(http, info.Token);
+        var streamHttp = new HttpClient
+        {
+            BaseAddress = baseAddress,
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+        return new TaskerDaemonClient(http, info.Token, streamHttp);
     }
 
     public async Task<TaskerDaemonStatus?> GetStatusAsync(CancellationToken cancellationToken = default)
@@ -117,6 +126,155 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid projectId,
         CancellationToken cancellationToken = default)
     {
+        var (statuses, statusSets, series) = await QueryTaskListVocabularyAsync(
+            workspaceKey, projectId, cancellationToken).ConfigureAwait(false);
+
+        var tasks = new List<TaskerTaskSummary>();
+        var totalCount = 0;
+        while (true)
+        {
+            var page = await QueryTasksPageAsync(workspaceKey, projectId, tasks.Count, PageSize, cancellationToken)
+                .ConfigureAwait(false);
+            totalCount = page.TotalCount;
+            tasks.AddRange(page.Data.Select(MapTaskSummary));
+            if (tasks.Count >= page.TotalCount || page.Data.Length == 0)
+            {
+                break;
+            }
+        }
+
+        return new TaskerTaskListData(statuses, statusSets, series, tasks, totalCount);
+    }
+
+    public async Task<TaskerTaskListData> GetTaskListFirstPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit <= 0)
+        {
+            limit = PageSize;
+        }
+
+        var (statuses, statusSets, series) = await QueryTaskListVocabularyAsync(
+            workspaceKey, projectId, cancellationToken).ConfigureAwait(false);
+        var page = await QueryTasksPageAsync(workspaceKey, projectId, 0, limit, cancellationToken).ConfigureAwait(false);
+        return new TaskerTaskListData(
+            statuses,
+            statusSets,
+            series,
+            page.Data.Select(MapTaskSummary).ToArray(),
+            page.TotalCount);
+    }
+
+    public async Task<TaskerTaskListPage> GetTaskListPageAsync(
+        string workspaceKey,
+        Guid projectId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        if (offset < 0)
+        {
+            offset = 0;
+        }
+
+        if (limit <= 0)
+        {
+            limit = PageSize;
+        }
+
+        var page = await QueryTasksPageAsync(workspaceKey, projectId, offset, limit, cancellationToken).ConfigureAwait(false);
+        return new TaskerTaskListPage(
+            page.Data.Select(MapTaskSummary).ToArray(),
+            page.TotalCount,
+            offset,
+            limit);
+    }
+
+    public async IAsyncEnumerable<TaskerLiveEvent> WatchWorkspaceChangesAsync(
+        string workspaceKey,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            subscription WorkspaceChanges {
+              workspaceChanges {
+                entity
+                projectId
+                id
+                author { key name }
+              }
+            }
+            """;
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/graphql";
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        var payload = JsonSerializer.Serialize(new GraphQlRequest(query, new { }), JsonOptions);
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+        using var response = await _streamHttp.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorText = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            throw CreateApiException(response.StatusCode, errorText);
+        }
+
+        if (!string.Equals(
+                response.Content.Headers.ContentType?.MediaType,
+                "text/event-stream",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            throw new TaskerApiException("The workspace changes subscription did not return an event stream");
+        }
+
+        yield return TaskerLiveEvent.Connected();
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var parser = new ServerSentEventParser();
+        var buffer = new char[1024];
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
+            foreach (var message in parser.Feed(buffer.AsSpan(0, read)))
+            {
+                if (message.Event == "complete")
+                {
+                    yield break;
+                }
+
+                if (message.Event == "error")
+                {
+                    throw new TaskerApiException("The workspace changes subscription returned an error");
+                }
+
+                if (message.Event == "next" &&
+                    WorkspaceChangeMessageParser.TryParse(message.Data, out var change) &&
+                    change is not null)
+                {
+                    yield return TaskerLiveEvent.ForChange(change);
+                }
+            }
+        }
+
+        throw new IOException("The workspace changes event stream ended");
+    }
+
+    private async Task<(List<TaskerStatusSummary> Statuses, List<TaskerStatusSetSummary> StatusSets, List<TaskerSeriesSummary> Series)>
+        QueryTaskListVocabularyAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken)
+    {
         var statuses = new List<TaskerStatusSummary>();
         while (true)
         {
@@ -154,31 +312,24 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             }
         }
 
-        var tasks = new List<TaskerTaskSummary>();
-        while (true)
-        {
-            var page = await QueryTasksPageAsync(workspaceKey, projectId, tasks.Count, PageSize, cancellationToken)
-                .ConfigureAwait(false);
-            tasks.AddRange(page.Data.Select(item => new TaskerTaskSummary(
-                item.Id,
-                item.Title,
-                item.StatusId,
-                item.TypeId,
-                item.SeriesNumbers
-                    .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
-                    .ToArray(),
-                item.UpdatedAt,
-                item.Description,
-                item.Fields?
-                    .Select(field => new TaskerTaskFieldSummary(field.FieldId, field.Values))
-                    .ToArray())));
-            if (tasks.Count >= page.TotalCount || page.Data.Length == 0)
-            {
-                break;
-            }
-        }
+        return (statuses, statusSets, series);
+    }
 
-        return new TaskerTaskListData(statuses, statusSets, series, tasks);
+    private static TaskerTaskSummary MapTaskSummary(TaskPayload item)
+    {
+        return new TaskerTaskSummary(
+            item.Id,
+            item.Title,
+            item.StatusId,
+            item.TypeId,
+            item.SeriesNumbers
+                .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
+                .ToArray(),
+            item.UpdatedAt,
+            item.Description,
+            item.Fields?
+                .Select(field => new TaskerTaskFieldSummary(field.FieldId, field.Values))
+                .ToArray());
     }
 
     public async Task<TaskerBoardData?> GetBoardAsync(
@@ -1094,6 +1245,11 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     public ValueTask DisposeAsync()
     {
         _http.Dispose();
+        if (!ReferenceEquals(_streamHttp, _http))
+        {
+            _streamHttp.Dispose();
+        }
+
         return ValueTask.CompletedTask;
     }
 
