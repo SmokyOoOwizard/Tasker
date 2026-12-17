@@ -687,4 +687,17 @@
     <Setter Property="Padding" Value="5,1" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+
+  <Style Selector="Border.info-section">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="Border.info-row">
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="0,7" />
+  </Style>
 </Styles>

@@ -167,6 +167,18 @@ public interface ITaskerBoardSource
         CancellationToken cancellationToken = default);
 }
 
+public interface ITaskerAdministrationSource
+{
+    Task<TaskerProjectSettings?> GetProjectSettingsAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminData?> GetAdminDataAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Owns the local daemon connection. Every refresh re-reads daemon.json so a restarted daemon
 /// (new port/token/pid) is picked up without restarting the Avalonia app.
@@ -175,6 +187,7 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerWorkspaceSource,
     ITaskerTaskDetailSource,
     ITaskerBoardSource,
+    ITaskerAdministrationSource,
     IAsyncDisposable
 {
     private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
@@ -419,6 +432,28 @@ public sealed class TaskerWorkspaceConnection :
             ? null
             : await client.GetBoardAsync(workspaceKey, projectId, boardId, cancellationToken)
                 .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerProjectSettings?> GetProjectSettingsAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.GetProjectSettingsAsync(workspaceKey, projectId, cancellationToken)
+                .ConfigureAwait(false);
+    }
+
+    public async Task<TaskerAdminData?> GetAdminDataAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.GetAdminDataAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskerTaskDetails> UpdateTaskStatusAsync(

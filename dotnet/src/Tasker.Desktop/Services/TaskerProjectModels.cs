@@ -158,6 +158,116 @@ public sealed record TaskerTaskVocabulary(
     public static TaskerTaskVocabulary Empty { get; } = new([], [], []);
 }
 
+public sealed record TaskerSettingsProject(Guid Id, string Name, DateTimeOffset CreatedAt, string Version);
+
+public sealed record TaskerSettingsStatus(
+    Guid Id,
+    string Name,
+    string Color,
+    string Description,
+    string Icon,
+    string Version);
+
+public sealed record TaskerSettingsStatusSet(
+    Guid Id,
+    string Name,
+    IReadOnlyList<Guid> StatusIds,
+    string Version);
+
+public sealed record TaskerSettingsTaskType(
+    Guid Id,
+    string Name,
+    string Description,
+    Guid StatusSetId,
+    IReadOnlyList<TaskerTaskTypeField> Fields,
+    string Version);
+
+public sealed record TaskerSettingsSeries(Guid Id, string Name, string Prefix, string Version);
+
+public sealed record TaskerSettingsField(
+    Guid Id,
+    string Name,
+    string Type,
+    bool Multiple,
+    Guid? EnumId,
+    string Version);
+
+public sealed record TaskerSettingsEnum(
+    Guid Id,
+    string Name,
+    IReadOnlyList<TaskerFieldEnumValue> Values,
+    string Version);
+
+public sealed record TaskerSettingsLinkType(
+    Guid Id,
+    string Name,
+    string OutwardName,
+    string InwardName,
+    bool AllowCycles,
+    bool Hierarchical,
+    bool IsSymmetric,
+    string Version);
+
+public sealed record TaskerProjectSettings(
+    TaskerSettingsProject Project,
+    IReadOnlyList<TaskerSettingsStatus> Statuses,
+    IReadOnlyList<TaskerSettingsStatusSet> StatusSets,
+    IReadOnlyList<TaskerSettingsTaskType> TaskTypes,
+    IReadOnlyList<TaskerSettingsSeries> Series,
+    IReadOnlyList<TaskerSettingsField> Fields,
+    IReadOnlyList<TaskerSettingsEnum> Enums,
+    IReadOnlyList<TaskerSettingsLinkType> LinkTypes);
+
+public sealed record TaskerUserRights(
+    bool EditTasks,
+    bool DeleteTasks,
+    bool ConfigureProject,
+    bool ManageSeries)
+{
+    public int Count =>
+        (EditTasks ? 1 : 0) + (DeleteTasks ? 1 : 0) + (ConfigureProject ? 1 : 0) + (ManageSeries ? 1 : 0);
+
+    public bool IsFull => Count == 4;
+
+    public bool IsReadOnly => Count == 0;
+}
+
+public sealed record TaskerAdminUser(
+    Guid Id,
+    string Username,
+    string Kind,
+    Guid? OwnerId,
+    string? Email,
+    bool IsAdmin,
+    DateTimeOffset CreatedAt,
+    string Version,
+    bool IsAgent,
+    TaskerUserRights? Rights = null);
+
+public sealed record TaskerAgentToken(
+    Guid Id,
+    Guid AgentId,
+    string Name,
+    string Prefix,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt,
+    DateTimeOffset? LastUsedAt,
+    DateTimeOffset? RevokedAt);
+
+public sealed record TaskerAdminAgent(
+    Guid Id,
+    string Username,
+    DateTimeOffset CreatedAt,
+    string Version,
+    TaskerUserRights? Rights,
+    IReadOnlyList<TaskerAgentToken> Tokens);
+
+public sealed record TaskerAdminData(
+    TaskerAdminUser? Me,
+    IReadOnlyList<TaskerAdminUser> Users,
+    IReadOnlyList<TaskerAdminAgent> Agents,
+    bool TokensAvailable = true);
+
 public sealed record TaskerCommentAuthor(Guid Id, string Name, string Kind);
 
 public sealed record TaskerTaskComment(

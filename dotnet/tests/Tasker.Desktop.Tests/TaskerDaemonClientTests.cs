@@ -1157,6 +1157,510 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Task was changed", exception.Message);
     }
 
+    [Fact]
+    public async Task Project_settings_query_paginates_and_maps_all_catalog_lists()
+    {
+        var projectId = Guid.NewGuid();
+        var statusA = Guid.NewGuid();
+        var statusB = Guid.NewGuid();
+        var setA = Guid.NewGuid();
+        var typeA = Guid.NewGuid();
+        var seriesA = Guid.NewGuid();
+        var fieldA = Guid.NewGuid();
+        var enumA = Guid.NewGuid();
+        var valueA = Guid.NewGuid();
+        var linkA = Guid.NewGuid();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString();
+            Assert.Contains("query ProjectSettings", query);
+            Assert.Contains("statuses(offset: $statusesOffset, limit: $limit)", query);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
+            Assert.Equal(200, variables.GetProperty("limit").GetInt32());
+            var statusesOffset = variables.GetProperty("statusesOffset").GetInt32();
+            if (statusesOffset == 0)
+            {
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        project = new
+                        {
+                            id = projectId,
+                            name = "Tasker",
+                            createdAt,
+                            version = "p1",
+                            statuses = new
+                            {
+                                totalCount = 2,
+                                data = new[]
+                                {
+                                    new
+                                    {
+                                        id = statusA,
+                                        name = "Todo",
+                                        color = "#2684FF",
+                                        description = "First status",
+                                        icon = "dashed",
+                                        version = "st1",
+                                    },
+                                },
+                            },
+                            statusSets = new
+                            {
+                                totalCount = 1,
+                                data = new[]
+                                {
+                                    new { id = setA, name = "Default", statusIds = new[] { statusA, statusB }, version = "set1" },
+                                },
+                            },
+                            taskTypes = new
+                            {
+                                totalCount = 1,
+                                data = new[]
+                                {
+                                    new
+                                    {
+                                        id = typeA,
+                                        name = "Task",
+                                        description = "Task type description",
+                                        statusSetId = setA,
+                                        fields = new[] { new { fieldId = fieldA, required = true } },
+                                        version = "t1",
+                                    },
+                                },
+                            },
+                            seriesList = new
+                            {
+                                totalCount = 1,
+                                data = new[] { new { id = seriesA, name = "Tasks", prefix = "TSK", version = "se1" } },
+                            },
+                            fields = new
+                            {
+                                totalCount = 1,
+                                data = new[]
+                                {
+                                    new { id = fieldA, name = "Priority", type = "enum", multiple = false, enumId = (Guid?)enumA, version = "f1" },
+                                },
+                            },
+                            enums = new
+                            {
+                                totalCount = 1,
+                                data = new[]
+                                {
+                                    new
+                                    {
+                                        id = enumA,
+                                        name = "Priority",
+                                        version = "e1",
+                                        values = new[] { new { id = valueA, name = "High" } },
+                                    },
+                                },
+                            },
+                            linkTypes = new
+                            {
+                                totalCount = 1,
+                                data = new[]
+                                {
+                                    new
+                                    {
+                                        id = linkA,
+                                        name = "Blocks",
+                                        outwardName = "blocks",
+                                        inwardName = "is blocked by",
+                                        allowCycles = false,
+                                        hierarchical = false,
+                                        isSymmetric = false,
+                                        version = "l1",
+                                    },
+                                },
+                            },
+                        },
+                    },
+                }));
+            }
+
+            Assert.Equal(1, statusesOffset);
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                data = new
+                {
+                    project = new
+                    {
+                        id = projectId,
+                        name = "Tasker",
+                        createdAt,
+                        version = "p1",
+                        statuses = new
+                        {
+                            totalCount = 2,
+                            data = new[]
+                            {
+                                new
+                                {
+                                    id = statusB,
+                                    name = "Done",
+                                    color = "#36B37E",
+                                    description = "Second status",
+                                    icon = "done",
+                                    version = "st2",
+                                },
+                            },
+                        },
+                        statusSets = new { totalCount = 1, data = Array.Empty<object>() },
+                        taskTypes = new { totalCount = 1, data = Array.Empty<object>() },
+                        seriesList = new { totalCount = 1, data = Array.Empty<object>() },
+                        fields = new { totalCount = 1, data = Array.Empty<object>() },
+                        enums = new { totalCount = 1, data = Array.Empty<object>() },
+                        linkTypes = new { totalCount = 1, data = Array.Empty<object>() },
+                    },
+                },
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var settings = await client.GetProjectSettingsAsync("TaskerNew", projectId);
+
+        Assert.NotNull(settings);
+        Assert.Equal(projectId, settings!.Project.Id);
+        Assert.Equal("Tasker", settings.Project.Name);
+        Assert.Equal(createdAt, settings.Project.CreatedAt);
+        Assert.Equal("p1", settings.Project.Version);
+        Assert.Equal(["Todo", "Done"], settings.Statuses.Select(status => status.Name));
+        Assert.Equal("#2684FF", settings.Statuses[0].Color);
+        Assert.Equal("First status", settings.Statuses[0].Description);
+        Assert.Equal("dashed", settings.Statuses[0].Icon);
+        Assert.Equal("st2", settings.Statuses[1].Version);
+        var statusSet = Assert.Single(settings.StatusSets);
+        Assert.Equal(setA, statusSet.Id);
+        Assert.Equal([statusA, statusB], statusSet.StatusIds);
+        var type = Assert.Single(settings.TaskTypes);
+        Assert.Equal("Task type description", type.Description);
+        Assert.Equal(setA, type.StatusSetId);
+        Assert.Equal([new TaskerTaskTypeField(fieldA, true)], type.Fields);
+        Assert.Equal("t1", type.Version);
+        Assert.Equal(("TSK", "Tasks", "se1"), (
+            Assert.Single(settings.Series).Prefix,
+            settings.Series[0].Name,
+            settings.Series[0].Version));
+        var field = Assert.Single(settings.Fields);
+        Assert.Equal("Priority", field.Name);
+        Assert.Equal("enum", field.Type);
+        Assert.False(field.Multiple);
+        Assert.Equal(enumA, field.EnumId);
+        var enumeration = Assert.Single(settings.Enums);
+        Assert.Equal("Priority", enumeration.Name);
+        Assert.Equal([valueA], enumeration.Values.Select(value => value.Id));
+        Assert.Equal(["High"], enumeration.Values.Select(value => value.Name));
+        var linkType = Assert.Single(settings.LinkTypes);
+        Assert.Equal("Blocks", linkType.Name);
+        Assert.Equal(("blocks", "is blocked by"), (linkType.OutwardName, linkType.InwardName));
+        Assert.False(linkType.AllowCycles);
+        Assert.False(linkType.Hierarchical);
+        Assert.False(linkType.IsSymmetric);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.All(handler.Requests, request => Assert.Equal("/w/TaskerNew/api/graphql", request.Path));
+        Assert.Equal([0, 1], handler.Requests.Select(request =>
+            Variables(request.Body).GetProperty("statusesOffset").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Missing_project_settings_return_null()
+    {
+        var handler = new StubHandler((_, _) => JsonResponse(
+            """{"data":{"project":null}}"""));
+        await using var client = CreateClient(handler, "token");
+
+        Assert.Null(await client.GetProjectSettingsAsync("TaskerNew", Guid.NewGuid()));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Admin_query_paginates_users_agents_and_agent_tokens()
+    {
+        var meId = Guid.NewGuid();
+        var user1 = Guid.NewGuid();
+        var user2 = Guid.NewGuid();
+        var user3 = Guid.NewGuid();
+        var agent1 = Guid.NewGuid();
+        var agent2 = Guid.NewGuid();
+        var token1 = Guid.NewGuid();
+        var token2 = Guid.NewGuid();
+        var token3 = Guid.NewGuid();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+
+        static object Rights(bool edit, bool delete, bool configure, bool series)
+        {
+            return new { editTasks = edit, deleteTasks = delete, configureProject = configure, manageSeries = series };
+        }
+
+        static object User(
+            Guid id,
+            string name,
+            string kind,
+            bool isAdmin,
+            bool isAgent,
+            string? email,
+            object? rights,
+            DateTimeOffset createdAt)
+        {
+            return new
+            {
+                id,
+                username = name,
+                kind,
+                ownerId = (Guid?)null,
+                email,
+                isAdmin,
+                createdAt,
+                version = "u1",
+                isAgent,
+                rights,
+            };
+        }
+
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString();
+            var variables = document.RootElement.GetProperty("variables");
+            if (query!.Contains("query AdminData", StringComparison.Ordinal))
+            {
+                var usersOffset = variables.GetProperty("usersOffset").GetInt32();
+                var agentsOffset = variables.GetProperty("agentsOffset").GetInt32();
+                Assert.Equal(200, variables.GetProperty("limit").GetInt32());
+                if (usersOffset == 0)
+                {
+                    Assert.Equal(0, agentsOffset);
+                    return JsonResponse(JsonSerializer.Serialize(new
+                    {
+                        data = new
+                        {
+                            users = new
+                            {
+                                totalCount = 3,
+                                data = new[]
+                                {
+                                    User(user1, "Alice", "human", true, false, "alice@example.test", null, createdAt),
+                                    User(user2, "Bob", "human", false, false, null, null, createdAt),
+                                },
+                            },
+                            agents = new
+                            {
+                                totalCount = 2,
+                                data = new[]
+                                {
+                                    User(agent1, "Coder", "agent", false, true, null, Rights(true, false, false, true), createdAt),
+                                },
+                            },
+                        },
+                    }));
+                }
+
+                Assert.Equal(2, usersOffset);
+                Assert.Equal(1, agentsOffset);
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        users = new
+                        {
+                            totalCount = 3,
+                            data = new[]
+                            {
+                                User(user3, "Carol", "human", false, false, "carol@example.test", null, createdAt),
+                            },
+                        },
+                        agents = new
+                        {
+                            totalCount = 2,
+                            data = new[]
+                            {
+                                User(agent2, "Reviewer", "agent", false, true, null, Rights(false, false, false, false), createdAt),
+                            },
+                        },
+                    },
+                }));
+            }
+
+            Assert.Contains("query AgentTokens", query);
+            Assert.Contains("agentTokens(agentId: $agentId, offset: $offset, limit: $limit)", query);
+            var agentId = variables.GetProperty("agentId").GetGuid();
+            var offset = variables.GetProperty("offset").GetInt32();
+            Assert.Equal(200, variables.GetProperty("limit").GetInt32());
+            if (agentId == agent1)
+            {
+                var first = offset == 0;
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        agentTokens = new
+                        {
+                            totalCount = 2,
+                            offset,
+                            limit = 200,
+                            data = new[]
+                            {
+                                first
+                                    ? new
+                                    {
+                                        id = token1,
+                                        agentId = agent1,
+                                        name = "Claude",
+                                        prefix = "tsk_abc",
+                                        createdAt,
+                                        expiresAt = (DateTimeOffset?)null,
+                                        lastUsedAt = (DateTimeOffset?)null,
+                                        revokedAt = (DateTimeOffset?)null,
+                                    }
+                                    : new
+                                    {
+                                        id = token2,
+                                        agentId = agent1,
+                                        name = "Old token",
+                                        prefix = "tsk_old",
+                                        createdAt,
+                                        expiresAt = (DateTimeOffset?)null,
+                                        lastUsedAt = (DateTimeOffset?)null,
+                                        revokedAt = (DateTimeOffset?)createdAt,
+                                    },
+                            },
+                        },
+                    },
+                }));
+            }
+
+            Assert.Equal(agent2, agentId);
+            Assert.Equal(0, offset);
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                data = new
+                {
+                    agentTokens = new
+                    {
+                        totalCount = 1,
+                        offset = 0,
+                        limit = 200,
+                        data = new[]
+                        {
+                            new
+                            {
+                                id = token3,
+                                agentId = agent2,
+                                name = "Review",
+                                prefix = "tsk_rev",
+                                createdAt,
+                                expiresAt = (DateTimeOffset?)null,
+                                lastUsedAt = (DateTimeOffset?)createdAt,
+                                revokedAt = (DateTimeOffset?)null,
+                            },
+                        },
+                    },
+                },
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var admin = await client.GetAdminDataAsync("TaskerNew");
+
+        Assert.NotNull(admin);
+        Assert.Null(admin!.Me);
+        Assert.True(admin.TokensAvailable);
+        Assert.Equal(["Alice", "Bob", "Carol"], admin.Users.Select(user => user.Username));
+        Assert.Equal(2, admin.Agents.Count);
+        var coder = admin.Agents[0];
+        Assert.Equal(agent1, coder.Id);
+        Assert.Equal("Coder", coder.Username);
+        Assert.True(coder.Rights!.EditTasks);
+        Assert.False(coder.Rights.DeleteTasks);
+        Assert.Equal(2, coder.Tokens.Count);
+        Assert.Equal(token1, coder.Tokens[0].Id);
+        Assert.Equal("Claude", coder.Tokens[0].Name);
+        Assert.Equal("tsk_abc", coder.Tokens[0].Prefix);
+        Assert.Null(coder.Tokens[0].RevokedAt);
+        Assert.Equal(token2, coder.Tokens[1].Id);
+        Assert.Equal(createdAt, coder.Tokens[1].RevokedAt);
+        var reviewer = admin.Agents[1];
+        Assert.Equal(agent2, reviewer.Id);
+        Assert.True(reviewer.Rights!.IsReadOnly);
+        Assert.Equal("Review", Assert.Single(reviewer.Tokens).Name);
+        Assert.Equal(createdAt, reviewer.Tokens[0].LastUsedAt);
+
+        Assert.Equal(5, handler.Requests.Count);
+        var adminQueries = handler.Requests
+            .Where(request => request.Body!.Contains("query AdminData", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(2, adminQueries.Length);
+        Assert.Equal([0, 2], adminQueries.Select(request =>
+            Variables(request.Body).GetProperty("usersOffset").GetInt32()));
+        Assert.Equal([0, 1], adminQueries.Select(request =>
+            Variables(request.Body).GetProperty("agentsOffset").GetInt32()));
+        var agentTokenQueries = handler.Requests
+            .Where(request => request.Body!.Contains("query AgentTokens", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(3, agentTokenQueries.Length);
+        Assert.Equal(2, agentTokenQueries.Count(request =>
+            Variables(request.Body).GetProperty("agentId").GetGuid() == agent1));
+        Assert.Equal([0, 1], agentTokenQueries
+            .Where(request => Variables(request.Body).GetProperty("agentId").GetGuid() == agent1)
+            .Select(request => Variables(request.Body).GetProperty("offset").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Admin_query_keeps_lists_when_tokens_are_server_only()
+    {
+        var agentId = Guid.NewGuid();
+        var handler = new StubHandler((_, body) =>
+        {
+            if (body!.Contains("query AdminData", StringComparison.Ordinal))
+            {
+                Assert.DoesNotContain("me {", body);
+                var user = new
+                {
+                    id = agentId,
+                    username = "Coder",
+                    kind = "agent",
+                    ownerId = (Guid?)null,
+                    email = (string?)null,
+                    isAdmin = false,
+                    createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero),
+                    version = "u1",
+                    isAgent = true,
+                    rights = new { editTasks = true, deleteTasks = false, configureProject = false, manageSeries = false },
+                };
+                return JsonResponse(JsonSerializer.Serialize(new
+                {
+                    data = new
+                    {
+                        users = new { totalCount = 1, data = new[] { user } },
+                        agents = new { totalCount = 1, data = new[] { user } },
+                    },
+                }));
+            }
+
+            Assert.Contains("query AgentTokens", body);
+            return JsonResponse(
+                """{"errors":[{"message":"agentTokens is available only on the server"}],"data":null}""");
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var admin = await client.GetAdminDataAsync("TaskerNew");
+
+        Assert.NotNull(admin);
+        Assert.Null(admin!.Me);
+        Assert.False(admin.TokensAvailable);
+        Assert.Equal("Coder", Assert.Single(admin.Users).Username);
+        var agent = Assert.Single(admin.Agents);
+        Assert.Equal("Coder", agent.Username);
+        Assert.Empty(agent.Tokens);
+        Assert.True(agent.Rights!.EditTasks);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {
         var http = new HttpClient(handler)

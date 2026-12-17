@@ -15,6 +15,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly ITaskerWorkspaceSource? _workspaceSource;
     private readonly ITaskerTaskDetailSource? _taskDetailSource;
     private readonly ITaskerBoardSource? _boardSource;
+    private readonly ITaskerAdministrationSource? _administrationSource;
     private readonly IExternalLinkOpener _externalLinkOpener;
     private readonly TimeSpan _taskSearchDebounce;
     private readonly string? _systemCulture;
@@ -139,6 +140,19 @@ public partial class MainWindowViewModel : ObservableObject
     private CancellationTokenSource? _createTaskCts;
     private string? _createTaskWorkspaceKey;
     private Guid? _createTaskProjectId;
+    private CancellationTokenSource? _settingsCts;
+    private string? _settingsWorkspaceKey;
+    private Guid? _settingsProjectId;
+    private AdministrationPhase _settingsPhase = AdministrationPhase.Idle;
+    private string _settingsError = string.Empty;
+    private TaskerProjectSettings? _settingsData;
+    private IReadOnlyList<InfoSectionItem> _settingsSections = [];
+    private CancellationTokenSource? _adminCts;
+    private string? _adminWorkspaceKey;
+    private AdministrationPhase _adminPhase = AdministrationPhase.Idle;
+    private string _adminError = string.Empty;
+    private TaskerAdminData? _adminData;
+    private IReadOnlyList<InfoSectionItem> _adminSections = [];
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -359,12 +373,49 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(HasCreateTaskMessage),
     ];
 
+    private static readonly string[] AdministrationPropertyNames =
+    [
+        nameof(IsSettingsScreenVisible),
+        nameof(IsSettingsLoading),
+        nameof(IsSettingsError),
+        nameof(IsSettingsReady),
+        nameof(IsSettingsEmpty),
+        nameof(IsSettingsContentVisible),
+        nameof(SettingsErrorText),
+        nameof(SettingsLoadingText),
+        nameof(SettingsEmptyText),
+        nameof(SettingsScreenTitle),
+        nameof(SettingsProjectName),
+        nameof(SettingsReadOnlyHint),
+        nameof(RefreshLabel),
+        nameof(CanRefreshSettings),
+        nameof(SettingsSections),
+        nameof(IsAdminScreenVisible),
+        nameof(IsAdminLoading),
+        nameof(IsAdminError),
+        nameof(IsAdminReady),
+        nameof(AdminErrorText),
+        nameof(AdminLoadingText),
+        nameof(AdminScreenTitle),
+        nameof(AdminReadOnlyHint),
+        nameof(CanRefreshAdmin),
+        nameof(AdminSections),
+    ];
+
     private enum BoardPhase
     {
         Idle,
         Loading,
         Ready,
         Empty,
+        Error,
+    }
+
+    private enum AdministrationPhase
+    {
+        Idle,
+        Loading,
+        Ready,
         Error,
     }
 
@@ -391,7 +442,8 @@ public partial class MainWindowViewModel : ObservableObject
         ITaskerTaskDetailSource? taskDetailSource = null,
         IExternalLinkOpener? externalLinkOpener = null,
         ITaskerBoardSource? boardSource = null,
-        TimeSpan? taskSearchDebounce = null)
+        TimeSpan? taskSearchDebounce = null,
+        ITaskerAdministrationSource? administrationSource = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -401,6 +453,9 @@ public partial class MainWindowViewModel : ObservableObject
         _boardSource = boardSource ??
             taskDetailSource as ITaskerBoardSource ??
             workspaceSource as ITaskerBoardSource;
+        _administrationSource = administrationSource ??
+            taskDetailSource as ITaskerAdministrationSource ??
+            workspaceSource as ITaskerAdministrationSource;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
@@ -1209,6 +1264,59 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool HasCreateTaskMessage => CreateTaskMessage.Length > 0;
 
+    public bool IsSettingsScreenVisible =>
+        SelectedSection == AppSection.Settings && IsAdministrationSnapshotValid;
+
+    public bool IsSettingsLoading => _settingsPhase == AdministrationPhase.Loading;
+
+    public bool IsSettingsError => _settingsPhase == AdministrationPhase.Error;
+
+    public bool IsSettingsReady => _settingsPhase == AdministrationPhase.Ready;
+
+    public bool IsSettingsEmpty =>
+        IsSettingsReady && _settingsSections.All(section => section.Rows.Count == 0);
+
+    public bool IsSettingsContentVisible => IsSettingsReady && !IsSettingsEmpty;
+
+    public string SettingsErrorText => _settingsError;
+
+    public string SettingsLoadingText => T(L10nKeys.SettingsLoading);
+
+    public string SettingsEmptyText => T(L10nKeys.SettingsEmpty);
+
+    public string SettingsScreenTitle => T(L10nKeys.SectionSettings);
+
+    public string SettingsProjectName => _settingsData?.Project.Name ?? _snapshot?.SelectedProject?.Name ?? string.Empty;
+
+    public string SettingsReadOnlyHint => T(L10nKeys.SettingsReadOnlyHint);
+
+    public string RefreshLabel => T(L10nKeys.CommonRefresh);
+
+    public bool CanRefreshSettings => IsSettingsScreenVisible && _settingsPhase != AdministrationPhase.Loading;
+
+    public IReadOnlyList<InfoSectionItem> SettingsSections => _settingsSections;
+
+    public bool IsAdminScreenVisible =>
+        SelectedSection == AppSection.Admin && IsAdministrationSnapshotValid;
+
+    public bool IsAdminLoading => _adminPhase == AdministrationPhase.Loading;
+
+    public bool IsAdminError => _adminPhase == AdministrationPhase.Error;
+
+    public bool IsAdminReady => _adminPhase == AdministrationPhase.Ready;
+
+    public string AdminErrorText => _adminError;
+
+    public string AdminLoadingText => T(L10nKeys.AdminLoading);
+
+    public string AdminScreenTitle => T(L10nKeys.SectionAdmin);
+
+    public string AdminReadOnlyHint => T(L10nKeys.AdminReadOnlyHint);
+
+    public bool CanRefreshAdmin => IsAdminScreenVisible && _adminPhase != AdministrationPhase.Loading;
+
+    public IReadOnlyList<InfoSectionItem> AdminSections => _adminSections;
+
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
     public string LogoLetter
@@ -1387,6 +1495,8 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 await RefreshBoardForCurrentProjectAsync(cancellationToken);
             }
+
+            await RefreshAdministrationIfNeededAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1414,6 +1524,8 @@ public partial class MainWindowViewModel : ObservableObject
         CancelBoardRequest();
         CancelCreateTaskRequest();
         UnsubscribeCreateTaskFields();
+        CancelSettingsRequest();
+        CancelAdminRequest();
         CancelTaskSearchDebounce();
         CancelListVocabularyRequest();
         var cts = _pollCts;
@@ -1475,6 +1587,18 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasWorkspace));
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(WorkspaceTabTitle));
+    }
+
+    [RelayCommand]
+    private async Task RefreshSettingsAsync()
+    {
+        await LoadProjectSettingsAsync();
+    }
+
+    [RelayCommand]
+    private async Task RefreshAdminAsync()
+    {
+        await LoadAdminAsync();
     }
 
     [RelayCommand]
@@ -2766,6 +2890,32 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
 
+        if (value == AppSection.Settings)
+        {
+            _ = LoadProjectSettingsAsync();
+        }
+        else
+        {
+            CancelSettingsRequest();
+            if (_settingsPhase == AdministrationPhase.Loading)
+            {
+                _settingsPhase = AdministrationPhase.Idle;
+            }
+        }
+
+        if (value == AppSection.Admin)
+        {
+            _ = LoadAdminAsync();
+        }
+        else
+        {
+            CancelAdminRequest();
+            if (_adminPhase == AdministrationPhase.Loading)
+            {
+                _adminPhase = AdministrationPhase.Idle;
+            }
+        }
+
         SaveSettings();
         OnPropertyChanged(nameof(IsTasksSelected));
         OnPropertyChanged(nameof(IsBoardsSelected));
@@ -2777,6 +2927,7 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ContentMessage));
         OnPropertyChanged(nameof(HasContentMessage));
         NotifyBoardChanged();
+        NotifyAdministrationChanged();
     }
 
     partial void OnSelectedThemeChanged(AppTheme value)
@@ -2921,6 +3072,49 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
 
+        if (!boardSnapshotValid)
+        {
+            CancelSettingsRequest();
+            CancelAdminRequest();
+            _settingsWorkspaceKey = null;
+            _settingsProjectId = null;
+            _settingsPhase = AdministrationPhase.Idle;
+            _settingsError = string.Empty;
+            _settingsData = null;
+            _settingsSections = [];
+            _adminWorkspaceKey = null;
+            _adminPhase = AdministrationPhase.Idle;
+            _adminError = string.Empty;
+            _adminData = null;
+            _adminSections = [];
+        }
+        else
+        {
+            var settingsProject = snapshot.SelectedProject!;
+            var settingsWorkspace = snapshot.WorkspaceKey!;
+            if (_settingsProjectId != settingsProject.Id ||
+                !string.Equals(_settingsWorkspaceKey, settingsWorkspace, StringComparison.Ordinal))
+            {
+                CancelSettingsRequest();
+                _settingsWorkspaceKey = settingsWorkspace;
+                _settingsProjectId = settingsProject.Id;
+                _settingsPhase = AdministrationPhase.Idle;
+                _settingsError = string.Empty;
+                _settingsData = null;
+                _settingsSections = [];
+            }
+
+            if (!string.Equals(_adminWorkspaceKey, settingsWorkspace, StringComparison.Ordinal))
+            {
+                CancelAdminRequest();
+                _adminWorkspaceKey = settingsWorkspace;
+                _adminPhase = AdministrationPhase.Idle;
+                _adminError = string.Empty;
+                _adminData = null;
+                _adminSections = [];
+            }
+        }
+
         RebuildTaskListControlOptions();
         var taskRowsChanged = RebuildTaskListRows(force: listContextChanged);
         var settingsChanged = false;
@@ -2981,6 +3175,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         NotifyBoardChanged();
         NotifyCreateTaskChanged();
+        NotifyAdministrationChanged();
     }
 
     private bool CanRefreshBoard =>
@@ -5887,6 +6082,557 @@ public partial class MainWindowViewModel : ObservableObject
         return exception.Code == "entity.modified" || exception.StatusCode == 409;
     }
 
+    private bool IsAdministrationSnapshotValid =>
+        _snapshot is
+        {
+            State: TaskerDaemonState.Running,
+            WorkspaceKey: not null,
+            SelectedProject: not null,
+        } snapshot &&
+        string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase);
+
+    private async Task RefreshAdministrationIfNeededAsync(CancellationToken cancellationToken = default)
+    {
+        if (SelectedSection == AppSection.Settings &&
+            _settingsPhase is AdministrationPhase.Idle or AdministrationPhase.Error)
+        {
+            await LoadProjectSettingsAsync(cancellationToken);
+        }
+        else if (SelectedSection == AppSection.Admin &&
+                 _adminPhase is AdministrationPhase.Idle or AdministrationPhase.Error)
+        {
+            await LoadAdminAsync(cancellationToken);
+        }
+    }
+
+    private async Task LoadProjectSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: not null,
+                SelectedProject: not null,
+            } snapshot ||
+            !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var workspaceKey = snapshot.WorkspaceKey;
+        var projectId = snapshot.SelectedProject.Id;
+        CancelSettingsRequest();
+        _settingsWorkspaceKey = workspaceKey;
+        _settingsProjectId = projectId;
+        var cts = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : new CancellationTokenSource();
+        _settingsCts = cts;
+        _settingsPhase = AdministrationPhase.Loading;
+        _settingsError = string.Empty;
+        NotifyAdministrationChanged();
+        try
+        {
+            if (_administrationSource is null)
+            {
+                throw new TaskerApiException("Project settings are not available");
+            }
+
+            var data = await _administrationSource.GetProjectSettingsAsync(workspaceKey, projectId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_settingsCts, cts))
+            {
+                return;
+            }
+
+            if (data is null)
+            {
+                _settingsData = null;
+                _settingsSections = [];
+                _settingsError = string.Format(T(L10nKeys.SettingsLoadFailed), "The project was not found");
+                _settingsPhase = AdministrationPhase.Error;
+            }
+            else
+            {
+                _settingsData = data;
+                _settingsSections = BuildSettingsSections(data);
+                _settingsError = string.Empty;
+                _settingsPhase = AdministrationPhase.Ready;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (ReferenceEquals(_settingsCts, cts))
+            {
+                _settingsPhase = AdministrationPhase.Idle;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_settingsCts, cts))
+            {
+                return;
+            }
+
+            _settingsData = null;
+            _settingsSections = [];
+            _settingsError = string.Format(T(L10nKeys.SettingsLoadFailed), exception.Message);
+            _settingsPhase = AdministrationPhase.Error;
+        }
+        finally
+        {
+            if (ReferenceEquals(_settingsCts, cts))
+            {
+                _settingsCts = null;
+                cts.Dispose();
+                NotifyAdministrationChanged();
+            }
+        }
+    }
+
+    private async Task LoadAdminAsync(CancellationToken cancellationToken = default)
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: not null,
+                SelectedProject: not null,
+            } snapshot ||
+            !string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var workspaceKey = snapshot.WorkspaceKey;
+        CancelAdminRequest();
+        _adminWorkspaceKey = workspaceKey;
+        var cts = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : new CancellationTokenSource();
+        _adminCts = cts;
+        _adminPhase = AdministrationPhase.Loading;
+        _adminError = string.Empty;
+        NotifyAdministrationChanged();
+        try
+        {
+            if (_administrationSource is null)
+            {
+                throw new TaskerApiException("The admin panel is not available");
+            }
+
+            var data = await _administrationSource.GetAdminDataAsync(workspaceKey, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_adminCts, cts))
+            {
+                return;
+            }
+
+            if (data is null)
+            {
+                _adminData = null;
+                _adminSections = [];
+                _adminError = string.Format(T(L10nKeys.AdminLoadFailed), "The current user is not available");
+                _adminPhase = AdministrationPhase.Error;
+            }
+            else
+            {
+                _adminData = data;
+                _adminSections = BuildAdminSections(data);
+                _adminError = string.Empty;
+                _adminPhase = AdministrationPhase.Ready;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (ReferenceEquals(_adminCts, cts))
+            {
+                _adminPhase = AdministrationPhase.Idle;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_adminCts, cts))
+            {
+                return;
+            }
+
+            _adminData = null;
+            _adminSections = [];
+            _adminError = string.Format(T(L10nKeys.AdminLoadFailed), exception.Message);
+            _adminPhase = AdministrationPhase.Error;
+        }
+        finally
+        {
+            if (ReferenceEquals(_adminCts, cts))
+            {
+                _adminCts = null;
+                cts.Dispose();
+                NotifyAdministrationChanged();
+            }
+        }
+    }
+
+    private void CancelSettingsRequest()
+    {
+        var cts = _settingsCts;
+        _settingsCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void CancelAdminRequest()
+    {
+        var cts = _adminCts;
+        _adminCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void NotifyAdministrationChanged()
+    {
+        foreach (var propertyName in AdministrationPropertyNames)
+        {
+            OnPropertyChanged(propertyName);
+        }
+    }
+
+    private IReadOnlyList<InfoSectionItem> BuildSettingsSections(TaskerProjectSettings data)
+    {
+        var statusNames = data.Statuses.ToDictionary(status => status.Id, status => status.Name);
+        var statusSetNames = data.StatusSets.ToDictionary(set => set.Id, set => set.Name);
+        var fieldNames = data.Fields.ToDictionary(field => field.Id, field => field.Name);
+        var enumNames = data.Enums.ToDictionary(item => item.Id, item => item.Name);
+
+        var statusRows = data.Statuses
+            .Select(status => new InfoRowItem
+            {
+                Title = status.Name,
+                Subtitle = status.Description,
+                Meta = status.Color,
+                ColorHex = status.Color,
+                Glyph = SettingsStatusGlyph(status, data),
+            })
+            .ToArray();
+        var statusSetRows = data.StatusSets
+            .Select(set => new InfoRowItem
+            {
+                Title = set.Name,
+                Subtitle = set.StatusIds.Count == 0
+                    ? T(L10nKeys.SettingsStatusSetEmpty)
+                    : string.Join(
+                        " → ",
+                        set.StatusIds.Select(id => statusNames.TryGetValue(id, out var name)
+                            ? name
+                            : id.ToString("N")[..8])),
+            })
+            .ToArray();
+        var typeRows = data.TaskTypes
+            .Select(type =>
+            {
+                var setName = statusSetNames.TryGetValue(type.StatusSetId, out var found) ? found : "?";
+                var names = type.Fields
+                    .Select(field =>
+                    {
+                        var name = fieldNames.TryGetValue(field.FieldId, out var fieldName)
+                            ? fieldName
+                            : field.FieldId.ToString("N")[..8];
+                        return field.Required ? name + " *" : name;
+                    })
+                    .ToArray();
+                var summary = names.Length == 0
+                    ? string.Format(T(L10nKeys.SettingsTypeSummaryNoFields), setName)
+                    : string.Format(T(L10nKeys.SettingsTypeSummary), setName, string.Join(", ", names));
+                return new InfoRowItem
+                {
+                    Title = type.Name,
+                    Subtitle = summary,
+                    Meta = type.Description,
+                };
+            })
+            .ToArray();
+        var seriesRows = data.Series
+            .Select(series => new InfoRowItem
+            {
+                Title = series.Prefix,
+                Subtitle = series.Name,
+            })
+            .ToArray();
+        var fieldRows = data.Fields
+            .Select(field =>
+            {
+                var subtitle = FieldTypeLabel(field.Type, field.Multiple);
+                if (field.EnumId is Guid enumId && enumNames.TryGetValue(enumId, out var enumName))
+                {
+                    subtitle += " · " + string.Format(T(L10nKeys.SettingsFieldEnumOf), enumName);
+                }
+
+                return new InfoRowItem
+                {
+                    Title = field.Name,
+                    Subtitle = subtitle,
+                };
+            })
+            .ToArray();
+        var enumRows = data.Enums
+            .Select(item =>
+            {
+                var usedBy = data.Fields
+                    .Where(field => field.EnumId == item.Id)
+                    .Select(field => field.Name)
+                    .ToArray();
+                return new InfoRowItem
+                {
+                    Title = item.Name,
+                    Subtitle = item.Values.Count == 0
+                        ? T(L10nKeys.SettingsEnumEmpty)
+                        : string.Join(", ", item.Values.Select(value => value.Name)),
+                    Meta = usedBy.Length == 0
+                        ? string.Empty
+                        : string.Format(T(L10nKeys.SettingsEnumFields), string.Join(", ", usedBy)),
+                };
+            })
+            .ToArray();
+        var linkTypeRows = data.LinkTypes
+            .Select(link => new InfoRowItem
+            {
+                Title = link.Name,
+                Subtitle = string.IsNullOrWhiteSpace(link.InwardName)
+                    ? string.Format(
+                        T(L10nKeys.SettingsLinkUndirected),
+                        string.IsNullOrWhiteSpace(link.OutwardName) ? link.Name : link.OutwardName)
+                    : $"{link.OutwardName} → {link.InwardName}",
+            })
+            .ToArray();
+
+        return
+        [
+            new InfoSectionItem
+            {
+                Title = T(L10nKeys.SettingsPageStatuses),
+                CountText = data.Statuses.Count.ToString(CultureInfo.InvariantCulture),
+                Rows = statusRows,
+            },
+            new InfoSectionItem
+            {
+                Title = T(L10nKeys.SettingsPageStatusSets),
+                CountText = data.StatusSets.Count.ToString(CultureInfo.InvariantCulture),
+                Rows = statusSetRows,
+            },
+            new InfoSectionItem
+            {
+                Title = T(L10nKeys.SettingsPageTypes),
+                CountText = data.TaskTypes.Count.ToString(CultureInfo.InvariantCulture),
+                Rows = typeRows,
+            },
+            new InfoSectionItem
+            {
+                Title = T(L10nKeys.SettingsPageSeries),
+                CountText = data.Series.Count.ToString(CultureInfo.InvariantCulture),
+                Rows = seriesRows,
+            },
+            new InfoSectionItem
+            {
+                Title = T(L10nKeys.SettingsPageFields),
+                CountText = data.Fields.Count.ToString(CultureInfo.InvariantCulture),
+                Rows = fieldRows,
+            },
+            new InfoSectionItem
+            {
+                Title = T(L10nKeys.SettingsPageEnums),
+                CountText = data.Enums.Count.ToString(CultureInfo.InvariantCulture),
+                Rows = enumRows,
+            },
+            new InfoSectionItem
+            {
+                Title = T(L10nKeys.SettingsPageLinkTypes),
+                CountText = data.LinkTypes.Count.ToString(CultureInfo.InvariantCulture),
+                Rows = linkTypeRows,
+            },
+        ];
+    }
+
+    private TaskStatusGlyph SettingsStatusGlyph(TaskerSettingsStatus status, TaskerProjectSettings data)
+    {
+        if (!string.IsNullOrWhiteSpace(status.Icon) && IsNamedGlyph(status.Icon))
+        {
+            return TaskStatusGlyph.Named(status.Icon);
+        }
+
+        foreach (var set in data.StatusSets)
+        {
+            var index = set.StatusIds.ToList().IndexOf(status.Id);
+            if (index >= 0)
+            {
+                return TaskStatusGlyph.Positional(index, set.StatusIds.Count);
+            }
+        }
+
+        return TaskStatusGlyph.Named("dashed");
+    }
+
+    private IReadOnlyList<InfoSectionItem> BuildAdminSections(TaskerAdminData data)
+    {
+        var me = data.Me;
+        var profileRows = Array.Empty<InfoRowItem>();
+        if (me is not null)
+        {
+            var profileSubtitle = AdminRoleText(me);
+            if (!string.IsNullOrWhiteSpace(me.Email))
+            {
+                profileSubtitle += " · " + me.Email;
+            }
+
+            profileRows =
+            [
+                new InfoRowItem
+                {
+                    Title = me.Username,
+                    Subtitle = profileSubtitle,
+                    Meta = FormatDateTime(me.CreatedAt, CurrentLanguage),
+                },
+            ];
+        }
+
+        var userRows = data.Users
+            .Where(user => !user.IsAgent && !string.Equals(user.Kind, "agent", StringComparison.OrdinalIgnoreCase))
+            .Select(user =>
+            {
+                var subtitle = AdminRoleText(user);
+                if (!string.IsNullOrWhiteSpace(user.Email))
+                {
+                    subtitle += " · " + user.Email;
+                }
+
+                var rights = AdminRightsText(user.Rights);
+                if (rights.Length > 0)
+                {
+                    subtitle += " · " + rights;
+                }
+
+                return new InfoRowItem
+                {
+                    Title = user.Username,
+                    Subtitle = subtitle,
+                    Meta = FormatDateTime(user.CreatedAt, CurrentLanguage),
+                };
+            })
+            .ToArray();
+        var agentRows = data.Agents
+            .Select(agent =>
+            {
+                var rights = AdminRightsText(agent.Rights);
+                return new InfoRowItem
+                {
+                    Title = agent.Username,
+                    Subtitle = rights.Length == 0 ? T(L10nKeys.AdminRightsReadOnly) : rights,
+                    Meta = FormatDateTime(agent.CreatedAt, CurrentLanguage),
+                };
+            })
+            .ToArray();
+        var tokenRows = data.Agents
+            .SelectMany(agent => agent.Tokens.Select(token => new InfoRowItem
+            {
+                Title = $"{agent.Username} · {token.Name}",
+                Subtitle = $"{token.Prefix} · {TokenStatusText(token)}",
+                Meta = FormatDateTime(token.CreatedAt, CurrentLanguage),
+            }))
+            .ToArray();
+
+        var sections = new List<InfoSectionItem>();
+        if (profileRows.Length > 0)
+        {
+            sections.Add(new InfoSectionItem
+            {
+                Title = T(L10nKeys.AdminPageProfile),
+                CountText = profileRows.Length.ToString(CultureInfo.InvariantCulture),
+                Rows = profileRows,
+            });
+        }
+
+        sections.Add(new InfoSectionItem
+            {
+                Title = T(L10nKeys.AdminUsersTitle),
+                CountText = userRows.Length.ToString(CultureInfo.InvariantCulture),
+                Rows = userRows,
+            });
+        sections.Add(new InfoSectionItem
+            {
+                Title = T(L10nKeys.AdminPageAgents),
+                CountText = agentRows.Length.ToString(CultureInfo.InvariantCulture),
+                EmptyText = T(L10nKeys.AdminAgentsEmpty),
+                Rows = agentRows,
+            });
+        sections.Add(new InfoSectionItem
+            {
+                Title = T(L10nKeys.AdminTokensTitle),
+                CountText = tokenRows.Length.ToString(CultureInfo.InvariantCulture),
+                EmptyText = data.TokensAvailable
+                    ? T(L10nKeys.AdminTokensEmpty)
+                    : T(L10nKeys.AdminTokensServerOnly),
+                Rows = tokenRows,
+            });
+        return sections;
+    }
+
+    private string AdminRoleText(TaskerAdminUser user)
+    {
+        var isAgent = user.IsAgent || string.Equals(user.Kind, "agent", StringComparison.OrdinalIgnoreCase);
+        var role = isAgent ? T(L10nKeys.AdminRolesAgent) : T(L10nKeys.AdminRolesUser);
+        return user.IsAdmin ? role + " · " + T(L10nKeys.AdminRolesAdmin) : role;
+    }
+
+    private string AdminRightsText(TaskerUserRights? rights)
+    {
+        if (rights is null)
+        {
+            return string.Empty;
+        }
+
+        if (rights.IsFull)
+        {
+            return T(L10nKeys.AdminRightsFull);
+        }
+
+        if (rights.IsReadOnly)
+        {
+            return T(L10nKeys.AdminRightsReadOnly);
+        }
+
+        return string.Format(T(L10nKeys.AdminRightsLimited), rights.Count);
+    }
+
+    private string TokenStatusText(TaskerAgentToken token)
+    {
+        if (token.RevokedAt is not null)
+        {
+            return T(L10nKeys.AdminTokenRevoked);
+        }
+
+        if (token.ExpiresAt is DateTimeOffset expiresAt && expiresAt <= DateTimeOffset.UtcNow)
+        {
+            return T(L10nKeys.AdminTokenExpired);
+        }
+
+        return T(L10nKeys.AdminTokenActive);
+    }
+
     private void NotifyTaskCardChanged()
     {
         foreach (var propertyName in TaskCardPropertyNames)
@@ -5963,8 +6709,19 @@ public partial class MainWindowViewModel : ObservableObject
             ApplyBoardData(_boardData, _snapshot);
         }
 
+        if (_settingsData is not null)
+        {
+            _settingsSections = BuildSettingsSections(_settingsData);
+        }
+
+        if (_adminData is not null)
+        {
+            _adminSections = BuildAdminSections(_adminData);
+        }
+
         NotifyBoardChanged();
         NotifyCreateTaskChanged();
+        NotifyAdministrationChanged();
         NotifyTaskListChanged();
         NotifyTaskCardChanged();
     }

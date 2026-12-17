@@ -927,6 +927,298 @@
                 </ScrollViewer>
               </Grid>
             </Grid>
+            <Grid x:Name="SettingsScreen"
+                  IsVisible="{Binding IsSettingsScreenVisible}"
+                  RowDefinitions="Auto,*">
+              <Border Grid.Row="0"
+                      Height="44"
+                      BorderBrush="{DynamicResource DesignLineBrush}"
+                      BorderThickness="0,0,0,1"
+                      Padding="20,0">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <controls:MockupIcon Kind="Gear"
+                                         Width="14"
+                                         Height="14"
+                                         Foreground="{DynamicResource DesignMutBrush}"
+                                         VerticalAlignment="Center" />
+                    <TextBlock x:Name="SettingsScreenTitle"
+                               Text="{Binding SettingsScreenTitle}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource DesignTxBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="SettingsProjectNameText"
+                               Text="{Binding SettingsProjectName}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding SettingsReadOnlyHint}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignDimBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          x:Name="RefreshSettingsButton"
+                          Classes="comment-secondary"
+                          Command="{Binding RefreshSettingsCommand}"
+                          IsEnabled="{Binding CanRefreshSettings}"
+                          Content="{Binding RefreshLabel}"
+                          VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+              <Grid Grid.Row="1">
+                <TextBlock x:Name="SettingsLoadingText"
+                           IsVisible="{Binding IsSettingsLoading}"
+                           Text="{Binding SettingsLoadingText}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           FontSize="{StaticResource DesignFontSizeBase}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                <StackPanel x:Name="SettingsErrorPanel"
+                            IsVisible="{Binding IsSettingsError}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="10"
+                            MaxWidth="460"
+                            Margin="20">
+                  <TextBlock x:Name="SettingsErrorText"
+                             Text="{Binding SettingsErrorText}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             FontSize="{StaticResource DesignFontSizeBase}"
+                             TextWrapping="Wrap"
+                             TextAlignment="Center" />
+                  <Button x:Name="RetrySettingsButton"
+                          Classes="board-retry"
+                          Command="{Binding RefreshSettingsCommand}"
+                          IsEnabled="{Binding CanRefreshSettings}"
+                          Content="{Binding RefreshLabel}"
+                          HorizontalAlignment="Center" />
+                </StackPanel>
+                <StackPanel x:Name="SettingsEmptyPanel"
+                            IsVisible="{Binding IsSettingsEmpty}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="10">
+                  <controls:MockupIcon Kind="Gear"
+                                       Width="32"
+                                       Height="32"
+                                       Foreground="{DynamicResource DesignDimBrush}"
+                                       HorizontalAlignment="Center" />
+                  <TextBlock x:Name="SettingsEmptyText"
+                             Text="{Binding SettingsEmptyText}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             FontSize="{StaticResource DesignFontSizeBase}"
+                             TextAlignment="Center"
+                             TextWrapping="Wrap"
+                             MaxWidth="420" />
+                </StackPanel>
+                <ScrollViewer x:Name="SettingsScrollViewer"
+                              IsVisible="{Binding IsSettingsContentVisible}"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                  <ItemsControl x:Name="SettingsSections"
+                                ItemsSource="{Binding SettingsSections}"
+                                Margin="20,10,20,24">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="models:InfoSectionItem">
+                        <Border Classes="info-section" Margin="0,0,0,14">
+                          <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                              <TextBlock Text="{Binding Title}"
+                                         FontSize="{StaticResource DesignFontSizeBase}"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource DesignTxBrush}" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding CountText}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignDimBrush}" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:InfoRowItem">
+                                  <Border Classes="info-row">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                      <controls:StatusGlyphIcon Grid.Column="0"
+                                                                IsVisible="{Binding HasGlyph}"
+                                                                Glyph="{Binding Glyph}"
+                                                                ColorHex="{Binding ColorHex}"
+                                                                Width="14"
+                                                                Height="14"
+                                                                Margin="0,2,8,0"
+                                                                VerticalAlignment="Top" />
+                                      <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                                   Foreground="{DynamicResource DesignTxBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Subtitle}"
+                                                   IsVisible="{Binding HasSubtitle}"
+                                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                                   Foreground="{DynamicResource DesignMutBrush}"
+                                                   TextWrapping="Wrap" />
+                                      </StackPanel>
+                                      <TextBlock Grid.Column="2"
+                                                 Text="{Binding Meta}"
+                                                 IsVisible="{Binding HasMeta}"
+                                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                                 Foreground="{DynamicResource DesignDimBrush}"
+                                                 VerticalAlignment="Center"
+                                                 TextWrapping="Wrap"
+                                                 TextAlignment="Right"
+                                                 MaxWidth="240"
+                                                 Margin="10,0,0,0" />
+                                    </Grid>
+                                  </Border>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding EmptyText}"
+                                       IsVisible="{Binding IsEmpty}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignDimBrush}" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </Grid>
+            <Grid x:Name="AdminScreen"
+                  IsVisible="{Binding IsAdminScreenVisible}"
+                  RowDefinitions="Auto,*">
+              <Border Grid.Row="0"
+                      Height="44"
+                      BorderBrush="{DynamicResource DesignLineBrush}"
+                      BorderThickness="0,0,0,1"
+                      Padding="20,0">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <controls:MockupIcon Kind="Shield"
+                                         Width="14"
+                                         Height="14"
+                                         Foreground="{DynamicResource DesignMutBrush}"
+                                         VerticalAlignment="Center" />
+                    <TextBlock x:Name="AdminScreenTitle"
+                               Text="{Binding AdminScreenTitle}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource DesignTxBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding AdminReadOnlyHint}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignDimBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          x:Name="RefreshAdminButton"
+                          Classes="comment-secondary"
+                          Command="{Binding RefreshAdminCommand}"
+                          IsEnabled="{Binding CanRefreshAdmin}"
+                          Content="{Binding RefreshLabel}"
+                          VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+              <Grid Grid.Row="1">
+                <TextBlock x:Name="AdminLoadingText"
+                           IsVisible="{Binding IsAdminLoading}"
+                           Text="{Binding AdminLoadingText}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           FontSize="{StaticResource DesignFontSizeBase}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                <StackPanel x:Name="AdminErrorPanel"
+                            IsVisible="{Binding IsAdminError}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="10"
+                            MaxWidth="460"
+                            Margin="20">
+                  <TextBlock x:Name="AdminErrorText"
+                             Text="{Binding AdminErrorText}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             FontSize="{StaticResource DesignFontSizeBase}"
+                             TextWrapping="Wrap"
+                             TextAlignment="Center" />
+                  <Button x:Name="RetryAdminButton"
+                          Classes="board-retry"
+                          Command="{Binding RefreshAdminCommand}"
+                          IsEnabled="{Binding CanRefreshAdmin}"
+                          Content="{Binding RefreshLabel}"
+                          HorizontalAlignment="Center" />
+                </StackPanel>
+                <ScrollViewer x:Name="AdminScrollViewer"
+                              IsVisible="{Binding IsAdminReady}"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                  <ItemsControl x:Name="AdminSections"
+                                ItemsSource="{Binding AdminSections}"
+                                Margin="20,10,20,24">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="models:InfoSectionItem">
+                        <Border Classes="info-section" Margin="0,0,0,14">
+                          <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                              <TextBlock Text="{Binding Title}"
+                                         FontSize="{StaticResource DesignFontSizeBase}"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource DesignTxBrush}" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding CountText}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignDimBrush}" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:InfoRowItem">
+                                  <Border Classes="info-row">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                      <controls:StatusGlyphIcon Grid.Column="0"
+                                                                IsVisible="{Binding HasGlyph}"
+                                                                Glyph="{Binding Glyph}"
+                                                                ColorHex="{Binding ColorHex}"
+                                                                Width="14"
+                                                                Height="14"
+                                                                Margin="0,2,8,0"
+                                                                VerticalAlignment="Top" />
+                                      <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="{StaticResource DesignFontSizeBase}"
+                                                   Foreground="{DynamicResource DesignTxBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Subtitle}"
+                                                   IsVisible="{Binding HasSubtitle}"
+                                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                                   Foreground="{DynamicResource DesignMutBrush}"
+                                                   TextWrapping="Wrap" />
+                                      </StackPanel>
+                                      <TextBlock Grid.Column="2"
+                                                 Text="{Binding Meta}"
+                                                 IsVisible="{Binding HasMeta}"
+                                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                                 Foreground="{DynamicResource DesignDimBrush}"
+                                                 VerticalAlignment="Center"
+                                                 TextWrapping="Wrap"
+                                                 TextAlignment="Right"
+                                                 MaxWidth="240"
+                                                 Margin="10,0,0,0" />
+                                    </Grid>
+                                  </Border>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding EmptyText}"
+                                       IsVisible="{Binding IsEmpty}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignDimBrush}" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </Grid>
             <Grid IsVisible="{Binding IsTaskCardVisible}">
               <Grid RowDefinitions="Auto,*">
                 <Border Height="44"

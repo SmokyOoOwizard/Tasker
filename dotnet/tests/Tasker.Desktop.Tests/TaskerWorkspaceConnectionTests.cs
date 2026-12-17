@@ -470,6 +470,50 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal(2, fake.TaskListCalls);
     }
 
+    [Fact]
+    public async Task Project_settings_and_admin_queries_delegate_through_connection()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var projectId = TaskerProjectId;
+        var me = new TaskerAdminUser(
+            Guid.NewGuid(),
+            "Admin",
+            "human",
+            null,
+            null,
+            true,
+            DateTimeOffset.UtcNow,
+            "v1",
+            false);
+        var settings = new TaskerProjectSettings(
+            new TaskerSettingsProject(projectId, "Tasker", DateTimeOffset.UtcNow, "v1"),
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            []);
+        var admin = new TaskerAdminData(me, [], []);
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            Project = (_, _) => Details(projectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            ProjectSettings = (_, _) => settings,
+            AdminData = _ => admin,
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+
+        var loadedSettings = await connection.GetProjectSettingsAsync("TaskerNew", projectId);
+        var loadedAdmin = await connection.GetAdminDataAsync("TaskerNew");
+
+        Assert.Same(settings, loadedSettings);
+        Assert.Same(admin, loadedAdmin);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -524,6 +568,10 @@ public sealed class TaskerWorkspaceConnectionTests
             (_, _, _, _, _) => throw new TaskerApiException("No delete comment handler");
 
         public Func<string, Guid, TaskerTaskVocabulary?> Vocabulary { get; init; } = (_, _) => null;
+
+        public Func<string, Guid, TaskerProjectSettings?> ProjectSettings { get; init; } = (_, _) => null;
+
+        public Func<string, TaskerAdminData?> AdminData { get; init; } = _ => null;
 
         public Func<string, Guid, Guid, IReadOnlyList<TaskerTaskFieldChange>, string, TaskerTaskDetails> UpdateFields { get; init; } =
             (_, _, _, _, _) => throw new TaskerApiException("No field update handler");
@@ -706,6 +754,21 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(Vocabulary(workspaceKey, projectId));
+        }
+
+        public Task<TaskerProjectSettings?> GetProjectSettingsAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(ProjectSettings(workspaceKey, projectId));
+        }
+
+        public Task<TaskerAdminData?> GetAdminDataAsync(
+            string workspaceKey,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(AdminData(workspaceKey));
         }
 
         public Task<TaskerTaskDetails> UpdateTaskFieldsAsync(

@@ -82,6 +82,15 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         Guid projectId,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerProjectSettings?> GetProjectSettingsAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    Task<TaskerAdminData?> GetAdminDataAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskSummary?> ResolveTaskReferenceAsync(
         string workspaceKey,
         Guid projectId,

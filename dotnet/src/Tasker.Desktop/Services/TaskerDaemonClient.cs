@@ -315,6 +315,269 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return new TaskerTaskVocabulary(taskTypes, fields, enums);
     }
 
+    public async Task<TaskerProjectSettings?> GetProjectSettingsAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query ProjectSettings($projectId: UUID!, $statusesOffset: Int!, $statusSetsOffset: Int!, $taskTypesOffset: Int!, $seriesOffset: Int!, $fieldsOffset: Int!, $enumsOffset: Int!, $linkTypesOffset: Int!, $limit: Int!) {
+              project(id: $projectId) {
+                id
+                name
+                createdAt
+                version
+                statuses(offset: $statusesOffset, limit: $limit) {
+                  totalCount
+                  data { id name color description icon version }
+                }
+                statusSets(offset: $statusSetsOffset, limit: $limit) {
+                  totalCount
+                  data { id name statusIds version }
+                }
+                taskTypes(offset: $taskTypesOffset, limit: $limit) {
+                  totalCount
+                  data { id name description statusSetId fields { fieldId required } version }
+                }
+                seriesList(offset: $seriesOffset, limit: $limit) {
+                  totalCount
+                  data { id name prefix version }
+                }
+                fields(offset: $fieldsOffset, limit: $limit) {
+                  totalCount
+                  data { id name type multiple enumId version }
+                }
+                enums(offset: $enumsOffset, limit: $limit) {
+                  totalCount
+                  data { id name version values { id name } }
+                }
+                linkTypes(offset: $linkTypesOffset, limit: $limit) {
+                  totalCount
+                  data { id name outwardName inwardName allowCycles hierarchical isSymmetric version }
+                }
+              }
+            }
+            """;
+        const int limit = 200;
+        var statuses = new List<TaskerSettingsStatus>();
+        var statusSets = new List<TaskerSettingsStatusSet>();
+        var taskTypes = new List<TaskerSettingsTaskType>();
+        var series = new List<TaskerSettingsSeries>();
+        var fields = new List<TaskerSettingsField>();
+        var enums = new List<TaskerSettingsEnum>();
+        var linkTypes = new List<TaskerSettingsLinkType>();
+        var statusesOffset = 0;
+        var statusSetsOffset = 0;
+        var taskTypesOffset = 0;
+        var seriesOffset = 0;
+        var fieldsOffset = 0;
+        var enumsOffset = 0;
+        var linkTypesOffset = 0;
+        TaskerSettingsProject? projectInfo = null;
+        while (true)
+        {
+            var data = await PostGraphQlAsync<ProjectSettingsEnvelope>(
+                workspaceKey,
+                query,
+                new
+                {
+                    projectId,
+                    statusesOffset,
+                    statusSetsOffset,
+                    taskTypesOffset,
+                    seriesOffset,
+                    fieldsOffset,
+                    enumsOffset,
+                    linkTypesOffset,
+                    limit,
+                },
+                cancellationToken).ConfigureAwait(false);
+            var project = data.Project;
+            if (project is null)
+            {
+                return null;
+            }
+
+            projectInfo ??= new TaskerSettingsProject(project.Id, project.Name, project.CreatedAt, project.Version);
+            statuses.AddRange(project.Statuses.Data.Select(item => new TaskerSettingsStatus(
+                item.Id,
+                item.Name,
+                item.Color,
+                item.Description,
+                item.Icon,
+                item.Version)));
+            statusSets.AddRange(project.StatusSets.Data.Select(item => new TaskerSettingsStatusSet(
+                item.Id,
+                item.Name,
+                item.StatusIds,
+                item.Version)));
+            taskTypes.AddRange(project.TaskTypes.Data.Select(item => new TaskerSettingsTaskType(
+                item.Id,
+                item.Name,
+                item.Description,
+                item.StatusSetId,
+                item.Fields.Select(field => new TaskerTaskTypeField(field.FieldId, field.Required)).ToArray(),
+                item.Version)));
+            series.AddRange(project.SeriesList.Data.Select(item => new TaskerSettingsSeries(
+                item.Id,
+                item.Name,
+                item.Prefix,
+                item.Version)));
+            fields.AddRange(project.Fields.Data.Select(item => new TaskerSettingsField(
+                item.Id,
+                item.Name,
+                item.Type,
+                item.Multiple,
+                item.EnumId,
+                item.Version)));
+            enums.AddRange(project.Enums.Data.Select(item => new TaskerSettingsEnum(
+                item.Id,
+                item.Name,
+                item.Values.Select(value => new TaskerFieldEnumValue(value.Id, value.Name)).ToArray(),
+                item.Version)));
+            linkTypes.AddRange(project.LinkTypes.Data.Select(item => new TaskerSettingsLinkType(
+                item.Id,
+                item.Name,
+                item.OutwardName,
+                item.InwardName,
+                item.AllowCycles,
+                item.Hierarchical,
+                item.IsSymmetric,
+                item.Version)));
+
+            statusesOffset += project.Statuses.Data.Length;
+            statusSetsOffset += project.StatusSets.Data.Length;
+            taskTypesOffset += project.TaskTypes.Data.Length;
+            seriesOffset += project.SeriesList.Data.Length;
+            fieldsOffset += project.Fields.Data.Length;
+            enumsOffset += project.Enums.Data.Length;
+            linkTypesOffset += project.LinkTypes.Data.Length;
+            var moreStatuses = project.Statuses.Data.Length > 0 && statusesOffset < project.Statuses.TotalCount;
+            var moreStatusSets = project.StatusSets.Data.Length > 0 && statusSetsOffset < project.StatusSets.TotalCount;
+            var moreTaskTypes = project.TaskTypes.Data.Length > 0 && taskTypesOffset < project.TaskTypes.TotalCount;
+            var moreSeries = project.SeriesList.Data.Length > 0 && seriesOffset < project.SeriesList.TotalCount;
+            var moreFields = project.Fields.Data.Length > 0 && fieldsOffset < project.Fields.TotalCount;
+            var moreEnums = project.Enums.Data.Length > 0 && enumsOffset < project.Enums.TotalCount;
+            var moreLinkTypes = project.LinkTypes.Data.Length > 0 && linkTypesOffset < project.LinkTypes.TotalCount;
+            if (!moreStatuses && !moreStatusSets && !moreTaskTypes && !moreSeries &&
+                !moreFields && !moreEnums && !moreLinkTypes)
+            {
+                break;
+            }
+        }
+
+        return new TaskerProjectSettings(
+            projectInfo!,
+            statuses,
+            statusSets,
+            taskTypes,
+            series,
+            fields,
+            enums,
+            linkTypes);
+    }
+
+    public async Task<TaskerAdminData?> GetAdminDataAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            query AdminData($usersOffset: Int!, $agentsOffset: Int!, $limit: Int!) {
+              users(offset: $usersOffset, limit: $limit) {
+                totalCount
+                data {
+                  id username kind ownerId email isAdmin createdAt version isAgent
+                  rights { editTasks deleteTasks configureProject manageSeries }
+                }
+              }
+              agents(offset: $agentsOffset, limit: $limit) {
+                totalCount
+                data {
+                  id username kind ownerId email isAdmin createdAt version isAgent
+                  rights { editTasks deleteTasks configureProject manageSeries }
+                }
+              }
+            }
+            """;
+        const int limit = 200;
+        var users = new List<TaskerAdminUser>();
+        var agents = new List<TaskerAdminUser>();
+        var usersOffset = 0;
+        var agentsOffset = 0;
+        while (true)
+        {
+            var data = await PostGraphQlAsync<AdminDataEnvelope>(
+                workspaceKey,
+                query,
+                new { usersOffset, agentsOffset, limit },
+                cancellationToken).ConfigureAwait(false);
+            users.AddRange(data.Users.Data.Select(MapAdminUser));
+            agents.AddRange(data.Agents.Data.Select(MapAdminUser));
+            usersOffset += data.Users.Data.Length;
+            agentsOffset += data.Agents.Data.Length;
+            var moreUsers = data.Users.Data.Length > 0 && usersOffset < data.Users.TotalCount;
+            var moreAgents = data.Agents.Data.Length > 0 && agentsOffset < data.Agents.TotalCount;
+            if (!moreUsers && !moreAgents)
+            {
+                break;
+            }
+        }
+
+        var adminAgents = new List<TaskerAdminAgent>();
+        var tokensAvailable = true;
+        foreach (var agent in agents)
+        {
+            var tokens = new List<TaskerAgentToken>();
+            if (tokensAvailable)
+            {
+                try
+                {
+                    var offset = 0;
+                    while (true)
+                    {
+                        var page = await QueryAgentTokensPageAsync(workspaceKey, agent.Id, offset, limit, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (page is null)
+                        {
+                            break;
+                        }
+
+                        tokens.AddRange(page.Data.Select(item => new TaskerAgentToken(
+                            item.Id,
+                            item.AgentId,
+                            item.Name,
+                            item.Prefix,
+                            item.CreatedAt,
+                            item.ExpiresAt,
+                            item.LastUsedAt,
+                            item.RevokedAt)));
+                        offset += page.Data.Length;
+                        if (page.Data.Length == 0 || offset >= page.TotalCount)
+                        {
+                            break;
+                        }
+                    }
+                }
+                catch (TaskerApiException exception) when (
+                    exception.Message.Contains("available only on the server", StringComparison.OrdinalIgnoreCase))
+                {
+                    tokensAvailable = false;
+                    tokens.Clear();
+                }
+            }
+
+            adminAgents.Add(new TaskerAdminAgent(
+                agent.Id,
+                agent.Username,
+                agent.CreatedAt,
+                agent.Version,
+                agent.Rights,
+                tokens));
+        }
+
+        return new TaskerAdminData(null, users, adminAgents, tokensAvailable);
+    }
+
     public async Task<TaskerTaskDetails?> GetTaskAsync(
         string workspaceKey,
         Guid projectId,
@@ -753,6 +1016,27 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                     link.Task.SeriesNumbers.Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number)).ToArray()))).ToArray());
     }
 
+    private static TaskerAdminUser MapAdminUser(AdminUserPayload user)
+    {
+        return new TaskerAdminUser(
+            user.Id,
+            user.Username,
+            user.Kind,
+            user.OwnerId,
+            user.Email,
+            user.IsAdmin,
+            user.CreatedAt,
+            user.Version,
+            user.IsAgent,
+            user.Rights is null
+                ? null
+                : new TaskerUserRights(
+                    user.Rights.EditTasks,
+                    user.Rights.DeleteTasks,
+                    user.Rights.ConfigureProject,
+                    user.Rights.ManageSeries));
+    }
+
     private static TaskerApiException CreateApiException(HttpStatusCode statusCode, string text)
     {
         try
@@ -1048,6 +1332,31 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         return data.Project?.Task;
     }
 
+    private async Task<AgentTokensPagePayload?> QueryAgentTokensPageAsync(
+        string workspaceKey,
+        Guid agentId,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query AgentTokens($agentId: UUID!, $offset: Int!, $limit: Int!) {
+              agentTokens(agentId: $agentId, offset: $offset, limit: $limit) {
+                totalCount
+                offset
+                limit
+                data { id agentId name prefix createdAt expiresAt lastUsedAt revokedAt }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<AgentTokensEnvelope>(
+            workspaceKey,
+            query,
+            new { agentId, offset, limit },
+            cancellationToken).ConfigureAwait(false);
+        return data.AgentTokens;
+    }
+
     private async Task<T> PostGraphQlAsync<T>(
         string workspaceKey,
         string query,
@@ -1283,6 +1592,125 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record FieldEnumPayload(Guid Id, string Name, FieldEnumValuePayload[] Values);
 
     private sealed record FieldEnumValuePayload(Guid Id, string Name);
+
+    private sealed record ProjectSettingsEnvelope(ProjectSettingsProjectPayload? Project);
+
+    private sealed record ProjectSettingsProjectPayload(
+        Guid Id,
+        string Name,
+        DateTimeOffset CreatedAt,
+        string Version,
+        SettingsStatusPage Statuses,
+        SettingsStatusSetPage StatusSets,
+        SettingsTaskTypePage TaskTypes,
+        SettingsSeriesPage SeriesList,
+        SettingsFieldPage Fields,
+        SettingsEnumPage Enums,
+        SettingsLinkTypePage LinkTypes);
+
+    private sealed record SettingsStatusPage(int TotalCount, SettingsStatusPayload[] Data);
+
+    private sealed record SettingsStatusPayload(
+        Guid Id,
+        string Name,
+        string Color,
+        string Description,
+        string Icon,
+        string Version);
+
+    private sealed record SettingsStatusSetPage(int TotalCount, SettingsStatusSetPayload[] Data);
+
+    private sealed record SettingsStatusSetPayload(
+        Guid Id,
+        string Name,
+        Guid[] StatusIds,
+        string Version);
+
+    private sealed record SettingsTaskTypePage(int TotalCount, SettingsTaskTypePayload[] Data);
+
+    private sealed record SettingsTaskTypePayload(
+        Guid Id,
+        string Name,
+        string Description,
+        Guid StatusSetId,
+        TaskTypeFieldPayload[] Fields,
+        string Version);
+
+    private sealed record SettingsSeriesPage(int TotalCount, SettingsSeriesPayload[] Data);
+
+    private sealed record SettingsSeriesPayload(Guid Id, string Name, string Prefix, string Version);
+
+    private sealed record SettingsFieldPage(int TotalCount, SettingsFieldPayload[] Data);
+
+    private sealed record SettingsFieldPayload(
+        Guid Id,
+        string Name,
+        string Type,
+        bool Multiple,
+        Guid? EnumId,
+        string Version);
+
+    private sealed record SettingsEnumPage(int TotalCount, SettingsEnumPayload[] Data);
+
+    private sealed record SettingsEnumPayload(
+        Guid Id,
+        string Name,
+        string Version,
+        FieldEnumValuePayload[] Values);
+
+    private sealed record SettingsLinkTypePage(int TotalCount, SettingsLinkTypePayload[] Data);
+
+    private sealed record SettingsLinkTypePayload(
+        Guid Id,
+        string Name,
+        string OutwardName,
+        string InwardName,
+        bool AllowCycles,
+        bool Hierarchical,
+        bool IsSymmetric,
+        string Version);
+
+    private sealed record AdminDataEnvelope(
+        AdminUserPagePayload Users,
+        AdminUserPagePayload Agents);
+
+    private sealed record AdminUserPagePayload(int TotalCount, AdminUserPayload[] Data);
+
+    private sealed record AdminUserPayload(
+        Guid Id,
+        string Username,
+        string Kind,
+        Guid? OwnerId,
+        string? Email,
+        bool IsAdmin,
+        DateTimeOffset CreatedAt,
+        string Version,
+        bool IsAgent,
+        AdminRightsPayload? Rights);
+
+    private sealed record AdminRightsPayload(
+        bool EditTasks,
+        bool DeleteTasks,
+        bool ConfigureProject,
+        bool ManageSeries);
+
+    private sealed record AgentTokensEnvelope(AgentTokensPagePayload? AgentTokens);
+
+    private sealed record AgentTokensPagePayload(
+        int TotalCount,
+        int Offset,
+        int Limit,
+        AgentTokenPayload[] Data);
+
+    private sealed record AgentTokenPayload(
+        Guid Id,
+        Guid AgentId,
+        string Name,
+        string Prefix,
+        DateTimeOffset CreatedAt,
+        DateTimeOffset? ExpiresAt,
+        DateTimeOffset? LastUsedAt,
+        DateTimeOffset? RevokedAt);
 
     private sealed record AddTaskCommentRequest(string Body, Guid? ParentId);
 
