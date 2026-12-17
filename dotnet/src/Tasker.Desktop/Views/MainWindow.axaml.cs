@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
     }
 
     protected override void OnOpened(EventArgs e)
@@ -95,6 +96,45 @@ public partial class MainWindow : Window
             _viewModel.FieldEditUsesTextInput)
         {
             Dispatcher.UIThread.Post(() => TaskFieldEditTextBox.Focus());
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsCreateTaskReady) &&
+            _viewModel?.IsCreateTaskReady == true)
+        {
+            Dispatcher.UIThread.Post(() => CreateTaskTitleTextBox.Focus());
+        }
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
+            e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (viewModel.IsCreateTaskOpen)
+        {
+            if (e.Key == Key.Escape && viewModel.CanCloseCreateTask)
+            {
+                e.Handled = true;
+                viewModel.CloseCreateTaskCommand.Execute(null);
+                return;
+            }
+
+            if (e.Key == Key.Enter && primary && viewModel.CanSubmitCreateTask)
+            {
+                e.Handled = true;
+                viewModel.SubmitCreateTaskCommand.Execute(null);
+                return;
+            }
+        }
+
+        if (e.Key == Key.N && primary && viewModel.CanOpenCreateTask)
+        {
+            e.Handled = true;
+            viewModel.OpenCreateTaskCommand.Execute(null);
         }
     }
 

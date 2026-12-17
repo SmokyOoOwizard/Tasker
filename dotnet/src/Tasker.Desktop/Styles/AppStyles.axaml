@@ -568,4 +568,66 @@
     <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
     <Setter Property="Padding" Value="10" />
   </Style>
+
+  <Style Selector="Button.new-task-button">
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+    <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.new-task-button:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+    <Setter Property="Opacity" Value="0.9" />
+  </Style>
+  <Style Selector="Button.new-task-button:pressed">
+    <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
+
+  <Style Selector="Border.create-task-sheet">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusDialog}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="TextBox.create-task-title">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizePageTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="TextBox.create-task-title:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="TextBox.create-task-title:focus">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.create-task-submit">
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+    <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="14,5" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeSmall}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.create-task-submit:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignAccBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignOnAccBrush}" />
+    <Setter Property="Opacity" Value="0.9" />
+  </Style>
+  <Style Selector="Button.create-task-submit:disabled">
+    <Setter Property="Background" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
 </Styles>

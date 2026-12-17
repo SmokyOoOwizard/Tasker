@@ -389,29 +389,49 @@
                 BorderBrush="{DynamicResource DesignLineBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="20,0">
-          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Button x:Name="SidebarToggleButton"
-                    Classes="chrome icon-button"
-                    IsVisible="{Binding IsSidebarHidden}"
-                    Command="{Binding ToggleSidebarCommand}"
-                    ToolTip.Tip="{Binding SidebarToggleHelp}"
-                    AutomationProperties.Name="{Binding SidebarToggleHelp}">
-              <controls:MockupIcon Kind="List"
-                                   Width="14"
-                                   Height="14"
-                                   Foreground="{Binding $parent[Button].Foreground}" />
+          <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <Button x:Name="SidebarToggleButton"
+                      Classes="chrome icon-button"
+                      IsVisible="{Binding IsSidebarHidden}"
+                      Command="{Binding ToggleSidebarCommand}"
+                      ToolTip.Tip="{Binding SidebarToggleHelp}"
+                      AutomationProperties.Name="{Binding SidebarToggleHelp}">
+                <controls:MockupIcon Kind="List"
+                                     Width="14"
+                                     Height="14"
+                                     Foreground="{Binding $parent[Button].Foreground}" />
+              </Button>
+              <TextBlock Text="{Binding AppName}"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+              <TextBlock Text="{Binding BreadcrumbSeparator}"
+                         Foreground="{DynamicResource DesignDimBrush}"
+                         VerticalAlignment="Center" />
+              <TextBlock x:Name="BreadcrumbSection"
+                         Text="{Binding CurrentBreadcrumbTitle}"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="1"
+                    x:Name="NewTaskButton"
+                    Classes="new-task-button"
+                    Command="{Binding OpenCreateTaskCommand}"
+                    IsVisible="{Binding CanOpenCreateTask}"
+                    ToolTip.Tip="{Binding CreateTaskTooltip}"
+                    AutomationProperties.Name="{Binding CreateTaskTooltip}">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <controls:MockupIcon Kind="Plus"
+                                     Width="11"
+                                     Height="11"
+                                     Foreground="{Binding $parent[Button].Foreground}"
+                                     VerticalAlignment="Center" />
+                <TextBlock Text="{Binding CreateTaskActionLabel}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
             </Button>
-            <TextBlock Text="{Binding AppName}"
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Center" />
-            <TextBlock Text="{Binding BreadcrumbSeparator}"
-                       Foreground="{DynamicResource DesignDimBrush}"
-                       VerticalAlignment="Center" />
-            <TextBlock x:Name="BreadcrumbSection"
-                       Text="{Binding CurrentBreadcrumbTitle}"
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Center" />
-          </StackPanel>
+          </Grid>
         </Border>
 
         <Border Grid.Row="1" Background="{DynamicResource DesignBgBrush}">
@@ -1514,5 +1534,262 @@
         </Border>
       </Grid>
     </Grid>
+    <Border x:Name="CreateTaskOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsCreateTaskOpen}">
+      <Border Classes="create-task-sheet"
+              MaxWidth="820"
+              MaxHeight="560"
+              Margin="24"
+              HorizontalAlignment="Stretch"
+              VerticalAlignment="Stretch">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Grid.Row="0"
+                  Height="40"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,0,0,1"
+                  Padding="20,0,12,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding CreateTaskHeaderTitle}"
+                         Foreground="{DynamicResource DesignMutBrush}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         VerticalAlignment="Center" />
+              <Button Grid.Column="1"
+                      x:Name="CloseCreateTaskButton"
+                      Classes="chrome icon-button"
+                      Command="{Binding CloseCreateTaskCommand}"
+                      IsEnabled="{Binding CanCloseCreateTask}"
+                      ToolTip.Tip="{Binding CreateTaskCancelLabel}"
+                      AutomationProperties.Name="{Binding CreateTaskCancelLabel}">
+                <controls:MockupIcon Kind="X"
+                                     Width="12"
+                                     Height="12"
+                                     Foreground="{Binding $parent[Button].Foreground}" />
+              </Button>
+            </Grid>
+          </Border>
+
+          <Grid Grid.Row="1">
+            <TextBlock x:Name="CreateTaskLoadingText"
+                       IsVisible="{Binding IsCreateTaskLoading}"
+                       Text="{Binding CreateTaskLoadingText}"
+                       Foreground="{DynamicResource DesignMutBrush}"
+                       FontSize="{StaticResource DesignFontSizeBase}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+
+            <StackPanel x:Name="CreateTaskLoadErrorPanel"
+                        IsVisible="{Binding IsCreateTaskLoadError}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="10"
+                        MaxWidth="460"
+                        Margin="20">
+              <TextBlock x:Name="CreateTaskLoadErrorText"
+                         Text="{Binding CreateTaskLoadError}"
+                         Foreground="{DynamicResource DesignMutBrush}"
+                         FontSize="{StaticResource DesignFontSizeBase}"
+                         TextWrapping="Wrap"
+                         TextAlignment="Center" />
+              <Button x:Name="RetryCreateTaskLoadButton"
+                      Classes="board-retry"
+                      Command="{Binding RetryCreateTaskLoadCommand}"
+                      Content="{Binding CreateTaskRetryLabel}"
+                      HorizontalAlignment="Center" />
+            </StackPanel>
+
+            <Grid x:Name="CreateTaskForm"
+                  IsVisible="{Binding IsCreateTaskReady}"
+                  IsEnabled="{Binding CanEditCreateTask}"
+                  ColumnDefinitions="*,Auto,300">
+              <ScrollViewer Grid.Column="0"
+                            VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="28,20,20,20" Spacing="14">
+                  <TextBox x:Name="CreateTaskTitleTextBox"
+                           Classes="create-task-title"
+                           Text="{Binding CreateTaskTitle, Mode=TwoWay}"
+                           PlaceholderText="{Binding CreateTaskTitlePlaceholder}"
+                           AcceptsReturn="False"
+                           TextWrapping="Wrap"
+                           MaxLength="500" />
+                  <TextBox x:Name="CreateTaskDescriptionTextBox"
+                           Classes="field-input"
+                           Text="{Binding CreateTaskDescription, Mode=TwoWay}"
+                           PlaceholderText="{Binding CreateTaskDescriptionPlaceholder}"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           MinHeight="170"
+                           MaxHeight="260" />
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding CreateTaskSeriesTitle}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}" />
+                    <ItemsControl x:Name="CreateTaskSeriesList"
+                                  ItemsSource="{Binding CreateTaskSeriesOptions}"
+                                  IsVisible="{Binding HasCreateTaskSeriesOptions}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:TaskCreateSeriesItem">
+                          <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                    Content="{Binding Name}"
+                                    Foreground="{DynamicResource DesignTxBrush}"
+                                    Margin="0,0,12,4" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="CreateTaskNoSeriesText"
+                               Text="{Binding CreateTaskNoSeriesText}"
+                               IsVisible="{Binding ShowCreateTaskNoSeries}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignDimBrush}" />
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+
+              <Border Grid.Column="1"
+                      Width="1"
+                      Background="{DynamicResource DesignLineBrush}" />
+
+              <ScrollViewer Grid.Column="2"
+                            VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="14,20,14,20" Spacing="14">
+                  <StackPanel>
+                    <TextBlock Text="{Binding CreateTaskStatusLabel}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               Margin="0,0,0,6" />
+                    <ComboBox x:Name="CreateTaskStatusComboBox"
+                              ItemsSource="{Binding CreateTaskStatuses}"
+                              SelectedItem="{Binding SelectedCreateTaskStatus, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch"
+                              MinHeight="30">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:TaskCreateStatusOption">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <controls:StatusGlyphIcon Glyph="{Binding Glyph}"
+                                                      ColorHex="{Binding ColorHex}"
+                                                      Width="12"
+                                                      Height="12"
+                                                      VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <StackPanel>
+                    <TextBlock Text="{Binding CreateTaskTypeLabel}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               Margin="0,0,0,6" />
+                    <ComboBox x:Name="CreateTaskTypeComboBox"
+                              ItemsSource="{Binding CreateTaskTypes}"
+                              SelectedItem="{Binding SelectedCreateTaskType, Mode=TwoWay}"
+                              HorizontalAlignment="Stretch"
+                              MinHeight="30" />
+                  </StackPanel>
+                  <StackPanel x:Name="CreateTaskFieldsSection"
+                              IsVisible="{Binding HasCreateTaskFields}"
+                              Spacing="6">
+                    <TextBlock Text="{Binding CreateTaskFieldsTitle}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}" />
+                    <ItemsControl x:Name="CreateTaskFieldsList"
+                                  ItemsSource="{Binding CreateTaskFields}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:TaskCreateFieldItem">
+                          <StackPanel Spacing="4" Margin="0,0,0,12">
+                            <TextBlock Text="{Binding Label}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding TypeLabel}"
+                                       FontSize="{StaticResource DesignFontSizeCaption}"
+                                       Foreground="{DynamicResource DesignDimBrush}" />
+                            <TextBox IsVisible="{Binding UsesTextInput}"
+                                     Classes="field-input"
+                                     Text="{Binding Value, Mode=TwoWay}"
+                                     PlaceholderText="{Binding Placeholder}"
+                                     AcceptsReturn="{Binding AcceptsReturn}"
+                                     TextWrapping="Wrap"
+                                     MinHeight="32"
+                                     MaxHeight="100" />
+                            <CheckBox IsVisible="{Binding IsBool}"
+                                      IsChecked="{Binding BoolValue, Mode=TwoWay}"
+                                      Content="{Binding Name}"
+                                      Foreground="{DynamicResource DesignTxBrush}" />
+                            <ComboBox IsVisible="{Binding IsSingleEnum}"
+                                      ItemsSource="{Binding EnumOptions}"
+                                      SelectedItem="{Binding SelectedEnumOption, Mode=TwoWay}"
+                                      HorizontalAlignment="Stretch"
+                                      MinHeight="28" />
+                            <ItemsControl IsVisible="{Binding IsMultipleEnum}"
+                                          ItemsSource="{Binding EnumChoices}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:TaskFieldEnumChoice">
+                                  <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                            Content="{Binding Name}"
+                                            Foreground="{DynamicResource DesignTxBrush}" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </Grid>
+          </Grid>
+
+          <Border Grid.Row="2"
+                  MinHeight="52"
+                  BorderBrush="{DynamicResource DesignLineBrush}"
+                  BorderThickness="0,1,0,0"
+                  Padding="16,10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0"
+                         x:Name="CreateTaskMessageText"
+                         Text="{Binding CreateTaskMessage}"
+                         IsVisible="{Binding HasCreateTaskMessage}"
+                         Foreground="{DynamicResource DesignRedBrush}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         TextWrapping="Wrap"
+                         VerticalAlignment="Center"
+                         Margin="0,0,12,0" />
+              <StackPanel Grid.Column="1"
+                          Orientation="Horizontal"
+                          Spacing="8"
+                          VerticalAlignment="Center">
+                <TextBlock Text="{Binding CreateTaskSubmitShortcut}"
+                           FontSize="{StaticResource DesignFontSizeCaption}"
+                           Foreground="{DynamicResource DesignDimBrush}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,4,0" />
+                <Button x:Name="CancelCreateTaskButton"
+                        Classes="comment-secondary"
+                        Command="{Binding CloseCreateTaskCommand}"
+                        IsEnabled="{Binding CanCloseCreateTask}"
+                        Content="{Binding CreateTaskCancelLabel}" />
+                <Button x:Name="SubmitCreateTaskButton"
+                        Classes="create-task-submit"
+                        Command="{Binding SubmitCreateTaskCommand}"
+                        IsEnabled="{Binding CanSubmitCreateTask}"
+                        Content="{Binding CreateTaskSubmitLabel}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
   </Grid>
 </Window>

@@ -385,6 +385,7 @@ public static class L10nKeys
     public const string TaskListStatusOffline = "taskList.status.offline";
     public const string TaskListStatusFailed = "taskList.status.failed";
     public const string CommonSave = "common.save";
+    public const string CommonCreate = "common.create";
     public const string TaskCreateTitle = "taskCreate.title";
     public const string TaskCreateAction = "taskCreate.action";
     public const string TaskCreateTitleRequired = "taskCreate.titleRequired";
@@ -1519,6 +1520,7 @@ internal static class L10nData
         [L10nKeys.TaskListStatusOffline] = "Не удалось сменить статус {0}: нет связи с демоном",
         [L10nKeys.TaskListStatusFailed] = "Не удалось сменить статус {0}: {1}",
         [L10nKeys.CommonSave] = "Сохранить",
+        [L10nKeys.CommonCreate] = "Создать",
         [L10nKeys.TaskCreateTitle] = "Новая задача",
         [L10nKeys.TaskCreateAction] = "Создать задачу",
         [L10nKeys.TaskCreateTitleRequired] = "Укажите название",
@@ -2651,6 +2653,7 @@ internal static class L10nData
         [L10nKeys.TaskListStatusOffline] = "Couldn't change the status of {0}: no connection to the daemon",
         [L10nKeys.TaskListStatusFailed] = "Couldn't change the status of {0}: {1}",
         [L10nKeys.CommonSave] = "Save",
+        [L10nKeys.CommonCreate] = "Create",
         [L10nKeys.TaskCreateTitle] = "New task",
         [L10nKeys.TaskCreateAction] = "Create task",
         [L10nKeys.TaskCreateTitleRequired] = "Enter a title",

@@ -109,11 +109,28 @@ public sealed record TaskerTaskDetails(
 
 public sealed record TaskerTaskFieldChange(Guid FieldId, IReadOnlyList<string> Values);
 
+public sealed record TaskerTaskTypeField(Guid FieldId, bool Required);
+
 public sealed record TaskerTaskTypeSummary(
     Guid Id,
     string Name,
     Guid StatusSetId,
-    IReadOnlyList<Guid> FieldIds);
+    IReadOnlyList<Guid> FieldIds,
+    IReadOnlyList<TaskerTaskTypeField>? Fields = null)
+{
+    public bool IsFieldRequired(Guid fieldId)
+    {
+        return Fields?.Any(field => field.FieldId == fieldId && field.Required) == true;
+    }
+}
+
+public sealed record TaskerCreateTaskRequest(
+    string Title,
+    string? Description,
+    Guid TypeId,
+    Guid? StatusId = null,
+    IReadOnlyList<Guid>? SeriesIds = null,
+    IReadOnlyList<TaskerTaskFieldChange>? Fields = null);
 
 public sealed record TaskerFieldDefinition(
     Guid Id,

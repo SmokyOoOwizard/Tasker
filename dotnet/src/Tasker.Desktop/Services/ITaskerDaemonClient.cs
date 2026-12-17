@@ -30,6 +30,12 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         Guid taskId,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskDetails> CreateTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerCreateTaskRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskDetails> UpdateTaskStatusAsync(
         string workspaceKey,
         Guid projectId,

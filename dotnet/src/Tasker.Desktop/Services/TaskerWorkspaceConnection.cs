@@ -68,6 +68,12 @@ public interface ITaskerTaskDetailSource
         Guid taskId,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskDetails> CreateTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerCreateTaskRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<TaskerTaskDetails> UpdateTaskStatusAsync(
         string workspaceKey,
         Guid projectId,
@@ -386,6 +392,20 @@ public sealed class TaskerWorkspaceConnection :
         }
 
         return await client.GetTaskAsync(workspaceKey, projectId, taskId, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskDetails> CreateTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerCreateTaskRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient() ?? throw new TaskerApiException("The daemon connection is not ready");
+        var details = await client.CreateTaskAsync(workspaceKey, projectId, request, cancellationToken)
+            .ConfigureAwait(false);
+        _taskListCache = null;
+        _taskListCacheKey = null;
+        return details;
     }
 
     public async Task<TaskerBoardData?> GetBoardAsync(

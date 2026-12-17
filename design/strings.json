@@ -380,6 +380,7 @@
     "taskList.status.offline": {"ru": "Не удалось сменить статус {0}: нет связи с демоном", "en": "Couldn't change the status of {0}: no connection to the daemon"},
     "taskList.status.failed": {"ru": "Не удалось сменить статус {0}: {1}", "en": "Couldn't change the status of {0}: {1}"},
     "common.save": {"ru": "Сохранить", "en": "Save"},
+    "common.create": {"ru": "Создать", "en": "Create"},
     "taskCreate.title": {"ru": "Новая задача", "en": "New task"},
     "taskCreate.action": {"ru": "Создать задачу", "en": "Create task"},
     "taskCreate.titleRequired": {"ru": "Укажите название", "en": "Enter a title"},

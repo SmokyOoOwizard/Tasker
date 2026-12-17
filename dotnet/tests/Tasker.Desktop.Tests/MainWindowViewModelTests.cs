@@ -2093,6 +2093,12 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         public Func<Guid, string, Task>? OnDeleteTask { get; set; }
 
+        public Func<string, Guid, TaskerCreateTaskRequest, CancellationToken, Task<TaskerTaskDetails>>? OnCreateTask { get; set; }
+
+        public List<TaskerCreateTaskRequest> CreateTaskRequests { get; } = [];
+
+        public int CreateTaskCalls { get; private set; }
+
         public List<(Guid TaskId, Guid StatusId, string Version)> StatusUpdates { get; } = [];
 
         public List<(Guid TaskId, string Title, string Description, string Version)> ContentUpdates { get; } = [];
@@ -2140,6 +2146,18 @@ public sealed class MainWindowViewModelTests : IDisposable
             TaskDetailIds.Add(taskId);
             return TaskDetails?.Invoke(workspaceKey, projectId, taskId, cancellationToken) ??
                 Task.FromResult<TaskerTaskDetails?>(null);
+        }
+
+        public Task<TaskerTaskDetails> CreateTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerCreateTaskRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            CreateTaskCalls++;
+            CreateTaskRequests.Add(request);
+            var handler = OnCreateTask ?? throw new TaskerApiException("No create task handler");
+            return handler(workspaceKey, projectId, request, cancellationToken);
         }
 
         public Task<TaskerTaskDetails> UpdateTaskStatusAsync(

@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -1018,6 +1020,252 @@ public sealed class MainWindowHeadlessTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task Create_task_sheet_opens_with_hotkey_shows_dynamic_fields_and_submits_with_ctrl_enter()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-create-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var todoId = Guid.NewGuid();
+            var doneId = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var noteFieldId = Guid.NewGuid();
+            var flagFieldId = Guid.NewGuid();
+            var dueFieldId = Guid.NewGuid();
+            var priorityFieldId = Guid.NewGuid();
+            var tagsFieldId = Guid.NewGuid();
+            var priorityEnumId = Guid.NewGuid();
+            var tagEnumId = Guid.NewGuid();
+            var highId = Guid.NewGuid();
+            var lowId = Guid.NewGuid();
+            var tagAId = Guid.NewGuid();
+            var tagBId = Guid.NewGuid();
+            var createdId = Guid.NewGuid();
+            var statuses = new[]
+            {
+                new TaskerStatusSummary(todoId, "Todo", "#2684FF", "dashed"),
+                new TaskerStatusSummary(doneId, "Done", "#36B37E", "done"),
+            };
+            var taskList = new TaskerTaskListData(
+                statuses,
+                [new TaskerStatusSetSummary(statusSetId, "Default", [todoId, doneId])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                []);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "build",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(0, 0, 2, 1, 1, 1, 6),
+                    []),
+                null,
+                taskList);
+            var vocabulary = new TaskerTaskVocabulary(
+                [
+                    new TaskerTaskTypeSummary(
+                        typeId,
+                        "Task",
+                        statusSetId,
+                        [noteFieldId, flagFieldId, dueFieldId, priorityFieldId, tagsFieldId],
+                        [
+                            new TaskerTaskTypeField(noteFieldId, true),
+                            new TaskerTaskTypeField(flagFieldId, false),
+                            new TaskerTaskTypeField(dueFieldId, false),
+                            new TaskerTaskTypeField(priorityFieldId, false),
+                            new TaskerTaskTypeField(tagsFieldId, false),
+                        ]),
+                ],
+                [
+                    new TaskerFieldDefinition(noteFieldId, "Note", "string", false, null),
+                    new TaskerFieldDefinition(flagFieldId, "Flag", "bool", false, null),
+                    new TaskerFieldDefinition(dueFieldId, "Due", "date", false, null),
+                    new TaskerFieldDefinition(priorityFieldId, "Priority", "enum", false, priorityEnumId),
+                    new TaskerFieldDefinition(tagsFieldId, "Tags", "enum", true, tagEnumId),
+                ],
+                [
+                    new TaskerFieldEnum(
+                        priorityEnumId,
+                        "Priority",
+                        [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")]),
+                    new TaskerFieldEnum(
+                        tagEnumId,
+                        "Tags",
+                        [new TaskerFieldEnumValue(tagAId, "A"), new TaskerFieldEnumValue(tagBId, "B")]),
+                ]);
+            var created = new TaskerTaskDetails(
+                createdId,
+                projectId,
+                "Headless created",
+                "Body",
+                typeId,
+                todoId,
+                [new TaskerSeriesNumber(seriesId, 1)],
+                new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            TaskerTaskDetails? sourceCreated = null;
+            var source = new FixedWorkspaceSource(snapshot)
+            {
+                Vocabulary = vocabulary,
+                OnCreateTask = (_, _, _) =>
+                {
+                    sourceCreated = created;
+                    return created;
+                },
+            };
+            source.Details = created;
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Tasks,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var newTaskButton = window.FindControl<Button>("NewTaskButton")!;
+            Assert.True(newTaskButton.IsVisible);
+            Assert.True(newTaskButton.IsEnabled);
+            Assert.Same(vm.OpenCreateTaskCommand, newTaskButton.Command);
+
+            window.KeyPress(Key.N, RawInputModifiers.Control, PhysicalKey.N, "n");
+            await WaitUntilAsync(() => vm.IsCreateTaskReady);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsCreateTaskOpen);
+            Assert.True(vm.IsCreateTaskReady);
+            var overlay = window.FindControl<Border>("CreateTaskOverlay")!;
+            var form = window.FindControl<Grid>("CreateTaskForm")!;
+            var titleBox = window.FindControl<TextBox>("CreateTaskTitleTextBox")!;
+            var descriptionBox = window.FindControl<TextBox>("CreateTaskDescriptionTextBox")!;
+            Assert.True(overlay.IsVisible);
+            Assert.True(form.IsVisible);
+            Assert.True(titleBox.IsVisible);
+            Assert.True(descriptionBox.IsVisible);
+            Assert.Equal(["Note *", "Flag", "Due", "Priority", "Tags"], vm.CreateTaskFields.Select(field => field.Label));
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Note *", texts);
+            Assert.Contains("Priority", texts);
+            Assert.Contains("Tags", texts);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBox>(), box => box.PlaceholderText == "yyyy-MM-dd");
+            Assert.True(window.GetVisualDescendants().OfType<CheckBox>().Count() >= 3);
+            Assert.True(window.GetVisualDescendants().OfType<ComboBox>().Count() >= 3);
+
+            titleBox.Text = "Headless task";
+            descriptionBox.Text = "Body";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Headless task", vm.CreateTaskTitle);
+            Assert.Equal("Body", vm.CreateTaskDescription);
+
+            var noteBox = window.GetVisualDescendants().OfType<TextBox>()
+                .Single(box => box.IsVisible && box.PlaceholderText == "Value");
+            noteBox.Text = "  hello  ";
+            var flagCheck = window.GetVisualDescendants().OfType<CheckBox>()
+                .Single(box => Equals(box.Content, "Flag"));
+            flagCheck.IsChecked = true;
+            var priorityCombo = window.GetVisualDescendants().OfType<ComboBox>()
+                .Single(box => box.IsVisible && box.ItemsSource is IReadOnlyList<TaskFieldEditEnumOption>);
+            var priorityField = vm.CreateTaskFields.Single(field => field.Name == "Priority");
+            priorityCombo.SelectedItem = priorityField.EnumOptions.Single(option => option.Name == "High");
+            var tagCheck = window.GetVisualDescendants().OfType<CheckBox>()
+                .Single(box => Equals(box.Content, "A"));
+            tagCheck.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal("  hello  ", vm.CreateTaskFields.Single(field => field.Name == "Note").Value);
+            Assert.True(vm.CreateTaskFields.Single(field => field.Name == "Flag").BoolValue);
+            Assert.Equal(highId.ToString("D"), priorityField.SelectedEnumOption!.Value);
+            Assert.True(vm.CreateTaskFields.Single(field => field.Name == "Tags").EnumChoices
+                .Single(choice => choice.Name == "A").IsSelected);
+            var submitButton = window.FindControl<Button>("SubmitCreateTaskButton")!;
+            Assert.True(submitButton.IsEnabled);
+            Assert.Same(vm.SubmitCreateTaskCommand, submitButton.Command);
+            Assert.True(window.FindControl<Button>("CancelCreateTaskButton")!.IsEnabled);
+
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, "\r");
+            await WaitUntilAsync(() => !vm.IsCreateTaskOpen && vm.IsTaskCardReady);
+            Dispatcher.UIThread.RunJobs();
+
+            var request = Assert.Single(source.CreateRequests);
+            Assert.Equal("Headless task", request.Title);
+            Assert.Equal("Body", request.Description);
+            Assert.Equal(typeId, request.TypeId);
+            Assert.Equal(todoId, request.StatusId);
+            Assert.Equal([seriesId], request.SeriesIds);
+            Assert.NotNull(request.Fields);
+            var changes = request.Fields!.ToDictionary(change => change.FieldId, change => change.Values.ToArray());
+            Assert.Equal(["hello"], changes[noteFieldId]);
+            Assert.Equal(["true"], changes[flagFieldId]);
+            Assert.Equal([highId.ToString("D")], changes[priorityFieldId]);
+            Assert.Equal([tagAId.ToString("D")], changes[tagsFieldId]);
+            Assert.DoesNotContain(dueFieldId, changes.Keys);
+            Assert.False(overlay.IsVisible);
+            Assert.Equal("Headless created", vm.TaskCardTitle);
+            Assert.Equal("TSK-1", window.FindControl<TextBlock>("TaskCardReferenceText")!.Text);
+            Assert.True(newTaskButton.IsVisible);
+            Assert.Same(created, sourceCreated);
+
+            await vm.CloseTaskCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(overlay.IsVisible);
+            vm.CreateTaskTitle = "Discard me";
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
+            await WaitUntilAsync(() => !vm.IsCreateTaskOpen);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(overlay.IsVisible);
+            Assert.Equal(string.Empty, vm.CreateTaskTitle);
+            Assert.False(vm.IsTaskCardOpen);
+
+            window.Close();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 100 && !condition(); attempt++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(condition());
+    }
+
     private sealed class FixedWorkspaceSource : ITaskerWorkspaceSource, ITaskerTaskDetailSource, ITaskerBoardSource
     {
         public Func<Guid, Guid, string, TaskerTaskDetails>? OnUpdateStatus { get; set; }
@@ -1048,6 +1296,10 @@ public sealed class MainWindowHeadlessTests
 
         public Func<Guid, string, Task>? OnDeleteTask { get; set; }
 
+        public Func<string, Guid, TaskerCreateTaskRequest, TaskerTaskDetails>? OnCreateTask { get; set; }
+
+        public List<TaskerCreateTaskRequest> CreateRequests { get; } = [];
+
         public FixedWorkspaceSource(TaskerWorkspaceSnapshot snapshot, TaskerTaskDetails? details = null)
         {
             Snapshot = snapshot;
@@ -1069,6 +1321,17 @@ public sealed class MainWindowHeadlessTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(Details);
+        }
+
+        public Task<TaskerTaskDetails> CreateTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerCreateTaskRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            CreateRequests.Add(request);
+            var handler = OnCreateTask ?? throw new TaskerApiException("No create task handler");
+            return Task.FromResult(handler(workspaceKey, projectId, request));
         }
 
         public Task<TaskerBoardData?> GetBoardAsync(

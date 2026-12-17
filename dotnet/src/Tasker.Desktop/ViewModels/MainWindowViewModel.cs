@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -98,6 +99,26 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _isTaskFieldSaving;
     private bool _isConfirmingTaskDelete;
     private bool _isTaskDeleting;
+    private bool _isCreateTaskOpen;
+    private bool _isCreateTaskLoading;
+    private string _createTaskLoadError = string.Empty;
+    private bool _isCreateTaskSubmitting;
+    private string _createTaskError = string.Empty;
+    private bool _createTaskAttempted;
+    private TaskerTaskVocabulary _createTaskVocabulary = TaskerTaskVocabulary.Empty;
+    private IReadOnlyList<TaskCreateTypeOption> _createTaskTypes = [];
+    private IReadOnlyList<TaskCreateStatusOption> _createTaskStatuses = [];
+    private TaskCreateTypeOption? _selectedCreateTaskType;
+    private TaskCreateStatusOption? _selectedCreateTaskStatus;
+    private IReadOnlyList<TaskCreateFieldItem> _createTaskFields = [];
+    private IReadOnlyList<TaskCreateSeriesItem> _createTaskSeriesOptions = [];
+    private string _createTaskTitle = string.Empty;
+    private string _createTaskDescription = string.Empty;
+    private Guid? _createTaskTypeId;
+    private Guid? _createTaskStatusId;
+    private CancellationTokenSource? _createTaskCts;
+    private string? _createTaskWorkspaceKey;
+    private Guid? _createTaskProjectId;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -271,6 +292,51 @@ public partial class MainWindowViewModel : ObservableObject
         nameof(BoardErrorText),
         nameof(IsBoardScreenVisible),
         nameof(HasBoards),
+    ];
+
+    private static readonly string[] CreateTaskPropertyNames =
+    [
+        nameof(IsCreateTaskOpen),
+        nameof(IsCreateTaskLoading),
+        nameof(IsCreateTaskReady),
+        nameof(IsCreateTaskLoadError),
+        nameof(CreateTaskLoadError),
+        nameof(CreateTaskLoadingText),
+        nameof(CreateTaskRetryLabel),
+        nameof(CreateTaskHeaderTitle),
+        nameof(CreateTaskActionLabel),
+        nameof(CreateTaskSubmitLabel),
+        nameof(CreateTaskCancelLabel),
+        nameof(CreateTaskSubmitShortcut),
+        nameof(CreateTaskShortcut),
+        nameof(CreateTaskTooltip),
+        nameof(CreateTaskTitlePlaceholder),
+        nameof(CreateTaskDescriptionPlaceholder),
+        nameof(CreateTaskStatusLabel),
+        nameof(CreateTaskTypeLabel),
+        nameof(CreateTaskSeriesTitle),
+        nameof(CreateTaskFieldsTitle),
+        nameof(CreateTaskNoSeriesText),
+        nameof(CreateTaskTypes),
+        nameof(SelectedCreateTaskType),
+        nameof(CreateTaskStatuses),
+        nameof(SelectedCreateTaskStatus),
+        nameof(CreateTaskFields),
+        nameof(HasCreateTaskFields),
+        nameof(CreateTaskSeriesOptions),
+        nameof(HasCreateTaskSeriesOptions),
+        nameof(ShowCreateTaskNoSeries),
+        nameof(CreateTaskTitle),
+        nameof(CreateTaskDescription),
+        nameof(CreateTaskTypeId),
+        nameof(CreateTaskStatusId),
+        nameof(IsCreateTaskSubmitting),
+        nameof(CanSubmitCreateTask),
+        nameof(CanEditCreateTask),
+        nameof(CanCloseCreateTask),
+        nameof(CanOpenCreateTask),
+        nameof(CreateTaskMessage),
+        nameof(HasCreateTaskMessage),
     ];
 
     private enum BoardPhase
@@ -882,6 +948,141 @@ public partial class MainWindowViewModel : ObservableObject
     private bool IsTaskCardMutating =>
         _isTaskStatusUpdating || _isTaskContentSaving || _isTaskFieldSaving || _isTaskTypeUpdating || _isTaskDeleting;
 
+    public bool IsCreateTaskOpen => _isCreateTaskOpen;
+
+    public bool IsCreateTaskLoading => _isCreateTaskOpen && _isCreateTaskLoading;
+
+    public bool IsCreateTaskLoadError =>
+        _isCreateTaskOpen && !_isCreateTaskLoading && _createTaskLoadError.Length > 0;
+
+    public bool IsCreateTaskReady =>
+        _isCreateTaskOpen && !_isCreateTaskLoading && _createTaskLoadError.Length == 0 &&
+        _createTaskTypes.Count > 0;
+
+    public string CreateTaskLoadError => _createTaskLoadError;
+
+    public string CreateTaskLoadingText => T(L10nKeys.TaskListLoading);
+
+    public string CreateTaskRetryLabel => T(L10nKeys.TaskListRetry);
+
+    public string CreateTaskHeaderTitle => T(L10nKeys.TaskCreateTitle);
+
+    public string CreateTaskActionLabel => T(L10nKeys.TaskCreateAction);
+
+    public string CreateTaskSubmitLabel => T(L10nKeys.CommonCreate);
+
+    public string CreateTaskCancelLabel => T(L10nKeys.CommonCancel);
+
+    public string CreateTaskSubmitShortcut => OperatingSystem.IsMacOS() ? "⌘↵" : "Ctrl+Enter";
+
+    public string CreateTaskShortcut => OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N";
+
+    public string CreateTaskTooltip => $"{CreateTaskActionLabel} ({CreateTaskShortcut})";
+
+    public string CreateTaskTitlePlaceholder => T(L10nKeys.TaskDetailTitlePlaceholder);
+
+    public string CreateTaskDescriptionPlaceholder => T(L10nKeys.TaskDetailDescriptionPlaceholder);
+
+    public string CreateTaskStatusLabel => T(L10nKeys.TaskDetailStatus);
+
+    public string CreateTaskTypeLabel => T(L10nKeys.TaskDetailType);
+
+    public string CreateTaskSeriesTitle => T(L10nKeys.TaskDetailSeries);
+
+    public string CreateTaskFieldsTitle => T(L10nKeys.TaskListColumnFields);
+
+    public string CreateTaskNoSeriesText => T(L10nKeys.TaskCreateNoSeries);
+
+    public IReadOnlyList<TaskCreateTypeOption> CreateTaskTypes => _createTaskTypes;
+
+    public TaskCreateTypeOption? SelectedCreateTaskType
+    {
+        get => _selectedCreateTaskType;
+        set
+        {
+            if (value is null || _selectedCreateTaskType == value)
+            {
+                return;
+            }
+
+            _selectedCreateTaskType = value;
+            OnPropertyChanged();
+            if (_createTaskTypeId != value.Id)
+            {
+                ApplyCreateTaskType(value.Id, preserveStatus: true);
+            }
+        }
+    }
+
+    public IReadOnlyList<TaskCreateStatusOption> CreateTaskStatuses => _createTaskStatuses;
+
+    public TaskCreateStatusOption? SelectedCreateTaskStatus
+    {
+        get => _selectedCreateTaskStatus;
+        set
+        {
+            if (value is null || _selectedCreateTaskStatus == value)
+            {
+                return;
+            }
+
+            _selectedCreateTaskStatus = value;
+            _createTaskStatusId = value.Id;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CreateTaskStatusId));
+        }
+    }
+
+    public IReadOnlyList<TaskCreateFieldItem> CreateTaskFields => _createTaskFields;
+
+    public bool HasCreateTaskFields => _createTaskFields.Count > 0;
+
+    public IReadOnlyList<TaskCreateSeriesItem> CreateTaskSeriesOptions => _createTaskSeriesOptions;
+
+    public bool HasCreateTaskSeriesOptions => _createTaskSeriesOptions.Count > 0;
+
+    public bool ShowCreateTaskNoSeries => !HasCreateTaskSeriesOptions;
+
+    public string CreateTaskTitle
+    {
+        get => _createTaskTitle;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (!SetProperty(ref _createTaskTitle, text))
+            {
+                return;
+            }
+
+            NotifyCreateTaskMessageChanged();
+        }
+    }
+
+    public string CreateTaskDescription
+    {
+        get => _createTaskDescription;
+        set => SetProperty(ref _createTaskDescription, value ?? string.Empty);
+    }
+
+    public Guid? CreateTaskTypeId => _createTaskTypeId;
+
+    public Guid? CreateTaskStatusId => _createTaskStatusId;
+
+    public bool IsCreateTaskSubmitting => _isCreateTaskSubmitting;
+
+    public bool CanSubmitCreateTask => IsCreateTaskReady && !_isCreateTaskSubmitting;
+
+    public bool CanEditCreateTask => IsCreateTaskReady && !_isCreateTaskSubmitting;
+
+    public bool CanCloseCreateTask => _isCreateTaskOpen && !_isCreateTaskSubmitting;
+
+    public bool CanOpenCreateTask =>
+        !_isCreateTaskOpen && _snapshot?.SelectedProject is not null && _taskDetailSource is not null;
+
+    public string CreateTaskMessage => ComputeCreateTaskMessage();
+
+    public bool HasCreateTaskMessage => CreateTaskMessage.Length > 0;
+
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
     public string LogoLetter
@@ -1084,6 +1285,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         CancelTaskCardRequest();
         CancelBoardRequest();
+        CancelCreateTaskRequest();
+        UnsubscribeCreateTaskFields();
         var cts = _pollCts;
         var poll = _pollTask;
         _pollCts = null;
@@ -1143,6 +1346,141 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasWorkspace));
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(WorkspaceTabTitle));
+    }
+
+    [RelayCommand]
+    private async Task OpenCreateTaskAsync()
+    {
+        if (!CanOpenCreateTask || _snapshot is not { } snapshot ||
+            snapshot.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject is not { } project ||
+            _taskDetailSource is not { } source)
+        {
+            return;
+        }
+
+        SelectedSection = AppSection.Tasks;
+        CancelCreateTaskRequest();
+        UnsubscribeCreateTaskFields();
+        var cts = new CancellationTokenSource();
+        _createTaskCts = cts;
+        _createTaskWorkspaceKey = workspaceKey;
+        _createTaskProjectId = project.Id;
+        _isCreateTaskOpen = true;
+        _isCreateTaskLoading = true;
+        _isCreateTaskSubmitting = false;
+        _createTaskLoadError = string.Empty;
+        ResetCreateTaskDraft();
+        NotifyCreateTaskChanged();
+        await LoadCreateTaskVocabularyAsync(workspaceKey, project.Id, source, cts);
+    }
+
+    [RelayCommand]
+    private void CloseCreateTask()
+    {
+        if (!_isCreateTaskOpen || _isCreateTaskSubmitting)
+        {
+            return;
+        }
+
+        CloseCreateTaskInternal();
+    }
+
+    [RelayCommand]
+    private async Task RetryCreateTaskLoadAsync()
+    {
+        if (!_isCreateTaskOpen || _isCreateTaskLoading || _isCreateTaskSubmitting ||
+            _snapshot is not { } snapshot ||
+            snapshot.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject is not { } project ||
+            _taskDetailSource is not { } source ||
+            (_createTaskProjectId is Guid createProjectId && createProjectId != project.Id) ||
+            (_createTaskWorkspaceKey is { } createWorkspaceKey &&
+             !string.Equals(createWorkspaceKey, workspaceKey, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        CancelCreateTaskRequest();
+        UnsubscribeCreateTaskFields();
+        var cts = new CancellationTokenSource();
+        _createTaskCts = cts;
+        _createTaskWorkspaceKey = workspaceKey;
+        _createTaskProjectId = project.Id;
+        _createTaskLoadError = string.Empty;
+        _createTaskError = string.Empty;
+        _isCreateTaskLoading = true;
+        ResetCreateTaskDraft();
+        NotifyCreateTaskChanged();
+        await LoadCreateTaskVocabularyAsync(workspaceKey, project.Id, source, cts);
+    }
+
+    [RelayCommand]
+    private async Task SubmitCreateTaskAsync()
+    {
+        if (!IsCreateTaskReady || _isCreateTaskSubmitting || _createTaskTypeId is not Guid typeId)
+        {
+            return;
+        }
+
+        _createTaskAttempted = true;
+        _createTaskError = string.Empty;
+        if (!TryBuildCreateTaskRequest(typeId, out var request))
+        {
+            NotifyCreateTaskChanged();
+            return;
+        }
+
+        if (_snapshot is not { } snapshot ||
+            snapshot.WorkspaceKey is not { } workspaceKey ||
+            snapshot.SelectedProject is not { } project ||
+            _taskDetailSource is not { } source)
+        {
+            return;
+        }
+
+        CancelCreateTaskRequest();
+        var cts = new CancellationTokenSource();
+        _createTaskCts = cts;
+        _isCreateTaskSubmitting = true;
+        NotifyCreateTaskChanged();
+        try
+        {
+            var created = await source.CreateTaskAsync(workspaceKey, project.Id, request, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            CloseCreateTaskInternal();
+            await RefreshNowAsync(refreshBoard: true);
+            _taskCardOriginSection = AppSection.Tasks;
+            _taskHistory.Clear();
+            await LoadTaskCardAsync(created.Id);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            _createTaskError = string.Format(T(L10nKeys.TaskCreateFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_createTaskCts, cts))
+            {
+                _isCreateTaskSubmitting = false;
+                _createTaskCts = null;
+                cts.Dispose();
+                NotifyCreateTaskChanged();
+            }
+        }
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -2263,6 +2601,15 @@ public partial class MainWindowViewModel : ObservableObject
             CloseTaskInternal();
         }
 
+        if (_isCreateTaskOpen &&
+            (snapshot.State != TaskerDaemonState.Running ||
+             snapshot.WorkspaceKey is null ||
+             snapshot.SelectedProject?.Id != _createTaskProjectId ||
+             !string.Equals(snapshot.WorkspaceKey, _createTaskWorkspaceKey, StringComparison.Ordinal)))
+        {
+            CloseCreateTaskInternal();
+        }
+
         var boardSnapshotValid = snapshot.State == TaskerDaemonState.Running &&
             snapshot.WorkspaceKey is not null &&
             snapshot.SelectedProject is not null &&
@@ -2371,6 +2718,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         NotifyBoardChanged();
+        NotifyCreateTaskChanged();
     }
 
     private bool CanRefreshBoard =>
@@ -3391,7 +3739,9 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private TaskerStatusSummary[] StatusesForType(Guid typeId)
+    private TaskerStatusSummary[] StatusesForType(Guid typeId) => StatusesForType(typeId, _taskVocabulary);
+
+    private TaskerStatusSummary[] StatusesForType(Guid typeId, TaskerTaskVocabulary? vocabulary)
     {
         var data = _snapshot?.TaskList;
         if (data is null)
@@ -3400,7 +3750,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         var ordered = OrderStatuses(data);
-        var type = _taskVocabulary?.TaskTypes.FirstOrDefault(item => item.Id == typeId);
+        var type = vocabulary?.TaskTypes.FirstOrDefault(item => item.Id == typeId);
         if (type is null)
         {
             return ordered;
@@ -3812,6 +4162,481 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    private async Task LoadCreateTaskVocabularyAsync(
+        string workspaceKey,
+        Guid projectId,
+        ITaskerTaskDetailSource source,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            var vocabulary = await source.GetTaskVocabularyAsync(workspaceKey, projectId, cts.Token);
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            if (vocabulary is null || vocabulary.TaskTypes.Count == 0)
+            {
+                _createTaskVocabulary = TaskerTaskVocabulary.Empty;
+                _createTaskLoadError = string.Format(
+                    T(L10nKeys.TaskDetailLoadFailed),
+                    "No task types in the project");
+            }
+            else
+            {
+                _createTaskVocabulary = vocabulary;
+                PrepareCreateTaskDefaults();
+                _createTaskLoadError = string.Empty;
+            }
+
+            _isCreateTaskLoading = false;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception exception)
+        {
+            if (cts.IsCancellationRequested || !ReferenceEquals(_createTaskCts, cts) || !_isCreateTaskOpen)
+            {
+                return;
+            }
+
+            _isCreateTaskLoading = false;
+            _createTaskLoadError = string.Format(T(L10nKeys.TaskDetailLoadFailed), exception.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_createTaskCts, cts))
+            {
+                _createTaskCts = null;
+                cts.Dispose();
+                NotifyCreateTaskChanged();
+            }
+        }
+    }
+
+    private void PrepareCreateTaskDefaults()
+    {
+        _createTaskTypes = _createTaskVocabulary.TaskTypes
+            .Select(type => new TaskCreateTypeOption(type.Id, type.Name))
+            .ToArray();
+        _createTaskSeriesOptions = (_snapshot?.TaskList?.Series ?? [])
+            .Select((series, index) => new TaskCreateSeriesItem
+            {
+                Id = series.Id,
+                Name = string.IsNullOrWhiteSpace(series.Prefix) ? series.Name : series.Prefix,
+                IsSelected = index == 0,
+            })
+            .ToArray();
+        if (_createTaskTypes.Count > 0)
+        {
+            ApplyCreateTaskType(_createTaskTypes[0].Id, preserveStatus: false);
+        }
+    }
+
+    private void ApplyCreateTaskType(Guid typeId, bool preserveStatus)
+    {
+        UnsubscribeCreateTaskFields();
+        var type = _createTaskVocabulary.TaskTypes.FirstOrDefault(candidate => candidate.Id == typeId);
+        _createTaskTypeId = type?.Id;
+        _selectedCreateTaskType = _createTaskTypes.FirstOrDefault(option => option.Id == typeId);
+
+        var previousStatusId = _createTaskStatusId;
+        var statuses = type is null ? [] : StatusesForType(typeId, _createTaskVocabulary);
+        _createTaskStatuses = statuses
+            .Select((status, index) => new TaskCreateStatusOption(
+                status.Id,
+                status.Name,
+                status.Color,
+                ResolveStatusGlyph(status, index, statuses.Length)))
+            .ToArray();
+        _selectedCreateTaskStatus = (preserveStatus
+                ? _createTaskStatuses.FirstOrDefault(status => status.Id == previousStatusId)
+                : null) ??
+            _createTaskStatuses.FirstOrDefault();
+        _createTaskStatusId = _selectedCreateTaskStatus?.Id;
+        _createTaskFields = type is null ? [] : BuildCreateTaskFields(type, _createTaskVocabulary);
+        foreach (var field in _createTaskFields)
+        {
+            field.PropertyChanged += OnCreateTaskFieldPropertyChanged;
+        }
+
+        _createTaskError = string.Empty;
+        NotifyCreateTaskChanged();
+    }
+
+    private IReadOnlyList<TaskCreateFieldItem> BuildCreateTaskFields(
+        TaskerTaskTypeSummary type,
+        TaskerTaskVocabulary vocabulary)
+    {
+        var definitions = new Dictionary<Guid, TaskerFieldDefinition>();
+        foreach (var definition in vocabulary.Fields)
+        {
+            definitions[definition.Id] = definition;
+        }
+
+        var fields = new List<TaskCreateFieldItem>();
+        foreach (var fieldId in type.FieldIds)
+        {
+            if (!definitions.TryGetValue(fieldId, out var definition))
+            {
+                continue;
+            }
+
+            var required = type.IsFieldRequired(fieldId);
+            var enumOptions = Array.Empty<TaskFieldEditEnumOption>();
+            var enumChoices = Array.Empty<TaskFieldEnumChoice>();
+            TaskFieldEditEnumOption? selectedEnumOption = null;
+            if (definition.Type == "enum")
+            {
+                var enumDefinition = vocabulary.Enums.FirstOrDefault(item => item.Id == definition.EnumId);
+                if (definition.Multiple)
+                {
+                    enumChoices = enumDefinition?.Values
+                        .Select(value => new TaskFieldEnumChoice(value.Id.ToString("D"), value.Name, false))
+                        .ToArray() ?? [];
+                }
+                else
+                {
+                    var options = new List<TaskFieldEditEnumOption>
+                    {
+                        new(string.Empty, T(L10nKeys.TaskDetailClear)),
+                    };
+                    if (enumDefinition is not null)
+                    {
+                        options.AddRange(enumDefinition.Values.Select(value =>
+                            new TaskFieldEditEnumOption(value.Id.ToString("D"), value.Name)));
+                    }
+
+                    enumOptions = options.ToArray();
+                    selectedEnumOption = enumOptions[0];
+                }
+            }
+
+            fields.Add(new TaskCreateFieldItem
+            {
+                FieldId = definition.Id,
+                Name = definition.Name,
+                Label = required ? definition.Name + " *" : definition.Name,
+                Type = definition.Type,
+                Multiple = definition.Multiple,
+                Required = required,
+                EnumId = definition.EnumId,
+                TypeLabel = FieldTypeLabel(definition.Type, definition.Multiple),
+                Placeholder = definition.Type == "date" ? "yyyy-MM-dd" : T(L10nKeys.TaskDetailValue),
+                EnumOptions = enumOptions,
+                EnumChoices = enumChoices,
+                SelectedEnumOption = selectedEnumOption,
+            });
+        }
+
+        return fields;
+    }
+
+    private string FieldTypeLabel(string type, bool multiple)
+    {
+        var key = type switch
+        {
+            "string" => L10nKeys.TaskDetailTypeString,
+            "int" => L10nKeys.TaskDetailTypeInt,
+            "float" => L10nKeys.TaskDetailTypeFloat,
+            "bool" => L10nKeys.TaskDetailTypeBool,
+            "date" => L10nKeys.TaskDetailTypeDate,
+            "enum" => L10nKeys.TaskDetailTypeEnum,
+            _ => string.Empty,
+        };
+        var label = key.Length == 0 ? type : T(key);
+        return multiple ? $"{label} · {T(L10nKeys.TaskDetailMultiple)}" : label;
+    }
+
+    private string ComputeCreateTaskMessage()
+    {
+        var problem = ComputeCreateTaskProblem();
+        return problem.Length > 0 ? problem : _createTaskError;
+    }
+
+    private string ComputeCreateTaskProblem()
+    {
+        if (!_createTaskAttempted)
+        {
+            return string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(_createTaskTitle))
+        {
+            return T(L10nKeys.TaskCreateTitleRequired);
+        }
+
+        var missing = new List<string>();
+        var invalid = new List<string>();
+        foreach (var field in _createTaskFields)
+        {
+            if (IsCreateTaskFieldEmpty(field))
+            {
+                if (field.Required)
+                {
+                    missing.Add(field.Name);
+                }
+
+                continue;
+            }
+
+            if (!TryBuildCreateTaskFieldValues(field, out _, out var validation))
+            {
+                invalid.Add($"{field.Name}: {validation}");
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            return string.Format(T(L10nKeys.TaskCreateMissingFields), string.Join(", ", missing));
+        }
+
+        if (invalid.Count > 0)
+        {
+            return invalid[0];
+        }
+
+        return _createTaskTypeId is null ? T(L10nKeys.TaskDetailInvalid) : string.Empty;
+    }
+
+    private static bool IsCreateTaskFieldEmpty(TaskCreateFieldItem field)
+    {
+        if (field.IsBool)
+        {
+            return !field.BoolTouched;
+        }
+
+        if (field.IsSingleEnum)
+        {
+            return string.IsNullOrEmpty(field.SelectedEnumOption?.Value);
+        }
+
+        if (field.IsMultipleEnum)
+        {
+            return !field.EnumChoices.Any(choice => choice.IsSelected);
+        }
+
+        return string.IsNullOrWhiteSpace(field.Value);
+    }
+
+    private bool TryBuildCreateTaskFieldValues(
+        TaskCreateFieldItem field,
+        out IReadOnlyList<string> values,
+        out string validation)
+    {
+        validation = string.Empty;
+        if (field.IsBool)
+        {
+            values = field.BoolTouched ? [field.BoolValue ? "true" : "false"] : [];
+            if (field.Required && values.Count == 0)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                return false;
+            }
+
+            return true;
+        }
+
+        if (field.IsSingleEnum)
+        {
+            var selected = field.SelectedEnumOption?.Value ?? string.Empty;
+            values = selected.Length == 0 ? [] : [selected];
+            if (field.Required && values.Count == 0)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                return false;
+            }
+
+            return true;
+        }
+
+        if (field.IsMultipleEnum)
+        {
+            values = field.EnumChoices
+                .Where(choice => choice.IsSelected)
+                .Select(choice => choice.Value)
+                .ToArray();
+            if (field.Required && values.Count == 0)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                return false;
+            }
+
+            return true;
+        }
+
+        var raw = field.Value ?? string.Empty;
+        if (field.Multiple)
+        {
+            var result = new List<string>();
+            foreach (var line in raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            {
+                var text = line.Trim();
+                if (text.Length == 0)
+                {
+                    continue;
+                }
+
+                if (!TryNormalizeFieldValue(field.Type, text, out var normalized))
+                {
+                    validation = T(L10nKeys.TaskDetailInvalid);
+                    values = [];
+                    return false;
+                }
+
+                result.Add(normalized);
+            }
+
+            if (field.Required && result.Count == 0)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                values = [];
+                return false;
+            }
+
+            values = result.ToArray();
+            return true;
+        }
+
+        var single = raw.Trim();
+        if (single.Length == 0)
+        {
+            values = [];
+            if (field.Required)
+            {
+                validation = T(L10nKeys.TaskDetailRequired);
+                return false;
+            }
+
+            return true;
+        }
+
+        if (!TryNormalizeFieldValue(field.Type, single, out var value))
+        {
+            validation = T(L10nKeys.TaskDetailInvalid);
+            values = [];
+            return false;
+        }
+
+        values = [value];
+        return true;
+    }
+
+    private bool TryBuildCreateTaskRequest(Guid typeId, out TaskerCreateTaskRequest request)
+    {
+        request = null!;
+        if (ComputeCreateTaskProblem().Length > 0)
+        {
+            return false;
+        }
+
+        var changes = new List<TaskerTaskFieldChange>();
+        foreach (var field in _createTaskFields)
+        {
+            if (IsCreateTaskFieldEmpty(field))
+            {
+                continue;
+            }
+
+            if (!TryBuildCreateTaskFieldValues(field, out var values, out _))
+            {
+                return false;
+            }
+
+            changes.Add(new TaskerTaskFieldChange(field.FieldId, values));
+        }
+
+        var seriesIds = _createTaskSeriesOptions
+            .Where(series => series.IsSelected)
+            .Select(series => series.Id)
+            .ToArray();
+        request = new TaskerCreateTaskRequest(
+            _createTaskTitle.Trim(),
+            string.IsNullOrEmpty(_createTaskDescription) ? null : _createTaskDescription,
+            typeId,
+            _createTaskStatusId,
+            seriesIds.Length > 0 ? seriesIds : null,
+            changes.Count > 0 ? changes : null);
+        return true;
+    }
+
+    private void OnCreateTaskFieldPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        NotifyCreateTaskMessageChanged();
+    }
+
+    private void NotifyCreateTaskMessageChanged()
+    {
+        OnPropertyChanged(nameof(CreateTaskMessage));
+        OnPropertyChanged(nameof(HasCreateTaskMessage));
+    }
+
+    private void UnsubscribeCreateTaskFields()
+    {
+        foreach (var field in _createTaskFields)
+        {
+            field.PropertyChanged -= OnCreateTaskFieldPropertyChanged;
+        }
+    }
+
+    private void ResetCreateTaskDraft()
+    {
+        UnsubscribeCreateTaskFields();
+        _createTaskTitle = string.Empty;
+        _createTaskDescription = string.Empty;
+        _createTaskError = string.Empty;
+        _createTaskAttempted = false;
+        _createTaskVocabulary = TaskerTaskVocabulary.Empty;
+        _createTaskTypes = [];
+        _createTaskStatuses = [];
+        _selectedCreateTaskType = null;
+        _selectedCreateTaskStatus = null;
+        _createTaskFields = [];
+        _createTaskSeriesOptions = [];
+        _createTaskTypeId = null;
+        _createTaskStatusId = null;
+    }
+
+    private void CancelCreateTaskRequest()
+    {
+        var cts = _createTaskCts;
+        _createTaskCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void CloseCreateTaskInternal()
+    {
+        CancelCreateTaskRequest();
+        UnsubscribeCreateTaskFields();
+        var wasOpen = _isCreateTaskOpen;
+        _isCreateTaskOpen = false;
+        _isCreateTaskLoading = false;
+        _isCreateTaskSubmitting = false;
+        _createTaskWorkspaceKey = null;
+        _createTaskProjectId = null;
+        _createTaskLoadError = string.Empty;
+        ResetCreateTaskDraft();
+        if (wasOpen)
+        {
+            NotifyCreateTaskChanged();
+        }
+    }
+
+    private void NotifyCreateTaskChanged()
+    {
+        foreach (var propertyName in CreateTaskPropertyNames)
+        {
+            OnPropertyChanged(propertyName);
+        }
+    }
+
     private static bool FieldValuesEqual(TaskerTaskFieldView field, IReadOnlyList<string> values)
     {
         if (field.Values.Length != values.Count)
@@ -4087,6 +4912,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         NotifyBoardChanged();
+        NotifyCreateTaskChanged();
         NotifyTaskCardChanged();
     }
 }

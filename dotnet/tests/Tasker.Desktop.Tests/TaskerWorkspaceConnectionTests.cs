@@ -423,6 +423,53 @@ public sealed class TaskerWorkspaceConnectionTests
         Assert.Equal(409, exception.StatusCode);
     }
 
+    [Fact]
+    public async Task Create_task_delegates_and_invalidates_task_list_cache()
+    {
+        var info = new TaskerDaemonInfo(10, 5719, "token");
+        var projectId = TaskerProjectId;
+        var typeId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var details = new TaskerTaskDetails(
+            taskId,
+            projectId,
+            "Created task",
+            null,
+            typeId,
+            Guid.NewGuid(),
+            [],
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            "v1",
+            [],
+            []);
+        TaskerCreateTaskRequest? captured = null;
+        var fake = new FakeDaemonClient
+        {
+            Status = () => Status(info, new TaskerDaemonWorkspace(@"D:\work\TaskerNew", "open", "TaskerNew")),
+            Projects = _ => [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            Project = (_, _) => Details(projectId, "Tasker", 1),
+            TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
+            CreateTask = (_, _, request) =>
+            {
+                captured = request;
+                return details;
+            },
+        };
+        await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
+        await connection.RefreshAsync(null, null);
+        Assert.Equal(1, fake.TaskListCalls);
+
+        var request = new TaskerCreateTaskRequest("Created task", null, typeId);
+        var created = await connection.CreateTaskAsync("TaskerNew", projectId, request);
+        await connection.RefreshAsync(null, null);
+
+        Assert.Same(details, created);
+        Assert.Same(request, captured);
+        Assert.Equal(1, fake.CreateTaskCalls);
+        Assert.Equal(2, fake.TaskListCalls);
+    }
+
     private static TaskerDaemonStatus Status(TaskerDaemonInfo info, params TaskerDaemonWorkspace[] workspaces)
     {
         return new TaskerDaemonStatus(info.Pid, info.Port, "0.1.0", "e3d50752", workspaces);
@@ -452,6 +499,9 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, Guid, TaskerTaskDetails?> TaskDetails { get; init; } = (_, _, _) => null;
 
         public Func<string, Guid, Guid, TaskerBoardData?> Board { get; init; } = (_, _, _) => null;
+
+        public Func<string, Guid, TaskerCreateTaskRequest, TaskerTaskDetails> CreateTask { get; init; } =
+            (_, _, _) => throw new TaskerApiException("No create task handler");
 
         public Func<string, Guid, Guid, Guid, string, TaskerTaskDetails> UpdateStatus { get; init; } =
             (_, _, _, _, _) => throw new TaskerApiException("No update handler");
@@ -495,6 +545,8 @@ public sealed class TaskerWorkspaceConnectionTests
         public List<(Guid ProjectId, Guid TaskId, Guid TypeId, Guid? StatusId, string Version)> TypeUpdates { get; } = [];
 
         public List<(Guid ProjectId, Guid TaskId, string Version)> TaskDeletes { get; } = [];
+
+        public int CreateTaskCalls { get; private set; }
 
         public int ProjectsCalls { get; private set; }
 
@@ -556,6 +608,16 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(Board(workspaceKey, projectId, boardId));
+        }
+
+        public Task<TaskerTaskDetails> CreateTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerCreateTaskRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            CreateTaskCalls++;
+            return Task.FromResult(CreateTask(workspaceKey, projectId, request));
         }
 
         public Task<TaskerTaskDetails> UpdateTaskStatusAsync(

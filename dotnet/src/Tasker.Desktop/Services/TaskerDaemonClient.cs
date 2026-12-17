@@ -246,7 +246,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
               project(id: $projectId) {
                 taskTypes(offset: $typesOffset, limit: $limit, descriptionLength: 0) {
                   totalCount
-                  data { id name statusSetId fields { fieldId } }
+                  data { id name statusSetId fields { fieldId required } }
                 }
                 fields(offset: $fieldsOffset, limit: $limit) {
                   totalCount
@@ -283,7 +283,8 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 type.Id,
                 type.Name,
                 type.StatusSetId,
-                type.Fields.Select(field => field.FieldId).ToArray())));
+                type.Fields.Select(field => field.FieldId).ToArray(),
+                type.Fields.Select(field => new TaskerTaskTypeField(field.FieldId, field.Required)).ToArray())));
             fields.AddRange(project.Fields.Data.Select(field => new TaskerFieldDefinition(
                 field.Id,
                 field.Name,
@@ -320,6 +321,53 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         if (task is null)
         {
             return null;
+        }
+
+        return MapTaskDetails(task);
+    }
+
+    public async Task<TaskerTaskDetails> CreateTaskAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerCreateTaskRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var fields = request.Fields is { Count: > 0 }
+            ? new TaskFieldChangesRequest(request.Fields.Select(change => new TaskFieldValueRequest(
+                change.FieldId,
+                change.Values.ToArray())).ToArray())
+            : null;
+        var payload = new CreateTaskRequestPayload(
+            request.Title,
+            string.IsNullOrEmpty(request.Description) ? null : request.Description,
+            request.TypeId,
+            request.StatusId,
+            request.SeriesIds is { Count: > 0 } ? request.SeriesIds.ToArray() : null,
+            fields);
+        var path = $"w/{Uri.EscapeDataString(workspaceKey)}/api/projects/{projectId}/tasks";
+        var requestJson = JsonSerializer.Serialize(payload, JsonOptions);
+        using var content = new StringContent(requestJson, Encoding.UTF8);
+        content.Headers.ContentType = JsonMediaType;
+        using var response = await _http.PostAsync(path, content, cancellationToken).ConfigureAwait(false);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw CreateApiException(response.StatusCode, text);
+        }
+
+        TaskDetailsPayload? task;
+        try
+        {
+            task = JsonSerializer.Deserialize<TaskDetailsPayload>(text, JsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskerApiException("Task creation returned invalid JSON: " + exception.Message);
+        }
+
+        if (task is null)
+        {
+            throw new TaskerApiException("Task creation returned no task");
         }
 
         return MapTaskDetails(task);
@@ -1181,6 +1229,14 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
 
     private sealed record UpdateTaskRequest(Guid StatusId, string Version);
 
+    private sealed record CreateTaskRequestPayload(
+        string Title,
+        string? Description,
+        Guid TypeId,
+        Guid? StatusId,
+        Guid[]? SeriesIds,
+        TaskFieldChangesRequest? Fields);
+
     private sealed record UpdateTaskContentRequest(string Title, string Description, string Version);
 
     private sealed record TaskFieldChangesRequest(TaskFieldValueRequest[] Values);
@@ -1206,7 +1262,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid StatusSetId,
         TaskTypeFieldPayload[] Fields);
 
-    private sealed record TaskTypeFieldPayload(Guid FieldId);
+    private sealed record TaskTypeFieldPayload(Guid FieldId, bool Required);
 
     private sealed record FieldDefinitionPagePayload(int TotalCount, FieldDefinitionPayload[] Data);
 

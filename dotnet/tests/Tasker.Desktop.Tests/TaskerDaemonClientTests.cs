@@ -820,6 +820,7 @@ public sealed class TaskerDaemonClientTests
             var query = document.RootElement.GetProperty("query").GetString();
             Assert.Contains("query TaskVocabulary", query);
             Assert.Contains("taskTypes(offset: $typesOffset, limit: $limit, descriptionLength: 0)", query);
+            Assert.Contains("fields { fieldId required }", query);
             var variables = document.RootElement.GetProperty("variables");
             Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
             Assert.Equal(0, variables.GetProperty("typesOffset").GetInt32());
@@ -829,7 +830,7 @@ public sealed class TaskerDaemonClientTests
             return JsonResponse(
                 """
                 {"data":{"project":{
-                  "taskTypes":{"totalCount":1,"data":[{"id":"22222222-2222-2222-2222-222222222222","name":"Bug","statusSetId":"33333333-3333-3333-3333-333333333333","fields":[{"fieldId":"55555555-5555-5555-5555-555555555555"}]}]},
+                  "taskTypes":{"totalCount":1,"data":[{"id":"22222222-2222-2222-2222-222222222222","name":"Bug","statusSetId":"33333333-3333-3333-3333-333333333333","fields":[{"fieldId":"55555555-5555-5555-5555-555555555555","required":true}]}]},
                   "fields":{"totalCount":1,"data":[{"id":"55555555-5555-5555-5555-555555555555","name":"Priority","type":"enum","multiple":false,"enumId":"44444444-4444-4444-4444-444444444444"}]},
                   "enums":{"totalCount":1,"data":[{"id":"44444444-4444-4444-4444-444444444444","name":"Priority","values":[{"id":"66666666-6666-6666-6666-666666666666","name":"High"},{"id":"77777777-7777-7777-7777-777777777777","name":"Low"}]}]}
                 }}}
@@ -845,6 +846,8 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Bug", type.Name);
         Assert.Equal(statusSetId, type.StatusSetId);
         Assert.Equal([fieldId], type.FieldIds);
+        Assert.True(type.IsFieldRequired(fieldId));
+        Assert.Equal([new TaskerTaskTypeField(fieldId, true)], type.Fields);
         var field = Assert.Single(vocabulary.Fields);
         Assert.Equal(fieldId, field.Id);
         Assert.Equal("Priority", field.Name);
@@ -981,6 +984,168 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Task was changed", exception.Message);
         Assert.Equal("entity.modified", exception.Code);
         Assert.Equal(409, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_task_posts_payload_and_maps_returned_task()
+    {
+        var projectId = Guid.NewGuid();
+        var createdId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var enumFieldId = Guid.NewGuid();
+        var noteFieldId = Guid.NewGuid();
+        var enumId = Guid.NewGuid();
+        var highId = Guid.NewGuid();
+        var handler = new StubHandler((method, body) =>
+        {
+            Assert.Equal("POST", method);
+            using var document = JsonDocument.Parse(body!);
+            var root = document.RootElement;
+            Assert.Equal("New bug", root.GetProperty("title").GetString());
+            Assert.Equal("Initial description", root.GetProperty("description").GetString());
+            Assert.Equal(typeId, root.GetProperty("typeId").GetGuid());
+            Assert.Equal(statusId, root.GetProperty("statusId").GetGuid());
+            Assert.Equal([seriesId], root.GetProperty("seriesIds").EnumerateArray().Select(item => item.GetGuid()));
+            var values = root.GetProperty("fields").GetProperty("values").EnumerateArray().ToArray();
+            Assert.Equal(2, values.Length);
+            Assert.Equal(enumFieldId, values[0].GetProperty("fieldId").GetGuid());
+            Assert.Equal([highId.ToString("D")], values[0].GetProperty("values").EnumerateArray().Select(item => item.GetString()));
+            Assert.Equal(noteFieldId, values[1].GetProperty("fieldId").GetGuid());
+            Assert.Equal(["hello"], values[1].GetProperty("values").EnumerateArray().Select(item => item.GetString()));
+            var response = JsonSerializer.Serialize(new
+            {
+                id = createdId,
+                projectId,
+                title = "New bug",
+                description = "Initial description",
+                typeId,
+                statusId,
+                seriesNumbers = new[] { new { seriesId, number = 42 } },
+                createdAt = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                updatedAt = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                version = "v1",
+                fieldViews = new[]
+                {
+                    new
+                    {
+                        fieldId = enumFieldId,
+                        name = "Priority",
+                        type = "enum",
+                        multiple = false,
+                        required = true,
+                        source = "type",
+                        values = new[] { highId.ToString("D") },
+                        texts = new[] { "High" },
+                        enumId,
+                    },
+                },
+                linkViews = Array.Empty<object>(),
+            });
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent(response, Encoding.UTF8, "application/json"),
+            };
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.CreateTaskAsync(
+            "TaskerNew",
+            projectId,
+            new TaskerCreateTaskRequest(
+                "New bug",
+                "Initial description",
+                typeId,
+                statusId,
+                [seriesId],
+                [
+                    new TaskerTaskFieldChange(enumFieldId, [highId.ToString("D")]),
+                    new TaskerTaskFieldChange(noteFieldId, ["hello"]),
+                ]));
+
+        Assert.Equal(createdId, details.Id);
+        Assert.Equal(projectId, details.ProjectId);
+        Assert.Equal("New bug", details.Title);
+        Assert.Equal("Initial description", details.Description);
+        Assert.Equal(typeId, details.TypeId);
+        Assert.Equal(statusId, details.StatusId);
+        Assert.Equal([new TaskerSeriesNumber(seriesId, 42)], details.SeriesNumbers);
+        Assert.Equal("v1", details.Version);
+        var field = Assert.Single(details.FieldViews);
+        Assert.Equal("Priority", field.Name);
+        Assert.Equal(enumId, field.EnumId);
+        Assert.Equal([highId.ToString("D")], field.Values);
+        Assert.Equal(["High"], field.Texts);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal($"/w/TaskerNew/api/projects/{projectId}/tasks", request.Path);
+    }
+
+    [Fact]
+    public async Task Create_task_sends_null_optional_fields()
+    {
+        var projectId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var root = document.RootElement;
+            Assert.Equal("Only title", root.GetProperty("title").GetString());
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("description").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("statusId").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("seriesIds").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("fields").ValueKind);
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                id = Guid.NewGuid(),
+                projectId,
+                title = "Only title",
+                description = (string?)null,
+                typeId,
+                statusId = Guid.NewGuid(),
+                seriesNumbers = Array.Empty<object>(),
+                createdAt = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                updatedAt = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero),
+                version = "v1",
+                fieldViews = Array.Empty<object>(),
+                linkViews = Array.Empty<object>(),
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var details = await client.CreateTaskAsync(
+            "TaskerNew",
+            projectId,
+            new TaskerCreateTaskRequest("Only title", string.Empty, typeId));
+
+        Assert.Equal("Only title", details.Title);
+        Assert.Null(details.Description);
+        Assert.Empty(details.FieldViews);
+        Assert.Empty(details.LinkViews);
+    }
+
+    [Fact]
+    public async Task Create_task_conflict_exposes_api_code_http_status_and_message()
+    {
+        var projectId = Guid.NewGuid();
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Conflict)
+        {
+            Content = new StringContent(
+                """{"error":"Task was changed","code":"entity.modified","params":{},"usages":[]}""",
+                Encoding.UTF8,
+                "application/json"),
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var exception = await Assert.ThrowsAsync<TaskerApiException>(() =>
+            client.CreateTaskAsync(
+                "TaskerNew",
+                projectId,
+                new TaskerCreateTaskRequest("Conflict", null, Guid.NewGuid())));
+
+        Assert.Equal("entity.modified", exception.Code);
+        Assert.Equal(409, exception.StatusCode);
+        Assert.Equal("Task was changed", exception.Message);
     }
 
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)

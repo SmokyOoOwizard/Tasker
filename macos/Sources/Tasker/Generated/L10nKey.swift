@@ -381,6 +381,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskListStatusOffline = "taskList.status.offline"
     case taskListStatusFailed = "taskList.status.failed"
     case commonSave = "common.save"
+    case commonCreate = "common.create"
     case taskCreateTitle = "taskCreate.title"
     case taskCreateAction = "taskCreate.action"
     case taskCreateTitleRequired = "taskCreate.titleRequired"

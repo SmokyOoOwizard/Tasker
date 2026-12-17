@@ -582,6 +582,15 @@ public sealed class BoardViewModelTests : IDisposable
             return BoardHandler(workspaceKey, projectId, boardId, cancellationToken);
         }
 
+        public Task<TaskerTaskDetails> CreateTaskAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerCreateTaskRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            throw new TaskerApiException("No create task handler");
+        }
+
         public Task<TaskerTaskDetails?> GetTaskAsync(
             string workspaceKey,
             Guid projectId,
