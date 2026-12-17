@@ -70,7 +70,7 @@ public class BatchReferenceCoreTests
     [Theory]
     [InlineData(BatchMode.Atomic)]
     [InlineData(BatchMode.Continue)]
-    public async Task Existing_source_is_rejected_before_new_task_is_written(BatchMode mode)
+    public async Task Existing_source_is_updated_with_link_to_new_task(BatchMode mode)
     {
         var type = (await env.LinkTypeSvc.Find(env.Project, "Blocks"))!;
         await env.TaskSvc.ImportBatch(env.Project, [new("old", new("Old", null, env.TypeId, null), ExternalId: "old")]);
@@ -79,8 +79,9 @@ public class BatchReferenceCoreTests
             new("old", new("Ignored", null, env.TypeId, null), ExternalId: "old"),
             new("new", new("New", null, env.TypeId, null), [new(type.Id, "old", LinkDirection.Inward)])
         ], mode);
-        Assert.Equal(BatchItemStatus.Error, result.Items[1].Status);
-        Assert.Single(env.Tasks.All());
+        Assert.Equal(BatchItemStatus.Created, result.Items[1].Status);
+        Assert.Equal(2, env.Tasks.All().Length);
+        Assert.Equal(result.Items[1].Task!.Id, Assert.Single(env.Get(result.Items[0].Task!.Id).Links).TargetId);
     }
 
     [Fact]

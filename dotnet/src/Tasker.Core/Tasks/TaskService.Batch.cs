@@ -11,7 +11,7 @@ public partial class TaskService
     /// <summary>
     /// Создание с отчётом. ExternalId сравнивается ordinal в рамках проекта; существующая задача
     /// возвращается без изменений. Повторяющиеся ключи в запросе запрещены. Dry-run ничего не записывает;
-    /// выданные им id и номера предварительны. Существующие задачи не изменяются.
+    /// выданные им id и номера предварительны. Существующая задача может получить новые входящие связи.
     /// Continue обрабатывает связанные новые строки как атомарные компоненты, включая ссылки вперёд.
     /// Ошибка любой строки или графа отклоняет весь её компонент; независимые компоненты продолжаются.
     /// </summary>
@@ -108,6 +108,23 @@ public partial class TaskService
                             neighbours[i].Add(target);
                             neighbours[target].Add(i);
                         }
+                // Components touching the same existing task must share one snapshot/write,
+                // including dry-run; otherwise later components can overwrite earlier edges.
+                var touching = new Dictionary<int, List<int>>();
+                foreach (var i in newRows)
+                    foreach (var link in commands[i].Links ?? [])
+                        if (link.Direction == Links.LinkDirection.Inward && link.Ref != null && byRef.TryGetValue(link.Ref, out var target)
+                            && results[target]?.Status == BatchItemStatus.Existing)
+                        {
+                            if (!touching.TryGetValue(target, out var rows)) touching[target] = rows = [];
+                            rows.Add(i);
+                        }
+                foreach (var rows in touching.Values)
+                    foreach (var i in rows.Skip(1))
+                    {
+                        neighbours[rows[0]].Add(i);
+                        neighbours[i].Add(rows[0]);
+                    }
                 var visited = new HashSet<int>();
                 foreach (var first in pending)
                 {
@@ -178,6 +195,13 @@ public partial class TaskService
                     foreach (var i in pending) results[i] = new(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.Error, Error: e.Message);
                 }
             }
+            if (!dryRun)
+                for (var i = 0; i < results.Length; i++)
+                    if (results[i]?.Status == BatchItemStatus.Existing && results[i]!.Task is { } old)
+                    {
+                        var current = await tasks.GetById(projectId, old.Id, ct);
+                        if (current != null) results[i] = results[i]! with { Task = current };
+                    }
             return Finish();
 
             BatchResult Finish() => new(results.Select((r, i) => r ?? new BatchItemResult(i, commands[i].Ref, commands[i].ExternalId, BatchItemStatus.NotCreated)).ToArray());

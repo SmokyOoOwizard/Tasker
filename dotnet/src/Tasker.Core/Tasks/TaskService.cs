@@ -118,7 +118,7 @@ public partial class TaskService(
     }
 
     private async Task<TaskItem[]> CreateBatchCore(Guid projectId, IReadOnlyList<CreateTask> commands,
-        Func<List<TaskItem>, Task>? applyLinks, CancellationToken ct, bool dryRun = false, IReadOnlyList<string?>? externalIds = null, bool scopeHeld = false)
+        Func<List<TaskItem>, Task<List<VersionedTaskUpdate>>>? applyLinks, CancellationToken ct, bool dryRun = false, IReadOnlyList<string?>? externalIds = null, bool scopeHeld = false)
     {
         if (commands.Any(x => x.Links is { Length: > 0 }))
             throw TaskerErrors.Invalid("Links: batch creation does not support links to existing tasks");
@@ -170,23 +170,31 @@ public partial class TaskService(
                 prepared.Add(withFields with { SeriesNumbers = numbers });
             }
 
-            if (applyLinks != null)
-                await applyLinks(prepared);
+            var updates = applyLinks != null ? await applyLinks(prepared) : [];
 
             if (dryRun)
                 return prepared.ToArray();
-            var versions = await tasks.AddMany(prepared, ct);
+            string[] versions;
+            if (updates.Count == 0) versions = await tasks.AddMany(prepared, ct);
+            else
+            {
+                foreach (var update in updates)
+                    await locks.EnsureWritable(Locks.LockedEntity.Task, update.Task.Id, Subject(update.Task), ct);
+                var result = await tasks.ApplyMixedBatch(prepared, updates, ct);
+                if (result == null) throw TaskerErrors.Modified(Subject(updates[0].Task));
+                versions = result.Value.Added;
+            }
             return prepared.Select((task, index) => task with { Version = versions[index] }).ToArray();
         }
         return scopeHeld ? await Prepare() : await writes.Exclusive(projectId, Prepare, ct);
     }
 
-    private async Task ApplyBatchLinks(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
+    private async Task<List<VersionedTaskUpdate>> ApplyBatchLinks(Guid projectId, IReadOnlyList<CreateBatchTask> commands,
         IReadOnlyDictionary<string, int> refs, List<TaskItem> prepared, CancellationToken ct, bool dryRun = false,
         IReadOnlyDictionary<string, TaskItem>? resolved = null)
     {
         if (commands.All(x => x.Links is not { Length: > 0 }))
-            return;
+            return [];
 
         // Read virtual defaults without writing so malformed local refs/types/graphs leave no link-type files.
         // SQLite still needs the default rows persisted immediately before inserting task_links.
@@ -220,8 +228,6 @@ public partial class TaskService(
                     (sourceId, targetId) = (targetId, sourceId);
                 if (sourceId == targetId)
                     throw TaskerErrors.LinkSelf();
-                if (!prepared.Any(x => x.Id == sourceId))
-                    throw TaskerErrors.Invalid("Links: existing source cannot be modified atomically");
                 if (!seen.Add((link.TypeId, sourceId, targetId)))
                     throw TaskerErrors.Invalid("Links: duplicate links");
 
@@ -235,17 +241,37 @@ public partial class TaskService(
             }
         }
 
-        EnsureNoBatchCycles(edges, prepared);
+        var stored = await tasks.GetAll(projectId, new TaskFilter(), ct);
+        var allEdges = stored.SelectMany(task => task.Links
+            .Where(link => types.ContainsKey(link.TypeId))
+            .Select(link => new BatchLinkEdge(types[link.TypeId], task.Id, link.TargetId))).Concat(edges).ToArray();
+        EnsureNoBatchCycles(allEdges, prepared.Concat(stored).ToArray());
 
         // SQLite enforces task_links.type_id as a FK. This is after all validation and remains
         // inside the write scope/transaction; Files follows the existing link-write convention.
         if (!dryRun)
             await links.EnsureDefaults(projectId, ct);
+        var updates = new List<VersionedTaskUpdate>();
         foreach (var group in edges.GroupBy(x => x.SourceId))
         {
             var index = prepared.FindIndex(x => x.Id == group.Key);
-            prepared[index] = prepared[index] with { Links = group.Select(x => new Links.TaskLink(x.Type.Id, x.TargetId)).ToArray() };
+            var additions = group.Select(x => new Links.TaskLink(x.Type.Id, x.TargetId)).ToArray();
+            if (index >= 0)
+                prepared[index] = prepared[index] with { Links = additions };
+            else
+            {
+                var original = resolved?.Values.FirstOrDefault(x => x.Id == group.Key)
+                    ?? stored.Single(x => x.Id == group.Key);
+                var updated = original with { Links = original.Links.Concat(additions).Distinct().ToArray(), UpdatedAt = time.GetUtcNow() };
+                if (updated.Links.Count() != original.Links.Count())
+                    updates.Add(new(updated, original.Version));
+            }
         }
+        // Dry runs must enforce the same edit-lock checks as a real write.
+        if (dryRun)
+            foreach (var update in updates)
+                await locks.EnsureWritable(Locks.LockedEntity.Task, update.Task.Id, Subject(update.Task), ct);
+        return updates;
     }
 
     private static void EnsureNoBatchCycles(IReadOnlyList<BatchLinkEdge> edges, IReadOnlyList<TaskItem> prepared)

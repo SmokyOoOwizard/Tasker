@@ -406,6 +406,8 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
             if (outer != null) await transaction.CreateSavepointAsync(savepoint, ct);
             try
             {
+                // New targets must exist before updated tasks can reference them.
+                var added = await AddMany(adds, ct);
                 var versions = new string[updates.Count];
                 for (var i = 0; i < updates.Count; i++)
                 {
@@ -419,7 +421,6 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
                     }
                     versions[i] = version;
                 }
-                var added = await AddMany(adds, ct);
                 if (outer != null) await transaction.ReleaseSavepointAsync(savepoint, ct);
                 else await transaction.CommitAsync(ct);
                 return (added, versions);

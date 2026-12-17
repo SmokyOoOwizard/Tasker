@@ -130,6 +130,23 @@ public sealed class SeriesDbStorageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Mixed_batch_existing_source_can_reference_new_target()
+    {
+        await using var scope = _container.BeginLifetimeScope();
+        var storage = scope.Resolve<ITaskStorage>();
+        var linkType = new LinkType { Id = Guid.NewGuid(), ProjectId = _projectId, Name = "Links",
+            OutwardName = "links", InwardName = "linked", Version = "", AllowCycles = true };
+        await scope.Resolve<ILinkTypeStorage>().Add(linkType);
+        var existing = NewTask();
+        var version = await storage.Add(existing);
+        var added = NewTask();
+        var result = await storage.ApplyMixedBatch([added],
+            [new(existing with { Links = [new TaskLink(linkType.Id, added.Id)] }, version)]);
+        Assert.NotNull(result);
+        Assert.Equal(added.Id, Assert.Single((await storage.GetById(_projectId, existing.Id))!.Links).TargetId);
+    }
+
+    [Fact]
     public async Task Mixed_batch_mismatch_rolls_back_to_savepoint_without_losing_outer_work()
     {
         await using var scope = _container.BeginLifetimeScope();

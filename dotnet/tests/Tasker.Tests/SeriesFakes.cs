@@ -323,6 +323,23 @@ public sealed class InMemoryTaskStorage : ITaskStorage
         return versions;
     }
 
+    public Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default)
+    {
+        lock (_sync)
+        {
+            if (updates.Any(x => !_items.TryGetValue(x.Task.Id, out var current) || current.Version != x.ExpectedVersion))
+                return Task.FromResult<(string[] Added, string[] Updated)?>(null);
+            var added = adds.Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+            var updated = updates.Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+            for (var i = 0; i < adds.Count; i++) _items.Add(adds[i].Id, adds[i] with { Version = added[i] });
+            for (var i = 0; i < updates.Count; i++) _items[updates[i].Task.Id] = updates[i].Task with { Version = updated[i] };
+            AddCount += adds.Count;
+            UpdateCount += updates.Count;
+            return Task.FromResult<(string[] Added, string[] Updated)?>((added, updated));
+        }
+    }
+
     public async Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default)
     {
         Track();
