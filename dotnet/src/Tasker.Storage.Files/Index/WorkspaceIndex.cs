@@ -99,6 +99,16 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     // Тестовый крючок для проверки, что между транзакциями большой сверки другой процесс получает index.lock.
     // В production не устанавливается.
     internal static Func<int, CancellationToken, Task>? AfterRescanBatchForTests;
+
+    // Тестовый крючок: вызывается после первой сверки, но до того, как EnsureReady вернёт управление.
+    // В production не устанавливается.
+    internal Func<Task>? AfterInitialSyncForTests { get; set; }
+
+    private int initializationStarted;
+
+    /// <summary>Первая сверка индекса уже началась (например, к индексу обратились до запуска наблюдателя).</summary>
+    internal bool InitializationStarted => Volatile.Read(ref initializationStarted) != 0;
+
     /// <summary>Число обходов файлов на диске для регрессионных тестов.</summary>
     internal int DiskScans { get; private set; }
 
@@ -400,6 +410,8 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 
     private async Task Initialize()
     {
+        Volatile.Write(ref initializationStarted, 1);
+
         // Загрузка SQLite (родная библиотека, первые вызовы) — работа процесса, а не индекса: делаем её до блокировки, чтобы остальные
         // процессы не ждали её под index.lock (при десятке одновременных вызовов консоли это основная часть очереди).
         await using (var warm = new SqliteConnection("Data Source=:memory:"))
@@ -437,6 +449,8 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
         PerfTrace.Mark("index-schema");
         var stopwatch = Stopwatch.StartNew();
         var (updated, removed) = await Sync([directory.Root], CancellationToken.None);
+        if (AfterInitialSyncForTests is { } afterInitialSync)
+            await afterInitialSync();
         // Число проблем — отдельное соединение и запрос: считаем, только если запись кто-то увидит (консоль её не пишет).
         if (log.IsEnabled(LogLevel.Information))
             log.LogInformation(
