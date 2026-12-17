@@ -1,0 +1,11 @@
+formatVersion: 13
+id: c363cffe-0735-4dfc-b2c9-16ba3d84c550
+title: 'Avalonia: нормализация Markdown-URL с пробелами и не-ASCII'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-17T05:29:29.8653775+00:00
+updatedAt: 2026-12-17T05:29:29.8653775+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 282
+description: 'Родитель: TSK-261. Ограничение TSK-279: URL с literal-пробелом внутри <...> (и, возможно, не-ASCII/пробелы), валидный по CommonMark, парсер сохраняет, но ExternalLinkPolicy отклоняет как невалидный URI. Нужно нормализовать/percent-encode такие URL безопасно, не разрешая произвольные схемы, и покрыть тестами; проверить macOS-поведение.'
