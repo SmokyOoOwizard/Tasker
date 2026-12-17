@@ -4,7 +4,7 @@ using Tasker.Core.Workspace;
 namespace Tasker.Storage.Files.Storages;
 
 /// <summary>
-/// Формат файла поля <c>fields/&lt;id&gt;.yaml</c>. Тип — слово (string, int, float, bool, date, enum); <c>multiple</c> пишется
+/// Формат файла поля <c>fields/&lt;id&gt;.yaml</c>. Тип — слово (string, int, float, bool, date, enum, person); <c>multiple</c> пишется
 /// только у полей с несколькими значениями; <c>enum</c> — id перечисления, только у поля типа enum:
 /// <code>
 /// formatVersion: 3

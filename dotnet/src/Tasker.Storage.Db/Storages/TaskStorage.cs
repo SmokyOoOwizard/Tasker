@@ -355,6 +355,7 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
             Description = task.Description,
             TypeId = task.TypeId,
             StatusId = task.StatusId,
+            CreatedBy = task.CreatedBy,
             CreatedAt = DbTime.ToDb(task.CreatedAt),
             UpdatedAt = DbTime.ToDb(task.UpdatedAt),
             Version = DbVersion.Initial
@@ -570,6 +571,7 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
         Description = model.Description,
         TypeId = model.TypeId,
         StatusId = model.StatusId,
+        CreatedBy = model.CreatedBy,
         SeriesNumbers = numbers,
         Links = links,
         Fields = fields,

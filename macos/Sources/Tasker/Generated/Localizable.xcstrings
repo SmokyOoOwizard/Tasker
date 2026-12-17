@@ -4456,6 +4456,40 @@
         }
       }
     },
+    "error.fieldValue.personNotFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User not found: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользователь не найден: %@."
+          }
+        }
+      }
+    },
+    "error.fieldValue.personNotMember" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User “%@” is not a member of the project."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользователь «%@» не участвует в проекте."
+          }
+        }
+      }
+    },
     "error.fieldValue.repeated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15713,6 +15747,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Целое число"
+          }
+        }
+      }
+    },
+    "taskDetail.type.person" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Person"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Персона"
           }
         }
       }

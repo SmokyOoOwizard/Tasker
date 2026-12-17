@@ -140,7 +140,7 @@ struct FieldRowView: View {
                 .menuIndicator(.hidden)
             case .date:
                 dateEditor
-            case .string, .int, .float:
+            case .string, .int, .float, .person:
                 if editing {
                     TextField(text: $draft) { EmptyView() }
                         .textFieldStyle(.plain)
@@ -401,7 +401,7 @@ struct OwnFieldSheet: View {
     @State private var enumId: UUID?
     @State private var value = ""
 
-    private static let kinds: [FieldType] = [.string, .int, .float, .bool, .date, .enum]
+    private static let kinds: [FieldType] = [.string, .int, .float, .bool, .date, .enum, .person]
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSpacing.gap10) {
@@ -458,6 +458,7 @@ struct OwnFieldSheet: View {
         case .bool: l.string(.taskDetailTypeBool)
         case .date: l.string(.taskDetailTypeDate)
         case .enum: l.string(.taskDetailTypeEnum)
+        case .person: l.string(.taskDetailTypePerson)
         }
     }
 

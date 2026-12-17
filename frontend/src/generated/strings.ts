@@ -38,6 +38,8 @@ export const strings = {
     "error.fieldValue.empty": "Field “{0}”: a value must not be empty.",
     "error.fieldValue.invalid": "Value “{1}” does not fit field “{0}” of type “{2}”.",
     "error.fieldValue.notInEnum": "Field “{0}” has no value “{1}” (enum “{2}”: {3}).",
+    "error.fieldValue.personNotFound": "User not found: {0}.",
+    "error.fieldValue.personNotMember": "User “{0}” is not a member of the project.",
     "error.fieldValue.repeated": "Field “{0}”: value “{1}” is repeated.",
     "error.fieldValue.single": "Field “{0}” holds a single value, but {1} were given.",
     "error.fieldValue.tooLong": "Field “{0}”: a value must be at most {1} characters.",
@@ -374,6 +376,8 @@ export const strings = {
     "error.fieldValue.empty": "В поле «{0}» значение не может быть пустым.",
     "error.fieldValue.invalid": "Значение «{1}» не подходит для поля «{0}» типа «{2}».",
     "error.fieldValue.notInEnum": "В поле «{0}» нет значения «{1}» (перечисление «{2}»: {3}).",
+    "error.fieldValue.personNotFound": "Пользователь не найден: {0}.",
+    "error.fieldValue.personNotMember": "Пользователь «{0}» не участвует в проекте.",
     "error.fieldValue.repeated": "В поле «{0}» значение «{1}» повторяется.",
     "error.fieldValue.single": "Поле «{0}» хранит одно значение, а передано {1}.",
     "error.fieldValue.tooLong": "В поле «{0}» значение длиннее допустимого: не больше {1} зн.",
@@ -784,6 +788,12 @@ export const errorParams: Record<string, readonly string[]> = {
     "value",
     "enumName",
     "values"
+  ],
+  "fieldValue.personNotFound": [
+    "value"
+  ],
+  "fieldValue.personNotMember": [
+    "username"
   ],
   "fieldValue.repeated": [
     "field",

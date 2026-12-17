@@ -194,7 +194,8 @@ public class CliChangeTests
         await Ok(ws.Run("agent", "delete", "bot"));
 
         Assert.Equal(0, (await ws.InProject("Demo", "status", "list", "--json")).Json["totalCount"]!.GetValue<int>());
-        Assert.Empty((await Ok(ws.Run("user", "list"))).Data);
+        // Создание задачи от имени локального пользователя добавило его в список пользователей.
+        Assert.DoesNotContain("Ivan", (await Ok(ws.Run("user", "list"))).Out);
         Assert.Empty((await Ok(ws.Run("agent", "list"))).Data);
     }
 

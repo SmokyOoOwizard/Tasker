@@ -406,6 +406,7 @@ type TaskDetails {
   description: String
   typeId: UUID!
   statusId: UUID!
+  createdBy: UUID
   seriesNumbers: [TaskSeriesNumber!]!
   links: [TaskLink!]!
   fields: [TaskField!]!
@@ -442,6 +443,7 @@ type TaskItem {
   description: String
   typeId: UUID!
   statusId: UUID!
+  createdBy: UUID
   seriesNumbers: [TaskSeriesNumber!]!
   links: [TaskLink!]!
   fields: [TaskField!]!
@@ -470,6 +472,7 @@ type TaskListItem {
   description: String
   typeId: UUID!
   statusId: UUID!
+  createdBy: UUID
   seriesNumbers: [TaskSeriesNumber!]!
   links: [TaskLink!]!
   fields: [TaskField!]!
@@ -558,6 +561,7 @@ type TaskTreeItem {
   description: String
   typeId: UUID!
   statusId: UUID!
+  createdBy: UUID
   seriesNumbers: [TaskSeriesNumber!]!
   links: [TaskLink!]!
   fields: [TaskField!]!
@@ -679,6 +683,7 @@ enum FieldType {
   bool
   date
   enum
+  person
 }
 
 enum LinkDirection {

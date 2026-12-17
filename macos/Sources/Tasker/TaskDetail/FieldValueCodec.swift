@@ -17,7 +17,7 @@ enum FieldValueCodec {
             return value == "true" || value == "false" ? value : nil
         case .date:
             return day(from: value).map(dayString)
-        case .enum:
+        case .enum, .person:
             return value
         }
     }
@@ -62,6 +62,10 @@ enum FieldValueCodec {
             return field.values.map { $0 == "true" ? l.string(.taskDetailYes) : l.string(.taskDetailNo) }
         case .date:
             return field.values.map { day(from: $0).map(l.date) ?? $0 }
+        case .person:
+            return field.values.enumerated().map { index, value in
+                field.texts.indices.contains(index) ? field.texts[index] : value
+            }
         case .int, .float, .string:
             return field.values
         }

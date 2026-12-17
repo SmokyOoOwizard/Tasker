@@ -1,3 +1,4 @@
+using Tasker.Core.Fields;
 using Tasker.Core.Tasks.Query;
 
 namespace Tasker.Core.Tasks;
@@ -72,6 +73,15 @@ public partial class TaskService
                         kinds[0].EnumId is { } id ? enumerations.GetValueOrDefault(id) : null), false);
             else if (kinds.Length > 1)
                 own[FieldNames.Key(name)] = new OwnFieldChoice(null, true);
+        }
+
+        if (catalog.Any(x => x.Type == FieldType.Person) || own.Values.Any(x => x.Field?.Type == FieldType.Person))
+        {
+            var people = await People(projectId, ct);
+            vocabulary = vocabulary with
+            {
+                People = people?.Users.Select(x => new QueryNamedItem(x.Id, x.Username)).ToArray() ?? []
+            };
         }
         return vocabulary with { OwnFields = own };
     }

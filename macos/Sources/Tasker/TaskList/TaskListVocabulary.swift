@@ -233,7 +233,7 @@ struct TaskListVocabulary: Hashable, Sendable {
             return values.compactMap { TaskerDate.parse($0) ?? Self.day($0) }.map { TaskChip(text: l.shortDate($0), colorHex: DesignTag.palette[0]) }
         case .int, .float:
             return values.map { TaskChip(text: "\(field.name) \($0)", colorHex: DesignTag.palette[0]) }
-        case .string:
+        case .string, .person:
             return values.map { TaskChip(text: $0, colorHex: DesignTag.palette[0]) }
         }
     }

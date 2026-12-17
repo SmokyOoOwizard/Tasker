@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Tasker.Core.Dto;
+using Tasker.Core.Projects;
+using Tasker.Core.Tasks;
 using Tasker.Core.Users;
 
 namespace Tasker.Core.Agents;
@@ -35,7 +37,8 @@ public class AgentService(
     TimeProvider time,
     Locks.EditLockService locks,
     AgentGuard guard,
-    IAgentTokenStorage? tokens = null
+    IAgentTokenStorage? tokens = null,
+    TaskService? taskService = null
 )
 {
     public const string TokenPrefix = "tsk_";
@@ -105,6 +108,8 @@ public class AgentService(
         if (!await userStorage.Delete(id, expected, ct))
             throw Versioning.Modified(Subject(agent));
         await locks.Forget(Locks.LockedEntity.User, agent.Id, ct);
+        if (taskService != null)
+            await taskService.ClearPersonValues(id, ct: ct);
         return true;
     }
 
