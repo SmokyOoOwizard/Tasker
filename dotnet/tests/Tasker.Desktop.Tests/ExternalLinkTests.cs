@@ -73,7 +73,6 @@ public sealed class ExternalLinkTests
     [InlineData("https://")]
     [InlineData("http:example.test")]
     [InlineData("mailto:")]
-    [InlineData("https://example.test/a b")]
     [InlineData("https://example.test/a\nnext")]
     public void Forbidden_and_malformed_links_are_ignored(string? raw)
     {
@@ -86,6 +85,38 @@ public sealed class ExternalLinkTests
         Assert.Empty(opener.Opened);
         Assert.Equal(string.Empty, vm.TaskCardActionMessage);
         Assert.False(vm.HasTaskCardActionMessage);
+    }
+
+    [Theory]
+    [InlineData("https://example.test/a b", "https://example.test/a%20b")]
+    [InlineData("mailto:user@example.test?subject=Hello world", "mailto:user@example.test?subject=Hello%20world")]
+    public void Spaces_are_percent_encoded_before_opening(string raw, string expected)
+    {
+        var opener = new RecordingExternalLinkOpener();
+        var vm = CreateViewModel(opener);
+
+        vm.OpenExternalLinkCommand.Execute(raw);
+
+        var uri = Assert.Single(opener.Opened);
+        Assert.Equal(expected, uri.AbsoluteUri);
+        Assert.Equal(string.Empty, vm.TaskCardActionMessage);
+    }
+
+    [Fact]
+    public void Unicode_markdown_destination_with_space_is_normalized_after_parsing()
+    {
+        var opener = new RecordingExternalLinkOpener();
+        var vm = CreateViewModel(opener);
+        var segment = Assert.Single(MarkdownParser.ParseInline("[путь](<https://example.test/путь с пробелом>)"));
+        Assert.Equal("https://example.test/путь с пробелом", segment.LinkUrl);
+
+        vm.OpenExternalLinkCommand.Execute(segment.LinkUrl);
+
+        var uri = Assert.Single(opener.Opened);
+        Assert.Equal(
+            "https://example.test/" + Uri.EscapeDataString("путь") + "%20" + Uri.EscapeDataString("с") +
+                "%20" + Uri.EscapeDataString("пробелом"),
+            uri.AbsoluteUri);
     }
 
     [Fact]
@@ -171,7 +202,9 @@ public sealed class ExternalLinkTests
         Assert.False(ExternalLinkPolicy.TryCreateAllowedUri("file:///C:/Windows/win.ini", out _));
         Assert.False(ExternalLinkPolicy.TryCreateAllowedUri("javascript:alert(1)", out _));
         Assert.False(ExternalLinkPolicy.TryCreateAllowedUri("cmd:calc", out _));
-        Assert.False(ExternalLinkPolicy.TryCreateAllowedUri("https://example.test/a b", out _));
+        Assert.True(ExternalLinkPolicy.TryCreateAllowedUri("https://example.test/a b", out var spaced));
+        Assert.Equal("https://example.test/a%20b", spaced.AbsoluteUri);
+        Assert.True(ExternalLinkPolicy.IsAllowedUri(spaced));
         Assert.False(ExternalLinkPolicy.IsAllowedUri(new Uri("javascript:alert(1)")));
         Assert.False(ExternalLinkPolicy.IsAllowedUri(new Uri("file:///C:/Windows/win.ini")));
         Assert.False(ExternalLinkPolicy.IsAllowedUri(null));

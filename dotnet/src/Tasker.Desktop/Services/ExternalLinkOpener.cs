@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace Tasker.Desktop.Services;
 
@@ -24,18 +25,32 @@ public static class ExternalLinkPolicy
         var candidate = value.Trim();
         foreach (var character in candidate)
         {
-            if (char.IsControl(character) || char.IsWhiteSpace(character))
+            if (char.IsControl(character))
             {
                 return false;
             }
         }
 
-        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var parsed) || !parsed.IsAbsoluteUri)
+        var schemeSeparator = candidate.IndexOf(':');
+        if (schemeSeparator <= 0)
         {
             return false;
         }
 
-        var scheme = parsed.Scheme.ToLowerInvariant();
+        var scheme = candidate[..schemeSeparator].ToLowerInvariant();
+        if (scheme is not ("http" or "https" or "mailto"))
+        {
+            return false;
+        }
+
+        // Markdown permits literal spaces inside <...> destinations and non-ASCII
+        // IRI characters. Canonicalise those before handing the URI to the OS.
+        var normalized = PercentEncodeNonUriCharacters(candidate);
+        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var parsed) || !parsed.IsAbsoluteUri)
+        {
+            return false;
+        }
+
         switch (scheme)
         {
             case "http":
@@ -61,6 +76,29 @@ public static class ExternalLinkPolicy
 
         uri = parsed;
         return true;
+    }
+
+    private static string PercentEncodeNonUriCharacters(string candidate)
+    {
+        const string allowedAscii = "-._~:/?#[]@!$&'()*+,;=%";
+        var builder = new StringBuilder(candidate.Length);
+        foreach (var rune in candidate.EnumerateRunes())
+        {
+            if (rune.IsAscii && (char.IsAsciiLetterOrDigit((char)rune.Value) ||
+                allowedAscii.Contains((char)rune.Value)))
+            {
+                builder.Append((char)rune.Value);
+                continue;
+            }
+
+            foreach (var value in Encoding.UTF8.GetBytes(rune.ToString()))
+            {
+                builder.Append('%');
+                builder.Append(value.ToString("X2"));
+            }
+        }
+
+        return builder.ToString();
     }
 
     public static bool IsAllowedUri(Uri? uri)

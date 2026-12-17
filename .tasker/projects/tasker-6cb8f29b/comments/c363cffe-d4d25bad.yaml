@@ -1,0 +1,16 @@
+formatVersion: 13
+id: d4d25bad-636a-48e7-a02f-cc8c3f64fa3b
+taskId: c363cffe-0735-4dfc-b2c9-16ba3d84c550
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T05:33:44.1187217+00:00
+body: |-
+  TSK-282 готова к проверке (выполнено лидом параллельно с TSK-271/274).
+
+  - `ExternalLinkPolicy.TryCreateAllowedUri` теперь нормализует разрешённые Markdown-URL: literal-пробелы и не-ASCII символы кодируются UTF-8 percent-encoding (`https://example.test/a b` → `https://example.test/a%20b`, кириллица → `%D0...`); управляющие символы по-прежнему отклоняются до Uri.
+  - Схемы всё те же: только абсолютные http/https (непустой host) и mailto; после нормализации повторно проверяется схема/форма. Это исправляет ограничение TSK-279 для `<https://example.test/путь с пробелом>`.
+  - Тесты: 126/126 Release (новые: percent-encoding пробелов, unicode-destination с пробелом из Markdown, обновлена прежняя проверка, что spaces запрещены). `dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false` — 0 ошибок; генераторы и `git diff --check` ок. README обновлён.
+  - Живой запуск браузера не прокликивал (изменение в общей политике, покрыто unit-тестами; фактический opener по-прежнему только принимает провалидированный Uri).
+
+  Ветка `task/tsk-282-avalonia-markdown-url-normalization` от эпик-ветки; коммит будет добавлен после отправки комментария.
