@@ -64,6 +64,8 @@ public class TaskLinkService(
             return null;
 
         // Связь — запись: типы по умолчанию должны быть сохранены (в БД на них внешний ключ), чтение их только показывает.
+        // EnsureDefaults берёт секцию записи проекта сам; здесь — до своей секции (цикл проверяется уже под ней). Вложенный
+        // вызов из TaskService.Create переиспользует внешнюю секцию (IWriteScope.IsInside).
         await types.EnsureDefaults(projectId, ct);
         var type = await types.GetById(projectId, typeId, ct)
             ?? throw TaskerErrors.Invalid($"TypeId: link type not found in the project: {typeId}");

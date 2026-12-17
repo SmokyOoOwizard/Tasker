@@ -1,4 +1,5 @@
 using Tasker.Core.Dto;
+using Tasker.Core.TaskSeries;
 using Tasker.Core.Tasks;
 
 namespace Tasker.Core.Links;
@@ -24,7 +25,8 @@ public record UpdateLinkType(string? Name, string? OutwardName, string? InwardNa
 /// или переименованный «Parent/Child» его заменяют; удалить «Parent/Child» насовсем можно, только оставив другой иерархический тип.
 /// </para>
 /// </summary>
-public class LinkTypeService(ILinkTypeStorage types, ITaskStorage tasks, Locks.EditLockService locks, Agents.AgentGuard guard)
+public class LinkTypeService(
+    ILinkTypeStorage types, ITaskStorage tasks, Locks.EditLockService locks, IWriteScope writes, Agents.AgentGuard guard)
 {
     /// <summary>Сколько файлов типов связей проекта не удалось прочитать (см. <see cref="ILinkTypeStorage.CountUnreadable"/>).</summary>
     public Task<int> CountUnreadable(Guid projectId, CancellationToken ct = default) => types.CountUnreadable(projectId, ct);
@@ -92,28 +94,45 @@ public class LinkTypeService(ILinkTypeStorage types, ITaskStorage tasks, Locks.E
 
     /// <summary>
     /// Записывает типы по умолчанию, если в проекте нет ни одного сохранённого. Id детерминированные, поэтому повторное или
-    /// одновременное создание даёт те же записи: проигравший гонку просто видит уже созданное. Вызывается перед любой записью типов
-    /// и связей; чтению это не нужно. В проекте с уже сохранёнными типами дописывает только «позже добавленные» (<see cref="DefaultLinkTypes.AddedLater"/>), если они нужны.
+    /// одновременное создание даёт те же записи. Вызывается перед любой записью типов и связей; чтению это не нужно.
+    /// В проекте с уже сохранёнными типами дописывает только «позже добавленные» (<see cref="DefaultLinkTypes.AddedLater"/>), если они нужны.
+    /// <para>
+    /// Набор читается, проверяется и дописывается в одной секции записи проекта: иначе запрос, увидевший часть типов другого
+    /// запроса, считал бы набор сохранённым и записал бы только «позже добавленные», а его собственный тип (Duplicate, Relates…)
+    /// ещё не был бы записан. Первое чтение — только чтобы не брать секцию, когда писать нечего.
+    /// </para>
     /// </summary>
     public async Task EnsureDefaults(Guid projectId, CancellationToken ct = default)
     {
         var stored = await types.GetAll(projectId, ct);
-        var missing = stored.Length == 0 ? Defaults(projectId) : Missing(projectId, stored);
+        // Короткий набор — это ещё и середина первичной записи другого запроса (даже если иерархический тип уже
+        // записан): файловое чтение вне write scope может увидеть только первые файлы. Не считаем его «сохранённым
+        // набором» для быстрого выхода, пока не увидим все типы по умолчанию.
+        if (stored.Length >= DefaultLinkTypes.All.Count && Missing(projectId, stored).Length == 0)
+            return;
 
-        foreach (var definition in missing)
+        await writes.Exclusive(projectId, async () =>
         {
-            var type = definition with { Version = Versioning.New };
-            try
+            // Перечитываем под секцией: другой запрос мог успеть записать часть или все типы, пока мы ждали.
+            var current = await types.GetAll(projectId, ct);
+            var missing = current.Length == 0 ? Defaults(projectId) : Missing(projectId, current);
+            foreach (var definition in missing)
             {
-                await types.Add(type, ct);
+                var type = definition with { Version = Versioning.New };
+                try
+                {
+                    await types.Add(type, ct);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // Тот же тип мог только что создать другой процесс (секция записи сериализует только этот): тогда он уже есть.
+                    if (await types.GetById(projectId, type.Id, ct) == null)
+                        throw;
+                }
             }
-            catch (Exception) when (!ct.IsCancellationRequested)
-            {
-                // Тот же тип мог только что создать другой запрос или процесс: тогда он уже есть и всё в порядке.
-                if (await types.GetById(projectId, type.Id, ct) == null)
-                    throw;
-            }
-        }
+
+            return true;
+        }, ct);
     }
 
     /// <summary>Тип по id или по названию (без учёта регистра). Несколько типов с одним названием (после слияния веток) — ошибка.</summary>
