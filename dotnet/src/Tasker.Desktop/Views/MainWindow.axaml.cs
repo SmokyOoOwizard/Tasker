@@ -92,13 +92,13 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingComment) &&
             _viewModel?.IsEditingComment == true)
         {
-            Dispatcher.UIThread.Post(() => CommentEditTextBox.Focus());
+            Dispatcher.UIThread.Post(() => FocusInlineCommentEditor("comment-edit"));
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.HasCommentReplyTarget) &&
             _viewModel?.HasCommentReplyTarget == true)
         {
-            Dispatcher.UIThread.Post(() => CommentReplyTextBox.Focus());
+            Dispatcher.UIThread.Post(() => FocusInlineCommentEditor("comment-reply"));
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingTaskField) &&
@@ -124,6 +124,44 @@ public partial class MainWindow : Window
 
         var primary = e.KeyModifiers.HasFlag(KeyModifiers.Control) ||
             e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (e.Source is TextBox commentEditor &&
+            commentEditor.Tag is "comment-edit" or "comment-reply" &&
+            commentEditor.GetVisualAncestors().Contains(TaskCommentsList))
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                if (commentEditor.Tag is "comment-edit")
+                {
+                    viewModel.CancelCommentEditCommand.Execute(null);
+                }
+                else
+                {
+                    viewModel.CancelCommentReplyCommand.Execute(null);
+                }
+
+                return;
+            }
+
+            if (e.Key == Key.Enter && primary)
+            {
+                e.Handled = true;
+                if (commentEditor.Tag is "comment-edit")
+                {
+                    if (viewModel.CanSubmitCommentEdit)
+                    {
+                        viewModel.SaveCommentEditCommand.Execute(null);
+                    }
+                }
+                else if (viewModel.CanSubmitCommentReply)
+                {
+                    viewModel.SendCommentReplyCommand.Execute(null);
+                }
+
+                return;
+            }
+        }
+
         if (viewModel.IsCreateTaskOpen)
         {
             if (e.Key == Key.Escape && viewModel.CanCloseCreateTask)
@@ -190,6 +228,21 @@ public partial class MainWindow : Window
         }
     }
 
+    private void FocusInlineCommentEditor(string tag)
+    {
+        var list = this.FindControl<ItemsControl>("TaskCommentsList");
+        if (list is null)
+        {
+            return;
+        }
+
+        list.UpdateLayout();
+        var editor = list.GetVisualDescendants()
+            .OfType<TextBox>()
+            .FirstOrDefault(box => box.IsEffectivelyVisible && Equals(box.Tag, tag));
+        editor?.Focus();
+    }
+
     private void OnNewCommentKeyDown(object? sender, KeyEventArgs e)
     {
         if (DataContext is MainWindowViewModel viewModel &&
@@ -201,52 +254,6 @@ public partial class MainWindow : Window
             {
                 viewModel.SendNewCommentCommand.Execute(null);
             }
-        }
-    }
-
-    private void OnCommentReplyKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (DataContext is not MainWindowViewModel viewModel)
-        {
-            return;
-        }
-
-        if (e.Key == Key.Enter &&
-            (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
-        {
-            e.Handled = true;
-            if (viewModel.CanSubmitCommentReply)
-            {
-                viewModel.SendCommentReplyCommand.Execute(null);
-            }
-        }
-        else if (e.Key == Key.Escape && viewModel.HasCommentReplyTarget)
-        {
-            e.Handled = true;
-            viewModel.CancelCommentReplyCommand.Execute(null);
-        }
-    }
-
-    private void OnCommentEditKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (DataContext is not MainWindowViewModel viewModel)
-        {
-            return;
-        }
-
-        if (e.Key == Key.Enter &&
-            (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
-        {
-            e.Handled = true;
-            if (viewModel.CanSubmitCommentEdit)
-            {
-                viewModel.SaveCommentEditCommand.Execute(null);
-            }
-        }
-        else if (e.Key == Key.Escape && viewModel.IsEditingComment)
-        {
-            e.Handled = true;
-            viewModel.CancelCommentEditCommand.Execute(null);
         }
     }
 

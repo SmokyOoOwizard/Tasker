@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using System.Windows.Input;
 using Tasker.Desktop.Controls;
 using Tasker.Desktop.Models;
 using Tasker.Desktop.Services;
@@ -557,6 +558,307 @@ public sealed class MainWindowHeadlessTests
             texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("New from the UI", texts);
             Assert.Contains("3", texts);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Task_comments_show_inline_reply_and_edit_composers_inside_the_tree()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-inline-comments-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todo = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var rootId = Guid.NewGuid();
+            var agentReplyId = Guid.NewGuid();
+            var ownReplyId = Guid.NewGuid();
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(todo, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todo])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [new TaskerTaskSummary(taskId, "Inline comments", todo, Guid.NewGuid(), [new TaskerSeriesNumber(seriesId, 281)], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "Inline comments",
+                "Description",
+                Guid.NewGuid(),
+                todo,
+                [new TaskerSeriesNumber(seriesId, 281)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 3, 2, 1, 1, 6), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot, details);
+            source.Comments.Add(new TaskerTaskComment(
+                rootId,
+                taskId,
+                null,
+                0,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Alice", "human"),
+                "Root body",
+                new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero),
+                null,
+                false,
+                true,
+                "c1"));
+            source.Comments.Add(new TaskerTaskComment(
+                agentReplyId,
+                taskId,
+                rootId,
+                1,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Review Bot", "agent"),
+                "Agent reply body",
+                new DateTimeOffset(2026, 12, 17, 10, 5, 0, TimeSpan.Zero),
+                null,
+                false,
+                false,
+                "c2"));
+            source.Comments.Add(new TaskerTaskComment(
+                ownReplyId,
+                taskId,
+                rootId,
+                1,
+                new TaskerCommentAuthor(Guid.NewGuid(), "Me", "human"),
+                "My editable reply",
+                new DateTimeOffset(2026, 12, 17, 10, 10, 0, TimeSpan.Zero),
+                null,
+                false,
+                true,
+                "c3"));
+            source.OnAddComment = (_, _, id, body, parentId) =>
+            {
+                var depth = parentId is Guid parent
+                    ? source.Comments.FirstOrDefault(comment => comment.Id == parent)?.Depth + 1 ?? 1
+                    : 0;
+                var added = new TaskerTaskComment(
+                    Guid.NewGuid(),
+                    id,
+                    parentId,
+                    depth,
+                    new TaskerCommentAuthor(Guid.NewGuid(), "Me", "human"),
+                    body,
+                    new DateTimeOffset(2026, 12, 17, 11, 0, 0, TimeSpan.Zero),
+                    null,
+                    false,
+                    true,
+                    "c4");
+                source.Comments.Add(added);
+                return Task.FromResult(added);
+            };
+            source.OnUpdateComment = (_, _, _, commentId, body, version) =>
+            {
+                var index = source.Comments.FindIndex(comment => comment.Id == commentId);
+                var updated = source.Comments[index] with
+                {
+                    Body = body,
+                    Version = "c5",
+                    EditedAt = new DateTimeOffset(2026, 12, 17, 11, 30, 0, TimeSpan.Zero),
+                };
+                source.Comments[index] = updated;
+                source.CommentUpdates.Add((commentId, body, version));
+                return Task.FromResult(updated);
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            Dispatcher.UIThread.RunJobs();
+
+            var list = window.FindControl<ItemsControl>("TaskCommentsList")!;
+
+            async Task WaitForAsync(Func<bool> condition)
+            {
+                var started = Environment.TickCount64;
+                while (!condition())
+                {
+                    if (Environment.TickCount64 - started > 3000)
+                    {
+                        throw new TimeoutException("Condition was not met in time");
+                    }
+
+                    await Task.Delay(10);
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
+
+            TextBox VisibleEditor(string tag)
+            {
+                return list.GetVisualDescendants()
+                    .OfType<TextBox>()
+                    .Single(box => box.IsEffectivelyVisible && Equals(box.Tag, tag));
+            }
+
+            Button VisibleButton(ICommand command)
+            {
+                return list.GetVisualDescendants()
+                    .OfType<Button>()
+                    .Single(button => button.IsEffectivelyVisible && ReferenceEquals(button.Command, command));
+            }
+
+            Assert.True(list.IsVisible);
+            Assert.Equal(3, vm.TaskComments.Count);
+            Assert.DoesNotContain(list.GetVisualDescendants().OfType<TextBox>(),
+                box => Equals(box.Tag, "comment-reply") && box.IsEffectivelyVisible);
+            Assert.DoesNotContain(list.GetVisualDescendants().OfType<TextBox>(),
+                box => Equals(box.Tag, "comment-edit") && box.IsEffectivelyVisible);
+
+            var replyButton = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible &&
+                button.DataContext is TaskCardCommentItem { Id: var id } &&
+                id == ownReplyId &&
+                ReferenceEquals(button.Command, vm.BeginCommentReplyCommand));
+            Assert.Equal(ownReplyId, Assert.IsType<TaskCardCommentItem>(replyButton.CommandParameter).Id);
+            replyButton.Command!.Execute(replyButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.HasCommentReplyTarget);
+            var composerRow = Assert.Single(vm.TaskComments, row => row.IsReplyComposer);
+            Assert.Equal(ownReplyId, composerRow.ReplyTargetId);
+            Assert.Equal(2, composerRow.Depth);
+            Assert.Equal(
+                vm.TaskComments.ToList().FindIndex(row => row.Id == ownReplyId) + 1,
+                vm.TaskComments.ToList().IndexOf(composerRow));
+            var replyBox = VisibleEditor("comment-reply");
+            Assert.Same(composerRow, replyBox.DataContext);
+            Assert.True(replyBox.IsVisible);
+            Assert.Equal("Your reply", replyBox.PlaceholderText);
+            Assert.True(replyBox.IsFocused);
+            var replyCancelButton = VisibleButton(vm.CancelCommentReplyCommand);
+            var replySendButton = VisibleButton(vm.SendCommentReplyCommand);
+            Assert.False(replySendButton.IsEnabled);
+            Assert.True(replyCancelButton.IsEnabled);
+
+            vm.CommentReplyDraft = "  Thanks from inline!  ";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("  Thanks from inline!  ", replyBox.Text);
+            Assert.True(replySendButton.IsEnabled);
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitForAsync(() => !vm.HasCommentReplyTarget && source.Comments.Count == 4);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(vm.HasCommentReplyTarget);
+            Assert.Equal(string.Empty, vm.CommentReplyDraft);
+            Assert.DoesNotContain(vm.TaskComments, row => row.IsReplyComposer);
+            Assert.Equal("Thanks from inline!", source.Comments[^1].Body);
+            Assert.DoesNotContain(list.GetVisualDescendants().OfType<TextBox>(),
+                box => Equals(box.Tag, "comment-reply") && box.IsEffectivelyVisible);
+            var texts = list.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Thanks from inline!", texts);
+
+            var editButton = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible &&
+                button.DataContext is TaskCardCommentItem { Id: var id } &&
+                id == ownReplyId &&
+                ReferenceEquals(button.Command, vm.BeginCommentEditCommand));
+            Assert.Equal(ownReplyId, Assert.IsType<TaskCardCommentItem>(editButton.CommandParameter).Id);
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(vm.IsEditingComment);
+            var editRow = vm.TaskComments.Single(row => row.Id == ownReplyId);
+            Assert.True(editRow.IsEditing);
+            Assert.False(editRow.ShowBody);
+            Assert.False(editRow.ShowActions);
+            var editBox = VisibleEditor("comment-edit");
+            Assert.Same(editRow, editBox.DataContext);
+            Assert.Equal("My editable reply", editBox.Text);
+            Assert.True(editBox.IsFocused);
+            var editedBodyView = list.GetVisualDescendants().OfType<MarkdownView>()
+                .Single(view => view.DataContext is TaskCardCommentItem { Id: var id } && id == ownReplyId);
+            Assert.False(editedBodyView.IsEffectivelyVisible);
+            Assert.DoesNotContain(list.GetVisualDescendants().OfType<Button>(), button =>
+                button.IsEffectivelyVisible &&
+                button.DataContext is TaskCardCommentItem { Id: var id } &&
+                id == ownReplyId &&
+                ReferenceEquals(button.Command, vm.BeginCommentEditCommand));
+            var editCancelButton = VisibleButton(vm.CancelCommentEditCommand);
+            var editSaveButton = VisibleButton(vm.SaveCommentEditCommand);
+            Assert.True(editCancelButton.IsEnabled);
+            Assert.True(editSaveButton.IsEnabled);
+
+            vm.CommentEditDraft = "Canceled inline change";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Canceled inline change", editBox.Text);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(vm.IsEditingComment);
+            Assert.Equal(string.Empty, vm.CommentEditDraft);
+            Assert.DoesNotContain(list.GetVisualDescendants().OfType<TextBox>(),
+                box => Equals(box.Tag, "comment-edit") && box.IsEffectivelyVisible);
+            editedBodyView = list.GetVisualDescendants().OfType<MarkdownView>()
+                .Single(view => view.DataContext is TaskCardCommentItem { Id: var id } && id == ownReplyId);
+            Assert.True(editedBodyView.IsEffectivelyVisible);
+            Assert.Equal("My editable reply", vm.TaskComments.Single(row => row.Id == ownReplyId).Body);
+            Assert.Empty(source.CommentUpdates);
+
+            editButton = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible &&
+                button.DataContext is TaskCardCommentItem { Id: var id } &&
+                id == ownReplyId &&
+                ReferenceEquals(button.Command, vm.BeginCommentEditCommand));
+            editButton.Command!.Execute(editButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            editBox = VisibleEditor("comment-edit");
+            editSaveButton = VisibleButton(vm.SaveCommentEditCommand);
+            vm.CommentEditDraft = "  Edited inline!  ";
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(editSaveButton.IsEnabled);
+            window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, null);
+            await WaitForAsync(() => !vm.IsEditingComment);
+            Dispatcher.UIThread.RunJobs();
+
+            var update = Assert.Single(source.CommentUpdates);
+            Assert.Equal((ownReplyId, "Edited inline!", "c3"), update);
+            Assert.False(vm.IsEditingComment);
+            Assert.Equal(string.Empty, vm.CommentEditDraft);
+            Assert.DoesNotContain(list.GetVisualDescendants().OfType<TextBox>(),
+                box => Equals(box.Tag, "comment-edit") && box.IsEffectivelyVisible);
+            var savedRow = vm.TaskComments.Single(row => row.Id == ownReplyId);
+            Assert.Equal("Edited inline!", savedRow.Body);
+            Assert.True(savedRow.IsEdited);
+            Assert.False(savedRow.IsEditing);
+            Assert.True(savedRow.ShowBody);
+            Assert.True(savedRow.ShowActions);
+            texts = list.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Edited inline!", texts);
+            Assert.DoesNotContain("My editable reply", texts);
 
             window.Close();
             await vm.DisposeAsync();
@@ -1654,6 +1956,8 @@ public sealed class MainWindowHeadlessTests
         public Func<string, Guid, string, TaskerTaskSummary?>? OnResolveReference { get; set; }
 
         public List<TaskerTaskComment> Comments { get; } = [];
+
+        public List<(Guid CommentId, string Body, string Version)> CommentUpdates { get; } = [];
 
         public Func<string, Guid, Guid, string, Guid?, Task<TaskerTaskComment>>? OnAddComment { get; set; }
 

@@ -8,7 +8,7 @@ using Tasker.Desktop.Services;
 
 namespace Tasker.Desktop.ViewModels;
 
-public partial class MainWindowViewModel : ObservableObject
+public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEditorHost
 {
     private readonly DesktopSettingsStore _store;
     private readonly LocalizationService _localization;
@@ -2342,6 +2342,7 @@ public partial class MainWindowViewModel : ObservableObject
         SaveReplyDraft();
         _commentReplyTargetId = null;
         _commentReplyDraft = string.Empty;
+        RebuildCommentItems();
         NotifyTaskCardChanged();
     }
 
@@ -2378,6 +2379,7 @@ public partial class MainWindowViewModel : ObservableObject
                 _commentReplyTargetId = null;
                 _commentReplyDraft = string.Empty;
                 OnPropertyChanged(nameof(CommentReplyDraft));
+                RebuildCommentItems();
             });
     }
 
@@ -2405,6 +2407,7 @@ public partial class MainWindowViewModel : ObservableObject
             ? draft
             : model.Body;
         _taskCardActionMessage = string.Empty;
+        RebuildCommentItems();
         NotifyTaskCardChanged();
     }
 
@@ -2419,6 +2422,7 @@ public partial class MainWindowViewModel : ObservableObject
         SaveEditDraft();
         _commentEditTargetId = null;
         _commentEditDraft = string.Empty;
+        RebuildCommentItems();
         NotifyTaskCardChanged();
     }
 
@@ -2451,6 +2455,7 @@ public partial class MainWindowViewModel : ObservableObject
             _commentDrafts.Remove(EditCommentSlot(commentId));
             _commentEditTargetId = null;
             _commentEditDraft = string.Empty;
+            RebuildCommentItems();
             NotifyTaskCardChanged();
             return;
         }
@@ -2465,6 +2470,7 @@ public partial class MainWindowViewModel : ObservableObject
                 _commentEditTargetId = null;
                 _commentEditDraft = string.Empty;
                 OnPropertyChanged(nameof(CommentEditDraft));
+                RebuildCommentItems();
             });
     }
 
@@ -2533,6 +2539,8 @@ public partial class MainWindowViewModel : ObservableObject
                     _commentReplyTargetId = null;
                     _commentReplyDraft = string.Empty;
                 }
+
+                RebuildCommentItems();
             });
     }
 
@@ -5278,6 +5286,8 @@ public partial class MainWindowViewModel : ObservableObject
                           string.Equals(comment.Author?.Kind, "agent", StringComparison.OrdinalIgnoreCase),
                 IsMine = isMine,
                 IsDeleted = isDeleted,
+                IsEditing = !isDeleted && isMine && _commentEditTargetId == comment.Id,
+                Host = this,
                 ShowContent = !isDeleted,
                 Body = comment.Body,
                 TimeText = FormatCommentTime(comment.CreatedAt, CurrentLanguage),
@@ -5295,6 +5305,19 @@ public partial class MainWindowViewModel : ObservableObject
                 DeleteCommand = RequestCommentDeleteCommand,
                 OpenReferenceCommand = OpenTaskReferenceCommand,
             });
+            if (!isDeleted && _commentReplyTargetId == comment.Id)
+            {
+                items.Add(new TaskCardCommentItem
+                {
+                    Id = Guid.Empty,
+                    ParentId = comment.Id,
+                    Depth = Math.Max(0, comment.Depth) + 1,
+                    IsReplyComposer = true,
+                    ReplyTargetId = comment.Id,
+                    Host = this,
+                    ShowContent = false,
+                });
+            }
         }
 
         _taskComments = items;

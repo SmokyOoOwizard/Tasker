@@ -1140,6 +1140,10 @@ public sealed class MainWindowViewModelTests : IDisposable
         await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(item => item.IsTask));
         vm.BeginCommentEditCommand.Execute(vm.TaskComments.Single());
         vm.CommentEditDraft = "My edit";
+        var editedComment = vm.TaskComments.Single();
+        Assert.True(editedComment.IsEditing);
+        Assert.False(editedComment.ShowBody);
+        Assert.False(editedComment.ShowActions);
 
         await vm.SaveCommentEditCommand.ExecuteAsync(null);
 
@@ -1151,7 +1155,11 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal("Me", vm.CommentEditAuthor);
         Assert.False(vm.IsCommentMutationInProgress);
         Assert.False(vm.AreTaskCommentsLoading);
-        Assert.Equal("Server body", vm.TaskComments.Single().Body);
+        var failedComment = vm.TaskComments.Single();
+        Assert.Equal("Server body", failedComment.Body);
+        Assert.True(failedComment.IsEditing);
+        Assert.False(failedComment.ShowBody);
+        Assert.False(failedComment.ShowActions);
         Assert.Single(vm.TaskComments);
 
         await vm.SaveCommentEditCommand.ExecuteAsync(null);
@@ -1161,7 +1169,310 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.False(vm.IsEditingComment);
         Assert.Equal(string.Empty, vm.CommentEditDraft);
         Assert.False(vm.HasTaskCardActionMessage);
-        Assert.Equal("My edit", vm.TaskComments.Single().Body);
+        var savedComment = vm.TaskComments.Single();
+        Assert.Equal("My edit", savedComment.Body);
+        Assert.False(savedComment.IsEditing);
+        Assert.True(savedComment.ShowBody);
+        Assert.True(savedComment.ShowActions);
+    }
+
+    [Fact]
+    public async Task Inline_reply_composer_follows_target_and_keeps_independent_drafts()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
+        var childId = Guid.NewGuid();
+        var secondRootId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var details = SimpleTaskDetails(taskId, projectId, statusId, "Task");
+        var comments = new List<TaskerTaskComment>
+        {
+            Comment(taskId, rootId, body: "Root", author: "Alice", mine: false, version: "c1"),
+            Comment(taskId, childId, rootId, 1, "Child", "Bob", "human", false, "c2"),
+            Comment(taskId, secondRootId, body: "Second root", author: "Carol", mine: false, version: "c3"),
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(details),
+            TaskCommentsAsync = (_, _, _, _) =>
+                Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(comments.ToArray()),
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(item => item.IsTask));
+
+        Assert.Equal(3, vm.TaskComments.Count);
+        Assert.DoesNotContain(vm.TaskComments, item => item.IsReplyComposer);
+        var child = vm.TaskComments.Single(item => item.Id == childId);
+        vm.BeginCommentReplyCommand.Execute(child);
+
+        Assert.True(vm.HasCommentReplyTarget);
+        Assert.False(vm.IsEditingComment);
+        Assert.Equal(4, vm.TaskComments.Count);
+        var composer = vm.TaskComments.Single(item => item.IsReplyComposer);
+        Assert.False(composer.IsComment);
+        Assert.Equal(childId, composer.ReplyTargetId);
+        Assert.Equal(child.Depth + 1, composer.Depth);
+        Assert.Equal(44, composer.IndentWidth);
+        Assert.Equal(60, composer.RowIndentWidth);
+        Assert.Equal("Reply to Bob", vm.CommentReplyHeading);
+        Assert.Same(vm, composer.Host);
+        var listed = vm.TaskComments.ToList();
+        Assert.Equal(listed.FindIndex(item => item.Id == childId) + 1, listed.IndexOf(composer));
+
+        vm.CommentReplyDraft = "draft for child";
+        var secondRoot = vm.TaskComments.Single(item => item.Id == secondRootId);
+        vm.BeginCommentReplyCommand.Execute(secondRoot);
+
+        Assert.Equal(string.Empty, vm.CommentReplyDraft);
+        Assert.Equal(4, vm.TaskComments.Count);
+        composer = vm.TaskComments.Single(item => item.IsReplyComposer);
+        Assert.Equal(secondRootId, composer.ReplyTargetId);
+        Assert.Equal(38, composer.RowIndentWidth);
+        Assert.Equal("Reply to Carol", vm.CommentReplyHeading);
+        listed = vm.TaskComments.ToList();
+        Assert.Equal(listed.IndexOf(listed.Single(item => item.Id == secondRootId)) + 1, listed.IndexOf(composer));
+        vm.CommentReplyDraft = "draft for second root";
+
+        vm.BeginCommentReplyCommand.Execute(vm.TaskComments.Single(item => item.Id == childId));
+
+        Assert.Equal("draft for child", vm.CommentReplyDraft);
+        Assert.Equal(childId, vm.TaskComments.Single(item => item.IsReplyComposer).ReplyTargetId);
+        Assert.Equal(4, vm.TaskComments.Count);
+
+        vm.CancelCommentReplyCommand.Execute(null);
+
+        Assert.False(vm.HasCommentReplyTarget);
+        Assert.Equal(string.Empty, vm.CommentReplyDraft);
+        Assert.Equal(3, vm.TaskComments.Count);
+        Assert.DoesNotContain(vm.TaskComments, item => item.IsReplyComposer);
+
+        vm.BeginCommentReplyCommand.Execute(vm.TaskComments.Single(item => item.Id == childId));
+        Assert.Equal("draft for child", vm.CommentReplyDraft);
+    }
+
+    [Fact]
+    public async Task Inline_edit_replaces_only_target_comment_and_switches_between_targets()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var ownAId = Guid.NewGuid();
+        var ownBId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var details = SimpleTaskDetails(taskId, projectId, statusId, "Task");
+        var comments = new List<TaskerTaskComment>
+        {
+            Comment(taskId, ownAId, body: "Mine A", author: "Alice", mine: true, version: "c1"),
+            Comment(taskId, ownBId, ownAId, 1, "Mine B", "Alice", "human", true, "c2"),
+            Comment(taskId, otherId, body: "Other", author: "Bob", mine: false, version: "c3"),
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(details),
+            TaskCommentsAsync = (_, _, _, _) =>
+                Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(comments.ToArray()),
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(item => item.IsTask));
+
+        TaskCardCommentItem Own(Guid id) => vm.TaskComments.Single(item => item.Id == id && item.IsComment);
+
+        vm.BeginCommentEditCommand.Execute(Own(ownAId));
+
+        Assert.True(vm.IsEditingComment);
+        Assert.Equal(3, vm.TaskComments.Count);
+        Assert.True(Own(ownAId).IsEditing);
+        Assert.False(Own(ownAId).ShowBody);
+        Assert.False(Own(ownAId).ShowActions);
+        Assert.Equal("Mine A", Own(ownAId).Body);
+        Assert.False(Own(ownBId).IsEditing);
+        Assert.True(Own(ownBId).ShowBody);
+        Assert.True(Own(ownBId).ShowActions);
+        Assert.Equal("Mine A", vm.CommentEditDraft);
+        Assert.Equal("Alice", vm.CommentEditAuthor);
+        vm.CommentEditDraft = "Draft A";
+
+        vm.BeginCommentReplyCommand.Execute(Own(otherId));
+
+        Assert.False(vm.IsEditingComment);
+        Assert.True(vm.HasCommentReplyTarget);
+        Assert.Equal(string.Empty, vm.CommentReplyDraft);
+        Assert.DoesNotContain(vm.TaskComments, item => item.IsEditing);
+        Assert.Contains(vm.TaskComments, item => item.IsReplyComposer && item.ReplyTargetId == otherId);
+        Assert.True(Own(ownAId).ShowBody);
+        Assert.Equal("Mine A", Own(ownAId).Body);
+        vm.CommentReplyDraft = "Reply to Bob";
+
+        vm.BeginCommentEditCommand.Execute(Own(ownBId));
+
+        Assert.False(vm.HasCommentReplyTarget);
+        Assert.Equal(string.Empty, vm.CommentReplyDraft);
+        Assert.DoesNotContain(vm.TaskComments, item => item.IsReplyComposer);
+        Assert.True(vm.IsEditingComment);
+        Assert.Equal("Mine B", vm.CommentEditDraft);
+        Assert.True(Own(ownBId).IsEditing);
+        Assert.False(Own(ownAId).IsEditing);
+        vm.CommentEditDraft = "Draft B";
+
+        vm.BeginCommentEditCommand.Execute(Own(ownAId));
+
+        Assert.Equal("Draft A", vm.CommentEditDraft);
+        Assert.True(Own(ownAId).IsEditing);
+        Assert.False(Own(ownBId).IsEditing);
+        Assert.Equal("Mine A", Own(ownAId).Body);
+
+        vm.CancelCommentEditCommand.Execute(null);
+
+        Assert.False(vm.IsEditingComment);
+        Assert.Equal(string.Empty, vm.CommentEditDraft);
+        Assert.DoesNotContain(vm.TaskComments, item => item.IsEditing);
+        Assert.True(Own(ownAId).ShowBody);
+        Assert.True(Own(ownAId).ShowActions);
+        Assert.Equal("Mine A", Own(ownAId).Body);
+
+        vm.BeginCommentEditCommand.Execute(Own(ownBId));
+        Assert.Equal("Draft B", vm.CommentEditDraft);
+        Assert.True(Own(ownBId).IsEditing);
+
+        vm.BeginCommentReplyCommand.Execute(Own(otherId));
+        Assert.Equal("Reply to Bob", vm.CommentReplyDraft);
+        Assert.False(vm.IsEditingComment);
+        Assert.Equal(otherId, vm.TaskComments.Single(item => item.IsReplyComposer).ReplyTargetId);
+    }
+
+    [Fact]
+    public async Task Inline_edit_cancel_restores_the_comment_and_save_replaces_body_in_place()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var commentId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var details = SimpleTaskDetails(taskId, projectId, statusId, "Task");
+        var comments = new List<TaskerTaskComment>
+        {
+            Comment(taskId, commentId, body: "Original", author: "Alice", mine: true, version: "c1"),
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(details),
+            TaskCommentsAsync = (_, _, _, _) =>
+                Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(comments.ToArray()),
+            OnUpdateComment = (_, _, _, id, body, _, _) =>
+            {
+                var index = comments.FindIndex(item => item.Id == id);
+                var updated = comments[index] with
+                {
+                    Body = body,
+                    Version = "c2",
+                    EditedAt = new DateTimeOffset(2026, 12, 17, 11, 0, 0, TimeSpan.Zero),
+                };
+                comments[index] = updated;
+                return Task.FromResult(updated);
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(item => item.IsTask));
+        TaskCardCommentItem Item() => vm.TaskComments.Single();
+        Assert.True(Item().ShowBody);
+        Assert.True(Item().ShowActions);
+
+        vm.BeginCommentEditCommand.Execute(Item());
+        vm.CommentEditDraft = "Canceled change";
+        Assert.True(Item().IsEditing);
+        vm.CancelCommentEditCommand.Execute(null);
+
+        Assert.Empty(source.CommentUpdates);
+        Assert.False(vm.IsEditingComment);
+        Assert.Equal(string.Empty, vm.CommentEditDraft);
+        Assert.False(Item().IsEditing);
+        Assert.True(Item().ShowBody);
+        Assert.True(Item().ShowActions);
+        Assert.Equal("Original", Item().Body);
+
+        vm.BeginCommentEditCommand.Execute(Item());
+        vm.CommentEditDraft = "  Updated body  ";
+        await vm.SaveCommentEditCommand.ExecuteAsync(null);
+
+        var update = Assert.Single(source.CommentUpdates);
+        Assert.Equal((taskId, commentId, "Updated body", "c1"), update);
+        Assert.False(vm.IsEditingComment);
+        Assert.Equal(string.Empty, vm.CommentEditDraft);
+        Assert.Equal("Updated body", Item().Body);
+        Assert.True(Item().IsEdited);
+        Assert.False(Item().IsEditing);
+        Assert.True(Item().ShowBody);
+        Assert.True(Item().ShowActions);
+        Assert.Single(vm.TaskComments);
+        Assert.DoesNotContain(vm.TaskComments, item => item.IsReplyComposer);
+    }
+
+    [Fact]
+    public async Task Deleting_reply_target_keeps_composer_until_confirmation_then_clears_it()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
+        var childId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId));
+        var details = SimpleTaskDetails(taskId, projectId, statusId, "Task");
+        var comments = new List<TaskerTaskComment>
+        {
+            Comment(taskId, rootId, body: "Root", author: "Alice", mine: true, version: "c1"),
+            Comment(taskId, childId, rootId, 1, "Child", "Bob", "human", false, "c2"),
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(details),
+            TaskCommentsAsync = (_, _, _, _) =>
+                Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(comments.ToArray()),
+            OnDeleteComment = (_, _, _, commentId, _, _) =>
+            {
+                comments.RemoveAll(item => item.Id == commentId);
+                return Task.CompletedTask;
+            },
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(item => item.IsTask));
+        vm.BeginCommentReplyCommand.Execute(vm.TaskComments.Single(item => item.Id == rootId));
+        vm.CommentReplyDraft = "Draft reply";
+        Assert.Contains(vm.TaskComments, item => item.IsReplyComposer && item.ReplyTargetId == rootId);
+        Assert.Equal("Draft reply", vm.CommentReplyDraft);
+
+        vm.RequestCommentDeleteCommand.Execute(vm.TaskComments.Single(item => item.Id == rootId));
+
+        Assert.True(vm.HasPendingCommentDelete);
+        Assert.True(vm.HasCommentReplyTarget);
+        Assert.Contains(vm.TaskComments, item => item.IsReplyComposer);
+        Assert.Equal("Draft reply", vm.CommentReplyDraft);
+
+        vm.CancelCommentDeleteCommand.Execute(null);
+
+        Assert.False(vm.HasPendingCommentDelete);
+        Assert.True(vm.HasCommentReplyTarget);
+        Assert.Contains(vm.TaskComments, item => item.IsReplyComposer);
+
+        vm.RequestCommentDeleteCommand.Execute(vm.TaskComments.Single(item => item.Id == rootId));
+        await vm.ConfirmCommentDeleteCommand.ExecuteAsync(null);
+
+        Assert.Single(source.CommentDeletes);
+        Assert.False(vm.HasPendingCommentDelete);
+        Assert.False(vm.HasCommentReplyTarget);
+        Assert.Equal(string.Empty, vm.CommentReplyDraft);
+        Assert.Equal(string.Empty, vm.CommentEditDraft);
+        Assert.False(vm.IsEditingComment);
+        var remaining = Assert.Single(vm.TaskComments);
+        Assert.Equal(childId, remaining.Id);
+        Assert.False(remaining.IsReplyComposer);
+        Assert.False(vm.IsCommentMutationInProgress);
     }
 
     [Fact]

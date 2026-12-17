@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Tasker.Desktop.Design;
 
 namespace Tasker.Desktop.Models;
@@ -92,6 +93,46 @@ public sealed class TaskFieldEnumChoice : INotifyPropertyChanged
     }
 }
 
+/// <summary>The view-model surface used by inline reply/edit composers inside the comment tree.</summary>
+public interface ITaskCardCommentEditorHost
+{
+    string CommentReplyDraft { get; set; }
+
+    string CommentEditDraft { get; set; }
+
+    string CommentReplyPlaceholder { get; }
+
+    string CommentReplyHeading { get; }
+
+    string CommentReplySendLabel { get; }
+
+    string CommentReplyCancelHelp { get; }
+
+    string CommentCancelLabel { get; }
+
+    string CommentHintSend { get; }
+
+    string CommentHintSave { get; }
+
+    string CommentSaveLabel { get; }
+
+    bool CanEditComments { get; }
+
+    bool CanSubmitCommentReply { get; }
+
+    bool CanSubmitCommentEdit { get; }
+
+    bool CanBeginCommentAction { get; }
+
+    IRelayCommand CancelCommentReplyCommand { get; }
+
+    IAsyncRelayCommand SendCommentReplyCommand { get; }
+
+    IRelayCommand CancelCommentEditCommand { get; }
+
+    IAsyncRelayCommand SaveCommentEditCommand { get; }
+}
+
 /// <summary>A ready-to-bind row of the task comment tree (flattened in server order, with depth).</summary>
 public sealed class TaskCardCommentItem
 {
@@ -102,6 +143,19 @@ public sealed class TaskCardCommentItem
     public int Depth { get; init; }
 
     public double IndentWidth => Math.Min(Math.Max(Depth, 0), 6) * DesignLayout.TreeIndent;
+
+    /// <summary>The reply composer row sits one level under its target, like the macOS comment tree.</summary>
+    public bool IsReplyComposer { get; init; }
+
+    public Guid? ReplyTargetId { get; init; }
+
+    public ITaskCardCommentEditorHost? Host { get; init; }
+
+    public bool IsComment => !IsReplyComposer;
+
+    public double RowIndentWidth => IsReplyComposer
+        ? IndentWidth + DesignLayout.TwistyWidth
+        : IndentWidth;
 
     public string AuthorName { get; init; } = string.Empty;
 
@@ -117,6 +171,13 @@ public sealed class TaskCardCommentItem
 
     /// <summary>The author header, body and actions are shown (live, not being edited elsewhere).</summary>
     public bool ShowContent { get; init; }
+
+    /// <summary>This own comment is replaced in place by the inline edit composer.</summary>
+    public bool IsEditing { get; init; }
+
+    public bool ShowBody => ShowContent && !IsEditing;
+
+    public bool ShowActions => IsComment && ShowContent && !IsEditing;
 
     public bool CanEdit => IsMine && !IsDeleted;
 
