@@ -81,6 +81,36 @@ public sealed class BoardViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Poll_refresh_keeps_ready_board_visible_without_restarting_its_load()
+    {
+        var ids = new BoardIds();
+        var source = new BoardTestSource();
+        source.RefreshHandler = (_, _) => ids.Snapshot(ids.BoardA);
+        var boardLoads = 0;
+        source.BoardHandler = (_, _, _, _) =>
+        {
+            boardLoads++;
+            if (boardLoads > 1)
+            {
+                throw new InvalidOperationException("A polling tick must not restart a loaded board");
+            }
+
+            return Task.FromResult<TaskerBoardData?>(ids.MainBoard());
+        };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        Assert.True(vm.IsBoardReady);
+        Assert.Single(source.BoardCalls);
+
+        await vm.RefreshNowAsync();
+
+        Assert.True(vm.IsBoardReady);
+        Assert.False(vm.IsBoardLoading);
+        Assert.Single(source.BoardCalls);
+        Assert.Equal(2, vm.BoardColumns.Count);
+    }
+
+    [Fact]
     public async Task Selecting_another_board_loads_its_columns()
     {
         var ids = new BoardIds();

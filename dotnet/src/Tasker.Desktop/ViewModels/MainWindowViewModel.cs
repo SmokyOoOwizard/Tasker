@@ -1037,7 +1037,7 @@ public partial class MainWindowViewModel : ObservableObject
         _pollTask = PollAsync(_pollCts.Token);
     }
 
-    public async Task RefreshNowAsync(CancellationToken cancellationToken = default)
+    public async Task RefreshNowAsync(CancellationToken cancellationToken = default, bool refreshBoard = false)
     {
         if (_workspaceSource is null)
         {
@@ -1051,7 +1051,14 @@ public partial class MainWindowViewModel : ObservableObject
                 _preferredProjectId,
                 cancellationToken);
             ApplySnapshot(snapshot);
-            await RefreshBoardForCurrentProjectAsync(cancellationToken);
+            // Polling refreshes the task list continuously; the board can take seconds
+            // to load (one request per column page). Re-reading it on every tick reset
+            // the screen to Loading and cancelled the previous in-flight read. Initial
+            // load, errors and explicit mutations still refresh it below.
+            if (refreshBoard || _boardPhase is not (BoardPhase.Ready or BoardPhase.Loading))
+            {
+                await RefreshBoardForCurrentProjectAsync(cancellationToken);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1311,7 +1318,7 @@ public partial class MainWindowViewModel : ObservableObject
             }
 
             PopulateTaskCard(updated);
-            await RefreshNowAsync();
+            await RefreshNowAsync(refreshBoard: true);
         }
         catch (OperationCanceledException)
         {
@@ -1472,7 +1479,7 @@ public partial class MainWindowViewModel : ObservableObject
                 _isEditingTaskCard = false;
             }
 
-            await RefreshNowAsync();
+            await RefreshNowAsync(refreshBoard: true);
         }
         catch (OperationCanceledException)
         {
@@ -1571,7 +1578,7 @@ public partial class MainWindowViewModel : ObservableObject
             _isEditingTaskCard = false;
             _taskTitleDraft = string.Empty;
             _taskDescriptionDraft = string.Empty;
-            await RefreshNowAsync();
+            await RefreshNowAsync(refreshBoard: true);
         }
         catch (OperationCanceledException)
         {
@@ -2104,7 +2111,7 @@ public partial class MainWindowViewModel : ObservableObject
             }
 
             CloseTaskInternal();
-            await RefreshNowAsync();
+            await RefreshNowAsync(refreshBoard: true);
         }
         catch (OperationCanceledException)
         {
@@ -2134,7 +2141,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             // The task is already gone: close the card and re-read the list.
             CloseTaskInternal();
-            await RefreshNowAsync();
+            await RefreshNowAsync(refreshBoard: true);
         }
         catch (Exception exception)
         {
@@ -2165,7 +2172,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         _preferredProjectId = project.Id;
         SaveSettings();
-        await RefreshNowAsync();
+        await RefreshNowAsync(refreshBoard: true);
     }
 
     partial void OnSelectedSectionChanged(AppSection value)
@@ -3866,7 +3873,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             ClearTaskFieldEditState();
             PopulateTaskCard(updated);
-            await RefreshNowAsync();
+            await RefreshNowAsync(refreshBoard: true);
         }
         catch (OperationCanceledException)
         {
@@ -3950,7 +3957,7 @@ public partial class MainWindowViewModel : ObservableObject
             _taskTypeStatusChoices = [];
             ClearTaskFieldEditState();
             PopulateTaskCard(updated);
-            await RefreshNowAsync();
+            await RefreshNowAsync(refreshBoard: true);
         }
         catch (OperationCanceledException)
         {
