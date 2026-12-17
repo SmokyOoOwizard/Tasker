@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private Guid? _pendingBoardFocusTaskId;
     private bool _wasSettingsEditorOpen;
     private Control? _adminFocusBeforeDialog;
+    private Control? _createTaskFocusBeforeDiscard;
 
     public MainWindow()
     {
@@ -191,6 +192,26 @@ public partial class MainWindow : Window
             _viewModel?.IsCreateTaskReady == true)
         {
             Dispatcher.UIThread.Post(() => CreateTaskTitleTextBox.Focus());
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsCreateTaskDiscardConfirmOpen) &&
+            _viewModel is not null)
+        {
+            if (_viewModel.IsCreateTaskDiscardConfirmOpen)
+            {
+                _createTaskFocusBeforeDiscard = FocusManager?.GetFocusedElement() as Control;
+                Dispatcher.UIThread.Post(() => KeepEditingCreateTaskButton.Focus(), DispatcherPriority.Loaded);
+            }
+            else if (_viewModel.IsCreateTaskOpen)
+            {
+                var previous = _createTaskFocusBeforeDiscard;
+                _createTaskFocusBeforeDiscard = null;
+                Dispatcher.UIThread.Post(() => previous?.Focus(), DispatcherPriority.Loaded);
+            }
+            else
+            {
+                _createTaskFocusBeforeDiscard = null;
+            }
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.IsAdminDialogOpen) &&
@@ -554,6 +575,18 @@ public partial class MainWindow : Window
 
         if (viewModel.IsCreateTaskOpen)
         {
+            if (viewModel.IsCreateTaskDiscardConfirmOpen)
+            {
+                // Esc in the discard confirmation means "keep editing" (the cancel role on macOS).
+                if (e.Key == Key.Escape && viewModel.CanKeepEditingCreateTask)
+                {
+                    e.Handled = true;
+                    viewModel.KeepEditingCreateTaskCommand.Execute(null);
+                }
+
+                return;
+            }
+
             if (e.Key == Key.Escape && viewModel.CanCloseCreateTask)
             {
                 e.Handled = true;

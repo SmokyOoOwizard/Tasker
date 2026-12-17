@@ -2803,6 +2803,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.True(vm.IsTaskListVisible);
         Assert.Equal("1", vm.TaskCountText);
         Assert.False(vm.HasTaskCardActionMessage);
+        Assert.False(vm.HasToastMessage);
     }
 
     [Fact]
@@ -2841,6 +2842,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.False(vm.IsTaskDeleting);
         Assert.Contains("cannot delete", vm.TaskCardActionMessage);
         Assert.True(vm.IsTaskDeleteConfirmVisible);
+        Assert.False(vm.HasToastMessage);
 
         conflict = true;
         await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
@@ -2852,6 +2854,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.False(vm.IsTaskDeleting);
         Assert.False(vm.IsTaskDeleteConfirmVisible);
         Assert.Equal("The task changed while you were editing", vm.TaskCardActionMessage);
+        Assert.False(vm.HasToastMessage);
     }
 
     [Fact]
@@ -2874,6 +2877,8 @@ public sealed class MainWindowViewModelTests : IDisposable
         var vm = CreateTaskViewModel(source);
         await vm.RefreshNowAsync();
         await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+        var reference = vm.TaskCardReference;
+        Assert.False(vm.HasToastMessage);
         vm.RequestTaskDeleteCommand.Execute(null);
 
         await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
@@ -2884,6 +2889,14 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Empty(vm.TaskListRows);
         Assert.False(vm.IsTaskDeleting);
         Assert.False(vm.IsTaskDeleteConfirmVisible);
+        Assert.Equal($"Task {reference} was deleted", vm.ToastMessage);
+        Assert.True(vm.HasToastMessage);
+        Assert.True(vm.IsToastSuccess);
+        Assert.False(vm.IsToastFailure);
+
+        vm.DismissToastCommand.Execute(null);
+        Assert.False(vm.HasToastMessage);
+        Assert.Equal(string.Empty, vm.ToastMessage);
     }
 
     [Fact]

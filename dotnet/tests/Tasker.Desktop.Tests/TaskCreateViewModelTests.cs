@@ -382,9 +382,40 @@ public sealed class TaskCreateViewModelTests : IDisposable
 
         vm.CloseCreateTaskCommand.Execute(null);
 
+        Assert.True(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.True(vm.IsCreateTaskOpen);
+        Assert.True(vm.HasCreateTaskDraft);
+        Assert.Equal("Temporary", vm.CreateTaskTitle);
+        Assert.Equal("Will be lost", vm.CreateTaskDescription);
+        Assert.Equal("value", vm.CreateTaskFields[0].Value);
+        Assert.True(vm.CreateTaskSeriesOptions[1].IsSelected);
+        Assert.Equal("Close without saving?", vm.CreateTaskDiscardTitle);
+        Assert.Equal("What you entered in the new task will be lost.", vm.CreateTaskDiscardMessage);
+        Assert.Equal("Close without saving", vm.CreateTaskDiscardConfirmLabel);
+        Assert.Equal("Keep editing", vm.CreateTaskKeepEditingLabel);
+        Assert.True(vm.CanKeepEditingCreateTask);
+        Assert.True(vm.CanConfirmDiscardCreateTask);
+        Assert.Empty(source.CreateTaskRequests);
+
+        vm.KeepEditingCreateTaskCommand.Execute(null);
+
+        Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.True(vm.IsCreateTaskOpen);
+        Assert.True(vm.HasCreateTaskDraft);
+        Assert.Equal("Temporary", vm.CreateTaskTitle);
+        Assert.Equal("Will be lost", vm.CreateTaskDescription);
+        Assert.Equal("value", vm.CreateTaskFields[0].Value);
+        Assert.True(vm.CreateTaskSeriesOptions[1].IsSelected);
+
+        vm.CloseCreateTaskCommand.Execute(null);
+        Assert.True(vm.IsCreateTaskDiscardConfirmOpen);
+        vm.DiscardCreateTaskCommand.Execute(null);
+
         Assert.False(vm.IsCreateTaskOpen);
         Assert.False(vm.IsCreateTaskReady);
         Assert.False(vm.IsCreateTaskSubmitting);
+        Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.False(vm.HasCreateTaskDraft);
         Assert.Equal(string.Empty, vm.CreateTaskTitle);
         Assert.Equal(string.Empty, vm.CreateTaskDescription);
         Assert.Empty(vm.CreateTaskFields);
@@ -402,6 +433,235 @@ public sealed class TaskCreateViewModelTests : IDisposable
         Assert.Equal(7, vm.CreateTaskFields.Count);
         Assert.Equal([true, false], vm.CreateTaskSeriesOptions.Select(series => series.IsSelected));
         Assert.Equal(3, source.VocabularyCalls);
+    }
+
+    [Fact]
+    public async Task Close_empty_create_form_closes_without_confirmation_and_default_series_is_not_a_draft()
+    {
+        var ids = new CreateIds();
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+
+        Assert.True(vm.CreateTaskSeriesOptions[0].IsSelected);
+        Assert.All(vm.CreateTaskSeriesOptions.Skip(1), series => Assert.False(series.IsSelected));
+        Assert.False(vm.HasCreateTaskDraft);
+
+        vm.CloseCreateTaskCommand.Execute(null);
+
+        Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.False(vm.IsCreateTaskOpen);
+        Assert.False(vm.HasCreateTaskDraft);
+
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+        vm.CreateTaskTitle = "   ";
+        vm.CreateTaskDescription = " \n\t ";
+
+        Assert.False(vm.HasCreateTaskDraft);
+        vm.CloseCreateTaskCommand.Execute(null);
+
+        Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.False(vm.IsCreateTaskOpen);
+    }
+
+    [Theory]
+    [InlineData("title")]
+    [InlineData("description")]
+    [InlineData("text-field")]
+    [InlineData("number-field")]
+    [InlineData("bool-field")]
+    [InlineData("single-enum")]
+    [InlineData("multiple-enum")]
+    [InlineData("date-field")]
+    [InlineData("series-second")]
+    [InlineData("series-none")]
+    [InlineData("parent")]
+    [InlineData("link")]
+    public async Task Create_form_cancel_with_any_draft_part_asks_to_confirm_and_keeps_input_until_discard(
+        string part)
+    {
+        var ids = new CreateIds();
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+        Assert.False(vm.HasCreateTaskDraft);
+
+        await ApplyCreateDraftPartAsync(vm, source, ids, part);
+        Assert.True(vm.HasCreateTaskDraft);
+        var before = DraftSnapshot(vm);
+
+        vm.CloseCreateTaskCommand.Execute(null);
+
+        Assert.True(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.True(vm.IsCreateTaskOpen);
+        Assert.Equal(before, DraftSnapshot(vm));
+        Assert.False(vm.CanSubmitCreateTask);
+        Assert.True(vm.CanKeepEditingCreateTask);
+        Assert.True(vm.CanConfirmDiscardCreateTask);
+
+        await vm.SubmitCreateTaskCommand.ExecuteAsync(null);
+        Assert.Empty(source.CreateTaskRequests);
+        Assert.True(vm.IsCreateTaskDiscardConfirmOpen);
+
+        vm.KeepEditingCreateTaskCommand.Execute(null);
+
+        Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.True(vm.IsCreateTaskOpen);
+        Assert.Equal(before, DraftSnapshot(vm));
+        Assert.True(vm.HasCreateTaskDraft);
+        Assert.True(vm.CanSubmitCreateTask);
+
+        vm.CloseCreateTaskCommand.Execute(null);
+        Assert.True(vm.IsCreateTaskDiscardConfirmOpen);
+        vm.DiscardCreateTaskCommand.Execute(null);
+
+        Assert.False(vm.IsCreateTaskOpen);
+        Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.False(vm.HasCreateTaskDraft);
+        Assert.Equal(string.Empty, vm.CreateTaskTitle);
+        Assert.Equal(string.Empty, vm.CreateTaskDescription);
+        Assert.Empty(vm.CreateTaskFields);
+        Assert.Empty(vm.CreateTaskSeriesOptions);
+        Assert.Null(vm.CreateTaskParent);
+        Assert.Empty(vm.CreateTaskLinks);
+        Assert.Empty(source.CreateTaskRequests);
+        Assert.True(vm.CanOpenCreateTask);
+    }
+
+    [Fact]
+    public async Task Successful_create_skips_discard_confirmation_shows_created_toast_and_keeps_card_open()
+    {
+        var ids = new CreateIds();
+        var source = new CreateTaskTestSource { Snapshot = ids.Snapshot(), Vocabulary = ids.Vocabulary() };
+        var createdId = Guid.NewGuid();
+        var created = ids.CreatedDetails(
+            createdId,
+            ids.TypeTask,
+            ids.StatusTodo,
+            "Toast task",
+            null,
+            [new TaskerSeriesNumber(ids.SeriesA, 7)]);
+        source.OnCreateTask = (_, _, _, _) => Task.FromResult(created);
+        source.TaskDetailsAsync = (_, _, _, _) => Task.FromResult<TaskerTaskDetails?>(created);
+        var vm = CreateViewModel(source);
+        await vm.RefreshNowAsync();
+        await vm.OpenCreateTaskCommand.ExecuteAsync(null);
+        vm.SelectedCreateTaskType = vm.CreateTaskTypes.Single(option => option.Name == "Bug");
+        vm.CreateTaskTitle = "Toast task";
+
+        await vm.SubmitCreateTaskCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsCreateTaskOpen);
+        Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.False(vm.HasCreateTaskDraft);
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.True(vm.IsTaskCardReady);
+        Assert.Equal(createdId, vm.TaskCardTaskId);
+        Assert.Equal("TSK-7", vm.TaskCardReference);
+        Assert.True(vm.HasToastMessage);
+        Assert.Equal("Created TSK-7", vm.ToastMessage);
+        Assert.True(vm.IsToastSuccess);
+        Assert.False(vm.IsToastFailure);
+
+        vm.DismissToastCommand.Execute(null);
+
+        Assert.False(vm.HasToastMessage);
+        Assert.Equal(string.Empty, vm.ToastMessage);
+        Assert.False(vm.IsToastSuccess);
+        Assert.False(vm.IsToastFailure);
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.True(vm.IsTaskCardReady);
+    }
+
+    private static string DraftSnapshot(MainWindowViewModel vm) => string.Join(
+        "\u001f",
+        vm.CreateTaskTitle,
+        vm.CreateTaskDescription,
+        string.Join(
+            "\u001e",
+            vm.CreateTaskFields.Select(field =>
+                $"{field.Name}\u001d{field.Value}\u001d{field.BoolValue}\u001d{field.BoolTouched}" +
+                $"\u001d{field.SelectedEnumOption?.Value}\u001d" +
+                string.Join(",", field.EnumChoices.Where(choice => choice.IsSelected).Select(choice => choice.Name)))),
+        string.Join(",", vm.CreateTaskSeriesOptions.Select(series => series.IsSelected ? "1" : "0")),
+        vm.CreateTaskParent?.Reference ?? string.Empty,
+        string.Join("\u001e", vm.CreateTaskLinks.Select(link => link.DisplayText)));
+
+    private static async Task ApplyCreateDraftPartAsync(
+        MainWindowViewModel vm,
+        CreateTaskTestSource source,
+        CreateIds ids,
+        string part)
+    {
+        var fields = vm.CreateTaskFields.ToDictionary(field => field.Name);
+        switch (part)
+        {
+            case "title":
+                vm.CreateTaskTitle = "Draft title";
+                break;
+            case "description":
+                vm.CreateTaskDescription = "Draft description";
+                break;
+            case "text-field":
+                fields["Note"].Value = "draft";
+                break;
+            case "number-field":
+                fields["Count"].Value = "42";
+                break;
+            case "bool-field":
+                fields["Flag"].BoolValue = true;
+                break;
+            case "single-enum":
+                fields["Priority"].SelectedEnumOption =
+                    fields["Priority"].EnumOptions.Single(option => option.Name == "High");
+                break;
+            case "multiple-enum":
+                fields["Tags"].EnumChoices[0].IsSelected = true;
+                break;
+            case "date-field":
+                fields["Due"].Value = "2026-12-31";
+                break;
+            case "series-second":
+                vm.CreateTaskSeriesOptions[1].IsSelected = true;
+                break;
+            case "series-none":
+                vm.CreateTaskSeriesOptions[0].IsSelected = false;
+                break;
+            case "parent":
+                source.ResolveTaskAsync = (_, _, reference, _) => Task.FromResult<TaskerTaskSummary?>(
+                    reference == "TSK-12"
+                        ? new TaskerTaskSummary(
+                            Guid.NewGuid(),
+                            "Parent task",
+                            ids.StatusTodo,
+                            ids.TypeTask,
+                            [new TaskerSeriesNumber(ids.SeriesA, 12)],
+                            new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero))
+                        : null);
+                vm.CreateTaskParentQuery = "TSK-12";
+                await vm.AddCreateTaskParentCommand.ExecuteAsync(null);
+                Assert.True(vm.HasCreateTaskParent);
+                break;
+            case "link":
+                source.ResolveTaskAsync = (_, _, reference, _) => Task.FromResult<TaskerTaskSummary?>(
+                    reference == "TSK-20"
+                        ? new TaskerTaskSummary(
+                            Guid.NewGuid(),
+                            "Blocker task",
+                            ids.StatusTodo,
+                            ids.TypeTask,
+                            [new TaskerSeriesNumber(ids.SeriesA, 20)],
+                            new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero))
+                        : null);
+                vm.CreateTaskLinkQuery = "TSK-20";
+                await vm.AddCreateTaskLinkCommand.ExecuteAsync(null);
+                Assert.Single(vm.CreateTaskLinks);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(part), part, null);
+        }
     }
 
     [Fact]
@@ -944,6 +1204,9 @@ public sealed class TaskCreateViewModelTests : IDisposable
         Assert.Single(vm.CreateTaskLinks);
 
         vm.CloseCreateTaskCommand.Execute(null);
+        Assert.True(vm.IsCreateTaskDiscardConfirmOpen);
+        Assert.True(vm.IsCreateTaskOpen);
+        vm.DiscardCreateTaskCommand.Execute(null);
 
         Assert.False(vm.IsCreateTaskOpen);
         Assert.False(vm.HasCreateTaskParent);

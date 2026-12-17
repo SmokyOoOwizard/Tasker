@@ -383,6 +383,16 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusControl}" />
   </Style>
+  <Style Selector="Border.toast-panel">
+    <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusPanel}" />
+    <Setter Property="Padding" Value="14,8" />
+  </Style>
+  <Style Selector="Button.toast">
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
   <Style Selector="Border.comment-confirm">
     <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DesignRedBrush}" />

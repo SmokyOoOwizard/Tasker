@@ -152,6 +152,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _isConfirmingTaskDelete;
     private bool _isTaskDeleting;
     private bool _isCreateTaskOpen;
+    private bool _isCreateTaskDiscardConfirmOpen;
     private bool _isCreateTaskLoading;
     private string _createTaskLoadError = string.Empty;
     private bool _isCreateTaskSubmitting;
@@ -164,6 +165,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private TaskCreateStatusOption? _selectedCreateTaskStatus;
     private IReadOnlyList<TaskCreateFieldItem> _createTaskFields = [];
     private IReadOnlyList<TaskCreateSeriesItem> _createTaskSeriesOptions = [];
+    private Guid? _createTaskDefaultSeriesId;
     private string _createTaskTitle = string.Empty;
     private string _createTaskDescription = string.Empty;
     private TaskerLinkTypeSummary? _createTaskParentLinkType;
@@ -268,8 +270,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _isLoadingMoreTasks;
     private string _taskListLoadMoreError = string.Empty;
     private CancellationTokenSource? _taskListLoadMoreCts;
+    private string _toastMessage = string.Empty;
+    private bool _toastIsFailure;
+    private CancellationTokenSource? _toastCts;
 
     private const string NewCommentSlot = "new";
+    private static readonly TimeSpan ToastDuration = TimeSpan.FromMilliseconds(2600);
 
     private static readonly string[] TaskCardPropertyNames =
     [
@@ -581,6 +587,22 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(CanOpenCreateTask),
         nameof(CreateTaskMessage),
         nameof(HasCreateTaskMessage),
+        nameof(IsCreateTaskDiscardConfirmOpen),
+        nameof(HasCreateTaskDraft),
+        nameof(CreateTaskDiscardTitle),
+        nameof(CreateTaskDiscardMessage),
+        nameof(CreateTaskDiscardConfirmLabel),
+        nameof(CreateTaskKeepEditingLabel),
+        nameof(CanKeepEditingCreateTask),
+        nameof(CanConfirmDiscardCreateTask),
+    ];
+
+    private static readonly string[] ToastPropertyNames =
+    [
+        nameof(ToastMessage),
+        nameof(HasToastMessage),
+        nameof(IsToastFailure),
+        nameof(IsToastSuccess),
     ];
 
     private static readonly string[] AdministrationPropertyNames =
@@ -1133,6 +1155,14 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string TaskCardActionMessage => _taskCardActionMessage;
 
     public bool HasTaskCardActionMessage => !string.IsNullOrWhiteSpace(_taskCardActionMessage);
+
+    public string ToastMessage => _toastMessage;
+
+    public bool HasToastMessage => _toastMessage.Length > 0;
+
+    public bool IsToastFailure => HasToastMessage && _toastIsFailure;
+
+    public bool IsToastSuccess => HasToastMessage && !_toastIsFailure;
 
     public IReadOnlyList<TaskStatusOption> TaskStatusOptions => _taskStatusOptions;
 
@@ -2109,15 +2139,35 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public bool IsCreateTaskSubmitting => _isCreateTaskSubmitting;
 
     public bool CanSubmitCreateTask =>
-        IsCreateTaskReady && !_isCreateTaskSubmitting && !_createTaskParentResolving && !_createTaskLinkResolving;
+        IsCreateTaskReady && !_isCreateTaskSubmitting && !_createTaskParentResolving && !_createTaskLinkResolving &&
+        !_isCreateTaskDiscardConfirmOpen;
 
     public bool CanEditCreateTask =>
-        IsCreateTaskReady && !_isCreateTaskSubmitting && !_createTaskParentResolving && !_createTaskLinkResolving;
+        IsCreateTaskReady && !_isCreateTaskSubmitting && !_createTaskParentResolving && !_createTaskLinkResolving &&
+        !_isCreateTaskDiscardConfirmOpen;
 
     public bool CanCloseCreateTask => _isCreateTaskOpen && !_isCreateTaskSubmitting;
 
     public bool CanOpenCreateTask =>
         !_isCreateTaskOpen && _snapshot?.SelectedProject is not null && _taskDetailSource is not null;
+
+    public bool IsCreateTaskDiscardConfirmOpen => _isCreateTaskDiscardConfirmOpen;
+
+    public bool HasCreateTaskDraft => HasCreateTaskDraftChanges();
+
+    public string CreateTaskDiscardTitle => T(L10nKeys.TaskCreateDiscardTitle);
+
+    public string CreateTaskDiscardMessage => T(L10nKeys.TaskCreateDiscardMessage);
+
+    public string CreateTaskDiscardConfirmLabel => T(L10nKeys.TaskCreateDiscard);
+
+    public string CreateTaskKeepEditingLabel => T(L10nKeys.TaskCreateKeepEditing);
+
+    public bool CanKeepEditingCreateTask =>
+        _isCreateTaskOpen && _isCreateTaskDiscardConfirmOpen && !_isCreateTaskSubmitting;
+
+    public bool CanConfirmDiscardCreateTask =>
+        _isCreateTaskOpen && _isCreateTaskDiscardConfirmOpen && !_isCreateTaskSubmitting;
 
     public string CreateTaskMessage => ComputeCreateTaskMessage();
 
@@ -2896,6 +2946,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         CancelCreateTaskRequest();
         CancelCreateTaskReferenceRequest();
         UnsubscribeCreateTaskFields();
+        CancelToastTimer();
         CancelSettingsRequest();
         CancelAdminRequest();
         CancelMembersRequest();
@@ -3610,6 +3661,41 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             return;
         }
 
+        if (_isCreateTaskDiscardConfirmOpen)
+        {
+            return;
+        }
+
+        if (HasCreateTaskDraftChanges())
+        {
+            _isCreateTaskDiscardConfirmOpen = true;
+            NotifyCreateTaskChanged();
+            return;
+        }
+
+        CloseCreateTaskInternal();
+    }
+
+    [RelayCommand]
+    private void KeepEditingCreateTask()
+    {
+        if (!_isCreateTaskOpen || !_isCreateTaskDiscardConfirmOpen)
+        {
+            return;
+        }
+
+        _isCreateTaskDiscardConfirmOpen = false;
+        NotifyCreateTaskChanged();
+    }
+
+    [RelayCommand]
+    private void DiscardCreateTask()
+    {
+        if (!_isCreateTaskOpen || !_isCreateTaskDiscardConfirmOpen || _isCreateTaskSubmitting)
+        {
+            return;
+        }
+
         CloseCreateTaskInternal();
     }
 
@@ -3851,7 +3937,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private async Task SubmitCreateTaskAsync()
     {
         if (!IsCreateTaskReady || _isCreateTaskSubmitting ||
-            _createTaskParentResolving || _createTaskLinkResolving ||
+            _createTaskParentResolving || _createTaskLinkResolving || _isCreateTaskDiscardConfirmOpen ||
             _createTaskTypeId is not Guid typeId)
         {
             return;
@@ -3890,6 +3976,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             await RefreshNowAsync(refreshBoard: true);
             _taskCardOriginSection = AppSection.Tasks;
             _taskHistory.Clear();
+            var reference = FormatReference(created.SeriesNumbers, created.Id, TaskSeriesPrefixes());
+            ShowToast(string.Format(T(L10nKeys.TaskCreateCreated), reference));
             await LoadTaskCardAsync(created.Id);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -5586,8 +5674,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 return;
             }
 
-            // The task is already gone: close the card and re-read the list.
+            // The task is already gone: tell the user like macOS taskDetail.deleted, close the card
+            // and re-read the list.
+            var reference = string.IsNullOrEmpty(_taskCardReference)
+                ? FormatReference(details.SeriesNumbers, details.Id, TaskSeriesPrefixes())
+                : _taskCardReference;
             CloseTaskInternal();
+            ShowToast(string.Format(T(L10nKeys.TaskDetailDeleted), reference));
             await RefreshNowAsync(refreshBoard: true);
         }
         catch (Exception exception)
@@ -7917,6 +8010,20 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             or "pause" or "blocked" or "done" or "cancel" or "flag" or "star";
     }
 
+    private Dictionary<Guid, string> TaskSeriesPrefixes()
+    {
+        var prefixes = new Dictionary<Guid, string>();
+        if (_snapshot?.TaskList is { } data)
+        {
+            foreach (var series in data.Series)
+            {
+                prefixes[series.Id] = series.Prefix;
+            }
+        }
+
+        return prefixes;
+    }
+
     private static string FormatReference(TaskerTaskSummary task, IReadOnlyDictionary<Guid, string> prefixes)
     {
         return FormatReference(task.SeriesNumbers, task.Id, prefixes);
@@ -8037,15 +8144,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     {
         _selectedTask = detail;
         _taskCardError = null;
-        var data = _snapshot?.TaskList;
-        var prefixes = new Dictionary<Guid, string>();
-        if (data is not null)
-        {
-            foreach (var series in data.Series)
-            {
-                prefixes[series.Id] = series.Prefix;
-            }
-        }
+        var prefixes = TaskSeriesPrefixes();
 
         _taskCardReference = FormatReference(detail.SeriesNumbers, detail.Id, prefixes);
         _taskCardSeries = detail.SeriesNumbers
@@ -9374,7 +9473,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _createTaskTypes = _createTaskVocabulary.TaskTypes
             .Select(type => new TaskCreateTypeOption(type.Id, type.Name))
             .ToArray();
-        _createTaskSeriesOptions = (_snapshot?.TaskList?.Series ?? [])
+        var seriesItems = _snapshot?.TaskList?.Series ?? [];
+        _createTaskDefaultSeriesId = seriesItems.Count > 0 ? seriesItems[0].Id : null;
+        _createTaskSeriesOptions = seriesItems
             .Select((series, index) => new TaskCreateSeriesItem
             {
                 Id = series.Id,
@@ -9710,16 +9811,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     private TaskCreateTaskReference CreateTaskReference(TaskerTaskSummary task)
     {
-        var prefixes = new Dictionary<Guid, string>();
-        if (_snapshot?.TaskList is { } list)
-        {
-            foreach (var series in list.Series)
-            {
-                prefixes[series.Id] = series.Prefix;
-            }
-        }
-
-        return new TaskCreateTaskReference(task.Id, FormatReference(task, prefixes), task.Title);
+        return new TaskCreateTaskReference(task.Id, FormatReference(task, TaskSeriesPrefixes()), task.Title);
     }
 
     private bool TryBuildCreateTaskRequest(Guid typeId, out TaskerCreateTaskRequest request)
@@ -9790,10 +9882,42 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
     }
 
+    private bool HasCreateTaskDraftChanges()
+    {
+        if (!string.IsNullOrWhiteSpace(_createTaskTitle) ||
+            !string.IsNullOrWhiteSpace(_createTaskDescription))
+        {
+            return true;
+        }
+
+        if (_createTaskFields.Any(field => !IsCreateTaskFieldEmpty(field)))
+        {
+            return true;
+        }
+
+        if (_createTaskParent is not null || _createTaskLinks.Count > 0)
+        {
+            return true;
+        }
+
+        foreach (var series in _createTaskSeriesOptions)
+        {
+            // The first series is selected by default; only a change from that baseline is a draft.
+            if (series.IsSelected != (series.Id == _createTaskDefaultSeriesId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void ResetCreateTaskDraft()
     {
         CancelCreateTaskReferenceRequest();
         UnsubscribeCreateTaskFields();
+        _isCreateTaskDiscardConfirmOpen = false;
+        _createTaskDefaultSeriesId = null;
         _createTaskTitle = string.Empty;
         _createTaskDescription = string.Empty;
         _createTaskError = string.Empty;
@@ -9865,6 +9989,78 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private void NotifyCreateTaskChanged()
     {
         foreach (var propertyName in CreateTaskPropertyNames)
+        {
+            OnPropertyChanged(propertyName);
+        }
+    }
+
+    private void ShowToast(string message, bool isFailure = false)
+    {
+        CancelToastTimer();
+        _toastMessage = message;
+        _toastIsFailure = isFailure;
+        NotifyToastChanged();
+        if (message.Length == 0)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _toastCts = cts;
+        _ = DismissToastAfterDelayAsync(cts);
+    }
+
+    [RelayCommand]
+    private void DismissToast()
+    {
+        CancelToastTimer();
+        if (_toastMessage.Length == 0)
+        {
+            return;
+        }
+
+        _toastMessage = string.Empty;
+        _toastIsFailure = false;
+        NotifyToastChanged();
+    }
+
+    private async Task DismissToastAfterDelayAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(ToastDuration, cts.Token);
+            if (!ReferenceEquals(_toastCts, cts))
+            {
+                return;
+            }
+
+            _toastCts = null;
+            _toastMessage = string.Empty;
+            _toastIsFailure = false;
+            NotifyToastChanged();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
+
+    private void CancelToastTimer()
+    {
+        var cts = _toastCts;
+        _toastCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+        }
+    }
+
+    private void NotifyToastChanged()
+    {
+        foreach (var propertyName in ToastPropertyNames)
         {
             OnPropertyChanged(propertyName);
         }

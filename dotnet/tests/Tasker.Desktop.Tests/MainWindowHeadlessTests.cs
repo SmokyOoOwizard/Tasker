@@ -1888,6 +1888,137 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Delete_task_404_closes_card_and_shows_deleted_toast()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "tasker-desktop-delete-404-ui-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(statusSetId, "Default", [statusId])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [
+                    new TaskerTaskSummary(
+                        taskId,
+                        "Vanished",
+                        statusId,
+                        typeId,
+                        [new TaskerSeriesNumber(seriesId, 17)],
+                        new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                ]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(1, 0, 1, 1, 1, 1, 6),
+                    []),
+                null,
+                taskList);
+            var details = new TaskerTaskDetails(
+                taskId,
+                projectId,
+                "Vanished",
+                null,
+                typeId,
+                statusId,
+                [new TaskerSeriesNumber(seriesId, 17)],
+                new DateTimeOffset(2026, 12, 17, 4, 33, 23, TimeSpan.Zero),
+                new DateTimeOffset(2026, 12, 17, 4, 33, 32, TimeSpan.Zero),
+                "v1",
+                [],
+                []);
+            FixedWorkspaceSource? source = null;
+            source = new FixedWorkspaceSource(snapshot, details)
+            {
+                OnDeleteTask = (_, _) =>
+                {
+                    source!.Snapshot = snapshot with
+                    {
+                        TaskList = taskList with { Tasks = [] },
+                    };
+                    throw new TaskerApiException("Task not found", "entity.notFound", 404);
+                },
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            Dispatcher.UIThread.RunJobs();
+
+            var toastButton = window.FindControl<Button>("ToastButton")!;
+            var toastText = window.FindControl<TextBlock>("ToastMessageText")!;
+            Assert.False(toastButton.IsVisible);
+            Assert.False(vm.HasToastMessage);
+
+            vm.RequestTaskDeleteCommand.Execute(null);
+            await vm.ConfirmTaskDeleteCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(vm.IsTaskCardOpen);
+            Assert.False(vm.IsTaskCardVisible);
+            Assert.DoesNotContain(vm.TaskListRows, row => row.IsTask);
+            Assert.False(vm.IsTaskDeleting);
+            Assert.False(vm.HasTaskCardActionMessage);
+            Assert.True(vm.HasToastMessage);
+            Assert.Equal("Task TSK-17 was deleted", vm.ToastMessage);
+            Assert.True(vm.IsToastSuccess);
+            Assert.False(vm.IsToastFailure);
+            Assert.True(toastButton.IsVisible);
+            Assert.Equal("Task TSK-17 was deleted", toastText.Text);
+            Assert.Contains(
+                window.GetVisualDescendants().OfType<TextBlock>(),
+                text => TextOf(text) == "Task TSK-17 was deleted");
+
+            Assert.Same(vm.DismissToastCommand, toastButton.Command);
+            var toastPoint = toastButton.TranslatePoint(
+                new Point(toastButton.Bounds.Width / 2, toastButton.Bounds.Height / 2),
+                window);
+            Assert.NotNull(toastPoint);
+            window.MouseDown(toastPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(toastPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.HasToastMessage);
+            Assert.False(toastButton.IsVisible);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Task_field_panel_adds_and_removes_catalog_fields_and_edits_own_fields_in_popup()
     {
         var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-field-management-" + Guid.NewGuid().ToString("N"));
@@ -2943,6 +3074,15 @@ public sealed class MainWindowHeadlessTests
             await WaitUntilAsync(() => !vm.IsCreateTaskOpen && vm.IsTaskCardReady);
             Dispatcher.UIThread.RunJobs();
 
+            var toastButton = window.FindControl<Button>("ToastButton")!;
+            var toastText = window.FindControl<TextBlock>("ToastMessageText")!;
+            Assert.True(vm.HasToastMessage);
+            Assert.Equal("Created TSK-1", vm.ToastMessage);
+            Assert.True(vm.IsToastSuccess);
+            Assert.False(vm.IsToastFailure);
+            Assert.True(toastButton.IsVisible);
+            Assert.Equal("Created TSK-1", toastText.Text);
+
             var request = Assert.Single(source.CreateRequests);
             Assert.Equal("Headless task", request.Title);
             Assert.Equal("Body", request.Description);
@@ -2967,11 +3107,52 @@ public sealed class MainWindowHeadlessTests
             await vm.OpenCreateTaskCommand.ExecuteAsync(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(overlay.IsVisible);
+            var discardOverlay = window.FindControl<Border>("CreateTaskDiscardOverlay")!;
+            var keepEditingButton = window.FindControl<Button>("KeepEditingCreateTaskButton")!;
+            var discardButton = window.FindControl<Button>("DiscardCreateTaskButton")!;
+            Assert.False(discardOverlay.IsVisible);
+            Assert.Same(vm.KeepEditingCreateTaskCommand, keepEditingButton.Command);
+            Assert.Same(vm.DiscardCreateTaskCommand, discardButton.Command);
             vm.CreateTaskTitle = "Discard me";
-            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
-            await WaitUntilAsync(() => !vm.IsCreateTaskOpen);
             Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.HasCreateTaskDraft);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
+            await WaitUntilAsync(() => vm.IsCreateTaskDiscardConfirmOpen);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(discardOverlay.IsVisible);
+            Assert.True(overlay.IsVisible);
+            Assert.True(vm.IsCreateTaskOpen);
+            Assert.Equal("Discard me", vm.CreateTaskTitle);
+            Assert.Equal("Discard me", titleBox.Text);
+            var discardTexts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Close without saving?", discardTexts);
+            Assert.Contains("What you entered in the new task will be lost.", discardTexts);
+            Assert.Contains("Keep editing", discardTexts);
+            Assert.Contains("Close without saving", discardTexts);
+            Assert.True(keepEditingButton.IsEnabled);
+            Assert.True(discardButton.IsEnabled);
+            Assert.Same(keepEditingButton, window.FocusManager?.GetFocusedElement());
+
+            // Esc in the confirmation is the "keep editing" action: the draft survives.
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
+            Assert.True(vm.IsCreateTaskOpen);
+            Assert.Equal("Discard me", vm.CreateTaskTitle);
+            Assert.False(discardOverlay.IsVisible);
+            Assert.True(overlay.IsVisible);
+
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, string.Empty);
+            await WaitUntilAsync(() => vm.IsCreateTaskDiscardConfirmOpen);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(discardOverlay.IsVisible);
+            discardButton.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsCreateTaskOpen);
+            Assert.False(vm.IsCreateTaskDiscardConfirmOpen);
             Assert.False(overlay.IsVisible);
+            Assert.False(discardOverlay.IsVisible);
             Assert.Equal(string.Empty, vm.CreateTaskTitle);
             Assert.False(vm.IsTaskCardOpen);
 

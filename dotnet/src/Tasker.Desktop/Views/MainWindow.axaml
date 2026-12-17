@@ -3152,6 +3152,48 @@
         </Grid>
       </Border>
     </Border>
+    <Border x:Name="CreateTaskDiscardOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsCreateTaskDiscardConfirmOpen}"
+            ZIndex="15">
+      <Border x:Name="CreateTaskDiscardDialog"
+              Classes="own-field-sheet"
+              Width="400"
+              MaxHeight="320"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              KeyboardNavigation.TabNavigation="Cycle"
+              AutomationProperties.Name="{Binding CreateTaskDiscardTitle}">
+        <StackPanel Margin="20,18,20,14" Spacing="10">
+          <TextBlock x:Name="CreateTaskDiscardTitleText"
+                     Text="{Binding CreateTaskDiscardTitle}"
+                     FontSize="{StaticResource DesignFontSizeTitle}"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource DesignTxBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock x:Name="CreateTaskDiscardMessageText"
+                     Text="{Binding CreateTaskDiscardMessage}"
+                     FontSize="{StaticResource DesignFontSizeBase}"
+                     Foreground="{DynamicResource DesignMutBrush}"
+                     TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+            <Button x:Name="KeepEditingCreateTaskButton"
+                    Classes="comment-secondary"
+                    Command="{Binding KeepEditingCreateTaskCommand}"
+                    IsEnabled="{Binding CanKeepEditingCreateTask}"
+                    Content="{Binding CreateTaskKeepEditingLabel}" />
+            <Button x:Name="DiscardCreateTaskButton"
+                    Classes="comment-danger"
+                    Command="{Binding DiscardCreateTaskCommand}"
+                    IsEnabled="{Binding CanConfirmDiscardCreateTask}"
+                    Content="{Binding CreateTaskDiscardConfirmLabel}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
     <Border x:Name="OwnFieldOverlay"
             Grid.RowSpan="2"
             Grid.ColumnSpan="2"
@@ -4121,5 +4163,42 @@
         </Grid>
       </Border>
     </Border>
+    <Button x:Name="ToastButton"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Classes="chrome toast"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="24,0,24,22"
+            Command="{Binding DismissToastCommand}"
+            IsVisible="{Binding HasToastMessage}"
+            Focusable="False"
+            ZIndex="50"
+            AutomationProperties.Name="{Binding ToastMessage}">
+      <Border x:Name="ToastPanel"
+              Classes="toast-panel"
+              MaxWidth="{StaticResource DesignLayoutToastMaxWidth}">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource DesignSpacingGap8}">
+          <controls:MockupIcon Kind="Check"
+                               Width="14"
+                               Height="14"
+                               IsVisible="{Binding IsToastSuccess}"
+                               Foreground="{DynamicResource DesignGreenBrush}"
+                               VerticalAlignment="Center" />
+          <controls:MockupIcon Kind="Warn"
+                               Width="14"
+                               Height="14"
+                               IsVisible="{Binding IsToastFailure}"
+                               Foreground="{DynamicResource DesignRedBrush}"
+                               VerticalAlignment="Center" />
+          <TextBlock x:Name="ToastMessageText"
+                     Text="{Binding ToastMessage}"
+                     FontSize="{StaticResource DesignFontSizeBase}"
+                     Foreground="{DynamicResource DesignTxBrush}"
+                     TextWrapping="Wrap"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Button>
   </Grid>
 </Window>
