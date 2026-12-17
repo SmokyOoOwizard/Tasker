@@ -203,6 +203,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _liveRefreshInProgress;
     private bool _liveRefreshPending;
     private bool _isLiveConnected;
+    private bool _liveStreamFailed;
     private bool _liveVocabularyInvalidated;
     private bool _isLoadingMoreTasks;
     private string _taskListLoadMoreError = string.Empty;
@@ -842,6 +843,59 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public bool HasTaskListLoadMoreError => _taskListLoadMoreError.Length > 0;
 
     public bool IsLiveConnected => _isLiveConnected;
+
+    /// <summary>
+    /// SSE is not connected while the daemon is reachable: polling is the active fallback
+    /// (or the stream is still connecting / reconnecting after a failure).
+    /// </summary>
+    public bool IsLiveFallback => !_isLiveConnected && !IsLiveOffline;
+
+    /// <summary>The daemon is stopped or errored: nothing can be live.</summary>
+    public bool IsLiveOffline => _snapshot is { State: TaskerDaemonState.Stopped or TaskerDaemonState.Error };
+
+    public string LiveStatusText => T(CurrentLiveStatusKeys().Text);
+
+    public string LiveStatusTooltip => T(CurrentLiveStatusKeys().Help);
+
+    private bool IsLiveWorkspaceEligible =>
+        _snapshot is { State: TaskerDaemonState.Running, WorkspaceKey: not null } snapshot &&
+        string.Equals(snapshot.WorkspaceState, "open", StringComparison.OrdinalIgnoreCase);
+
+    private (string Text, string Help) CurrentLiveStatusKeys()
+    {
+        if (_isLiveConnected)
+        {
+            return (L10nKeys.LiveConnected, L10nKeys.LiveConnectedHelp);
+        }
+
+        if (_snapshot is null || _snapshot.State == TaskerDaemonState.Starting)
+        {
+            return (L10nKeys.LiveConnecting, L10nKeys.LiveConnectingHelp);
+        }
+
+        if (IsLiveOffline)
+        {
+            return (L10nKeys.LiveOffline, L10nKeys.LiveOfflineHelp);
+        }
+
+        if (_liveSource is null || !IsLiveWorkspaceEligible)
+        {
+            return (L10nKeys.LivePolling, L10nKeys.LivePollingHelp);
+        }
+
+        return _liveStreamFailed
+            ? (L10nKeys.LiveReconnecting, L10nKeys.LiveReconnectingHelp)
+            : (L10nKeys.LiveConnecting, L10nKeys.LiveConnectingHelp);
+    }
+
+    private void NotifyLiveStatusChanged()
+    {
+        OnPropertyChanged(nameof(IsLiveConnected));
+        OnPropertyChanged(nameof(IsLiveFallback));
+        OnPropertyChanged(nameof(IsLiveOffline));
+        OnPropertyChanged(nameof(LiveStatusText));
+        OnPropertyChanged(nameof(LiveStatusTooltip));
+    }
 
     public bool IsTaskCardOpen => _selectedTaskId is not null;
 
@@ -2140,6 +2194,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _liveTask = null;
         _liveWorkspaceKey = null;
         liveCts?.Cancel();
+        _isLiveConnected = false;
+        _liveStreamFailed = false;
+        NotifyLiveStatusChanged();
         var cts = _pollCts;
         var poll = _pollTask;
         _pollCts = null;
@@ -4527,6 +4584,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             using var timer = new PeriodicTimer(_pollInterval);
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
+                // While SSE is alive the live events drive refreshes; the 2 s polling is
+                // only a fallback for a missing or broken live stream.
+                if (_isLiveConnected)
+                {
+                    continue;
+                }
+
                 await RefreshNowAsync(cancellationToken);
             }
         }
@@ -4566,6 +4630,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var cts = new CancellationTokenSource();
         _liveCts = cts;
         _liveWorkspaceKey = workspaceKey;
+        _liveStreamFailed = false;
         var task = RunLiveUpdatesAsync(workspaceKey, cts);
         _liveTask = task.IsCompleted ? null : task;
     }
@@ -4578,17 +4643,15 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _liveCts = null;
         _liveTask = null;
         _liveWorkspaceKey = null;
+        _liveStreamFailed = false;
         if (cts is not null)
         {
             cts.Cancel();
             cts.Dispose();
         }
 
-        if (_isLiveConnected)
-        {
-            _isLiveConnected = false;
-            OnPropertyChanged(nameof(IsLiveConnected));
-        }
+        _isLiveConnected = false;
+        NotifyLiveStatusChanged();
     }
 
     private async Task RunLiveUpdatesAsync(string workspaceKey, CancellationTokenSource cts)
@@ -4606,11 +4669,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 switch (liveEvent.Kind)
                 {
                     case TaskerLiveEventKind.Connected:
-                        if (!_isLiveConnected)
-                        {
-                            _isLiveConnected = true;
-                            OnPropertyChanged(nameof(IsLiveConnected));
-                        }
+                        _isLiveConnected = true;
+                        _liveStreamFailed = false;
+                        NotifyLiveStatusChanged();
 
                         if (liveEvent.Reconnected)
                         {
@@ -4624,11 +4685,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
                         break;
                     case TaskerLiveEventKind.Disconnected:
-                        if (_isLiveConnected)
-                        {
-                            _isLiveConnected = false;
-                            OnPropertyChanged(nameof(IsLiveConnected));
-                        }
+                        _isLiveConnected = false;
+                        _liveStreamFailed = true;
+                        NotifyLiveStatusChanged();
 
                         break;
                     case TaskerLiveEventKind.Change:
@@ -4659,11 +4718,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 _liveCts = null;
                 _liveTask = null;
-                if (_isLiveConnected)
-                {
-                    _isLiveConnected = false;
-                    OnPropertyChanged(nameof(IsLiveConnected));
-                }
+                // Let the next snapshot refresh re-subscribe; until then polling covers the gap.
+                _liveWorkspaceKey = null;
+                _isLiveConnected = false;
+                _liveStreamFailed = true;
+                NotifyLiveStatusChanged();
             }
         }
     }
@@ -5021,6 +5080,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         OnPropertyChanged(nameof(IsDaemonRunning));
         OnPropertyChanged(nameof(IsDaemonStarting));
         OnPropertyChanged(nameof(IsDaemonStopped));
+        NotifyLiveStatusChanged();
         OnPropertyChanged(nameof(ContentMessage));
         OnPropertyChanged(nameof(HasContentMessage));
         if (previousWorkspaceName != _workspaceName || !PathEquals(previousWorkspacePath, _selectedWorkspacePath))
@@ -9308,6 +9368,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         OnPropertyChanged(nameof(TabCloseHelp));
         OnPropertyChanged(nameof(DaemonTitle));
         OnPropertyChanged(nameof(DaemonStatusText));
+        NotifyLiveStatusChanged();
         OnPropertyChanged(nameof(ContentMessage));
         OnPropertyChanged(nameof(HasContentMessage));
         if (taskRowsChanged)

@@ -469,24 +469,48 @@
                          FontWeight="SemiBold"
                          VerticalAlignment="Center" />
             </StackPanel>
-            <Button Grid.Column="1"
-                    x:Name="NewTaskButton"
-                    Classes="new-task-button"
-                    Command="{Binding OpenCreateTaskCommand}"
-                    IsVisible="{Binding CanOpenCreateTask}"
-                    ToolTip.Tip="{Binding CreateTaskTooltip}"
-                    AutomationProperties.Name="{Binding CreateTaskTooltip}">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <controls:MockupIcon Kind="Plus"
-                                     Width="11"
-                                     Height="11"
-                                     Foreground="{Binding $parent[Button].Foreground}"
-                                     VerticalAlignment="Center" />
-                <TextBlock Text="{Binding CreateTaskActionLabel}"
-                           Foreground="{Binding $parent[Button].Foreground}"
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        Spacing="10"
+                        VerticalAlignment="Center">
+              <Border x:Name="LiveStatusIndicator"
+                      Classes="live-status"
+                      Classes.connected="{Binding IsLiveConnected}"
+                      Classes.fallback="{Binding IsLiveFallback}"
+                      Classes.offline="{Binding IsLiveOffline}"
+                      ToolTip.Tip="{Binding LiveStatusTooltip}"
+                      AutomationProperties.Name="{Binding LiveStatusTooltip}"
+                      VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Ellipse Classes="live-dot"
+                           Width="{StaticResource DesignLayoutStatusDot}"
+                           Height="{StaticResource DesignLayoutStatusDot}"
                            VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
+                  <TextBlock Classes="live-status-label"
+                             Text="{Binding LiveStatusText}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+              <Button x:Name="NewTaskButton"
+                      Classes="new-task-button"
+                      Command="{Binding OpenCreateTaskCommand}"
+                      IsVisible="{Binding CanOpenCreateTask}"
+                      ToolTip.Tip="{Binding CreateTaskTooltip}"
+                      AutomationProperties.Name="{Binding CreateTaskTooltip}"
+                      VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <controls:MockupIcon Kind="Plus"
+                                       Width="11"
+                                       Height="11"
+                                       Foreground="{Binding $parent[Button].Foreground}"
+                                       VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding CreateTaskActionLabel}"
+                             Foreground="{Binding $parent[Button].Foreground}"
+                             VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
           </Grid>
         </Border>
 

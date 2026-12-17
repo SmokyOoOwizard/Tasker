@@ -6862,6 +6862,40 @@
         }
       }
     },
+    "live.connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "live"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "live"
+          }
+        }
+      }
+    },
+    "live.connectedHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live SSE updates are active; background polling is paused"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-обновления по SSE активны; фоновый опрос приостановлен"
+          }
+        }
+      }
+    },
     "live.connecting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6879,6 +6913,23 @@
         }
       }
     },
+    "live.connectingHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting the live stream; fallback polling covers the gap"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устанавливается live-соединение; на это время работает резервный опрос"
+          }
+        }
+      }
+    },
     "live.offline" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6892,6 +6943,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "нет связи с демоном"
+          }
+        }
+      }
+    },
+    "live.offlineHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection to the daemon — updates are unavailable"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет связи с демоном — обновления недоступны"
+          }
+        }
+      }
+    },
+    "live.polling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "polling"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "опрос"
+          }
+        }
+      }
+    },
+    "live.pollingHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live stream unavailable — polling refreshes every 2 seconds"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live-поток недоступен — данные обновляются опросом раз в 2 секунды"
+          }
+        }
+      }
+    },
+    "live.reconnecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reconnecting…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "переподключение…"
+          }
+        }
+      }
+    },
+    "live.reconnectingHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live stream unavailable — fallback polling refreshes every 2 seconds"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поток live недоступен — данные обновляются резервным опросом раз в 2 секунды"
           }
         }
       }

@@ -4108,6 +4108,105 @@ public sealed class MainWindowHeadlessTests
         }
     }
 
+    [AvaloniaFact]
+    public async Task Live_status_indicator_reflects_sse_connection_and_fallback_states()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-live-indicator-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+                [new TaskerSeriesSummary(Guid.NewGuid(), "Tasks", "TSK")],
+                [new TaskerTaskSummary(taskId, "Live task", statusId, Guid.NewGuid(), [], new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero))]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(1, 0, 1, 1, 1, 1, 6), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot);
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            var indicator = window.FindControl<Border>("LiveStatusIndicator")!;
+            var label = indicator.GetVisualDescendants().OfType<TextBlock>().Single();
+            var dot = indicator.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Single();
+            Assert.True(indicator.IsEffectivelyVisible);
+            Assert.Contains("fallback", indicator.Classes);
+            Assert.Equal("connecting…", label.Text);
+            Assert.Equal(vm.LiveStatusTooltip, AutomationProperties.GetName(indicator));
+            Assert.Equal(vm.LiveStatusTooltip, ToolTip.GetTip(indicator));
+            Assert.Equal(Color.Parse("#E0A23B"), Assert.IsType<SolidColorBrush>(dot.Fill).Color);
+
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("connected", indicator.Classes);
+            Assert.DoesNotContain("fallback", indicator.Classes);
+            Assert.DoesNotContain("offline", indicator.Classes);
+            Assert.Equal("live", label.Text);
+            Assert.Equal("Live SSE updates are active; background polling is paused", AutomationProperties.GetName(indicator));
+            Assert.Equal(vm.LiveStatusTooltip, ToolTip.GetTip(indicator));
+            Assert.Equal(Color.Parse("#4CB782"), Assert.IsType<SolidColorBrush>(dot.Fill).Color);
+
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.Disconnected());
+            await WaitUntilAsync(() => !vm.IsLiveConnected);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("fallback", indicator.Classes);
+            Assert.DoesNotContain("connected", indicator.Classes);
+            Assert.Equal("reconnecting…", label.Text);
+            Assert.Equal(
+                "Live stream unavailable — fallback polling refreshes every 2 seconds",
+                AutomationProperties.GetName(indicator));
+            Assert.Equal(Color.Parse("#E0A23B"), Assert.IsType<SolidColorBrush>(dot.Fill).Color);
+
+            source.Snapshot = snapshot with { State = TaskerDaemonState.Stopped };
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(indicator.IsEffectivelyVisible);
+            Assert.Contains("offline", indicator.Classes);
+            Assert.DoesNotContain("fallback", indicator.Classes);
+            Assert.DoesNotContain("connected", indicator.Classes);
+            Assert.Equal("no connection to the daemon", label.Text);
+            Assert.Equal("No connection to the daemon — updates are unavailable", AutomationProperties.GetName(indicator));
+            Assert.Equal(Color.Parse("#E5604D"), Assert.IsType<SolidColorBrush>(dot.Fill).Color);
+            Assert.True(window.FindControl<TextBlock>("BreadcrumbSection")!.IsEffectivelyVisible);
+            Assert.True(window.FindControl<Button>("NewTaskButton")!.IsEffectivelyVisible);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 100 && !condition(); attempt++)

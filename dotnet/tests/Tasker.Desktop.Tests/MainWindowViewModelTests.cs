@@ -3636,6 +3636,235 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Live_connection_pauses_polling_and_disconnect_resumes_it()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Task"));
+        var refreshCalls = 0;
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            Interlocked.Increment(ref refreshCalls);
+            return Task.FromResult(snapshot);
+        })
+        {
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromMilliseconds(25),
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            vm.Start();
+            await WaitUntilAsync(() => source.WatchCalls == 1 && Volatile.Read(ref refreshCalls) >= 1);
+            Assert.False(vm.IsLiveConnected);
+            Assert.True(vm.IsLiveFallback);
+            Assert.False(vm.IsLiveOffline);
+            Assert.Equal("connecting…", vm.LiveStatusText);
+
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            Assert.Equal("live", vm.LiveStatusText);
+            Assert.False(vm.IsLiveFallback);
+            Assert.False(vm.IsLiveOffline);
+            var connectedCalls = Volatile.Read(ref refreshCalls);
+            await Task.Delay(180);
+            Assert.Equal(connectedCalls, Volatile.Read(ref refreshCalls));
+
+            // Live events keep updating the list while the periodic polling is parked.
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, taskId, null)));
+            await WaitUntilAsync(() => Volatile.Read(ref refreshCalls) >= connectedCalls + 1);
+            var afterLiveEvent = Volatile.Read(ref refreshCalls);
+            await Task.Delay(120);
+            Assert.Equal(afterLiveEvent, Volatile.Read(ref refreshCalls));
+
+            // A dropped stream switches the indicator to the polling fallback and resumes polling.
+            channel.Writer.TryWrite(TaskerLiveEvent.Disconnected());
+            await WaitUntilAsync(() => !vm.IsLiveConnected);
+            Assert.True(vm.IsLiveFallback);
+            Assert.Equal("reconnecting…", vm.LiveStatusText);
+            var afterDisconnect = Volatile.Read(ref refreshCalls);
+            await WaitUntilAsync(() => Volatile.Read(ref refreshCalls) >= afterDisconnect + 2);
+
+            // Reconnecting parks the periodic polling again.
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected(reconnected: true));
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            await WaitUntilAsync(() => Volatile.Read(ref refreshCalls) >= afterDisconnect + 3);
+            await Task.Delay(80);
+            var afterReconnect = Volatile.Read(ref refreshCalls);
+            await Task.Delay(180);
+            Assert.Equal(afterReconnect, Volatile.Read(ref refreshCalls));
+            Assert.Equal("live", vm.LiveStatusText);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+
+        var afterDispose = Volatile.Read(ref refreshCalls);
+        await Task.Delay(120);
+        Assert.Equal(afterDispose, Volatile.Read(ref refreshCalls));
+        Assert.False(vm.IsLiveConnected);
+    }
+
+    [Fact]
+    public async Task Live_stream_end_returns_to_polling_and_resubscribes()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Task"));
+        var refreshCalls = 0;
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            Interlocked.Increment(ref refreshCalls);
+            return Task.FromResult(snapshot);
+        })
+        {
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromMilliseconds(25),
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            vm.Start();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+
+            channel.Writer.TryComplete();
+            await WaitUntilAsync(() => !vm.IsLiveConnected);
+            Assert.True(vm.IsLiveFallback);
+            Assert.False(vm.IsLiveOffline);
+            Assert.Contains(vm.LiveStatusText, new[] { "connecting…", "reconnecting…" });
+            var callsAtStreamEnd = Volatile.Read(ref refreshCalls);
+            await WaitUntilAsync(() => Volatile.Read(ref refreshCalls) >= callsAtStreamEnd + 2);
+            await WaitUntilAsync(() => source.WatchCalls >= 2);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_status_text_covers_connecting_live_reconnecting_and_offline()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var current = SnapshotFor(projectId, TaskSummary(taskId, statusId, "Task"));
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(current))
+        {
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromHours(1),
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            Assert.False(vm.IsLiveConnected);
+            Assert.True(vm.IsLiveFallback);
+            Assert.False(vm.IsLiveOffline);
+            Assert.Equal("connecting…", vm.LiveStatusText);
+            Assert.Equal("Connecting the live stream; fallback polling covers the gap", vm.LiveStatusTooltip);
+
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            Assert.Equal("connecting…", vm.LiveStatusText);
+
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            Assert.Equal("live", vm.LiveStatusText);
+            Assert.Equal("Live SSE updates are active; background polling is paused", vm.LiveStatusTooltip);
+
+            channel.Writer.TryWrite(TaskerLiveEvent.Disconnected());
+            await WaitUntilAsync(() => !vm.IsLiveConnected);
+            Assert.True(vm.IsLiveFallback);
+            Assert.Equal("reconnecting…", vm.LiveStatusText);
+            Assert.Equal("Live stream unavailable — fallback polling refreshes every 2 seconds", vm.LiveStatusTooltip);
+
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            Assert.Equal("live", vm.LiveStatusText);
+
+            // A stopped daemon is offline and never claims to be live.
+            current = current with { State = TaskerDaemonState.Stopped };
+            await vm.RefreshNowAsync();
+            Assert.False(vm.IsLiveConnected);
+            Assert.True(vm.IsLiveOffline);
+            Assert.False(vm.IsLiveFallback);
+            Assert.Equal("no connection to the daemon", vm.LiveStatusText);
+            Assert.Equal("No connection to the daemon — updates are unavailable", vm.LiveStatusTooltip);
+
+            // The daemon is back: the indicator reconnects and follows the language.
+            current = current with { State = TaskerDaemonState.Running };
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 2);
+            Assert.False(vm.IsLiveOffline);
+            Assert.True(vm.IsLiveFallback);
+            Assert.Equal("connecting…", vm.LiveStatusText);
+
+            vm.SetLanguageCommand.Execute(AppLanguage.Ru);
+            Assert.Equal("подключение…", vm.LiveStatusText);
+            Assert.Equal("Устанавливается live-соединение; на это время работает резервный опрос", vm.LiveStatusTooltip);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_indicator_reports_polling_when_no_live_source_is_available()
+    {
+        var projectId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(Guid.NewGuid(), Guid.NewGuid(), "Task"));
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: new PollingOnlyWorkspaceSource(snapshot),
+            pollInterval: TimeSpan.FromHours(1));
+        try
+        {
+            await vm.RefreshNowAsync();
+            Assert.False(vm.IsLiveConnected);
+            Assert.True(vm.IsLiveFallback);
+            Assert.False(vm.IsLiveOffline);
+            Assert.Equal("polling", vm.LiveStatusText);
+            Assert.Equal("Live stream unavailable — polling refreshes every 2 seconds", vm.LiveStatusTooltip);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Live_field_change_reloads_list_vocabulary_but_task_change_does_not()
     {
         var projectId = Guid.NewGuid();
@@ -4099,6 +4328,24 @@ public sealed class MainWindowViewModelTests : IDisposable
             deleted,
             mine && !deleted,
             version);
+    }
+
+    private sealed class PollingOnlyWorkspaceSource : ITaskerWorkspaceSource
+    {
+        private readonly TaskerWorkspaceSnapshot _snapshot;
+
+        public PollingOnlyWorkspaceSource(TaskerWorkspaceSnapshot snapshot)
+        {
+            _snapshot = snapshot;
+        }
+
+        public Task<TaskerWorkspaceSnapshot> RefreshAsync(
+            string? preferredWorkspacePath,
+            Guid? preferredProjectId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(_snapshot);
+        }
     }
 
     private sealed class DelegateWorkspaceSource :

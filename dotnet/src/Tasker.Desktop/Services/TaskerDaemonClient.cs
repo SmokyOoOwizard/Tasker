@@ -22,12 +22,21 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private readonly HttpClient _http;
     private readonly HttpClient _streamHttp;
     private readonly string _controlToken;
+    private readonly TimeSpan _liveIdleTimeout;
 
-    public TaskerDaemonClient(HttpClient http, string controlToken, HttpClient? streamHttp = null)
+    /// <summary>The daemon sends an SSE ping every 20 s; three missed pings mean a dead stream.</summary>
+    private static readonly TimeSpan DefaultLiveIdleTimeout = TimeSpan.FromSeconds(60);
+
+    public TaskerDaemonClient(
+        HttpClient http,
+        string controlToken,
+        HttpClient? streamHttp = null,
+        TimeSpan? liveIdleTimeout = null)
     {
         _http = http;
         _streamHttp = streamHttp ?? http;
         _controlToken = controlToken;
+        _liveIdleTimeout = liveIdleTimeout ?? DefaultLiveIdleTimeout;
     }
 
     public static TaskerDaemonClient Create(TaskerDaemonInfo info)
@@ -214,13 +223,15 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var payload = JsonSerializer.Serialize(new GraphQlRequest(query, new { }), JsonOptions);
         request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
 
+        using var idleCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        idleCts.CancelAfter(_liveIdleTimeout);
         using var response = await _streamHttp.SendAsync(
             request,
             HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+            idleCts.Token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            var errorText = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var errorText = await response.Content.ReadAsStringAsync(idleCts.Token).ConfigureAwait(false);
             throw CreateApiException(response.StatusCode, errorText);
         }
 
@@ -234,13 +245,18 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
 
         yield return TaskerLiveEvent.Connected();
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await response.Content.ReadAsStreamAsync(idleCts.Token).ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var parser = new ServerSentEventParser();
         var buffer = new char[1024];
         while (true)
         {
-            var read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            // Any received characters, including the server's ": ping" heartbeat comments,
+            // reset the idle timer. A stream silent for longer than the timeout is abandoned
+            // with an OperationCanceledException that is not the caller's cancellation, so the
+            // reconnect loop treats it as a failure and polling covers the gap.
+            idleCts.CancelAfter(_liveIdleTimeout);
+            var read = await reader.ReadAsync(buffer.AsMemory(), idleCts.Token).ConfigureAwait(false);
             if (read == 0)
             {
                 break;

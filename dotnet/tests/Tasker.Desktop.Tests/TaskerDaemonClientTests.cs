@@ -1327,6 +1327,71 @@ public sealed class TaskerDaemonClientTests
     }
 
     [Fact]
+    public async Task Workspace_changes_subscription_abandons_a_silent_stream_after_the_idle_timeout()
+    {
+        using var callerCts = new CancellationTokenSource();
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new HangingStream())
+            {
+                Headers = { ContentType = new MediaTypeHeaderValue("text/event-stream") },
+            },
+        });
+        await using var client = CreateStreamingClient(handler, TimeSpan.FromMilliseconds(150));
+
+        var events = new List<TaskerLiveEvent>();
+        var started = Environment.TickCount64;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var liveEvent in client.WatchWorkspaceChangesAsync("TaskerNew", callerCts.Token))
+            {
+                events.Add(liveEvent);
+            }
+        });
+
+        var elapsed = Environment.TickCount64 - started;
+        var connected = Assert.Single(events);
+        Assert.Equal(TaskerLiveEventKind.Connected, connected.Kind);
+        // The idle timeout is not the caller's cancellation: the reconnect loop must see a failure.
+        Assert.False(callerCts.IsCancellationRequested);
+        Assert.InRange(elapsed, 100, 2500);
+    }
+
+    [Fact]
+    public async Task Workspace_changes_subscription_resets_the_idle_timeout_on_heartbeat_pings()
+    {
+        var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
+        var change =
+            $"event: next\ndata: {{\"data\":{{\"workspaceChanges\":{{\"entity\":\"task\",\"projectId\":\"{projectId:D}\",\"id\":null,\"author\":null}}}}}}\n\n";
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new ScriptedStream(
+                (60, ": ping\n\n"),
+                (60, ": ping\n\n"),
+                (60, change),
+                (60, ": ping\n\n"),
+                (60, "event: complete\ndata:\n\n")))
+            {
+                Headers = { ContentType = new MediaTypeHeaderValue("text/event-stream") },
+            },
+        });
+        // Every gap is 60 ms while the timeout is 180 ms: the stream is silent longer than the
+        // timeout in total, but each ping resets the timer so the change still arrives.
+        await using var client = CreateStreamingClient(handler, TimeSpan.FromMilliseconds(180));
+
+        var events = new List<TaskerLiveEvent>();
+        await foreach (var liveEvent in client.WatchWorkspaceChangesAsync("TaskerNew"))
+        {
+            events.Add(liveEvent);
+        }
+
+        Assert.Equal(2, events.Count);
+        Assert.Equal(TaskerLiveEventKind.Connected, events[0].Kind);
+        Assert.Equal(TaskerLiveEventKind.Change, events[1].Kind);
+        Assert.Equal(projectId, events[1].Change!.ProjectId);
+    }
+
+    [Fact]
     public async Task First_task_page_fetches_vocabulary_and_only_one_tasks_page_with_total_count()
     {
         var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
@@ -2197,6 +2262,87 @@ public sealed class TaskerDaemonClientTests
             Timeout = TimeSpan.FromSeconds(5),
         };
         return new TaskerDaemonClient(http, token);
+    }
+
+    private static TaskerDaemonClient CreateStreamingClient(StubHandler handler, TimeSpan liveIdleTimeout)
+    {
+        var http = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://127.0.0.1:5719/"),
+            Timeout = TimeSpan.FromSeconds(5),
+        };
+        return new TaskerDaemonClient(http, "token", liveIdleTimeout: liveIdleTimeout);
+    }
+
+    private abstract class ReadOnlyTestStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class HangingStream : ReadOnlyTestStream
+    {
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
+    private sealed class ScriptedStream : ReadOnlyTestStream
+    {
+        private readonly Queue<(int DelayMs, byte[] Data)> _chunks;
+
+        public ScriptedStream(params (int DelayMs, string Text)[] chunks)
+        {
+            _chunks = new Queue<(int DelayMs, byte[] Data)>(
+                chunks.Select(chunk => (chunk.DelayMs, Encoding.UTF8.GetBytes(chunk.Text))));
+        }
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default)
+        {
+            if (_chunks.Count == 0)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+
+            var (delayMs, data) = _chunks.Dequeue();
+            if (delayMs > 0)
+            {
+                await Task.Delay(delayMs, cancellationToken);
+            }
+
+            data.CopyTo(buffer.Span);
+            return data.Length;
+        }
     }
 
     private static HttpResponseMessage JsonResponse(string json)

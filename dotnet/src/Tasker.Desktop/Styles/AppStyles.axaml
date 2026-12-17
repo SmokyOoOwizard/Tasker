@@ -242,6 +242,27 @@
     <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
   </Style>
 
+  <!-- Live connection indicator in the top bar: amber while SSE is connecting or polling
+       is the fallback, green when the SSE stream is connected, red when the daemon is gone. -->
+  <Style Selector="Border.live-status Ellipse.live-dot">
+    <Setter Property="Fill" Value="{DynamicResource DesignAmberBrush}" />
+  </Style>
+  <Style Selector="Border.live-status TextBlock.live-status-label">
+    <Setter Property="Foreground" Value="{DynamicResource DesignAmberBrush}" />
+  </Style>
+  <Style Selector="Border.live-status.connected Ellipse.live-dot">
+    <Setter Property="Fill" Value="{DynamicResource DesignGreenBrush}" />
+  </Style>
+  <Style Selector="Border.live-status.connected TextBlock.live-status-label">
+    <Setter Property="Foreground" Value="{DynamicResource DesignGreenBrush}" />
+  </Style>
+  <Style Selector="Border.live-status.offline Ellipse.live-dot">
+    <Setter Property="Fill" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
+  <Style Selector="Border.live-status.offline TextBlock.live-status-label">
+    <Setter Property="Foreground" Value="{DynamicResource DesignRedBrush}" />
+  </Style>
+
   <Style Selector="ListBox.task-list">
     <Setter Property="Background" Value="{DynamicResource DesignBgBrush}" />
     <Setter Property="BorderThickness" Value="0" />
