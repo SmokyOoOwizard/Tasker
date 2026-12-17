@@ -72,7 +72,7 @@ struct TaskCreateView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 20)
                     }
-                    .frame(width: 290)
+                    .frame(width: 350)
                 }
                 .disabled(model.submitting)
             }

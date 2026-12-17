@@ -80,7 +80,9 @@ struct FieldRowView: View {
 
     @ViewBuilder
     private var content: some View {
-        if field.multiple, popoverChoices, field.type == .enum {
+        if field.type == .person {
+            PersonFieldControl(field: field, vocabulary: vocabulary, highlight: highlight, set: set)
+        } else if field.multiple, popoverChoices, field.type == .enum {
             Button {
                 picking = true
             } label: {

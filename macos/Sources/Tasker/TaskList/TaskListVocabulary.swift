@@ -121,6 +121,12 @@ struct TaskListVocabulary: Hashable, Sendable {
         var name: String
     }
 
+    struct Person: Hashable, Sendable, Identifiable {
+        var id: UUID
+        var username: String
+        var isAgent: Bool
+    }
+
     var statuses: [Status] = []
     var statusSets: [UUID: [UUID]] = [:]
     var types: [UUID: TaskType] = [:]
@@ -135,6 +141,8 @@ struct TaskListVocabulary: Hashable, Sendable {
     var fields: [Field] = []
     var enums: [UUID: [EnumValue]] = [:]
     var enumNames: [UUID: String] = [:]
+    var people: [Person] = []
+    var currentUserName: String?
 
     static let empty = TaskListVocabulary()
 
