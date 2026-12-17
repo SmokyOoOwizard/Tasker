@@ -167,7 +167,11 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 item.SeriesNumbers
                     .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
                     .ToArray(),
-                item.UpdatedAt)));
+                item.UpdatedAt,
+                item.Description,
+                item.Fields?
+                    .Select(field => new TaskerTaskFieldSummary(field.FieldId, field.Values))
+                    .ToArray())));
             if (tasks.Count >= page.TotalCount || page.Data.Length == 0)
             {
                 break;
@@ -922,9 +926,11 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                   data {
                     id
                     title
+                    description
                     statusId
                     typeId
                     seriesNumbers { seriesId number }
+                    fields { fieldId values }
                     updatedAt
                   }
                 }
@@ -1181,7 +1187,11 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         Guid StatusId,
         Guid TypeId,
         SeriesNumberPayload[] SeriesNumbers,
-        DateTimeOffset UpdatedAt);
+        DateTimeOffset UpdatedAt,
+        string? Description = null,
+        TaskFieldSummaryPayload[]? Fields = null);
+
+    private sealed record TaskFieldSummaryPayload(Guid FieldId, string[] Values);
 
     private sealed record SeriesNumberPayload(Guid SeriesId, int Number);
 

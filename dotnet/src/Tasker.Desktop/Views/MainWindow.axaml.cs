@@ -30,6 +30,7 @@ public partial class MainWindow : Window
             viewModel.Start();
             RebuildProjectMenu(viewModel);
             RebuildTypeMenu(viewModel);
+            RebuildTaskListMenus(viewModel);
         }
     }
 
@@ -63,6 +64,15 @@ public partial class MainWindow : Window
             && _viewModel is not null)
         {
             RebuildStatusMenu(_viewModel);
+        }
+
+        if (e.PropertyName is nameof(MainWindowViewModel.TaskListSortOptions)
+            or nameof(MainWindowViewModel.TaskListGroupOptions)
+            or nameof(MainWindowViewModel.TaskListStatusFilterOptions)
+            or nameof(MainWindowViewModel.TaskListTypeFilterOptions)
+            && _viewModel is not null)
+        {
+            RebuildTaskListMenus(_viewModel);
         }
 
         if (e.PropertyName is nameof(MainWindowViewModel.TaskTypeOptions)
@@ -158,6 +168,25 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             viewModel.CancelTaskFieldEditCommand.Execute(null);
+        }
+    }
+
+    private void OnTaskSearchKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            viewModel.ApplyTaskListSearchNowCommand.Execute(null);
+        }
+        else if (e.Key == Key.Escape && viewModel.HasTaskListSearchText)
+        {
+            e.Handled = true;
+            viewModel.ClearTaskSearchCommand.Execute(null);
         }
     }
 
@@ -347,6 +376,69 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RebuildTaskListMenus(MainWindowViewModel viewModel)
+    {
+        if (TaskListSortButton.Flyout is MenuFlyout sortMenu)
+        {
+            sortMenu.Items.Clear();
+            foreach (var option in viewModel.TaskListSortOptions)
+            {
+                sortMenu.Items.Add(new MenuItem
+                {
+                    Header = option.Name,
+                    IsChecked = option.IsCurrent,
+                    Command = viewModel.SetTaskListSortCommand,
+                    CommandParameter = option,
+                });
+            }
+        }
+
+        if (TaskListGroupButton.Flyout is MenuFlyout groupMenu)
+        {
+            groupMenu.Items.Clear();
+            foreach (var option in viewModel.TaskListGroupOptions)
+            {
+                groupMenu.Items.Add(new MenuItem
+                {
+                    Header = option.Name,
+                    IsChecked = option.IsCurrent,
+                    Command = viewModel.SetTaskListGroupingCommand,
+                    CommandParameter = option,
+                });
+            }
+        }
+
+        if (TaskListStatusFilterButton.Flyout is MenuFlyout statusMenu)
+        {
+            statusMenu.Items.Clear();
+            foreach (var option in viewModel.TaskListStatusFilterOptions)
+            {
+                statusMenu.Items.Add(new MenuItem
+                {
+                    Header = option.Name,
+                    IsChecked = option.IsCurrent,
+                    Command = viewModel.SetTaskListStatusFilterCommand,
+                    CommandParameter = option,
+                });
+            }
+        }
+
+        if (TaskListTypeFilterButton.Flyout is MenuFlyout typeMenu)
+        {
+            typeMenu.Items.Clear();
+            foreach (var option in viewModel.TaskListTypeFilterOptions)
+            {
+                typeMenu.Items.Add(new MenuItem
+                {
+                    Header = option.Name,
+                    IsChecked = option.IsCurrent,
+                    Command = viewModel.SetTaskListTypeFilterCommand,
+                    CommandParameter = option,
+                });
+            }
+        }
+    }
+
     private void OnTaskListSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_resettingTaskSelection || DataContext is not MainWindowViewModel viewModel)
@@ -354,7 +446,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (TaskListBox.SelectedItem is not TaskListRow { TaskId: not null } row)
+        if (TaskListBox.SelectedItem is not TaskListRow row || (!row.IsGroup && row.TaskId is null))
         {
             return;
         }
@@ -363,7 +455,14 @@ public partial class MainWindow : Window
         try
         {
             TaskListBox.SelectedItem = null;
-            viewModel.OpenTaskCommand.Execute(row);
+            if (row.IsGroup)
+            {
+                viewModel.ToggleTaskGroupCommand.Execute(row);
+            }
+            else
+            {
+                viewModel.OpenTaskCommand.Execute(row);
+            }
         }
         finally
         {

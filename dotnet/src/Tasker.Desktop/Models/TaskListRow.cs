@@ -1,3 +1,5 @@
+using Avalonia.Media;
+
 namespace Tasker.Desktop.Models;
 
 /// <summary>
@@ -37,4 +39,70 @@ public sealed record TaskListRow(
     string StatusColorHex,
     TaskStatusGlyph Glyph,
     Guid? TaskId = null,
-    Guid? StatusId = null);
+    Guid? StatusId = null,
+    string? GroupKey = null,
+    bool IsExpanded = true,
+    IReadOnlyList<TaskListChip>? Chips = null)
+{
+    public bool IsCollapsed => !IsExpanded;
+
+    public bool HasChips => Chips is { Count: > 0 };
+
+    public IReadOnlyList<TaskListChip> ChipItems => Chips ?? [];
+}
+
+public enum TaskListSortMode
+{
+    Default,
+    Title,
+    Updated,
+    Status,
+    Type,
+    Reference,
+}
+
+public enum TaskListGroupMode
+{
+    Status,
+    Series,
+    Date,
+    None,
+}
+
+public sealed record TaskListChip(
+    string Text,
+    string ColorHex = "",
+    bool IsField = false)
+{
+    private IBrush? _dotBrush;
+
+    public bool HasDot => !string.IsNullOrWhiteSpace(ColorHex);
+
+    public IBrush? DotBrush
+    {
+        get
+        {
+            if (!HasDot)
+            {
+                return null;
+            }
+
+            return _dotBrush ??= new SolidColorBrush(Color.Parse(ColorHex));
+        }
+    }
+}
+
+public sealed record TaskListSortOption(
+    TaskListSortMode Mode,
+    string Name,
+    bool IsCurrent);
+
+public sealed record TaskListGroupOption(
+    TaskListGroupMode Mode,
+    string Name,
+    bool IsCurrent);
+
+public sealed record TaskListFilterOption(
+    Guid? Id,
+    string Name,
+    bool IsCurrent);

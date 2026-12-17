@@ -1325,7 +1325,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal("old", Item(noteId).Value);
         Assert.True(Item(noteId).CanEdit);
         Assert.NotNull(Item(noteId).EditCommand);
-        Assert.Equal(1, source.VocabularyCalls);
+        Assert.Equal(2, source.VocabularyCalls);
 
         vm.BeginTaskFieldEditCommand.Execute(Item(noteId));
         Assert.True(vm.IsEditingTaskField);
@@ -1915,6 +1915,589 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.False(vm.IsTaskDeleteConfirmVisible);
     }
 
+    [Fact]
+    public async Task Task_list_group_collapse_hides_children_and_survives_refresh()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var reviewId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var thirdId = Guid.NewGuid();
+        var fourthId = Guid.NewGuid();
+        TaskerTaskSummary Row(Guid id, Guid statusId, string title, int number) =>
+            TaskSummary(id, statusId, title) with { SeriesNumbers = [new TaskerSeriesNumber(seriesId, number)] };
+
+        var baseSnapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""), new TaskerStatusSummary(reviewId, "Review", "#E0A23B", "review")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todoId, reviewId])],
+            Row(firstId, todoId, "First", 1),
+            Row(secondId, todoId, "Second", 2),
+            Row(thirdId, reviewId, "Third", 3));
+        var snapshot = baseSnapshot with
+        {
+            TaskList = baseSnapshot.TaskList! with { Series = [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")] },
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
+        var vm = CreateTaskViewModel(source);
+
+        await vm.RefreshNowAsync();
+
+        Assert.Equal(5, vm.TaskListRows.Count);
+        var todoGroup = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+        Assert.True(todoGroup.IsExpanded);
+        Assert.False(todoGroup.IsCollapsed);
+        Assert.NotNull(todoGroup.GroupKey);
+        Assert.Equal("2", todoGroup.CountText);
+        Assert.Equal("Found 3", vm.TaskListFoundText);
+        Assert.Equal(2, vm.TaskListRows.Count(row => row.IsGroup));
+
+        vm.ToggleTaskGroupCommand.Execute(todoGroup);
+
+        Assert.Equal(3, vm.TaskListRows.Count);
+        var collapsed = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+        Assert.False(collapsed.IsExpanded);
+        Assert.True(collapsed.IsCollapsed);
+        Assert.Equal("2", collapsed.CountText);
+        Assert.Equal(todoGroup.GroupKey, collapsed.GroupKey);
+        Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId is Guid id && (id == firstId || id == secondId));
+        Assert.Contains(vm.TaskListRows, row => row.TaskId == thirdId);
+        Assert.Equal("Found 3", vm.TaskListFoundText);
+        Assert.True(vm.IsTaskListVisible);
+
+        snapshot = snapshot with
+        {
+            TaskList = snapshot.TaskList! with
+            {
+                Tasks = [.. snapshot.TaskList.Tasks, Row(fourthId, todoId, "Fourth", 4)],
+            },
+        };
+        await vm.RefreshNowAsync();
+
+        var refreshed = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+        Assert.False(refreshed.IsExpanded);
+        Assert.Equal("3", refreshed.CountText);
+        Assert.Equal(todoGroup.GroupKey, refreshed.GroupKey);
+        Assert.Equal("Found 4", vm.TaskListFoundText);
+        Assert.DoesNotContain(vm.TaskListRows, row => row.IsTask && row.StatusId == todoId);
+        Assert.Equal(3, vm.TaskListRows.Count);
+
+        vm.ToggleTaskGroupCommand.Execute(refreshed);
+
+        Assert.Equal(3, vm.TaskListRows.Count(row => row.IsTask && row.StatusId == todoId));
+        Assert.Equal(6, vm.TaskListRows.Count);
+        Assert.True(vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo").IsExpanded);
+
+        var reviewGroup = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Review");
+        vm.ToggleTaskGroupCommand.Execute(reviewGroup);
+        Assert.False(vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Review").IsExpanded);
+        Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == thirdId);
+        Assert.Equal("Found 4", vm.TaskListFoundText);
+        Assert.Equal(5, vm.TaskListRows.Count);
+    }
+
+    [Fact]
+    public async Task Task_list_can_group_by_series_and_date_or_show_flat()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var seriesA = Guid.NewGuid();
+        var seriesB = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var thirdId = Guid.NewGuid();
+        var fourthId = Guid.NewGuid();
+        var day17 = new DateTimeOffset(new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Local));
+        var day16 = new DateTimeOffset(new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Local));
+        TaskerTaskSummary Row(Guid id, string title, IReadOnlyList<TaskerSeriesNumber> series, DateTimeOffset updated) =>
+            TaskSummary(id, statusId, title) with { TypeId = typeId, SeriesNumbers = series, UpdatedAt = updated };
+
+        var baseSnapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            Row(firstId, "First", [new TaskerSeriesNumber(seriesA, 1)], day17),
+            Row(secondId, "Second", [new TaskerSeriesNumber(seriesA, 2)], day17),
+            Row(thirdId, "Third", [new TaskerSeriesNumber(seriesB, 1)], day16),
+            Row(fourthId, "Fourth", [], day16));
+        var snapshot = baseSnapshot with
+        {
+            TaskList = baseSnapshot.TaskList! with
+            {
+                Series =
+                [
+                    new TaskerSeriesSummary(seriesA, "Alpha series", "AAA"),
+                    new TaskerSeriesSummary(seriesB, "Beta series", "BBB"),
+                ],
+            },
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+
+        Assert.Equal(4, vm.TaskListGroupOptions.Count);
+        Assert.True(vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.Status).IsCurrent);
+        Assert.Equal(5, vm.TaskListRows.Count);
+
+        vm.SetTaskListGroupingCommand.Execute(vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.Series));
+        var seriesGroups = vm.TaskListRows.Where(row => row.IsGroup).ToArray();
+        Assert.Equal(["AAA", "BBB", "No series"], seriesGroups.Select(group => group.Title));
+        Assert.Equal(["2", "1", "1"], seriesGroups.Select(group => group.CountText));
+        Assert.Equal(4, vm.TaskListRows.Count(row => row.IsTask));
+        Assert.Contains("By series", vm.TaskListGroupLabel);
+
+        vm.ToggleTaskGroupCommand.Execute(seriesGroups[0]);
+        Assert.Equal(3, vm.TaskListRows.Count(row => row.IsGroup));
+        Assert.Equal(2, vm.TaskListRows.Count(row => row.IsTask));
+        Assert.Equal("2", vm.TaskListRows.Single(row => row.IsGroup && row.Title == "AAA").CountText);
+        Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == firstId || row.TaskId == secondId);
+        vm.ToggleTaskGroupCommand.Execute(vm.TaskListRows.Single(row => row.IsGroup && row.Title == "AAA"));
+        Assert.Equal(4, vm.TaskListRows.Count(row => row.IsTask));
+
+        vm.SetTaskListGroupingCommand.Execute(vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.Date));
+        var dateGroups = vm.TaskListRows.Where(row => row.IsGroup).ToArray();
+        Assert.Equal(2, dateGroups.Length);
+        Assert.Equal(["2", "2"], dateGroups.Select(group => group.CountText));
+        Assert.All(dateGroups, group => Assert.Contains("2026", group.Title));
+        Assert.Equal(4, vm.TaskListRows.Count(row => row.IsTask));
+
+        vm.ToggleTaskGroupCommand.Execute(dateGroups[0]);
+        Assert.Equal(2, vm.TaskListRows.Count(row => row.IsGroup));
+        Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == firstId || row.TaskId == secondId);
+        Assert.Equal(2, vm.TaskListRows.Count(row => row.IsTask));
+        Assert.Equal("Found 4", vm.TaskListFoundText);
+
+        vm.SetTaskListGroupingCommand.Execute(vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+        Assert.Equal(4, vm.TaskListRows.Count);
+        Assert.All(vm.TaskListRows, row => Assert.True(row.IsTask));
+        Assert.DoesNotContain(vm.TaskListRows, row => row.IsGroup);
+        Assert.Contains("No groups", vm.TaskListGroupLabel);
+        vm.ToggleTaskGroupCommand.Execute(vm.TaskListRows[0]);
+        Assert.Equal(4, vm.TaskListRows.Count);
+    }
+
+    [Fact]
+    public async Task Task_list_search_filters_title_description_and_reference_and_shows_empty_result()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var thirdId = Guid.NewGuid();
+        TaskerTaskSummary Row(Guid id, string title, string? description, int number) =>
+            TaskSummary(id, statusId, title) with
+            {
+                Description = description,
+                SeriesNumbers = [new TaskerSeriesNumber(seriesId, number)],
+            };
+
+        var baseSnapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            Row(firstId, "Alpha task", "needle in description", 7),
+            Row(secondId, "Beta task", "plain text", 8),
+            Row(thirdId, "Gamma needle title", null, 9));
+        var snapshot = baseSnapshot with
+        {
+            TaskList = baseSnapshot.TaskList! with { Series = [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")] },
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(
+                id == secondId ? SimpleTaskDetails(secondId, projectId, statusId, "Beta task") : null),
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+
+        Assert.Equal(4, vm.TaskListRows.Count);
+        Assert.False(vm.HasTaskListSearchText);
+        Assert.False(vm.HasActiveTaskListControls);
+        Assert.False(vm.HasActiveTaskListFilters);
+
+        vm.TaskListSearchQuery = "needle";
+
+        Assert.True(vm.HasTaskListSearchText);
+        Assert.True(vm.HasActiveTaskListControls);
+        Assert.Equal("Found 2", vm.TaskListFoundText);
+        Assert.Equal([firstId, thirdId], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.TaskId!.Value));
+        Assert.Equal(3, vm.TaskListRows.Count);
+
+        vm.TaskListSearchQuery = "TSK-8";
+        Assert.Equal("Found 1", vm.TaskListFoundText);
+        Assert.Equal(secondId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+
+        vm.TaskListSearchQuery = "BETA";
+        Assert.Equal("Found 1", vm.TaskListFoundText);
+        Assert.Equal(secondId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+
+        vm.TaskListSearchQuery = "  needle  ";
+        Assert.Equal("Found 2", vm.TaskListFoundText);
+
+        vm.TaskListSearchQuery = "zzz-nope";
+        Assert.Empty(vm.TaskListRows);
+        Assert.Equal("Found 0", vm.TaskListFoundText);
+        Assert.True(vm.IsTaskListVisible);
+        Assert.True(vm.ShowTaskListEmptyResult);
+        Assert.Equal("No tasks match this query", vm.TaskListEmptyResultText);
+        Assert.Equal(string.Empty, vm.ContentMessage);
+        Assert.False(vm.HasContentMessage);
+
+        vm.ClearTaskSearchCommand.Execute(null);
+        Assert.Equal(string.Empty, vm.TaskListSearchQuery);
+        Assert.False(vm.HasTaskListSearchText);
+        Assert.False(vm.HasActiveTaskListControls);
+        Assert.False(vm.ShowTaskListEmptyResult);
+        Assert.Equal(4, vm.TaskListRows.Count);
+        Assert.Equal("Found 3", vm.TaskListFoundText);
+
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.TaskId == secondId));
+        vm.TaskListSearchQuery = "zebra-nothing";
+        Assert.Empty(vm.TaskListRows);
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.Equal("Beta task", vm.TaskCardTitle);
+        vm.CloseTaskCommand.Execute(null);
+        Assert.False(vm.IsTaskCardOpen);
+        vm.ClearTaskSearchCommand.Execute(null);
+        Assert.Equal(4, vm.TaskListRows.Count);
+    }
+
+    [Fact]
+    public async Task Task_list_search_is_debounced_and_keeps_open_task()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var tasks = new[]
+        {
+            TaskSummary(firstId, statusId, "Alpha task") with { SeriesNumbers = [new TaskerSeriesNumber(seriesId, 1)] },
+            TaskSummary(secondId, statusId, "Beta task") with { SeriesNumbers = [new TaskerSeriesNumber(seriesId, 2)] },
+        };
+        var baseSnapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            tasks);
+        var snapshot = baseSnapshot with
+        {
+            TaskList = baseSnapshot.TaskList! with { Series = [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")] },
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskDetails = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(
+                id == secondId ? SimpleTaskDetails(secondId, projectId, statusId, "Beta task") : null),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            taskSearchDebounce: TimeSpan.FromMilliseconds(80));
+        await vm.RefreshNowAsync();
+        await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.TaskId == secondId));
+
+        vm.TaskListSearchQuery = "Alpha";
+        vm.TaskListSearchQuery = "Beta";
+        Assert.Equal(3, vm.TaskListRows.Count);
+
+        await Task.Delay(300);
+
+        Assert.Equal("Found 1", vm.TaskListFoundText);
+        Assert.Equal(secondId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+        Assert.Equal(2, vm.TaskListRows.Count);
+        Assert.True(vm.IsTaskCardOpen);
+        Assert.Equal("Beta task", vm.TaskCardTitle);
+
+        vm.TaskListSearchQuery = "Gamma";
+        vm.ApplyTaskListSearchNowCommand.Execute(null);
+        Assert.Empty(vm.TaskListRows);
+        Assert.Equal("Beta task", vm.TaskCardTitle);
+        vm.CloseTaskCommand.Execute(null);
+        Assert.False(vm.IsTaskCardOpen);
+        Assert.True(vm.ShowTaskListEmptyResult);
+
+        vm.ClearTaskSearchCommand.Execute(null);
+        Assert.Equal(3, vm.TaskListRows.Count);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Task_list_sort_cycles_title_date_reference_and_direction()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var thirdId = Guid.NewGuid();
+        var day15 = new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
+        var day16 = new DateTimeOffset(2026, 12, 16, 10, 0, 0, TimeSpan.Zero);
+        var day17 = new DateTimeOffset(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
+        TaskerTaskSummary Row(Guid id, string title, int number, DateTimeOffset updated) =>
+            TaskSummary(id, statusId, title) with
+            {
+                SeriesNumbers = [new TaskerSeriesNumber(seriesId, number)],
+                UpdatedAt = updated,
+            };
+
+        var baseSnapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            Row(firstId, "Zeta", 2, day15),
+            Row(secondId, "Alpha", 10, day17),
+            Row(thirdId, "Beta", 7, day16));
+        var snapshot = baseSnapshot with
+        {
+            TaskList = baseSnapshot.TaskList! with { Series = [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")] },
+        };
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+
+        string[] Titles() => vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title).ToArray();
+        TaskListSortOption Option(TaskListSortMode mode) =>
+            vm.TaskListSortOptions.Single(option => option.Mode == mode);
+
+        Assert.Equal(["Zeta", "Alpha", "Beta"], Titles());
+        Assert.Equal("Sort: Default", vm.TaskListSortLabel);
+        Assert.Equal(6, vm.TaskListSortOptions.Count);
+        Assert.True(Option(TaskListSortMode.Default).IsCurrent);
+
+        vm.SetTaskListSortCommand.Execute(Option(TaskListSortMode.Title));
+        Assert.Equal(["Alpha", "Beta", "Zeta"], Titles());
+        Assert.Equal("Sort: Title ↑", vm.TaskListSortLabel);
+        Assert.True(Option(TaskListSortMode.Title).IsCurrent);
+        Assert.False(Option(TaskListSortMode.Default).IsCurrent);
+
+        vm.SetTaskListSortCommand.Execute(Option(TaskListSortMode.Title));
+        Assert.Equal(["Zeta", "Beta", "Alpha"], Titles());
+        Assert.Equal("Sort: Title ↓", vm.TaskListSortLabel);
+
+        vm.SetTaskListSortCommand.Execute(Option(TaskListSortMode.Updated));
+        Assert.Equal(["Zeta", "Beta", "Alpha"], Titles());
+        Assert.Equal("Sort: Updated ↑", vm.TaskListSortLabel);
+
+        vm.SetTaskListSortCommand.Execute(Option(TaskListSortMode.Reference));
+        Assert.Equal(["Zeta", "Beta", "Alpha"], Titles());
+        Assert.Equal("Sort: Key ↑", vm.TaskListSortLabel);
+        Assert.Equal("TSK-2", vm.TaskListRows.First(row => row.IsTask).Reference);
+
+        vm.SetTaskListSortCommand.Execute(Option(TaskListSortMode.Reference));
+        Assert.Equal(["Alpha", "Beta", "Zeta"], Titles());
+        Assert.Equal("TSK-10", vm.TaskListRows.First(row => row.IsTask).Reference);
+
+        vm.SetTaskListSortCommand.Execute(Option(TaskListSortMode.Status));
+        Assert.Equal(["Alpha", "Beta", "Zeta"], Titles());
+
+        vm.SetTaskListSortCommand.Execute(Option(TaskListSortMode.Default));
+        Assert.Equal(["Zeta", "Alpha", "Beta"], Titles());
+        Assert.Equal("Sort: Default", vm.TaskListSortLabel);
+        Assert.True(Option(TaskListSortMode.Default).IsCurrent);
+    }
+
+    [Fact]
+    public async Task Task_list_filters_by_type_and_status_and_rows_show_field_chips()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var reviewId = Guid.NewGuid();
+        var bugTypeId = Guid.NewGuid();
+        var featureTypeId = Guid.NewGuid();
+        var statusSetId = Guid.NewGuid();
+        var enumId = Guid.NewGuid();
+        var highId = Guid.NewGuid();
+        var lowId = Guid.NewGuid();
+        var priorityId = Guid.NewGuid();
+        var flagId = Guid.NewGuid();
+        var estimateId = Guid.NewGuid();
+        var noteId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var thirdId = Guid.NewGuid();
+        var high = highId.ToString("D");
+        var low = lowId.ToString("D");
+        var vocabulary = new TaskerTaskVocabulary(
+            [
+                new TaskerTaskTypeSummary(bugTypeId, "Bug", statusSetId, []),
+                new TaskerTaskTypeSummary(featureTypeId, "Feature", statusSetId, []),
+            ],
+            [
+                new TaskerFieldDefinition(priorityId, "Priority", "enum", false, enumId),
+                new TaskerFieldDefinition(flagId, "Flag", "bool", false, null),
+                new TaskerFieldDefinition(estimateId, "Estimate", "int", false, null),
+                new TaskerFieldDefinition(noteId, "Note", "string", false, null),
+            ],
+            [new TaskerFieldEnum(enumId, "Priority", [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")])]);
+        var first = TaskSummary(firstId, todoId, "First bug") with
+        {
+            TypeId = bugTypeId,
+            Fields =
+            [
+                new TaskerTaskFieldSummary(priorityId, [high]),
+                new TaskerTaskFieldSummary(flagId, ["true"]),
+                new TaskerTaskFieldSummary(estimateId, ["3"]),
+            ],
+        };
+        var second = TaskSummary(secondId, reviewId, "Second feature") with
+        {
+            TypeId = featureTypeId,
+            Fields = [new TaskerTaskFieldSummary(priorityId, [low])],
+        };
+        var third = TaskSummary(thirdId, todoId, "Third feature") with { TypeId = featureTypeId };
+        var snapshot = SnapshotWithStatuses(
+            projectId,
+            [new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""), new TaskerStatusSummary(reviewId, "Review", "#E0A23B", "review")],
+            [new TaskerStatusSetSummary(statusSetId, "Default", [todoId, reviewId])],
+            first,
+            second,
+            third);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+        };
+        var vm = CreateTaskViewModel(source);
+        await vm.RefreshNowAsync();
+
+        Assert.Equal(["All statuses", "Todo", "Review"], vm.TaskListStatusFilterOptions.Select(option => option.Name));
+        Assert.Equal(["All types", "Bug", "Feature"], vm.TaskListTypeFilterOptions.Select(option => option.Name));
+        Assert.True(vm.TaskListStatusFilterOptions[0].IsCurrent);
+        Assert.True(vm.TaskListTypeFilterOptions[0].IsCurrent);
+
+        var firstRow = vm.TaskListRows.Single(row => row.TaskId == firstId);
+        Assert.True(firstRow.HasChips);
+        Assert.Equal(56, firstRow.Height);
+        Assert.Equal(["Bug", "High", "Flag", "Estimate 3"], firstRow.ChipItems.Select(chip => chip.Text));
+        var secondRow = vm.TaskListRows.Single(row => row.TaskId == secondId);
+        Assert.Equal(["Feature", "Low"], secondRow.ChipItems.Select(chip => chip.Text));
+        var thirdRow = vm.TaskListRows.Single(row => row.TaskId == thirdId);
+        Assert.Equal(["Feature"], thirdRow.ChipItems.Select(chip => chip.Text));
+
+        vm.SetTaskListTypeFilterCommand.Execute(
+            vm.TaskListTypeFilterOptions.Single(option => option.Id == featureTypeId));
+        Assert.True(vm.HasActiveTaskListFilters);
+        Assert.True(vm.HasActiveTaskListControls);
+        Assert.Equal("Type: Feature", vm.TaskListTypeFilterLabel);
+        Assert.Equal("Status", vm.TaskListStatusFilterLabel);
+        Assert.Equal(["Second feature", "Third feature"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title).OrderBy(title => title));
+        Assert.Equal("Found 2", vm.TaskListFoundText);
+        Assert.Equal(4, vm.TaskListRows.Count);
+
+        vm.SetTaskListStatusFilterCommand.Execute(
+            vm.TaskListStatusFilterOptions.Single(option => option.Id == todoId));
+        Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
+        Assert.Equal(thirdId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+        Assert.Equal("Found 1", vm.TaskListFoundText);
+
+        vm.SetTaskListStatusFilterCommand.Execute(
+            vm.TaskListStatusFilterOptions.Single(option => option.Id == reviewId));
+        vm.SetTaskListTypeFilterCommand.Execute(
+            vm.TaskListTypeFilterOptions.Single(option => option.Id == bugTypeId));
+        Assert.Empty(vm.TaskListRows);
+        Assert.True(vm.IsTaskListVisible);
+        Assert.True(vm.ShowTaskListEmptyResult);
+        Assert.Equal(string.Empty, vm.ContentMessage);
+        Assert.False(vm.HasContentMessage);
+        Assert.Equal("Found 0", vm.TaskListFoundText);
+
+        vm.ClearTaskListFiltersCommand.Execute(null);
+        Assert.False(vm.HasActiveTaskListFilters);
+        Assert.False(vm.HasActiveTaskListControls);
+        Assert.Equal("Status", vm.TaskListStatusFilterLabel);
+        Assert.Equal("Type", vm.TaskListTypeFilterLabel);
+        Assert.False(vm.ShowTaskListEmptyResult);
+        Assert.Equal(5, vm.TaskListRows.Count);
+        Assert.Equal("Found 3", vm.TaskListFoundText);
+
+        vm.TaskListSearchQuery = "High";
+        Assert.Equal(firstId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+        vm.ClearTaskSearchCommand.Execute(null);
+        Assert.Equal(5, vm.TaskListRows.Count);
+    }
+
+    [Fact]
+    public async Task Task_list_controls_reset_when_project_changes()
+    {
+        var projectA = Guid.NewGuid();
+        var projectB = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var taskA = Guid.NewGuid();
+        var taskB = Guid.NewGuid();
+        var snapshotA = SnapshotWithStatuses(
+            projectA,
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            TaskSummary(taskA, statusId, "Alpha task") with { TypeId = typeId });
+        snapshotA = snapshotA with
+        {
+            Projects =
+            [
+                new TaskerProjectSummary(projectA, "Project A", "v1"),
+                new TaskerProjectSummary(projectB, "Project B", "v1"),
+            ],
+        };
+        var snapshotB = SnapshotWithStatuses(
+            projectB,
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            TaskSummary(taskB, statusId, "Beta task") with { TypeId = typeId }) with
+        {
+            Projects =
+            [
+                new TaskerProjectSummary(projectA, "Project A", "v1"),
+                new TaskerProjectSummary(projectB, "Project B", "v1"),
+            ],
+        };
+        var vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(typeId, "Bug", Guid.NewGuid(), [])],
+            [],
+            []);
+        var source = new DelegateWorkspaceSource((_, preferredProjectId) =>
+            Task.FromResult(preferredProjectId == projectB ? snapshotB : snapshotA))
+        {
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks, ProjectId = projectA },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            taskSearchDebounce: TimeSpan.Zero);
+        await vm.RefreshNowAsync();
+
+        vm.TaskListSearchQuery = "Alpha";
+        vm.SetTaskListStatusFilterCommand.Execute(vm.TaskListStatusFilterOptions.Single(option => option.Name == "Todo"));
+        vm.SetTaskListTypeFilterCommand.Execute(vm.TaskListTypeFilterOptions.Single(option => option.Name == "Bug"));
+        vm.SetTaskListSortCommand.Execute(vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
+        vm.SetTaskListGroupingCommand.Execute(vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+        Assert.True(vm.HasActiveTaskListControls);
+        Assert.Single(vm.TaskListRows);
+
+        await vm.SelectProjectCommand.ExecuteAsync(vm.Projects.Single(project => project.Id == projectB));
+
+        Assert.Equal(string.Empty, vm.TaskListSearchQuery);
+        Assert.False(vm.HasTaskListSearchText);
+        Assert.False(vm.HasActiveTaskListControls);
+        Assert.False(vm.HasActiveTaskListFilters);
+        Assert.Equal("Status", vm.TaskListStatusFilterLabel);
+        Assert.Equal("Type", vm.TaskListTypeFilterLabel);
+        Assert.Equal("Sort: Default", vm.TaskListSortLabel);
+        Assert.Contains("By status", vm.TaskListGroupLabel);
+        Assert.Equal(2, vm.TaskListRows.Count);
+        var group = vm.TaskListRows.Single(row => row.IsGroup);
+        Assert.True(group.IsExpanded);
+        Assert.Equal(taskB, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+    }
+
     [Theory]
     [InlineData(new[] { "--workspace", @"C:\work\TaskerNew\.tasker" }, "TaskerNew", false)]
     [InlineData(new[] { "--smoke-test" }, null, true)]
@@ -1963,7 +2546,8 @@ public sealed class MainWindowViewModelTests : IDisposable
             NewStore(),
             systemCulture: "en-US",
             workspaceSource: source,
-            taskDetailSource: source);
+            taskDetailSource: source,
+            taskSearchDebounce: TimeSpan.Zero);
     }
 
     private static TaskerTaskSummary TaskSummary(Guid taskId, Guid statusId, string title = "Task")

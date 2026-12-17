@@ -821,6 +821,243 @@ public sealed class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
+    public async Task Task_list_renders_controls_chips_collapses_groups_searches_sorts_and_filters()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-controls-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var todoId = Guid.NewGuid();
+            var reviewId = Guid.NewGuid();
+            var bugTypeId = Guid.NewGuid();
+            var featureTypeId = Guid.NewGuid();
+            var statusSetId = Guid.NewGuid();
+            var seriesId = Guid.NewGuid();
+            var enumId = Guid.NewGuid();
+            var highId = Guid.NewGuid();
+            var lowId = Guid.NewGuid();
+            var priorityId = Guid.NewGuid();
+            var flagId = Guid.NewGuid();
+            var estimateId = Guid.NewGuid();
+            var firstId = Guid.NewGuid();
+            var secondId = Guid.NewGuid();
+            var thirdId = Guid.NewGuid();
+            var high = highId.ToString("D");
+            var low = lowId.ToString("D");
+            var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            var vocabulary = new TaskerTaskVocabulary(
+                [
+                    new TaskerTaskTypeSummary(bugTypeId, "Bug", statusSetId, []),
+                    new TaskerTaskTypeSummary(featureTypeId, "Feature", statusSetId, []),
+                ],
+                [
+                    new TaskerFieldDefinition(priorityId, "Priority", "enum", false, enumId),
+                    new TaskerFieldDefinition(flagId, "Flag", "bool", false, null),
+                    new TaskerFieldDefinition(estimateId, "Estimate", "int", false, null),
+                ],
+                [new TaskerFieldEnum(enumId, "Priority", [new TaskerFieldEnumValue(highId, "High"), new TaskerFieldEnumValue(lowId, "Low")])]);
+            var taskList = new TaskerTaskListData(
+                [
+                    new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""),
+                    new TaskerStatusSummary(reviewId, "Review", "#E0A23B", "review"),
+                ],
+                [new TaskerStatusSetSummary(statusSetId, "Default", [todoId, reviewId])],
+                [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+                [
+                    new TaskerTaskSummary(
+                        firstId,
+                        "Zeta bug",
+                        todoId,
+                        bugTypeId,
+                        [new TaskerSeriesNumber(seriesId, 1)],
+                        updated,
+                        "needle description",
+                        [
+                            new TaskerTaskFieldSummary(priorityId, [high]),
+                            new TaskerTaskFieldSummary(flagId, ["true"]),
+                            new TaskerTaskFieldSummary(estimateId, ["3"]),
+                        ]),
+                    new TaskerTaskSummary(
+                        secondId,
+                        "Alpha feature",
+                        reviewId,
+                        featureTypeId,
+                        [new TaskerSeriesNumber(seriesId, 2)],
+                        updated,
+                        null,
+                        [new TaskerTaskFieldSummary(priorityId, [low])]),
+                    new TaskerTaskSummary(
+                        thirdId,
+                        "Beta feature",
+                        todoId,
+                        featureTypeId,
+                        [new TaskerSeriesNumber(seriesId, 3)],
+                        updated),
+                ]);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(3, 0, 2, 1, 2, 1, 6), []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot) { Vocabulary = vocabulary };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings { Theme = AppTheme.Dark, Language = AppLanguage.En, Section = AppSection.Tasks },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source,
+                taskSearchDebounce: TimeSpan.Zero);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(5, vm.TaskListRows.Count);
+            Assert.Equal("Found 3", vm.TaskListFoundText);
+            var listArea = window.FindControl<Grid>("TaskListArea")!;
+            var list = window.FindControl<ListBox>("TaskListBox")!;
+            var searchBox = window.FindControl<TextBox>("TaskSearchBox")!;
+            var clearSearch = window.FindControl<Button>("ClearTaskSearchButton")!;
+            var sortButton = window.FindControl<Button>("TaskListSortButton")!;
+            var groupButton = window.FindControl<Button>("TaskListGroupButton")!;
+            var statusFilterButton = window.FindControl<Button>("TaskListStatusFilterButton")!;
+            var typeFilterButton = window.FindControl<Button>("TaskListTypeFilterButton")!;
+            var foundText = window.FindControl<TextBlock>("TaskListFoundText")!;
+            var emptyResult = window.FindControl<TextBlock>("TaskListEmptyResultText")!;
+            var contentMessage = window.FindControl<TextBlock>("ContentMessage")!;
+
+            Assert.True(listArea.IsVisible);
+            Assert.True(list.IsVisible);
+            Assert.True(searchBox.IsVisible);
+            Assert.False(clearSearch.IsVisible);
+            Assert.True(sortButton.IsVisible);
+            Assert.True(groupButton.IsVisible);
+            Assert.True(statusFilterButton.IsVisible);
+            Assert.True(typeFilterButton.IsVisible);
+            Assert.Equal("Found 3", foundText.Text);
+            Assert.False(emptyResult.IsVisible);
+            Assert.Equal(6, Assert.IsType<MenuFlyout>(sortButton.Flyout).Items.Count);
+            Assert.Equal(4, Assert.IsType<MenuFlyout>(groupButton.Flyout).Items.Count);
+            Assert.Equal(3, Assert.IsType<MenuFlyout>(statusFilterButton.Flyout).Items.Count);
+            Assert.Equal(3, Assert.IsType<MenuFlyout>(typeFilterButton.Flyout).Items.Count);
+
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Bug", texts);
+            Assert.Contains("High", texts);
+            Assert.Contains("Flag", texts);
+            Assert.Contains("Estimate 3", texts);
+            Assert.Contains("Feature", texts);
+            Assert.Contains("Low", texts);
+            Assert.Equal(56, vm.TaskListRows.Single(row => row.TaskId == firstId).Height);
+
+            list.SelectedItem = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(list.SelectedItem);
+            Assert.Equal(3, vm.TaskListRows.Count);
+            var collapsed = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+            Assert.True(collapsed.IsCollapsed);
+            Assert.Equal("2", collapsed.CountText);
+            Assert.Equal("Found 3", foundText.Text);
+            Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == firstId || row.TaskId == thirdId);
+
+            list.SelectedItem = vm.TaskListRows.Single(row => row.IsGroup && row.Title == "Todo");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(5, vm.TaskListRows.Count);
+
+            vm.TaskListSearchQuery = "needle";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("needle", searchBox.Text);
+            Assert.True(clearSearch.IsVisible);
+            Assert.Equal("Found 1", foundText.Text);
+            Assert.Equal(firstId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+
+            vm.TaskListSearchQuery = "no-such-task";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(vm.TaskListRows);
+            Assert.True(emptyResult.IsVisible);
+            Assert.Equal("No tasks match this query", emptyResult.Text);
+            Assert.False(contentMessage.IsVisible);
+            Assert.Equal("Found 0", foundText.Text);
+
+            vm.ClearTaskSearchCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(emptyResult.IsVisible);
+            Assert.False(clearSearch.IsVisible);
+            Assert.Equal(5, vm.TaskListRows.Count);
+            Assert.Equal("Found 3", foundText.Text);
+
+            vm.SetTaskListSortCommand.Execute(vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(
+                ["Beta feature", "Zeta bug", "Alpha feature"],
+                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+            Assert.Contains("Sort: Title ↑", texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray());
+
+            vm.SetTaskListSortCommand.Execute(vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Default));
+            vm.SetTaskListTypeFilterCommand.Execute(
+                vm.TaskListTypeFilterOptions.Single(option => option.Id == featureTypeId));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Found 2", foundText.Text);
+            Assert.Equal("Type: Feature", vm.TaskListTypeFilterLabel);
+            Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == firstId);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Type: Feature", texts);
+
+            vm.SetTaskListStatusFilterCommand.Execute(
+                vm.TaskListStatusFilterOptions.Single(option => option.Id == todoId));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(thirdId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+            Assert.Equal("Found 1", foundText.Text);
+
+            vm.SetTaskListTypeFilterCommand.Execute(
+                vm.TaskListTypeFilterOptions.Single(option => option.Id == bugTypeId));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(firstId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
+            Assert.Equal("Found 1", foundText.Text);
+            vm.SetTaskListStatusFilterCommand.Execute(
+                vm.TaskListStatusFilterOptions.Single(option => option.Id == reviewId));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(vm.TaskListRows);
+            Assert.True(emptyResult.IsVisible);
+            Assert.Equal("Found 0", foundText.Text);
+            var clearFilters = window.FindControl<Button>("ClearTaskListFiltersButton")!;
+            Assert.True(clearFilters.IsVisible);
+            vm.ClearTaskListFiltersCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(clearFilters.IsVisible);
+            Assert.Equal(5, vm.TaskListRows.Count);
+            Assert.False(emptyResult.IsVisible);
+
+            vm.SetTaskListGroupingCommand.Execute(vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(3, vm.TaskListRows.Count);
+            Assert.DoesNotContain(vm.TaskListRows, row => row.IsGroup);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains(texts, text => text is not null && text.Contains("No groups", StringComparison.Ordinal));
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public void Markdown_view_renders_blocks_and_inline_runs_as_controls()
     {
         var view = new MarkdownView

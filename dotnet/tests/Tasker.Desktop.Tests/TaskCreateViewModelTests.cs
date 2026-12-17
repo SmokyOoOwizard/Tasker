@@ -40,7 +40,7 @@ public sealed class TaskCreateViewModelTests : IDisposable
         Assert.True(vm.IsCreateTaskReady);
         Assert.False(vm.IsCreateTaskLoading);
         Assert.False(vm.IsCreateTaskLoadError);
-        Assert.Equal(1, source.VocabularyCalls);
+        Assert.Equal(2, source.VocabularyCalls);
         Assert.Equal(AppSection.Tasks, vm.SelectedSection);
         Assert.Equal(["Task", "Bug"], vm.CreateTaskTypes.Select(type => type.Name));
         Assert.Equal(ids.TypeTask, vm.CreateTaskTypeId);
@@ -401,7 +401,7 @@ public sealed class TaskCreateViewModelTests : IDisposable
         Assert.Equal(string.Empty, vm.CreateTaskDescription);
         Assert.Equal(7, vm.CreateTaskFields.Count);
         Assert.Equal([true, false], vm.CreateTaskSeriesOptions.Select(series => series.IsSelected));
-        Assert.Equal(2, source.VocabularyCalls);
+        Assert.Equal(3, source.VocabularyCalls);
     }
 
     [Fact]
@@ -416,7 +416,7 @@ public sealed class TaskCreateViewModelTests : IDisposable
             TaskVocabularyAsync = (_, _, _) =>
             {
                 attempts++;
-                return attempts == 1
+                return attempts <= 2
                     ? Task.FromException<TaskerTaskVocabulary?>(new TaskerApiException("offline"))
                     : Task.FromResult<TaskerTaskVocabulary?>(ids.Vocabulary());
             },
@@ -438,7 +438,7 @@ public sealed class TaskCreateViewModelTests : IDisposable
 
         Assert.False(vm.IsCreateTaskLoadError);
         Assert.True(vm.IsCreateTaskReady);
-        Assert.Equal(2, attempts);
+        Assert.Equal(3, attempts);
         Assert.Equal(2, vm.CreateTaskTypes.Count);
         Assert.Equal(7, vm.CreateTaskFields.Count);
     }

@@ -131,45 +131,39 @@
               </Button.Flyout>
             </Button>
 
-            <Button Classes="chrome sidebar-search"
-                    ToolTip.Tip="{Binding SearchLabel}"
-                    AutomationProperties.Name="{Binding SearchLabel}">
+            <Border Classes="sidebar-search-box">
               <Grid ColumnDefinitions="14,*,Auto">
                 <controls:MockupIcon Grid.Column="0"
                                      Kind="Search"
                                      Width="14"
                                      Height="14"
-                                     Foreground="{Binding $parent[Button].Foreground}"
+                                     Foreground="{DynamicResource DesignMutBrush}"
                                      VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1"
-                           Text="{Binding SearchLabel}"
-                           Foreground="{Binding $parent[Button].Foreground}"
-                           VerticalAlignment="Center"
-                           Margin="8,0,8,0"
-                           TextTrimming="CharacterEllipsis" />
-                <Border Grid.Column="2"
-                        Height="17"
-                        Background="{DynamicResource DesignPanelBrush}"
-                        BorderBrush="{DynamicResource DesignLine2Brush}"
-                        BorderThickness="1"
-                        CornerRadius="{StaticResource DesignCornerRadiusKbd}"
-                        Padding="5,0"
+                <TextBox x:Name="TaskSearchBox"
+                         Grid.Column="1"
+                         Classes="task-search-input"
+                         Text="{Binding TaskListSearchQuery, Mode=TwoWay}"
+                         PlaceholderText="{Binding TaskListSearchPlaceholder}"
+                         ToolTip.Tip="{Binding TaskListSearchPlaceholder}"
+                         AutomationProperties.Name="{Binding TaskListSearchPlaceholder}"
+                         VerticalAlignment="Center"
+                         Margin="8,0,4,0"
+                         KeyDown="OnTaskSearchKeyDown" />
+                <Button x:Name="ClearTaskSearchButton"
+                        Grid.Column="2"
+                        Classes="chrome comment-icon"
+                        IsVisible="{Binding HasTaskListSearchText}"
+                        Command="{Binding ClearTaskSearchCommand}"
+                        ToolTip.Tip="{Binding TaskListSearchClearHelp}"
+                        AutomationProperties.Name="{Binding TaskListSearchClearHelp}"
                         VerticalAlignment="Center">
-                  <Grid>
-                    <TextBlock Text="{Binding SearchShortcut}"
-                               FontFamily="{DynamicResource DesignMonoFont}"
-                               FontSize="{StaticResource DesignFontSizeKbd}"
-                               Foreground="{DynamicResource DesignMutBrush}"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center" />
-                    <Border Height="2"
-                            Margin="2,0,2,0"
-                            VerticalAlignment="Bottom"
-                            Background="{DynamicResource DesignLine2Brush}" />
-                  </Grid>
-                </Border>
+                  <controls:MockupIcon Kind="X"
+                                       Width="10"
+                                       Height="10"
+                                       Foreground="{Binding $parent[Button].Foreground}" />
+                </Button>
               </Grid>
-            </Button>
+            </Border>
 
             <Button x:Name="TasksButton"
                     Classes="chrome sidebar-row"
@@ -443,7 +437,121 @@
                        FontSize="{StaticResource DesignFontSizeBase}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center" />
-            <ListBox x:Name="TaskListBox"
+            <Grid x:Name="TaskListArea"
+                  IsVisible="{Binding IsTaskListVisible}"
+                  RowDefinitions="Auto,*">
+              <Border Grid.Row="0"
+                      BorderBrush="{DynamicResource DesignLineBrush}"
+                      BorderThickness="0,0,0,1"
+                      Padding="20,10">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+                  <Button x:Name="TaskListSortButton"
+                          Grid.Column="0"
+                          Classes="chrome list-control"
+                          ToolTip.Tip="{Binding TaskListSortLabel}"
+                          AutomationProperties.Name="{Binding TaskListSortLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding TaskListSortLabel}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{Binding $parent[Button].Foreground}"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <controls:MockupIcon Kind="ChevronDown"
+                                           Width="7"
+                                           Height="7"
+                                           Foreground="{DynamicResource DesignDimBrush}"
+                                           VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout />
+                    </Button.Flyout>
+                  </Button>
+                  <Button x:Name="TaskListGroupButton"
+                          Grid.Column="1"
+                          Classes="chrome list-control"
+                          ToolTip.Tip="{Binding TaskListGroupLabel}"
+                          AutomationProperties.Name="{Binding TaskListGroupLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding TaskListGroupLabel}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{Binding $parent[Button].Foreground}"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <controls:MockupIcon Kind="ChevronDown"
+                                           Width="7"
+                                           Height="7"
+                                           Foreground="{DynamicResource DesignDimBrush}"
+                                           VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout />
+                    </Button.Flyout>
+                  </Button>
+                  <Button x:Name="TaskListStatusFilterButton"
+                          Grid.Column="2"
+                          Classes="chrome list-control"
+                          ToolTip.Tip="{Binding TaskListStatusFilterLabel}"
+                          AutomationProperties.Name="{Binding TaskListStatusFilterLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding TaskListStatusFilterLabel}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{Binding $parent[Button].Foreground}"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <controls:MockupIcon Kind="ChevronDown"
+                                           Width="7"
+                                           Height="7"
+                                           Foreground="{DynamicResource DesignDimBrush}"
+                                           VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout />
+                    </Button.Flyout>
+                  </Button>
+                  <Button x:Name="TaskListTypeFilterButton"
+                          Grid.Column="3"
+                          Classes="chrome list-control"
+                          ToolTip.Tip="{Binding TaskListTypeFilterLabel}"
+                          AutomationProperties.Name="{Binding TaskListTypeFilterLabel}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding TaskListTypeFilterLabel}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{Binding $parent[Button].Foreground}"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" />
+                      <controls:MockupIcon Kind="ChevronDown"
+                                           Width="7"
+                                           Height="7"
+                                           Foreground="{DynamicResource DesignDimBrush}"
+                                           VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout />
+                    </Button.Flyout>
+                  </Button>
+                  <Button x:Name="ClearTaskListFiltersButton"
+                          Grid.Column="4"
+                          Classes="chrome list-control"
+                          IsVisible="{Binding HasActiveTaskListFilters}"
+                          Command="{Binding ClearTaskListFiltersCommand}"
+                          HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding TaskListClearFiltersLabel}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{Binding $parent[Button].Foreground}"
+                               VerticalAlignment="Center" />
+                  </Button>
+                  <TextBlock Grid.Column="5"
+                             x:Name="TaskListFoundText"
+                             Text="{Binding TaskListFoundText}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignDimBrush}"
+                             VerticalAlignment="Center"
+                             HorizontalAlignment="Right"
+                             TextAlignment="Right" />
+                </Grid>
+              </Border>
+              <Grid Grid.Row="1">
+                <ListBox x:Name="TaskListBox"
                      Classes="task-list"
                      IsVisible="{Binding IsTaskListVisible}"
                      ItemsSource="{Binding TaskListRows}"
@@ -464,13 +572,22 @@
                             ColumnDefinitions="Auto,Auto,Auto,Auto"
                             Margin="20,0"
                             VerticalAlignment="Center">
-                        <controls:MockupIcon Grid.Column="0"
-                                             Kind="ChevronDown"
-                                             Width="12"
-                                             Height="12"
-                                             Foreground="{DynamicResource DesignMutBrush}"
-                                             VerticalAlignment="Center"
-                                             Margin="0,0,8,0" />
+                        <Grid Grid.Column="0"
+                              Width="12"
+                              Height="12"
+                              Margin="0,0,8,0"
+                              VerticalAlignment="Center">
+                          <controls:MockupIcon Kind="ChevronDown"
+                                               Width="12"
+                                               Height="12"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               IsVisible="{Binding IsExpanded}" />
+                          <controls:MockupIcon Kind="ChevronRight"
+                                               Width="12"
+                                               Height="12"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               IsVisible="{Binding IsCollapsed}" />
+                        </Grid>
                         <controls:StatusGlyphIcon Grid.Column="1"
                                                   Glyph="{Binding Glyph}"
                                                   ColorHex="{Binding StatusColorHex}"
@@ -509,21 +626,51 @@
                         </Border>
                         <Grid Grid.Column="1"
                               Margin="10,0,0,0"
-                              ColumnDefinitions="Auto,*">
-                          <TextBlock Grid.Column="0"
-                                     Text="{Binding Reference}"
-                                     FontFamily="{StaticResource DesignMonoFont}"
-                                     FontSize="{StaticResource DesignFontSizeMono}"
-                                     Foreground="{DynamicResource DesignDimBrush}"
-                                     MinWidth="{StaticResource DesignLayoutRefMinWidth}"
-                                     VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="1"
-                                     Text="{Binding Title}"
-                                     FontSize="{StaticResource DesignFontSizeBase}"
-                                     Foreground="{DynamicResource DesignTxBrush}"
-                                     VerticalAlignment="Center"
-                                     TextTrimming="CharacterEllipsis"
-                                     Margin="10,0,0,0" />
+                              RowDefinitions="Auto,Auto">
+                          <Grid Grid.Row="0" ColumnDefinitions="Auto,*">
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding Reference}"
+                                       FontFamily="{StaticResource DesignMonoFont}"
+                                       FontSize="{StaticResource DesignFontSizeMono}"
+                                       Foreground="{DynamicResource DesignDimBrush}"
+                                       MinWidth="{StaticResource DesignLayoutRefMinWidth}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding Title}"
+                                       FontSize="{StaticResource DesignFontSizeBase}"
+                                       Foreground="{DynamicResource DesignTxBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="10,0,0,0" />
+                          </Grid>
+                          <ItemsControl Grid.Row="1"
+                                        ItemsSource="{Binding ChipItems}"
+                                        IsVisible="{Binding HasChips}"
+                                        Margin="0,3,0,0">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="4" />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="models:TaskListChip">
+                                <Border Classes="task-chip">
+                                  <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Border Width="6"
+                                            Height="6"
+                                            CornerRadius="3"
+                                            Background="{Binding DotBrush}"
+                                            IsVisible="{Binding HasDot}"
+                                            VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Text}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource DesignMutBrush}"
+                                               VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </Border>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
                         </Grid>
                         <TextBlock Grid.Column="2"
                                    Text="{Binding DateText}"
@@ -544,7 +691,16 @@
                   </Border>
                 </DataTemplate>
               </ListBox.ItemTemplate>
-            </ListBox>
+                </ListBox>
+                <TextBlock x:Name="TaskListEmptyResultText"
+                           IsVisible="{Binding ShowTaskListEmptyResult}"
+                           Text="{Binding TaskListEmptyResultText}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           FontSize="{StaticResource DesignFontSizeBase}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Grid>
             <Grid x:Name="BoardScreen"
                   IsVisible="{Binding IsBoardScreenVisible}"
                   RowDefinitions="Auto,*">

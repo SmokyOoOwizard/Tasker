@@ -55,13 +55,17 @@ public sealed record TaskerSeriesSummary(Guid Id, string Name, string Prefix);
 
 public sealed record TaskerSeriesNumber(Guid SeriesId, int Number);
 
+public sealed record TaskerTaskFieldSummary(Guid FieldId, IReadOnlyList<string> Values);
+
 public sealed record TaskerTaskSummary(
     Guid Id,
     string Title,
     Guid StatusId,
     Guid TypeId,
     IReadOnlyList<TaskerSeriesNumber> SeriesNumbers,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? Description = null,
+    IReadOnlyList<TaskerTaskFieldSummary>? Fields = null);
 
 public sealed record TaskerTaskListData(
     IReadOnlyList<TaskerStatusSummary> Statuses,
