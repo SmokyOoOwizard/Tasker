@@ -7,6 +7,7 @@ using Tasker.Core.Tasks;
 using Tasker.Storage.Files;
 using Tasker.Storage.Files.Index;
 using Tasker.Storage.Files.Storages;
+using Tasker.Web.Workspaces;
 using Xunit;
 
 namespace Tasker.Tests;
@@ -220,6 +221,135 @@ public class SeriesIndexTests : IDisposable
 
         var seen = await _h.Scope.Exclusive(_h.ProjectId, () => _h.Tasks.GetMaxNumber(_h.ProjectId, _s1));
         Assert.Equal(41, seen);
+    }
+
+    [Fact]
+    public async Task Exclusive_detects_unindexed_file_even_when_another_instance_updates_the_index()
+    {
+        Directory.CreateDirectory(_h.Project.Tasks);
+        var first = _h.Container.Resolve<WorkspaceIndex>();
+        await first.EnsureReady();
+        var other = _h.Open();
+        await other.Resolve<WorkspaceIndex>().EnsureReady();
+
+        var handmade = Guid.NewGuid();
+        await File.WriteAllTextAsync(_h.Project.LegacyFile(EntityFolders.Tasks, handmade),
+            $"id: {handmade}\ntitle: pulled\ntypeId: {Guid.NewGuid()}\nstatusId: {Guid.NewGuid()}\ncreatedAt: 2026-01-01T00:00:00.0000000+00:00\nupdatedAt: 2026-01-01T00:00:00.0000000+00:00\nseries:\n- seriesId: {_s1}\n  number: 41\n");
+        await other.Resolve<ITaskStorage>().Add(_h.NewTask(numbers: N(_s1, 1)));
+
+        Assert.Equal(41, await _h.Scope.Exclusive(_h.ProjectId, () => _h.Tasks.GetMaxNumber(_h.ProjectId, _s1)));
+    }
+
+    [Fact]
+    public async Task Exclusive_detects_an_in_place_file_change()
+    {
+        var task = _h.NewTask(numbers: N(_s1, 1));
+        await _h.Tasks.Add(task);
+        var path = _h.Project.FindTaskFile(task.Id)!;
+        var folderTime = Directory.GetLastWriteTimeUtc(_h.Project.Tasks);
+        var yaml = await File.ReadAllTextAsync(path);
+        await File.WriteAllTextAsync(path, yaml.Replace("number: 1", "number: 41"));
+        Assert.Equal(folderTime, Directory.GetLastWriteTimeUtc(_h.Project.Tasks));
+
+        Assert.Equal(41, await _h.Scope.Exclusive(_h.ProjectId, () => _h.Tasks.GetMaxNumber(_h.ProjectId, _s1)));
+    }
+
+    [Fact]
+    public async Task Exclusive_detects_unindexed_file_after_a_local_point_refresh()
+    {
+        await _h.Container.Resolve<WorkspaceIndex>().EnsureReady();
+        Directory.CreateDirectory(_h.Project.Tasks);
+        var handmade = Guid.NewGuid();
+        await File.WriteAllTextAsync(_h.Project.LegacyFile(EntityFolders.Tasks, handmade),
+            $"id: {handmade}\ntitle: pulled\ntypeId: {Guid.NewGuid()}\nstatusId: {Guid.NewGuid()}\ncreatedAt: 2026-01-01T00:00:00.0000000+00:00\nupdatedAt: 2026-01-01T00:00:00.0000000+00:00\nseries:\n- seriesId: {_s1}\n  number: 41\n");
+        await _h.Tasks.Add(_h.NewTask(numbers: N(_s1, 1)));
+
+        Assert.Equal(41, await _h.Scope.Exclusive(_h.ProjectId, () => _h.Tasks.GetMaxNumber(_h.ProjectId, _s1)));
+    }
+
+    [Fact]
+    public async Task Exclusive_scans_once_including_nested_calls()
+    {
+        // Создаём папку до первого открытия индекса: её отметка сохранится при начальной сверке.
+        Directory.CreateDirectory(_h.Project.Tasks);
+        var index = _h.Container.Resolve<WorkspaceIndex>();
+        await index.EnsureReady();
+        var scans = index.DiskScans;
+
+        await _h.Scope.Exclusive(_h.ProjectId, () =>
+            _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0)));
+
+        Assert.Equal(scans + 1, index.DiskScans);
+    }
+
+    [Fact]
+    public async Task Creating_a_task_scans_once_for_exclusive_and_once_for_the_written_file()
+    {
+        Directory.CreateDirectory(_h.Project.Tasks);
+        var index = _h.Container.Resolve<WorkspaceIndex>();
+        await index.EnsureReady();
+        var scans = index.DiskScans;
+
+        await _h.Scope.Exclusive(_h.ProjectId, async () =>
+        {
+            await _h.Tasks.Add(_h.NewTask(numbers: N(_s1, 1)));
+            return 0;
+        });
+
+        // Одна сверка папки и одна точечная сверка записанного файла.
+        Assert.Equal(scans + 2, index.DiskScans);
+    }
+
+    [Fact]
+    public async Task Exclusive_notifies_its_clients_about_a_task_already_indexed_by_another_process()
+    {
+        Directory.CreateDirectory(_h.Project.Tasks);
+        var first = _h.Container.Resolve<WorkspaceIndex>();
+        await first.EnsureReady();
+        // Недавняя локальная сверка папки не должна заглушить следующее уведомление.
+        await first.Refresh(_h.Project.Tasks);
+        var scans = first.DiskScans;
+        var seen = false;
+        first.Changed += files => seen |= files.Any(file => file.ProjectId == _h.ProjectId && file.Path.EndsWith("/tasks", StringComparison.Ordinal));
+        using var events = new WorkspaceEvents(first);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var subscriber = events.Watch(stop.Token).GetAsyncEnumerator();
+        var next = subscriber.MoveNextAsync().AsTask();
+
+        var other = _h.Open();
+        await other.Resolve<WorkspaceIndex>().EnsureReady();
+        await other.Resolve<IWriteScope>().Exclusive(_h.ProjectId, () => other.Resolve<ITaskStorage>().Add(_h.NewTask(numbers: N(_s1, 41))));
+
+        Assert.Equal(41, await _h.Scope.Exclusive(_h.ProjectId, () => _h.Tasks.GetMaxNumber(_h.ProjectId, _s1)));
+        Assert.True(seen);
+        Assert.Equal(scans + 1, first.DiskScans);
+        Assert.True(await next);
+        Assert.Equal("task", subscriber.Current.Entity);
+        Assert.Equal(_h.ProjectId, subscriber.Current.ProjectId);
+    }
+
+    [Fact]
+    public async Task Exclusive_notifies_for_each_project_after_another_instance_writes()
+    {
+        var project2 = Guid.NewGuid();
+        var first = _h.Container.Resolve<WorkspaceIndex>();
+        await first.EnsureReady();
+        var seen = new HashSet<Guid>();
+        first.Changed += files =>
+        {
+            foreach (var file in files)
+                if (file.ProjectId is { } id) seen.Add(id);
+        };
+        var other = _h.Open();
+        await other.Resolve<WorkspaceIndex>().EnsureReady();
+        var tasks = other.Resolve<ITaskStorage>();
+        await tasks.Add(_h.NewTask());
+        await tasks.Add(_h.NewTask() with { ProjectId = project2 });
+
+        await _h.Scope.Exclusive(_h.ProjectId, () => Task.FromResult(0));
+        await _h.Scope.Exclusive(project2, () => Task.FromResult(0));
+        Assert.Contains(_h.ProjectId, seen);
+        Assert.Contains(project2, seen);
     }
 
     [Fact]
