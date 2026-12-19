@@ -1,0 +1,4545 @@
+{
+  "description": "Local inline Markdown parity corpus for Tasker.Desktop. CommonMark cases are derived from the CommonMark 0.31.2 spec (spec.json) single-paragraph examples that use only inline constructs. Expected text/bold/italic/code/link flags follow the spec HTML. Tasker-specific link and autolink policies are marked with taskerPolicy and documented per case.",
+  "macosReference": "macOS Foundation AttributedString(markdown:interpretedSyntax:.inlineOnlyPreservingWhitespace) was not executed for this corpus; expectations come from the CommonMark 0.31.2 spec and the existing macOS MarkdownBlocks.swift semantics.",
+  "normalization": "Segments that render identically are merged before comparison; segmentation itself is not part of the contract. Empty text segments are ignored.",
+  "excludedSpecExamples": [
+    {
+      "specExample": 18,
+      "section": "Backslash escapes",
+      "markdown": "    \\[\\]",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 19,
+      "section": "Backslash escapes",
+      "markdown": "~~~\n\\[\\]\n~~~",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 21,
+      "section": "Backslash escapes",
+      "markdown": "<a href=\"/bar\\/)\">",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 23,
+      "section": "Backslash escapes",
+      "markdown": "[foo]\n\n[foo]: /bar\\* \"ti\\*tle\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 24,
+      "section": "Backslash escapes",
+      "markdown": "``` foo\\+bar\nfoo\n```",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 31,
+      "section": "Entity and numeric character references",
+      "markdown": "<a href=\"&ouml;&ouml;.html\">",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 33,
+      "section": "Entity and numeric character references",
+      "markdown": "[foo]\n\n[foo]: /f&ouml;&ouml; \"f&ouml;&ouml;\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 34,
+      "section": "Entity and numeric character references",
+      "markdown": "``` f&ouml;&ouml;\nfoo\n```",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 36,
+      "section": "Entity and numeric character references",
+      "markdown": "    f&ouml;f&ouml;",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 38,
+      "section": "Entity and numeric character references",
+      "markdown": "&#42; foo\n\n* foo",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 344,
+      "section": "Code spans",
+      "markdown": "<a href=\"`\">`",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (unclosed stack)"
+    },
+    {
+      "specExample": 354,
+      "section": "Emphasis and strong emphasis",
+      "markdown": "*$*alpha.\n\n*£*bravo.\n\n*€*charlie.",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 475,
+      "section": "Emphasis and strong emphasis",
+      "markdown": "*<img src=\"foo\" title=\"*\"/>",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (selfclosing tag img)"
+    },
+    {
+      "specExample": 476,
+      "section": "Emphasis and strong emphasis",
+      "markdown": "**<a href=\"**\">",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (unclosed stack)"
+    },
+    {
+      "specExample": 477,
+      "section": "Emphasis and strong emphasis",
+      "markdown": "__<a href=\"__\">",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (unclosed stack)"
+    },
+    {
+      "specExample": 491,
+      "section": "Links",
+      "markdown": "[link](<foo\nbar>)",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (tag foo)"
+    },
+    {
+      "specExample": 494,
+      "section": "Links",
+      "markdown": "[a](<b)c\n[a](<b)c>\n[a](<b>c)",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (tag b)"
+    },
+    {
+      "specExample": 501,
+      "section": "Links",
+      "markdown": "[link](#fragment)\n\n[link](https://example.com#fragment)\n\n[link](https://example.com?foo=3#frag)",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 517,
+      "section": "Links",
+      "markdown": "[![moon](moon.jpg)](/uri)",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (selfclosing tag img)"
+    },
+    {
+      "specExample": 520,
+      "section": "Links",
+      "markdown": "![[[foo](uri1)](uri2)](uri3)",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (selfclosing tag img)"
+    },
+    {
+      "specExample": 524,
+      "section": "Links",
+      "markdown": "[foo <bar attr=\"](baz)\">",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (tag bar)"
+    },
+    {
+      "specExample": 527,
+      "section": "Links",
+      "markdown": "[foo][bar]\n\n[bar]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 528,
+      "section": "Links",
+      "markdown": "[link [foo [bar]]][ref]\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 529,
+      "section": "Links",
+      "markdown": "[link \\[bar][ref]\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 530,
+      "section": "Links",
+      "markdown": "[link *foo **bar** `#`*][ref]\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 531,
+      "section": "Links",
+      "markdown": "[![moon](moon.jpg)][ref]\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 532,
+      "section": "Links",
+      "markdown": "[foo [bar](/uri)][ref]\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 533,
+      "section": "Links",
+      "markdown": "[foo *bar [baz][ref]*][ref]\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 534,
+      "section": "Links",
+      "markdown": "*[foo*][ref]\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 535,
+      "section": "Links",
+      "markdown": "[foo *bar][ref]*\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 536,
+      "section": "Links",
+      "markdown": "[foo <bar attr=\"][ref]\">\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 537,
+      "section": "Links",
+      "markdown": "[foo`][ref]`\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 538,
+      "section": "Links",
+      "markdown": "[foo<https://example.com/?search=][ref]>\n\n[ref]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 539,
+      "section": "Links",
+      "markdown": "[foo][BaR]\n\n[bar]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 540,
+      "section": "Links",
+      "markdown": "[ẞ]\n\n[SS]: /url",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 541,
+      "section": "Links",
+      "markdown": "[Foo\n  bar]: /url\n\n[Baz][Foo bar]",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 542,
+      "section": "Links",
+      "markdown": "[foo] [bar]\n\n[bar]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 543,
+      "section": "Links",
+      "markdown": "[foo]\n[bar]\n\n[bar]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 544,
+      "section": "Links",
+      "markdown": "[foo]: /url1\n\n[foo]: /url2\n\n[bar][foo]",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 545,
+      "section": "Links",
+      "markdown": "[bar][foo\\!]\n\n[foo!]: /url",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 546,
+      "section": "Links",
+      "markdown": "[foo][ref[]\n\n[ref[]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 547,
+      "section": "Links",
+      "markdown": "[foo][ref[bar]]\n\n[ref[bar]]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 548,
+      "section": "Links",
+      "markdown": "[[[foo]]]\n\n[[[foo]]]: /url",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 549,
+      "section": "Links",
+      "markdown": "[foo][ref\\[]\n\n[ref\\[]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 550,
+      "section": "Links",
+      "markdown": "[bar\\\\]: /uri\n\n[bar\\\\]",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 551,
+      "section": "Links",
+      "markdown": "[]\n\n[]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 552,
+      "section": "Links",
+      "markdown": "[\n ]\n\n[\n ]: /uri",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 553,
+      "section": "Links",
+      "markdown": "[foo][]\n\n[foo]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 554,
+      "section": "Links",
+      "markdown": "[*foo* bar][]\n\n[*foo* bar]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 555,
+      "section": "Links",
+      "markdown": "[Foo][]\n\n[foo]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 556,
+      "section": "Links",
+      "markdown": "[foo] \n[]\n\n[foo]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 557,
+      "section": "Links",
+      "markdown": "[foo]\n\n[foo]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 558,
+      "section": "Links",
+      "markdown": "[*foo* bar]\n\n[*foo* bar]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 559,
+      "section": "Links",
+      "markdown": "[[*foo* bar]]\n\n[*foo* bar]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 560,
+      "section": "Links",
+      "markdown": "[[bar [foo]\n\n[foo]: /url",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 561,
+      "section": "Links",
+      "markdown": "[Foo]\n\n[foo]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 562,
+      "section": "Links",
+      "markdown": "[foo] bar\n\n[foo]: /url",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 563,
+      "section": "Links",
+      "markdown": "\\[foo]\n\n[foo]: /url \"title\"",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 564,
+      "section": "Links",
+      "markdown": "[foo*]: /url\n\n*[foo*]",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 565,
+      "section": "Links",
+      "markdown": "[foo][bar]\n\n[foo]: /url1\n[bar]: /url2",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 566,
+      "section": "Links",
+      "markdown": "[foo][]\n\n[foo]: /url1",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 567,
+      "section": "Links",
+      "markdown": "[foo]()\n\n[foo]: /url1",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 568,
+      "section": "Links",
+      "markdown": "[foo](not a link)\n\n[foo]: /url1",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 569,
+      "section": "Links",
+      "markdown": "[foo][bar][baz]\n\n[baz]: /url",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 570,
+      "section": "Links",
+      "markdown": "[foo][bar][baz]\n\n[baz]: /url1\n[bar]: /url2",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 571,
+      "section": "Links",
+      "markdown": "[foo][bar][baz]\n\n[baz]: /url1\n[foo]: /url2",
+      "reason": "multiple paragraphs/blocks; this corpus is inline-only"
+    },
+    {
+      "specExample": 642,
+      "section": "Hard line breaks",
+      "markdown": "<a href=\"foo  \nbar\">",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (unclosed stack)"
+    },
+    {
+      "specExample": 643,
+      "section": "Hard line breaks",
+      "markdown": "<a href=\"foo\\\nbar\">",
+      "reason": "expected HTML uses an inline node outside Tasker's segment model (unclosed stack)"
+    },
+    {
+      "specExample": 646,
+      "section": "Hard line breaks",
+      "markdown": "### foo\\",
+      "reason": "expected HTML is not a single paragraph"
+    },
+    {
+      "specExample": 647,
+      "section": "Hard line breaks",
+      "markdown": "### foo  ",
+      "reason": "expected HTML is not a single paragraph"
+    }
+  ],
+  "counts": {
+    "total": 274,
+    "commonmark": 244,
+    "tasker": 30,
+    "regression": 88,
+    "bySection": {
+      "Autolinks": 19,
+      "Backslash escapes": 8,
+      "Code spans": 23,
+      "Emphasis and strong emphasis": 128,
+      "Entities": 4,
+      "Entity and numeric character references": 12,
+      "Hard line breaks": 11,
+      "Inlines": 1,
+      "Links": 39,
+      "Soft line breaks": 2,
+      "Tasker": 1,
+      "Tasker autolink policy": 1,
+      "Tasker extension (GFM-style)": 4,
+      "Tasker image representation": 1,
+      "Tasker links": 7,
+      "Tasker task references": 10,
+      "Textual content": 3
+    }
+  },
+  "cases": [
+    {
+      "id": "cm-12",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 12",
+      "specExample": 12,
+      "markdown": "\\!\\\"\\#\\$\\%\\&\\'\\(\\)\\*\\+\\,\\-\\.\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~",
+      "expected": [
+        {
+          "text": "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-13",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 13",
+      "specExample": 13,
+      "markdown": "\\\t\\A\\a\\ \\3\\φ\\«",
+      "expected": [
+        {
+          "text": "\\\t\\A\\a\\ \\3\\φ\\«"
+        }
+      ]
+    },
+    {
+      "id": "cm-14",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 14",
+      "specExample": 14,
+      "markdown": "\\*not emphasized*\n\\<br/> not a tag\n\\[not a link](/foo)\n\\`not code`\n1\\. not a list\n\\* not a list\n\\# not a heading\n\\[foo]: /url \"not a reference\"\n\\&ouml; not a character entity",
+      "expected": [
+        {
+          "text": "*not emphasized*\n<br/> not a tag\n[not a link](/foo)\n`not code`\n1. not a list\n* not a list\n# not a heading\n[foo]: /url \"not a reference\"\n&ouml; not a character entity"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-15",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 15",
+      "specExample": 15,
+      "markdown": "\\\\*emphasis*",
+      "expected": [
+        {
+          "text": "\\"
+        },
+        {
+          "text": "emphasis",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-16",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 16",
+      "specExample": 16,
+      "markdown": "foo\\\nbar",
+      "expected": [
+        {
+          "text": "foo\nbar"
+        }
+      ]
+    },
+    {
+      "id": "cm-17",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 17",
+      "specExample": 17,
+      "markdown": "`` \\[\\` ``",
+      "expected": [
+        {
+          "text": "\\[\\`",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-20",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 20",
+      "specExample": 20,
+      "markdown": "<https://example.com?find=\\*>",
+      "expected": [
+        {
+          "text": "https://example.com?find=\\*",
+          "link": true,
+          "linkUrl": "https://example.com?find=\\*"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-22",
+      "section": "Backslash escapes",
+      "source": "CommonMark 0.31.2 example 22",
+      "specExample": 22,
+      "markdown": "[foo](/bar\\* \"ti\\*tle\")",
+      "expected": [
+        {
+          "text": "foo",
+          "link": true,
+          "linkUrl": "/bar*"
+        }
+      ]
+    },
+    {
+      "id": "cm-25",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 25",
+      "specExample": 25,
+      "markdown": "&nbsp; &amp; &copy; &AElig; &Dcaron;\n&frac34; &HilbertSpace; &DifferentialD;\n&ClockwiseContourIntegral; &ngE;",
+      "expected": [
+        {
+          "text": "  & © Æ Ď\n¾ ℋ ⅆ\n∲ ≧̸"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-26",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 26",
+      "specExample": 26,
+      "markdown": "&#35; &#1234; &#992; &#0;",
+      "expected": [
+        {
+          "text": "# Ӓ Ϡ �"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-27",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 27",
+      "specExample": 27,
+      "markdown": "&#X22; &#XD06; &#xcab;",
+      "expected": [
+        {
+          "text": "\" ആ ಫ"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-28",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 28",
+      "specExample": 28,
+      "markdown": "&nbsp &x; &#; &#x;\n&#87654321;\n&#abcdef0;\n&ThisIsNotDefined; &hi?;",
+      "expected": [
+        {
+          "text": "&nbsp &x; &#; &#x;\n&#87654321;\n&#abcdef0;\n&ThisIsNotDefined; &hi?;"
+        }
+      ]
+    },
+    {
+      "id": "cm-29",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 29",
+      "specExample": 29,
+      "markdown": "&copy",
+      "expected": [
+        {
+          "text": "&copy"
+        }
+      ]
+    },
+    {
+      "id": "cm-30",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 30",
+      "specExample": 30,
+      "markdown": "&MadeUpEntity;",
+      "expected": [
+        {
+          "text": "&MadeUpEntity;"
+        }
+      ]
+    },
+    {
+      "id": "cm-32",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 32",
+      "specExample": 32,
+      "markdown": "[foo](/f&ouml;&ouml; \"f&ouml;&ouml;\")",
+      "expected": [
+        {
+          "text": "foo",
+          "link": true,
+          "linkUrl": "/föö"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-35",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 35",
+      "specExample": 35,
+      "markdown": "`f&ouml;&ouml;`",
+      "expected": [
+        {
+          "text": "f&ouml;&ouml;",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-37",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 37",
+      "specExample": 37,
+      "markdown": "&#42;foo&#42;\n*foo*",
+      "expected": [
+        {
+          "text": "*foo*\n"
+        },
+        {
+          "text": "foo",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-39",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 39",
+      "specExample": 39,
+      "markdown": "foo&#10;&#10;bar",
+      "expected": [
+        {
+          "text": "foo\n\nbar"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-40",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 40",
+      "specExample": 40,
+      "markdown": "&#9;foo",
+      "expected": [
+        {
+          "text": "\tfoo"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-41",
+      "section": "Entity and numeric character references",
+      "source": "CommonMark 0.31.2 example 41",
+      "specExample": 41,
+      "markdown": "[a](url &quot;tit&quot;)",
+      "expected": [
+        {
+          "text": "[a](url \"tit\")"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-327",
+      "section": "Inlines",
+      "source": "CommonMark 0.31.2 example 327",
+      "specExample": 327,
+      "markdown": "`hi`lo`",
+      "expected": [
+        {
+          "text": "hi",
+          "code": true
+        },
+        {
+          "text": "lo`"
+        }
+      ]
+    },
+    {
+      "id": "cm-328",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 328",
+      "specExample": 328,
+      "markdown": "`foo`",
+      "expected": [
+        {
+          "text": "foo",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-329",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 329",
+      "specExample": 329,
+      "markdown": "`` foo ` bar ``",
+      "expected": [
+        {
+          "text": "foo ` bar",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-330",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 330",
+      "specExample": 330,
+      "markdown": "` `` `",
+      "expected": [
+        {
+          "text": "``",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-331",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 331",
+      "specExample": 331,
+      "markdown": "`  ``  `",
+      "expected": [
+        {
+          "text": " `` ",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-332",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 332",
+      "specExample": 332,
+      "markdown": "` a`",
+      "expected": [
+        {
+          "text": " a",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-333",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 333",
+      "specExample": 333,
+      "markdown": "` b `",
+      "expected": [
+        {
+          "text": " b ",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-334",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 334",
+      "specExample": 334,
+      "markdown": "` `\n`  `",
+      "expected": [
+        {
+          "text": " ",
+          "code": true
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": "  ",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-335",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 335",
+      "specExample": 335,
+      "markdown": "``\nfoo\nbar  \nbaz\n``",
+      "expected": [
+        {
+          "text": "foo bar   baz",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-336",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 336",
+      "specExample": 336,
+      "markdown": "``\nfoo \n``",
+      "expected": [
+        {
+          "text": "foo ",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-337",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 337",
+      "specExample": 337,
+      "markdown": "`foo   bar \nbaz`",
+      "expected": [
+        {
+          "text": "foo   bar  baz",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-338",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 338",
+      "specExample": 338,
+      "markdown": "`foo\\`bar`",
+      "expected": [
+        {
+          "text": "foo\\",
+          "code": true
+        },
+        {
+          "text": "bar`"
+        }
+      ]
+    },
+    {
+      "id": "cm-339",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 339",
+      "specExample": 339,
+      "markdown": "``foo`bar``",
+      "expected": [
+        {
+          "text": "foo`bar",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-340",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 340",
+      "specExample": 340,
+      "markdown": "` foo `` bar `",
+      "expected": [
+        {
+          "text": "foo `` bar",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-341",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 341",
+      "specExample": 341,
+      "markdown": "*foo`*`",
+      "expected": [
+        {
+          "text": "*foo"
+        },
+        {
+          "text": "*",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-342",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 342",
+      "specExample": 342,
+      "markdown": "[not a `link](/foo`)",
+      "expected": [
+        {
+          "text": "[not a "
+        },
+        {
+          "text": "link](/foo",
+          "code": true
+        },
+        {
+          "text": ")"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-343",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 343",
+      "specExample": 343,
+      "markdown": "`<a href=\"`\">`",
+      "expected": [
+        {
+          "text": "<a href=\"",
+          "code": true
+        },
+        {
+          "text": "\">`"
+        }
+      ]
+    },
+    {
+      "id": "cm-345",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 345",
+      "specExample": 345,
+      "markdown": "`<https://foo.bar.`baz>`",
+      "expected": [
+        {
+          "text": "<https://foo.bar.",
+          "code": true
+        },
+        {
+          "text": "baz>`"
+        }
+      ]
+    },
+    {
+      "id": "cm-346",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 346",
+      "specExample": 346,
+      "markdown": "<https://foo.bar.`baz>`",
+      "expected": [
+        {
+          "text": "https://foo.bar.`baz",
+          "link": true,
+          "linkUrl": "https://foo.bar.`baz"
+        },
+        {
+          "text": "`"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-347",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 347",
+      "specExample": 347,
+      "markdown": "```foo``",
+      "expected": [
+        {
+          "text": "```foo``"
+        }
+      ]
+    },
+    {
+      "id": "cm-348",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 348",
+      "specExample": 348,
+      "markdown": "`foo",
+      "expected": [
+        {
+          "text": "`foo"
+        }
+      ]
+    },
+    {
+      "id": "cm-349",
+      "section": "Code spans",
+      "source": "CommonMark 0.31.2 example 349",
+      "specExample": 349,
+      "markdown": "`foo``bar``",
+      "expected": [
+        {
+          "text": "`foo"
+        },
+        {
+          "text": "bar",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-350",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 350",
+      "specExample": 350,
+      "markdown": "*foo bar*",
+      "expected": [
+        {
+          "text": "foo bar",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-351",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 351",
+      "specExample": 351,
+      "markdown": "a * foo bar*",
+      "expected": [
+        {
+          "text": "a * foo bar*"
+        }
+      ]
+    },
+    {
+      "id": "cm-352",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 352",
+      "specExample": 352,
+      "markdown": "a*\"foo\"*",
+      "expected": [
+        {
+          "text": "a*\"foo\"*"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-353",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 353",
+      "specExample": 353,
+      "markdown": "* a *",
+      "expected": [
+        {
+          "text": "* a *"
+        }
+      ]
+    },
+    {
+      "id": "cm-355",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 355",
+      "specExample": 355,
+      "markdown": "foo*bar*",
+      "expected": [
+        {
+          "text": "foo"
+        },
+        {
+          "text": "bar",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-356",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 356",
+      "specExample": 356,
+      "markdown": "5*6*78",
+      "expected": [
+        {
+          "text": "5"
+        },
+        {
+          "text": "6",
+          "italic": true
+        },
+        {
+          "text": "78"
+        }
+      ]
+    },
+    {
+      "id": "cm-357",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 357",
+      "specExample": 357,
+      "markdown": "_foo bar_",
+      "expected": [
+        {
+          "text": "foo bar",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-358",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 358",
+      "specExample": 358,
+      "markdown": "_ foo bar_",
+      "expected": [
+        {
+          "text": "_ foo bar_"
+        }
+      ]
+    },
+    {
+      "id": "cm-359",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 359",
+      "specExample": 359,
+      "markdown": "a_\"foo\"_",
+      "expected": [
+        {
+          "text": "a_\"foo\"_"
+        }
+      ]
+    },
+    {
+      "id": "cm-360",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 360",
+      "specExample": 360,
+      "markdown": "foo_bar_",
+      "expected": [
+        {
+          "text": "foo_bar_"
+        }
+      ]
+    },
+    {
+      "id": "cm-361",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 361",
+      "specExample": 361,
+      "markdown": "5_6_78",
+      "expected": [
+        {
+          "text": "5_6_78"
+        }
+      ]
+    },
+    {
+      "id": "cm-362",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 362",
+      "specExample": 362,
+      "markdown": "пристаням_стремятся_",
+      "expected": [
+        {
+          "text": "пристаням_стремятся_"
+        }
+      ]
+    },
+    {
+      "id": "cm-363",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 363",
+      "specExample": 363,
+      "markdown": "aa_\"bb\"_cc",
+      "expected": [
+        {
+          "text": "aa_\"bb\"_cc"
+        }
+      ]
+    },
+    {
+      "id": "cm-364",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 364",
+      "specExample": 364,
+      "markdown": "foo-_(bar)_",
+      "expected": [
+        {
+          "text": "foo-"
+        },
+        {
+          "text": "(bar)",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-365",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 365",
+      "specExample": 365,
+      "markdown": "_foo*",
+      "expected": [
+        {
+          "text": "_foo*"
+        }
+      ]
+    },
+    {
+      "id": "cm-366",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 366",
+      "specExample": 366,
+      "markdown": "*foo bar *",
+      "expected": [
+        {
+          "text": "*foo bar *"
+        }
+      ]
+    },
+    {
+      "id": "cm-367",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 367",
+      "specExample": 367,
+      "markdown": "*foo bar\n*",
+      "expected": [
+        {
+          "text": "*foo bar\n*"
+        }
+      ]
+    },
+    {
+      "id": "cm-368",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 368",
+      "specExample": 368,
+      "markdown": "*(*foo)",
+      "expected": [
+        {
+          "text": "*(*foo)"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-369",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 369",
+      "specExample": 369,
+      "markdown": "*(*foo*)*",
+      "expected": [
+        {
+          "text": "(foo)",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-370",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 370",
+      "specExample": 370,
+      "markdown": "*foo*bar",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        },
+        {
+          "text": "bar"
+        }
+      ]
+    },
+    {
+      "id": "cm-371",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 371",
+      "specExample": 371,
+      "markdown": "_foo bar _",
+      "expected": [
+        {
+          "text": "_foo bar _"
+        }
+      ]
+    },
+    {
+      "id": "cm-372",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 372",
+      "specExample": 372,
+      "markdown": "_(_foo)",
+      "expected": [
+        {
+          "text": "_(_foo)"
+        }
+      ]
+    },
+    {
+      "id": "cm-373",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 373",
+      "specExample": 373,
+      "markdown": "_(_foo_)_",
+      "expected": [
+        {
+          "text": "(foo)",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-374",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 374",
+      "specExample": 374,
+      "markdown": "_foo_bar",
+      "expected": [
+        {
+          "text": "_foo_bar"
+        }
+      ]
+    },
+    {
+      "id": "cm-375",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 375",
+      "specExample": 375,
+      "markdown": "_пристаням_стремятся",
+      "expected": [
+        {
+          "text": "_пристаням_стремятся"
+        }
+      ]
+    },
+    {
+      "id": "cm-376",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 376",
+      "specExample": 376,
+      "markdown": "_foo_bar_baz_",
+      "expected": [
+        {
+          "text": "foo_bar_baz",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-377",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 377",
+      "specExample": 377,
+      "markdown": "_(bar)_.",
+      "expected": [
+        {
+          "text": "(bar)",
+          "italic": true
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "id": "cm-378",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 378",
+      "specExample": 378,
+      "markdown": "**foo bar**",
+      "expected": [
+        {
+          "text": "foo bar",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-379",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 379",
+      "specExample": 379,
+      "markdown": "** foo bar**",
+      "expected": [
+        {
+          "text": "** foo bar**"
+        }
+      ]
+    },
+    {
+      "id": "cm-380",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 380",
+      "specExample": 380,
+      "markdown": "a**\"foo\"**",
+      "expected": [
+        {
+          "text": "a**\"foo\"**"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-381",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 381",
+      "specExample": 381,
+      "markdown": "foo**bar**",
+      "expected": [
+        {
+          "text": "foo"
+        },
+        {
+          "text": "bar",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-382",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 382",
+      "specExample": 382,
+      "markdown": "__foo bar__",
+      "expected": [
+        {
+          "text": "foo bar",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-383",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 383",
+      "specExample": 383,
+      "markdown": "__ foo bar__",
+      "expected": [
+        {
+          "text": "__ foo bar__"
+        }
+      ]
+    },
+    {
+      "id": "cm-384",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 384",
+      "specExample": 384,
+      "markdown": "__\nfoo bar__",
+      "expected": [
+        {
+          "text": "__\nfoo bar__"
+        }
+      ]
+    },
+    {
+      "id": "cm-385",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 385",
+      "specExample": 385,
+      "markdown": "a__\"foo\"__",
+      "expected": [
+        {
+          "text": "a__\"foo\"__"
+        }
+      ]
+    },
+    {
+      "id": "cm-386",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 386",
+      "specExample": 386,
+      "markdown": "foo__bar__",
+      "expected": [
+        {
+          "text": "foo__bar__"
+        }
+      ]
+    },
+    {
+      "id": "cm-387",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 387",
+      "specExample": 387,
+      "markdown": "5__6__78",
+      "expected": [
+        {
+          "text": "5__6__78"
+        }
+      ]
+    },
+    {
+      "id": "cm-388",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 388",
+      "specExample": 388,
+      "markdown": "пристаням__стремятся__",
+      "expected": [
+        {
+          "text": "пристаням__стремятся__"
+        }
+      ]
+    },
+    {
+      "id": "cm-389",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 389",
+      "specExample": 389,
+      "markdown": "__foo, __bar__, baz__",
+      "expected": [
+        {
+          "text": "foo, bar, baz",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-390",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 390",
+      "specExample": 390,
+      "markdown": "foo-__(bar)__",
+      "expected": [
+        {
+          "text": "foo-"
+        },
+        {
+          "text": "(bar)",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-391",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 391",
+      "specExample": 391,
+      "markdown": "**foo bar **",
+      "expected": [
+        {
+          "text": "**foo bar **"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-392",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 392",
+      "specExample": 392,
+      "markdown": "**(**foo)",
+      "expected": [
+        {
+          "text": "**(**foo)"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-393",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 393",
+      "specExample": 393,
+      "markdown": "*(**foo**)*",
+      "expected": [
+        {
+          "text": "(",
+          "italic": true
+        },
+        {
+          "text": "foo",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": ")",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-394",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 394",
+      "specExample": 394,
+      "markdown": "**Gomphocarpus (*Gomphocarpus physocarpus*, syn.\n*Asclepias physocarpa*)**",
+      "expected": [
+        {
+          "text": "Gomphocarpus (",
+          "bold": true
+        },
+        {
+          "text": "Gomphocarpus physocarpus",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": ", syn.\n",
+          "bold": true
+        },
+        {
+          "text": "Asclepias physocarpa",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": ")",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-395",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 395",
+      "specExample": 395,
+      "markdown": "**foo \"*bar*\" foo**",
+      "expected": [
+        {
+          "text": "foo \"",
+          "bold": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": "\" foo",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-396",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 396",
+      "specExample": 396,
+      "markdown": "**foo**bar",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        },
+        {
+          "text": "bar"
+        }
+      ]
+    },
+    {
+      "id": "cm-397",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 397",
+      "specExample": 397,
+      "markdown": "__foo bar __",
+      "expected": [
+        {
+          "text": "__foo bar __"
+        }
+      ]
+    },
+    {
+      "id": "cm-398",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 398",
+      "specExample": 398,
+      "markdown": "__(__foo)",
+      "expected": [
+        {
+          "text": "__(__foo)"
+        }
+      ]
+    },
+    {
+      "id": "cm-399",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 399",
+      "specExample": 399,
+      "markdown": "_(__foo__)_",
+      "expected": [
+        {
+          "text": "(",
+          "italic": true
+        },
+        {
+          "text": "foo",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": ")",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-400",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 400",
+      "specExample": 400,
+      "markdown": "__foo__bar",
+      "expected": [
+        {
+          "text": "__foo__bar"
+        }
+      ]
+    },
+    {
+      "id": "cm-401",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 401",
+      "specExample": 401,
+      "markdown": "__пристаням__стремятся",
+      "expected": [
+        {
+          "text": "__пристаням__стремятся"
+        }
+      ]
+    },
+    {
+      "id": "cm-402",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 402",
+      "specExample": 402,
+      "markdown": "__foo__bar__baz__",
+      "expected": [
+        {
+          "text": "foo__bar__baz",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-403",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 403",
+      "specExample": 403,
+      "markdown": "__(bar)__.",
+      "expected": [
+        {
+          "text": "(bar)",
+          "bold": true
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "id": "cm-404",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 404",
+      "specExample": 404,
+      "markdown": "*foo [bar](/url)*",
+      "expected": [
+        {
+          "text": "foo ",
+          "italic": true
+        },
+        {
+          "text": "bar",
+          "italic": true,
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ]
+    },
+    {
+      "id": "cm-405",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 405",
+      "specExample": 405,
+      "markdown": "*foo\nbar*",
+      "expected": [
+        {
+          "text": "foo\nbar",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-406",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 406",
+      "specExample": 406,
+      "markdown": "_foo __bar__ baz_",
+      "expected": [
+        {
+          "text": "foo ",
+          "italic": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " baz",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-407",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 407",
+      "specExample": 407,
+      "markdown": "_foo _bar_ baz_",
+      "expected": [
+        {
+          "text": "foo bar baz",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-408",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 408",
+      "specExample": 408,
+      "markdown": "__foo_ bar_",
+      "expected": [
+        {
+          "text": "foo bar",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-409",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 409",
+      "specExample": 409,
+      "markdown": "*foo *bar**",
+      "expected": [
+        {
+          "text": "foo bar",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-410",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 410",
+      "specExample": 410,
+      "markdown": "*foo **bar** baz*",
+      "expected": [
+        {
+          "text": "foo ",
+          "italic": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " baz",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-411",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 411",
+      "specExample": 411,
+      "markdown": "*foo**bar**baz*",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": "baz",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-412",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 412",
+      "specExample": 412,
+      "markdown": "*foo**bar*",
+      "expected": [
+        {
+          "text": "foo**bar",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-413",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 413",
+      "specExample": 413,
+      "markdown": "***foo** bar*",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " bar",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-414",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 414",
+      "specExample": 414,
+      "markdown": "*foo **bar***",
+      "expected": [
+        {
+          "text": "foo ",
+          "italic": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-415",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 415",
+      "specExample": 415,
+      "markdown": "*foo**bar***",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-416",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 416",
+      "specExample": 416,
+      "markdown": "foo***bar***baz",
+      "expected": [
+        {
+          "text": "foo"
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": "baz"
+        }
+      ]
+    },
+    {
+      "id": "cm-417",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 417",
+      "specExample": 417,
+      "markdown": "foo******bar*********baz",
+      "expected": [
+        {
+          "text": "foo"
+        },
+        {
+          "text": "bar",
+          "bold": true
+        },
+        {
+          "text": "***baz"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-418",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 418",
+      "specExample": 418,
+      "markdown": "*foo **bar *baz* bim** bop*",
+      "expected": [
+        {
+          "text": "foo ",
+          "italic": true
+        },
+        {
+          "text": "bar baz bim",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " bop",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-419",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 419",
+      "specExample": 419,
+      "markdown": "*foo [*bar*](/url)*",
+      "expected": [
+        {
+          "text": "foo ",
+          "italic": true
+        },
+        {
+          "text": "bar",
+          "italic": true,
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-420",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 420",
+      "specExample": 420,
+      "markdown": "** is not an empty emphasis",
+      "expected": [
+        {
+          "text": "** is not an empty emphasis"
+        }
+      ]
+    },
+    {
+      "id": "cm-421",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 421",
+      "specExample": 421,
+      "markdown": "**** is not an empty strong emphasis",
+      "expected": [
+        {
+          "text": "**** is not an empty strong emphasis"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-422",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 422",
+      "specExample": 422,
+      "markdown": "**foo [bar](/url)**",
+      "expected": [
+        {
+          "text": "foo ",
+          "bold": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ]
+    },
+    {
+      "id": "cm-423",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 423",
+      "specExample": 423,
+      "markdown": "**foo\nbar**",
+      "expected": [
+        {
+          "text": "foo\nbar",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-424",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 424",
+      "specExample": 424,
+      "markdown": "__foo _bar_ baz__",
+      "expected": [
+        {
+          "text": "foo ",
+          "bold": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " baz",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-425",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 425",
+      "specExample": 425,
+      "markdown": "__foo __bar__ baz__",
+      "expected": [
+        {
+          "text": "foo bar baz",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-426",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 426",
+      "specExample": 426,
+      "markdown": "____foo__ bar__",
+      "expected": [
+        {
+          "text": "foo bar",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-427",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 427",
+      "specExample": 427,
+      "markdown": "**foo **bar****",
+      "expected": [
+        {
+          "text": "foo bar",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-428",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 428",
+      "specExample": 428,
+      "markdown": "**foo *bar* baz**",
+      "expected": [
+        {
+          "text": "foo ",
+          "bold": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " baz",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-429",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 429",
+      "specExample": 429,
+      "markdown": "**foo*bar*baz**",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": "baz",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-430",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 430",
+      "specExample": 430,
+      "markdown": "***foo* bar**",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " bar",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-431",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 431",
+      "specExample": 431,
+      "markdown": "**foo *bar***",
+      "expected": [
+        {
+          "text": "foo ",
+          "bold": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-432",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 432",
+      "specExample": 432,
+      "markdown": "**foo *bar **baz**\nbim* bop**",
+      "expected": [
+        {
+          "text": "foo ",
+          "bold": true
+        },
+        {
+          "text": "bar baz\nbim",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " bop",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-433",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 433",
+      "specExample": 433,
+      "markdown": "**foo [*bar*](/url)**",
+      "expected": [
+        {
+          "text": "foo ",
+          "bold": true
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true,
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ]
+    },
+    {
+      "id": "cm-434",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 434",
+      "specExample": 434,
+      "markdown": "__ is not an empty emphasis",
+      "expected": [
+        {
+          "text": "__ is not an empty emphasis"
+        }
+      ]
+    },
+    {
+      "id": "cm-435",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 435",
+      "specExample": 435,
+      "markdown": "____ is not an empty strong emphasis",
+      "expected": [
+        {
+          "text": "____ is not an empty strong emphasis"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-436",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 436",
+      "specExample": 436,
+      "markdown": "foo ***",
+      "expected": [
+        {
+          "text": "foo ***"
+        }
+      ]
+    },
+    {
+      "id": "cm-437",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 437",
+      "specExample": 437,
+      "markdown": "foo *\\**",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "*",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-438",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 438",
+      "specExample": 438,
+      "markdown": "foo *_*",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "_",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-439",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 439",
+      "specExample": 439,
+      "markdown": "foo *****",
+      "expected": [
+        {
+          "text": "foo *****"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-440",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 440",
+      "specExample": 440,
+      "markdown": "foo **\\***",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "*",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-441",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 441",
+      "specExample": 441,
+      "markdown": "foo **_**",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "_",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-442",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 442",
+      "specExample": 442,
+      "markdown": "**foo*",
+      "expected": [
+        {
+          "text": "*"
+        },
+        {
+          "text": "foo",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-443",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 443",
+      "specExample": 443,
+      "markdown": "*foo**",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        },
+        {
+          "text": "*"
+        }
+      ]
+    },
+    {
+      "id": "cm-444",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 444",
+      "specExample": 444,
+      "markdown": "***foo**",
+      "expected": [
+        {
+          "text": "*"
+        },
+        {
+          "text": "foo",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-445",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 445",
+      "specExample": 445,
+      "markdown": "****foo*",
+      "expected": [
+        {
+          "text": "***"
+        },
+        {
+          "text": "foo",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-446",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 446",
+      "specExample": 446,
+      "markdown": "**foo***",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        },
+        {
+          "text": "*"
+        }
+      ]
+    },
+    {
+      "id": "cm-447",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 447",
+      "specExample": 447,
+      "markdown": "*foo****",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        },
+        {
+          "text": "***"
+        }
+      ]
+    },
+    {
+      "id": "cm-448",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 448",
+      "specExample": 448,
+      "markdown": "foo ___",
+      "expected": [
+        {
+          "text": "foo ___"
+        }
+      ]
+    },
+    {
+      "id": "cm-449",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 449",
+      "specExample": 449,
+      "markdown": "foo _\\__",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "_",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-450",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 450",
+      "specExample": 450,
+      "markdown": "foo _*_",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "*",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-451",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 451",
+      "specExample": 451,
+      "markdown": "foo _____",
+      "expected": [
+        {
+          "text": "foo _____"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-452",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 452",
+      "specExample": 452,
+      "markdown": "foo __\\___",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "_",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-453",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 453",
+      "specExample": 453,
+      "markdown": "foo __*__",
+      "expected": [
+        {
+          "text": "foo "
+        },
+        {
+          "text": "*",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-454",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 454",
+      "specExample": 454,
+      "markdown": "__foo_",
+      "expected": [
+        {
+          "text": "_"
+        },
+        {
+          "text": "foo",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-455",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 455",
+      "specExample": 455,
+      "markdown": "_foo__",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        },
+        {
+          "text": "_"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-456",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 456",
+      "specExample": 456,
+      "markdown": "___foo__",
+      "expected": [
+        {
+          "text": "_"
+        },
+        {
+          "text": "foo",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-457",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 457",
+      "specExample": 457,
+      "markdown": "____foo_",
+      "expected": [
+        {
+          "text": "___"
+        },
+        {
+          "text": "foo",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-458",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 458",
+      "specExample": 458,
+      "markdown": "__foo___",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        },
+        {
+          "text": "_"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-459",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 459",
+      "specExample": 459,
+      "markdown": "_foo____",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        },
+        {
+          "text": "___"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-460",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 460",
+      "specExample": 460,
+      "markdown": "**foo**",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-461",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 461",
+      "specExample": 461,
+      "markdown": "*_foo_*",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-462",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 462",
+      "specExample": 462,
+      "markdown": "__foo__",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "id": "cm-463",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 463",
+      "specExample": 463,
+      "markdown": "_*foo*_",
+      "expected": [
+        {
+          "text": "foo",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-464",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 464",
+      "specExample": 464,
+      "markdown": "****foo****",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-465",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 465",
+      "specExample": 465,
+      "markdown": "____foo____",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-466",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 466",
+      "specExample": 466,
+      "markdown": "******foo******",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-467",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 467",
+      "specExample": 467,
+      "markdown": "***foo***",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true,
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-468",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 468",
+      "specExample": 468,
+      "markdown": "_____foo_____",
+      "expected": [
+        {
+          "text": "foo",
+          "bold": true,
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-469",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 469",
+      "specExample": 469,
+      "markdown": "*foo _bar* baz_",
+      "expected": [
+        {
+          "text": "foo _bar",
+          "italic": true
+        },
+        {
+          "text": " baz_"
+        }
+      ]
+    },
+    {
+      "id": "cm-470",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 470",
+      "specExample": 470,
+      "markdown": "*foo __bar *baz bim__ bam*",
+      "expected": [
+        {
+          "text": "foo ",
+          "italic": true
+        },
+        {
+          "text": "bar *baz bim",
+          "bold": true,
+          "italic": true
+        },
+        {
+          "text": " bam",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-471",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 471",
+      "specExample": 471,
+      "markdown": "**foo **bar baz**",
+      "expected": [
+        {
+          "text": "**foo "
+        },
+        {
+          "text": "bar baz",
+          "bold": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-472",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 472",
+      "specExample": 472,
+      "markdown": "*foo *bar baz*",
+      "expected": [
+        {
+          "text": "*foo "
+        },
+        {
+          "text": "bar baz",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-473",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 473",
+      "specExample": 473,
+      "markdown": "*[bar*](/url)",
+      "expected": [
+        {
+          "text": "*"
+        },
+        {
+          "text": "bar*",
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-474",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 474",
+      "specExample": 474,
+      "markdown": "_foo [bar_](/url)",
+      "expected": [
+        {
+          "text": "_foo "
+        },
+        {
+          "text": "bar_",
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-478",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 478",
+      "specExample": 478,
+      "markdown": "*a `*`*",
+      "expected": [
+        {
+          "text": "a ",
+          "italic": true
+        },
+        {
+          "text": "*",
+          "italic": true,
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-479",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 479",
+      "specExample": 479,
+      "markdown": "_a `_`_",
+      "expected": [
+        {
+          "text": "a ",
+          "italic": true
+        },
+        {
+          "text": "_",
+          "italic": true,
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-480",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 480",
+      "specExample": 480,
+      "markdown": "**a<https://foo.bar/?q=**>",
+      "expected": [
+        {
+          "text": "**a"
+        },
+        {
+          "text": "https://foo.bar/?q=**",
+          "link": true,
+          "linkUrl": "https://foo.bar/?q=**"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-481",
+      "section": "Emphasis and strong emphasis",
+      "source": "CommonMark 0.31.2 example 481",
+      "specExample": 481,
+      "markdown": "__a<https://foo.bar/?q=__>",
+      "expected": [
+        {
+          "text": "__a"
+        },
+        {
+          "text": "https://foo.bar/?q=__",
+          "link": true,
+          "linkUrl": "https://foo.bar/?q=__"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-482",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 482",
+      "specExample": 482,
+      "markdown": "[link](/uri \"title\")",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ]
+    },
+    {
+      "id": "cm-483",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 483",
+      "specExample": 483,
+      "markdown": "[link](/uri)",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ]
+    },
+    {
+      "id": "cm-484",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 484",
+      "specExample": 484,
+      "markdown": "[](./target.md)",
+      "expected": []
+    },
+    {
+      "id": "cm-485",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 485",
+      "specExample": 485,
+      "markdown": "[link]()",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": ""
+        }
+      ]
+    },
+    {
+      "id": "cm-486",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 486",
+      "specExample": 486,
+      "markdown": "[link](<>)",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": ""
+        }
+      ]
+    },
+    {
+      "id": "cm-487",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 487",
+      "specExample": 487,
+      "markdown": "[]()",
+      "expected": []
+    },
+    {
+      "id": "cm-488",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 488",
+      "specExample": 488,
+      "markdown": "[link](/my uri)",
+      "expected": [
+        {
+          "text": "[link](/my uri)"
+        }
+      ]
+    },
+    {
+      "id": "cm-489",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 489",
+      "specExample": 489,
+      "markdown": "[link](</my uri>)",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/my uri"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-490",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 490",
+      "specExample": 490,
+      "markdown": "[link](foo\nbar)",
+      "expected": [
+        {
+          "text": "[link](foo\nbar)"
+        }
+      ]
+    },
+    {
+      "id": "cm-492",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 492",
+      "specExample": 492,
+      "markdown": "[a](<b)c>)",
+      "expected": [
+        {
+          "text": "a",
+          "link": true,
+          "linkUrl": "b)c"
+        }
+      ]
+    },
+    {
+      "id": "cm-493",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 493",
+      "specExample": 493,
+      "markdown": "[link](<foo\\>)",
+      "expected": [
+        {
+          "text": "[link](<foo>)"
+        }
+      ]
+    },
+    {
+      "id": "cm-495",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 495",
+      "specExample": 495,
+      "markdown": "[link](\\(foo\\))",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "(foo)"
+        }
+      ]
+    },
+    {
+      "id": "cm-496",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 496",
+      "specExample": 496,
+      "markdown": "[link](foo(and(bar)))",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "foo(and(bar))"
+        }
+      ]
+    },
+    {
+      "id": "cm-497",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 497",
+      "specExample": 497,
+      "markdown": "[link](foo(and(bar))",
+      "expected": [
+        {
+          "text": "[link](foo(and(bar))"
+        }
+      ]
+    },
+    {
+      "id": "cm-498",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 498",
+      "specExample": 498,
+      "markdown": "[link](foo\\(and\\(bar\\))",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "foo(and(bar)"
+        }
+      ]
+    },
+    {
+      "id": "cm-499",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 499",
+      "specExample": 499,
+      "markdown": "[link](<foo(and(bar)>)",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "foo(and(bar)"
+        }
+      ]
+    },
+    {
+      "id": "cm-500",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 500",
+      "specExample": 500,
+      "markdown": "[link](foo\\)\\:)",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "foo):"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-502",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 502",
+      "specExample": 502,
+      "markdown": "[link](foo\\bar)",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "foo\\bar"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-503",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 503",
+      "specExample": 503,
+      "markdown": "[link](foo%20b&auml;)",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "foo%20bä"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-504",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 504",
+      "specExample": 504,
+      "markdown": "[link](\"title\")",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "\"title\""
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-505",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 505",
+      "specExample": 505,
+      "markdown": "[link](/url \"title\")\n[link](/url 'title')\n[link](/url (title))",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/url"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/url"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ]
+    },
+    {
+      "id": "cm-506",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 506",
+      "specExample": 506,
+      "markdown": "[link](/url \"title \\\"&quot;\")",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ]
+    },
+    {
+      "id": "cm-507",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 507",
+      "specExample": 507,
+      "markdown": "[link](/url \"title\")",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/url \"title\""
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-508",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 508",
+      "specExample": 508,
+      "markdown": "[link](/url \"title \"and\" title\")",
+      "expected": [
+        {
+          "text": "[link](/url \"title \"and\" title\")"
+        }
+      ]
+    },
+    {
+      "id": "cm-509",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 509",
+      "specExample": 509,
+      "markdown": "[link](/url 'title \"and\" title')",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/url"
+        }
+      ]
+    },
+    {
+      "id": "cm-510",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 510",
+      "specExample": 510,
+      "markdown": "[link](   /uri\n  \"title\"  )",
+      "expected": [
+        {
+          "text": "link",
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ]
+    },
+    {
+      "id": "cm-511",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 511",
+      "specExample": 511,
+      "markdown": "[link] (/uri)",
+      "expected": [
+        {
+          "text": "[link] (/uri)"
+        }
+      ]
+    },
+    {
+      "id": "cm-512",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 512",
+      "specExample": 512,
+      "markdown": "[link [foo [bar]]](/uri)",
+      "expected": [
+        {
+          "text": "link [foo [bar]]",
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ]
+    },
+    {
+      "id": "cm-513",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 513",
+      "specExample": 513,
+      "markdown": "[link] bar](/uri)",
+      "expected": [
+        {
+          "text": "[link] bar](/uri)"
+        }
+      ]
+    },
+    {
+      "id": "cm-514",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 514",
+      "specExample": 514,
+      "markdown": "[link [bar](/uri)",
+      "expected": [
+        {
+          "text": "[link "
+        },
+        {
+          "text": "bar",
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ]
+    },
+    {
+      "id": "cm-515",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 515",
+      "specExample": 515,
+      "markdown": "[link \\[bar](/uri)",
+      "expected": [
+        {
+          "text": "link [bar",
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ]
+    },
+    {
+      "id": "cm-516",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 516",
+      "specExample": 516,
+      "markdown": "[link *foo **bar** `#`*](/uri)",
+      "expected": [
+        {
+          "text": "link ",
+          "link": true,
+          "linkUrl": "/uri"
+        },
+        {
+          "text": "foo ",
+          "italic": true,
+          "link": true,
+          "linkUrl": "/uri"
+        },
+        {
+          "text": "bar",
+          "bold": true,
+          "italic": true,
+          "link": true,
+          "linkUrl": "/uri"
+        },
+        {
+          "text": " ",
+          "italic": true,
+          "link": true,
+          "linkUrl": "/uri"
+        },
+        {
+          "text": "#",
+          "italic": true,
+          "code": true,
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-518",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 518",
+      "specExample": 518,
+      "markdown": "[foo [bar](/uri)](/uri)",
+      "expected": [
+        {
+          "text": "[foo "
+        },
+        {
+          "text": "bar",
+          "link": true,
+          "linkUrl": "/uri"
+        },
+        {
+          "text": "](/uri)"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-519",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 519",
+      "specExample": 519,
+      "markdown": "[foo *[bar [baz](/uri)](/uri)*](/uri)",
+      "expected": [
+        {
+          "text": "[foo "
+        },
+        {
+          "text": "[bar ",
+          "italic": true
+        },
+        {
+          "text": "baz",
+          "italic": true,
+          "link": true,
+          "linkUrl": "/uri"
+        },
+        {
+          "text": "](/uri)",
+          "italic": true
+        },
+        {
+          "text": "](/uri)"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-521",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 521",
+      "specExample": 521,
+      "markdown": "*[foo*](/uri)",
+      "expected": [
+        {
+          "text": "*"
+        },
+        {
+          "text": "foo*",
+          "link": true,
+          "linkUrl": "/uri"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-522",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 522",
+      "specExample": 522,
+      "markdown": "[foo *bar](baz*)",
+      "expected": [
+        {
+          "text": "foo *bar",
+          "link": true,
+          "linkUrl": "baz*"
+        }
+      ]
+    },
+    {
+      "id": "cm-523",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 523",
+      "specExample": 523,
+      "markdown": "*foo [bar* baz]",
+      "expected": [
+        {
+          "text": "foo [bar",
+          "italic": true
+        },
+        {
+          "text": " baz]"
+        }
+      ]
+    },
+    {
+      "id": "cm-525",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 525",
+      "specExample": 525,
+      "markdown": "[foo`](/uri)`",
+      "expected": [
+        {
+          "text": "[foo"
+        },
+        {
+          "text": "](/uri)",
+          "code": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-526",
+      "section": "Links",
+      "source": "CommonMark 0.31.2 example 526",
+      "specExample": 526,
+      "markdown": "[foo<https://example.com/?search=](uri)>",
+      "expected": [
+        {
+          "text": "[foo"
+        },
+        {
+          "text": "https://example.com/?search=](uri)",
+          "link": true,
+          "linkUrl": "https://example.com/?search=](uri)"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-594",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 594",
+      "specExample": 594,
+      "markdown": "<http://foo.bar.baz>",
+      "expected": [
+        {
+          "text": "http://foo.bar.baz",
+          "link": true,
+          "linkUrl": "http://foo.bar.baz"
+        }
+      ]
+    },
+    {
+      "id": "cm-595",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 595",
+      "specExample": 595,
+      "markdown": "<https://foo.bar.baz/test?q=hello&id=22&boolean>",
+      "expected": [
+        {
+          "text": "https://foo.bar.baz/test?q=hello&id=22&boolean",
+          "link": true,
+          "linkUrl": "https://foo.bar.baz/test?q=hello&id=22&boolean"
+        }
+      ]
+    },
+    {
+      "id": "cm-596",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 596",
+      "specExample": 596,
+      "markdown": "<irc://foo.bar:2233/baz>",
+      "expected": [
+        {
+          "text": "<irc://foo.bar:2233/baz>"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-autolink-scheme",
+      "note": "TSK-279/282 policy: only http, https and mailto autolinks become links; other schemes stay literal."
+    },
+    {
+      "id": "cm-597",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 597",
+      "specExample": 597,
+      "markdown": "<MAILTO:FOO@BAR.BAZ>",
+      "expected": [
+        {
+          "text": "MAILTO:FOO@BAR.BAZ",
+          "link": true,
+          "linkUrl": "MAILTO:FOO@BAR.BAZ"
+        }
+      ]
+    },
+    {
+      "id": "cm-598",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 598",
+      "specExample": 598,
+      "markdown": "<a+b+c:d>",
+      "expected": [
+        {
+          "text": "<a+b+c:d>"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-autolink-scheme",
+      "note": "TSK-279/282 policy: only http, https and mailto autolinks become links; other schemes stay literal."
+    },
+    {
+      "id": "cm-599",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 599",
+      "specExample": 599,
+      "markdown": "<made-up-scheme://foo,bar>",
+      "expected": [
+        {
+          "text": "<made-up-scheme://foo,bar>"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-autolink-scheme",
+      "note": "TSK-279/282 policy: only http, https and mailto autolinks become links; other schemes stay literal."
+    },
+    {
+      "id": "cm-600",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 600",
+      "specExample": 600,
+      "markdown": "<https://../>",
+      "expected": [
+        {
+          "text": "https://../",
+          "link": true,
+          "linkUrl": "https://../"
+        }
+      ]
+    },
+    {
+      "id": "cm-601",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 601",
+      "specExample": 601,
+      "markdown": "<localhost:5001/foo>",
+      "expected": [
+        {
+          "text": "<localhost:5001/foo>"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-autolink-scheme",
+      "note": "TSK-279/282 policy: only http, https and mailto autolinks become links; other schemes stay literal."
+    },
+    {
+      "id": "cm-602",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 602",
+      "specExample": 602,
+      "markdown": "<https://foo.bar/baz bim>",
+      "expected": [
+        {
+          "text": "<https://foo.bar/baz bim>"
+        }
+      ]
+    },
+    {
+      "id": "cm-603",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 603",
+      "specExample": 603,
+      "markdown": "<https://example.com/\\[\\>",
+      "expected": [
+        {
+          "text": "https://example.com/\\[\\",
+          "link": true,
+          "linkUrl": "https://example.com/\\[\\"
+        }
+      ],
+      "regression": true,
+      "taskerPolicy": "tasker-url",
+      "note": "CommonMark serializes href with percent-encoding; Tasker keeps the raw destination and ExternalLinkPolicy normalizes it when opening (TSK-279/282)."
+    },
+    {
+      "id": "cm-604",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 604",
+      "specExample": 604,
+      "markdown": "<foo@bar.example.com>",
+      "expected": [
+        {
+          "text": "foo@bar.example.com",
+          "link": true,
+          "linkUrl": "mailto:foo@bar.example.com"
+        }
+      ]
+    },
+    {
+      "id": "cm-605",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 605",
+      "specExample": 605,
+      "markdown": "<foo+special@Bar.baz-bar0.com>",
+      "expected": [
+        {
+          "text": "foo+special@Bar.baz-bar0.com",
+          "link": true,
+          "linkUrl": "mailto:foo+special@Bar.baz-bar0.com"
+        }
+      ]
+    },
+    {
+      "id": "cm-606",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 606",
+      "specExample": 606,
+      "markdown": "<foo\\+@bar.example.com>",
+      "expected": [
+        {
+          "text": "<foo+@bar.example.com>"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-607",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 607",
+      "specExample": 607,
+      "markdown": "<>",
+      "expected": [
+        {
+          "text": "<>"
+        }
+      ]
+    },
+    {
+      "id": "cm-608",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 608",
+      "specExample": 608,
+      "markdown": "< https://foo.bar >",
+      "expected": [
+        {
+          "text": "< https://foo.bar >"
+        }
+      ]
+    },
+    {
+      "id": "cm-609",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 609",
+      "specExample": 609,
+      "markdown": "<m:abc>",
+      "expected": [
+        {
+          "text": "<m:abc>"
+        }
+      ]
+    },
+    {
+      "id": "cm-610",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 610",
+      "specExample": 610,
+      "markdown": "<foo.bar.baz>",
+      "expected": [
+        {
+          "text": "<foo.bar.baz>"
+        }
+      ]
+    },
+    {
+      "id": "cm-611",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 611",
+      "specExample": 611,
+      "markdown": "https://example.com",
+      "expected": [
+        {
+          "text": "https://example.com"
+        }
+      ]
+    },
+    {
+      "id": "cm-612",
+      "section": "Autolinks",
+      "source": "CommonMark 0.31.2 example 612",
+      "specExample": 612,
+      "markdown": "foo@bar.example.com",
+      "expected": [
+        {
+          "text": "foo@bar.example.com"
+        }
+      ]
+    },
+    {
+      "id": "cm-633",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 633",
+      "specExample": 633,
+      "markdown": "foo  \nbaz",
+      "expected": [
+        {
+          "text": "foo\nbaz"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-634",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 634",
+      "specExample": 634,
+      "markdown": "foo\\\nbaz",
+      "expected": [
+        {
+          "text": "foo\nbaz"
+        }
+      ]
+    },
+    {
+      "id": "cm-635",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 635",
+      "specExample": 635,
+      "markdown": "foo       \nbaz",
+      "expected": [
+        {
+          "text": "foo\nbaz"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-636",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 636",
+      "specExample": 636,
+      "markdown": "foo  \n     bar",
+      "expected": [
+        {
+          "text": "foo\nbar"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-637",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 637",
+      "specExample": 637,
+      "markdown": "foo\\\n     bar",
+      "expected": [
+        {
+          "text": "foo\nbar"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-638",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 638",
+      "specExample": 638,
+      "markdown": "*foo  \nbar*",
+      "expected": [
+        {
+          "text": "foo\nbar",
+          "italic": true
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-639",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 639",
+      "specExample": 639,
+      "markdown": "*foo\\\nbar*",
+      "expected": [
+        {
+          "text": "foo\nbar",
+          "italic": true
+        }
+      ]
+    },
+    {
+      "id": "cm-640",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 640",
+      "specExample": 640,
+      "markdown": "`code  \nspan`",
+      "expected": [
+        {
+          "text": "code   span",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-641",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 641",
+      "specExample": 641,
+      "markdown": "`code\\\nspan`",
+      "expected": [
+        {
+          "text": "code\\ span",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "cm-644",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 644",
+      "specExample": 644,
+      "markdown": "foo\\",
+      "expected": [
+        {
+          "text": "foo\\"
+        }
+      ]
+    },
+    {
+      "id": "cm-645",
+      "section": "Hard line breaks",
+      "source": "CommonMark 0.31.2 example 645",
+      "specExample": 645,
+      "markdown": "foo  ",
+      "expected": [
+        {
+          "text": "foo"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-648",
+      "section": "Soft line breaks",
+      "source": "CommonMark 0.31.2 example 648",
+      "specExample": 648,
+      "markdown": "foo\nbaz",
+      "expected": [
+        {
+          "text": "foo\nbaz"
+        }
+      ]
+    },
+    {
+      "id": "cm-649",
+      "section": "Soft line breaks",
+      "source": "CommonMark 0.31.2 example 649",
+      "specExample": 649,
+      "markdown": "foo \n baz",
+      "expected": [
+        {
+          "text": "foo\nbaz"
+        }
+      ],
+      "regression": true
+    },
+    {
+      "id": "cm-650",
+      "section": "Textual content",
+      "source": "CommonMark 0.31.2 example 650",
+      "specExample": 650,
+      "markdown": "hello $.;'there",
+      "expected": [
+        {
+          "text": "hello $.;'there"
+        }
+      ]
+    },
+    {
+      "id": "cm-651",
+      "section": "Textual content",
+      "source": "CommonMark 0.31.2 example 651",
+      "specExample": 651,
+      "markdown": "Foo χρῆν",
+      "expected": [
+        {
+          "text": "Foo χρῆν"
+        }
+      ]
+    },
+    {
+      "id": "cm-652",
+      "section": "Textual content",
+      "source": "CommonMark 0.31.2 example 652",
+      "specExample": 652,
+      "markdown": "Multiple     spaces",
+      "expected": [
+        {
+          "text": "Multiple     spaces"
+        }
+      ]
+    },
+    {
+      "id": "tasker-strike",
+      "section": "Tasker extension (GFM-style)",
+      "markdown": "~~gone~~ and ~kept~",
+      "expected": [
+        {
+          "text": "gone",
+          "strike": true
+        },
+        {
+          "text": " and ~kept~"
+        }
+      ]
+    },
+    {
+      "id": "tasker-strike-nested",
+      "section": "Tasker extension (GFM-style)",
+      "markdown": "**~~both~~**",
+      "expected": [
+        {
+          "text": "both",
+          "bold": true,
+          "strike": true
+        }
+      ]
+    },
+    {
+      "id": "tasker-strike-unmatched",
+      "section": "Tasker extension (GFM-style)",
+      "markdown": "~~open",
+      "expected": [
+        {
+          "text": "~~open"
+        }
+      ]
+    },
+    {
+      "id": "tasker-strike-inside-link",
+      "section": "Tasker extension (GFM-style)",
+      "markdown": "[~~x~~](https://e.test)",
+      "expected": [
+        {
+          "text": "x",
+          "strike": true,
+          "link": true,
+          "linkUrl": "https://e.test"
+        }
+      ]
+    },
+    {
+      "id": "tasker-empty",
+      "section": "Tasker",
+      "markdown": "",
+      "expected": []
+    },
+    {
+      "id": "tasker-task-refs-plain",
+      "section": "Tasker task references",
+      "markdown": "Смотри TSK-12, TSK-13.",
+      "expected": [
+        {
+          "text": "Смотри "
+        },
+        {
+          "text": "TSK-12",
+          "taskReference": true
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "TSK-13",
+          "taskReference": true
+        },
+        {
+          "text": "."
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-in-code-and-link",
+      "section": "Tasker task references",
+      "markdown": "`TSK-1` [TSK-2](https://e.test) TSK-3",
+      "expected": [
+        {
+          "text": "TSK-1",
+          "code": true
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "TSK-2",
+          "link": true,
+          "linkUrl": "https://e.test"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "TSK-3",
+          "taskReference": true
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-in-autolink",
+      "section": "Tasker task references",
+      "markdown": "<https://e.test/TSK-4>",
+      "expected": [
+        {
+          "text": "https://e.test/TSK-4",
+          "link": true,
+          "linkUrl": "https://e.test/TSK-4"
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-in-emphasis",
+      "section": "Tasker task references",
+      "markdown": "**TSK-7** and _TSK-8_",
+      "expected": [
+        {
+          "text": "TSK-7",
+          "bold": true,
+          "taskReference": true
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "TSK-8",
+          "italic": true,
+          "taskReference": true
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-in-strike",
+      "section": "Tasker task references",
+      "markdown": "~~TSK-1~~",
+      "expected": [
+        {
+          "text": "TSK-1",
+          "strike": true,
+          "taskReference": true
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-escaped-link",
+      "section": "Tasker task references",
+      "markdown": "\\[TSK-1](https://e.test)",
+      "expected": [
+        {
+          "text": "["
+        },
+        {
+          "text": "TSK-1",
+          "taskReference": true
+        },
+        {
+          "text": "](https://e.test)"
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-prefix-filter",
+      "section": "Tasker task references",
+      "markdown": "ABC-1 and TSK-2",
+      "expected": [
+        {
+          "text": "ABC-1 and "
+        },
+        {
+          "text": "TSK-2",
+          "taskReference": true
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-boundaries",
+      "section": "Tasker task references",
+      "markdown": "TSK-1TSK-2 XTSK-3 TSK-4- TSK-5_x TSK-6",
+      "expected": [
+        {
+          "text": "TSK-1TSK-2 XTSK-3 TSK-4- TSK-5_x "
+        },
+        {
+          "text": "TSK-6",
+          "taskReference": true
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-task-refs-require-prefixes",
+      "section": "Tasker task references",
+      "markdown": "TSK-1",
+      "expected": [
+        {
+          "text": "TSK-1"
+        }
+      ]
+    },
+    {
+      "id": "tasker-task-refs-not-in-image-alt",
+      "section": "Tasker task references",
+      "markdown": "![TSK-1](https://e.test/a.png)",
+      "expected": [
+        {
+          "text": "TSK-1",
+          "link": true
+        }
+      ],
+      "prefixes": [
+        "TSK"
+      ]
+    },
+    {
+      "id": "tasker-link-raw-title",
+      "section": "Tasker links",
+      "markdown": "[x](https://e.test/a_(b) \"title\")",
+      "expected": [
+        {
+          "text": "x",
+          "link": true,
+          "linkUrl": "https://e.test/a_(b)"
+        }
+      ]
+    },
+    {
+      "id": "tasker-link-empty-destination",
+      "section": "Tasker links",
+      "markdown": "[x]()",
+      "expected": [
+        {
+          "text": "x",
+          "link": true,
+          "linkUrl": ""
+        }
+      ]
+    },
+    {
+      "id": "tasker-link-unsafe-destination",
+      "section": "Tasker links",
+      "markdown": "[x](javascript:alert(1))",
+      "expected": [
+        {
+          "text": "x",
+          "link": true,
+          "linkUrl": "javascript:alert(1)"
+        }
+      ],
+      "note": "Parsed as a link; MarkdownView only makes allow-listed schemes clickable (TSK-279/282)."
+    },
+    {
+      "id": "tasker-link-unicode-space-destination",
+      "section": "Tasker links",
+      "markdown": "[путь](<https://example.test/путь с пробелом>)",
+      "expected": [
+        {
+          "text": "путь",
+          "link": true,
+          "linkUrl": "https://example.test/путь с пробелом"
+        }
+      ],
+      "note": "Tasker keeps literal spaces and non-ASCII IRI characters in LinkUrl; ExternalLinkPolicy encodes them."
+    },
+    {
+      "id": "tasker-link-escaped-paren",
+      "section": "Tasker links",
+      "markdown": "[x](https://e.test/a\\)b)",
+      "expected": [
+        {
+          "text": "x",
+          "link": true,
+          "linkUrl": "https://e.test/a)b"
+        }
+      ]
+    },
+    {
+      "id": "tasker-link-code-span-bracket-in-label",
+      "section": "Tasker links",
+      "markdown": "[a `]` b](https://e.test)",
+      "expected": [
+        {
+          "text": "a ",
+          "link": true,
+          "linkUrl": "https://e.test"
+        },
+        {
+          "text": "]",
+          "code": true,
+          "link": true,
+          "linkUrl": "https://e.test"
+        },
+        {
+          "text": " b",
+          "link": true,
+          "linkUrl": "https://e.test"
+        }
+      ],
+      "note": "A closing bracket inside a code span does not close the link label."
+    },
+    {
+      "id": "tasker-image-alt-not-clickable",
+      "section": "Tasker image representation",
+      "markdown": "![alt](https://e.test/image.png)",
+      "expected": [
+        {
+          "text": "alt",
+          "link": true
+        }
+      ],
+      "note": "Tasker represents image alt text as a non-clickable Link segment without LinkUrl."
+    },
+    {
+      "id": "tasker-entities-common",
+      "section": "Entities",
+      "markdown": "&amp; &lt; &#35; &#x22; &copy; &nbsp;",
+      "expected": [
+        {
+          "text": "& < # \" ©  "
+        }
+      ]
+    },
+    {
+      "id": "tasker-entities-html5-named",
+      "section": "Entities",
+      "markdown": "&Dcaron; &HilbertSpace; &ngE;",
+      "expected": [
+        {
+          "text": "Ď ℋ ≧̸"
+        }
+      ]
+    },
+    {
+      "id": "tasker-entities-invalid-numeric",
+      "section": "Entities",
+      "markdown": "&#0; &#xD800; &#1114112;",
+      "expected": [
+        {
+          "text": "� � �"
+        }
+      ]
+    },
+    {
+      "id": "tasker-entities-not-entity",
+      "section": "Entities",
+      "markdown": "&notanentity; &amp",
+      "expected": [
+        {
+          "text": "&notanentity; &amp"
+        }
+      ]
+    },
+    {
+      "id": "tasker-autolink-file-stays-text",
+      "section": "Tasker autolink policy",
+      "markdown": "<file:///etc/passwd>",
+      "expected": [
+        {
+          "text": "<file:///etc/passwd>"
+        }
+      ],
+      "note": "TSK-279/282 policy: file: autolinks stay literal."
+    },
+    {
+      "id": "tasker-autolink-email",
+      "section": "Tasker links",
+      "markdown": "<user@example.test>",
+      "expected": [
+        {
+          "text": "user@example.test",
+          "link": true,
+          "linkUrl": "mailto:user@example.test"
+        }
+      ]
+    },
+    {
+      "id": "tasker-code-span-strips-one-space",
+      "section": "Code spans",
+      "markdown": "`  foo  `",
+      "expected": [
+        {
+          "text": " foo ",
+          "code": true
+        }
+      ]
+    },
+    {
+      "id": "tasker-code-span-keeps-all-spaces",
+      "section": "Code spans",
+      "markdown": "`   `",
+      "expected": [
+        {
+          "text": "   ",
+          "code": true
+        }
+      ]
+    }
+  ]
+}

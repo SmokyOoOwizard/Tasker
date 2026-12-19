@@ -6170,6 +6170,105 @@
         ]
       }
     },
+    "/api/projects/{projectId}/tasks/batch": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "operationId": "createTaskBatch",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "x-tasker-modes": [
+          "local",
+          "server"
+        ]
+      }
+    },
     "/api/projects/{projectId}/tasks/{id}": {
       "patch": {
         "tags": [
@@ -8571,6 +8670,33 @@
           }
         }
       },
+      "BatchMode": {
+        "type": "string",
+        "enum": [
+          "atomic",
+          "continue"
+        ],
+        "default": "atomic"
+      },
+      "BatchTaskLink": {
+        "required": [
+          "typeId",
+          "ref"
+        ],
+        "type": "object",
+        "properties": {
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/LinkDirection"
+          }
+        }
+      },
       "Board": {
         "required": [
           "id",
@@ -8919,6 +9045,32 @@
           }
         }
       },
+      "CreateBatchTask": {
+        "required": [
+          "task"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "nullable": true
+          },
+          "task": {
+            "$ref": "#/components/schemas/CreateTask"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchTaskLink"
+            },
+            "nullable": true
+          },
+          "externalId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "CreateBoard": {
         "required": [
           "name",
@@ -9127,6 +9279,32 @@
               "$ref": "#/components/schemas/NewTaskLink"
             },
             "nullable": true
+          }
+        }
+      },
+      "CreateTaskBatch": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateTask"
+            },
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateBatchTask"
+            },
+            "nullable": true
+          },
+          "mode": {
+            "$ref": "#/components/schemas/BatchMode"
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -10648,6 +10826,10 @@
             "type": "string",
             "nullable": true
           },
+          "externalId": {
+            "type": "string",
+            "nullable": true
+          },
           "typeId": {
             "type": "string",
             "format": "uuid"
@@ -10904,6 +11086,10 @@
             "type": "string"
           },
           "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "externalId": {
             "type": "string",
             "nullable": true
           },

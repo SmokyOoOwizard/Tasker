@@ -1,0 +1,8 @@
+formatVersion: 13
+id: cdc9cb33-893d-48a1-a2fe-59a20745b145
+taskId: d1127ca6-fbb5-4928-a9e6-0a4502c0b463
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:33:41.4478974+00:00
+body: 'TSK-307 готова к проверке. Commit `8978bf10`; merge `18330212`. Добавлен `TaskerSwitchTheme` для `ToggleSwitch`: pill-трек 30×16, бегунок, 160ms анимация, токены Acc/OnAcc/Line2/Panel в обеих темах, hover/focus-visible/disabled; Toggle/UIA-семантика, Space-клавиатура. Переведены Series, bool- и multiple-enum-поля формы создания, bool/multiple-enum в карточке; single enum остаётся ComboBox. Headless-тесты обновлены (pointer/Space/Dark-Light/create submit). Задача — Review.'

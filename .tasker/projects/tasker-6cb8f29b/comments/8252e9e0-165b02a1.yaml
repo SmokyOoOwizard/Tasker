@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 165b02a1-ada9-4835-b690-45b178388bbe
+taskId: 8252e9e0-edef-4dd4-9158-aa8c986a953f
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T09:57:47.2258715+00:00
+body: |-
+  TSK-301 готова к проверке. Commit `b6a35337`; merge `e1439e05`; после merge TSK-300/302 финальный эпик — 585/585 тестов, 1216 ключей.
+
+  Реализовано: `ITaskerProjectMembersSource` + клиент/connection: GetProjectMembersAsync (GraphQL project.members с пагинацией), GetProjectMemberCandidatesAsync (users), AddProjectMemberAsync (POST /projects/{projectId}/members {userId,rights}), UpdateProjectMemberAsync (PATCH /members/{userId} {rights}), RemoveProjectMemberAsync (DELETE); 409 project.lastPerson/entity.modified → TaskerApiException. Секция «Участники» в настройках: роли/права/email/agent owner, loading/error/retry/empty/ready/server-only, Add-панель с поиском кандидатов, Rights-панель с 4 чекбоксами, Remove-подтверждение; busy/409/ошибки/черновики/refresh; Tasker-стили/темы/UIA. 15 новых тестов (4 client, 1 connection, 8 VM, 2 headless).
+
+  Живой контроль на локальном демоне: секция показывает «Участники проекта доступны только на сервере. Локальный демон работает без учётных записей.», Add disabled; каталог настроек продолжает работать. Server-only API и UI покрыты fake/headless; живого сервера в этом Avalonia-клиенте нет (remote Server — TSK-303). Роль/ isAdmin человека API участников не меняет; редактируются только права агента; добавленный агент получает полный доступ. Задача — Review.

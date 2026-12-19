@@ -140,6 +140,9 @@ public class GitHooksTests : IDisposable
         Directory.CreateDirectory(Path.Combine(folder, ".tasker"));
         try
         {
+            // TMPDIR может находиться внутри checkout (например, в окружении агента).
+            // Не позволяем git подняться к внешнему репозиторию и менять его хуки.
+            using var ceiling = global::Tasker.Global.AppEnvironment.Override("GIT_CEILING_DIRECTORIES", folder);
             var noRepo = await Tasker("hooks", "install", "-w", folder);
             Assert.Equal(1, noRepo.Code);
             Assert.Contains("is not in a git repository", noRepo.Err);

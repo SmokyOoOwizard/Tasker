@@ -1,0 +1,23 @@
+formatVersion: 13
+id: 5fbfb0f7-9dc7-4457-bcf9-f6fafa2cb246
+taskId: b5f68d78-61f6-4050-9006-ba5029d68218
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T06:55:13.9250309+00:00
+body: |-
+  TSK-276 готова к проверке (агент comments-agent; ревью/merge/живой прогон лидом). Commit агента `d1fd6c4e`; merge в эпик `d03cbea5` поверх TSK-277 (разрешены конфликты README, VM, WorkspaceConnection, тестов; ожидаемо обновился счётчик строк локализации до 1163).
+
+  Реализовано:
+  - Реальный транспорт — SSE поверх POST `/w/{key}/api/graphql` (`Accept: text/event-stream`), подписка `workspaceChanges`; `ServerSentEventParser`, `WorkspaceChangeMessageParser`, `TaskerLiveUpdateStream` с reconnect/backoff; read-only curl к демону получил `: connected`. GraphQL subscription через WebSocket отсутствует.
+  - VM: live подписка после Running/open снимка, Connected/Disconnected, debounce 300 мс, игнор lock/чужих проектов, reconnect → инвалидация и перечитывание, live-обновления списка/словаря/доски/чистой карточки; карточка с черновиками не перечитывается; polling 2 с оставлен fallback.
+  - Порционная загрузка: первая страница 100 + `LoadMoreTasksAsync` offset/limit, дедупликация, totalCount, footer «Загружено N из M» / «Загрузить ещё»; существующие sort/group/search/filter/виртуализация сохраняются.
+  - Тесты: 198/198 в ветке; после merge **212/212** Release; full build 0; генераторы (1163 ключа), `git diff --check`, win/linux publish, smoke — 0.
+
+  Живой GUI-прогон (финальный опубликованный бинарник, TaskerNew):
+  - При открытии `Загружено 100 из 296`, «Найдено 100»; клик «Загрузить ещё» → `200 из 296`; ещё клик → `296 из 296`, кнопка disabled.
+  - Создал CLI временную задачу `af927464`, в GUI нашёл её поиском (`Найдено 1`), затем изменил title через CLI → окно без ручного обновления перечитало список (сброс на `Загружено 100 из 296`), догрузил ещё 2 страницы → в строке уже `GUI-проверка TSK-276 (LIVE из CLI)`.
+  - Удалил scratch CLI → в GUI счётчик сайдбара 296→295, `Загружено 100 из 295`, found 0 по текущему поиску. Scratch удалён, рабочее дерево clean.
+  - Это подтверждает live-инвалидацию, но и заявленное ограничение: live-событие сбрасывает догруженные страницы, локальный поиск теряет совпадения вне первой страницы — заведено **TSK-296**. Также заведены: **TSK-297** автоподгрузка по скроллу, **TSK-298** live карточки с черновиками, **TSK-299** индикатор live и отключение polling при SSE.
+
+  Скриншоты: `artifacts/desktop/screenshots/live-tsk276-pagination-100.png`, `live-tsk276-pagination-200.png`, `live-tsk276-live-title-updated.png`, `live-tsk276-live-deleted.png`.

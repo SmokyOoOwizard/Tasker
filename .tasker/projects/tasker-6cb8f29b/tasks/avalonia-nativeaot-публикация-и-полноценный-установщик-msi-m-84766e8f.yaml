@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 84766e8f-b71e-420c-8715-250ac1d3acfe
+title: 'Avalonia: NativeAOT-публикация и полноценный установщик MSI/MSIX'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-17T11:32:22.8379533+00:00
+updatedAt: 2026-12-17T11:32:22.8379533+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 309
+description: 'Родитель: TSK-261. Ограничение TSK-278: палитра, папки, трей, уведомления, автозапуск, zip/tar и install-скрипт готовы; NativeAOT/trimming отсутствуют (self-contained JIT), MSI/MSIX установщика нет, закрытие окна не сворачивает в трей, Linux StatusNotifierItem smoke не выполнен. Довести упаковку/платформу до конца.'

@@ -1706,6 +1706,527 @@
         }
       },
       {
+        "name": "create_tasks",
+        "description": "Creates up to 500 tasks. Supply either `tasks` for the legacy atomic result, or `items` for a per-item report: each item has task, optional ref, externalId and links by ref. mode is Atomic or Continue; dryRun validates without writing. Continue processes connected new items together, including forward refs; an invalid component fails while independent components continue. Links requiring a change to an existing source are rejected. Existing externalId returns the task unchanged; its requested links must already exist and are checked. Dry-run ids and numbers are provisional.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "projectId": {
+              "type": "string",
+              "format": "uuid",
+              "description": " Optional if the workspace has exactly one project: then that project is used; with several projects it is required."
+            },
+            "tasks": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "typeId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "statusId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "seriesIds": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "default": null
+                  },
+                  "fields": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "values": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "fieldId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "values": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "fieldId"
+                          ]
+                        }
+                      },
+                      "addFields": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "newOwnFields": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "string",
+                                "int",
+                                "float",
+                                "bool",
+                                "date",
+                                "enum",
+                                "person"
+                              ]
+                            },
+                            "values": {
+                              "type": [
+                                "array",
+                                "null"
+                              ],
+                              "items": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "default": null
+                            },
+                            "required": {
+                              "type": "boolean",
+                              "default": false
+                            },
+                            "multiple": {
+                              "type": "boolean",
+                              "default": false
+                            },
+                            "enumId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "uuid",
+                              "default": null
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "type"
+                          ]
+                        }
+                      },
+                      "removeFields": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    },
+                    "default": null
+                  },
+                  "links": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "typeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "taskId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "direction": {
+                          "type": "string",
+                          "enum": [
+                            "outward",
+                            "inward"
+                          ],
+                          "default": "outward"
+                        }
+                      },
+                      "required": [
+                        "typeId",
+                        "taskId"
+                      ]
+                    },
+                    "default": null
+                  }
+                },
+                "required": [
+                  "title",
+                  "typeId"
+                ]
+              },
+              "default": null
+            },
+            "items": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "typeId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "statusId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "uuid"
+                      },
+                      "seriesIds": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "default": null
+                      },
+                      "fields": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "values": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "fieldId": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "values": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "fieldId"
+                              ]
+                            }
+                          },
+                          "addFields": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "newOwnFields": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "string",
+                                    "int",
+                                    "float",
+                                    "bool",
+                                    "date",
+                                    "enum",
+                                    "person"
+                                  ]
+                                },
+                                "values": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "default": null
+                                },
+                                "required": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "multiple": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "enumId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "uuid",
+                                  "default": null
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "type"
+                              ]
+                            }
+                          },
+                          "removeFields": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "items": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          }
+                        },
+                        "default": null
+                      },
+                      "links": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "typeId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "taskId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": [
+                                "outward",
+                                "inward"
+                              ],
+                              "default": "outward"
+                            }
+                          },
+                          "required": [
+                            "typeId",
+                            "taskId"
+                          ]
+                        },
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "typeId"
+                    ]
+                  },
+                  "links": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "typeId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "ref": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "direction": {
+                          "type": "string",
+                          "enum": [
+                            "outward",
+                            "inward"
+                          ],
+                          "default": "outward"
+                        }
+                      },
+                      "required": [
+                        "typeId",
+                        "ref"
+                      ]
+                    },
+                    "default": null
+                  },
+                  "externalId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "task"
+                ]
+              },
+              "default": null
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "atomic",
+                "continue"
+              ],
+              "default": "atomic"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "workspace": {
+              "type": "string",
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            }
+          }
+        }
+      },
+      {
         "name": "list_project_members",
         "description": "Lists members of a project (server only: locally every project is open to everyone). Paged: offset/limit (limit 1-200, default 50); the result has totalCount.",
         "inputSchema": {

@@ -1,0 +1,8 @@
+formatVersion: 13
+id: f2f589b3-201a-4585-a5e5-a74ed3fc29bc
+taskId: 2e934150-b5fe-410b-8a76-1ab83fb56e94
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:34:10.9046899+00:00
+body: TSK-288 готова к проверке. Commit `88af62f9` (fast-forward в эпик). При DELETE 404 карточка закрывается, список перечитывается и показывается bottom toast «Задача … удалена» (2,6с/клик); 409 и прочие ошибки — без toast, карточка остаётся с сообщением. VM-тест + headless-клик по toast. Задача — Review.

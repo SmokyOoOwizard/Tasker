@@ -1,0 +1,19 @@
+formatVersion: 13
+id: 9843320b-2cce-4140-acbb-84e2df9d0029
+taskId: 9bc39c41-07c7-4f37-a025-f348aad179f4
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T03:32:53.4267052+00:00
+body: |-
+  Источники для выбора (проверено 2026-12-17):
+
+  - Windows App SDK: актуальная линейка 2.x, минимальная ОС Windows 10 1809 (build 17763) — https://learn.microsoft.com/en-us/windows/apps/get-started/versioning-overview
+  - WinUI 3: Mica и производительность фона — https://learn.microsoft.com/en-us/windows/apps/design/style/mica ; ItemsRepeater и виртуализация — https://learn.microsoft.com/en-us/windows/apps/design/controls/items-repeater ; Win2D/Direct2D — https://learn.microsoft.com/en-us/windows/apps/develop/win2d/
+  - winapp CLI: Native AOT для .NET-приложений, требует PublishAot=true и PublishTrimmed=true — https://learn.microsoft.com/en-us/windows/apps/dev-tools/winapp-cli/guides/dotnet
+  - WPF: аппаратный рендеринг через DirectX — https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/optimizing-performance-taking-advantage-of-hardware
+  - Avalonia: поддерживаемые версии Windows (Windows 11 24H2 — Tier 1, Windows 10 22H2 — Tier 2, более старые — Tier 3) — https://docs.avaloniaui.net/docs/supported-platforms ; улучшения рендера в 12.2 — https://avaloniaui.net/blog/release-12-2
+  - Tauri 2: многопроцессная модель с WebView2 — https://v2.tauri.app/concept/process-model/
+  - Slint: заявленный рантайм <300 КБ и GPU-рендеринг — https://slint.dev/
+
+  Внимание: конкретные цифры памяти и старта у WinUI 3, WPF и Avalonia зависят от сборки, упаковки, AOT/тримминга и данных; их нужно измерить в одинаковом спайке, а не брать из общих обещаний.

@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 2cfb409f-e55d-4543-bd33-8c3b8e50d60b
+taskId: 631655ae-3618-4d39-8979-c45804fc4789
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:34:12.3372301+00:00
+body: 'TSK-298 готова к проверке. Commit `d63fa961`; merge `8a6e09ac`. Live-событие при открытой карточке с локальным черновиком теперь не перезаписывает ввод, а безопасно получает внешнюю версию/комментарии, сравнивает и показывает баннер «Task changed elsewhere» с «Keep draft» / «Load latest»; Keep сохраняет ввод и pending, Load latest сбрасывает черновики и перечитывает; после снятия черновика — авто-обновление. Покрыто version/title/description/status/type/updatedAt и комментариями. +4 теста + headless. Ограничение: слияния текста нет — безопасный выбор пользователя; pending в памяти; сравнение fieldViews/linkViews по version. Задача — Review.'

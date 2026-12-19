@@ -1,0 +1,22 @@
+formatVersion: 13
+id: 04319ce0-d420-4b06-b9c9-49b70ff811f9
+taskId: 627aae76-ec23-4462-9296-41cdac1d55d1
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T05:07:35.6983977+00:00
+body: |-
+  TSK-269 готово к проверке (2026-12-17).
+
+  - Добавлен `ResolveTaskReferenceAsync` (GraphQL `project.resolveTasks(ref)`) в `ITaskerDaemonClient`/`ITaskerTaskDetailSource`/`TaskerWorkspaceConnection`.
+  - `MarkdownView.OpenReferenceCommand`: `PREFIX-N` в описании отрисовывается как inline-ссылка (accent, underline) и по клику вызывает команду; `OpenTaskReferenceAsync` резолвит ссылку и открывает найденную задачу; если ref не найден/совпадает текущая — no-op, ошибка показывается в карточке.
+  - История карточки: `OpenTask` из списка очищает стек, переход по ссылке кладёт текущую задачу в стек, `TaskCardBackButton`/`CloseTask` возвращает по истории, затем к списку; смена проекта/раздела сбрасывает историю.
+  - `MainWindow.axaml` передаёт `OpenReferenceCommand` в `MarkdownView`.
+
+  **Проверка**
+  - Release: **72/72 теста** (client `resolveTasks`, VM: переход по ref, возврат по истории и затем к списку; прежние Markdown/карточка тесты зелёные).
+  - Полная сборка — 0 ошибок; генераторы и `git diff --check` проходят; win/linux publish обновлены; Windows smoke — 0.
+  - Живой TaskerNew: TSK-267 → клик по `TSK-261` → открылся «Эпик: нативный клиент Tasker…» (TSK-261), Back → TSK-267, Back → список. Скриншоты: `artifacts/desktop/screenshots/live-task-reference-tsk267-dark-ru.png`, `live-task-reference-target-tsk261-dark-ru.png`.
+
+  **Ограничения**
+  Внешние Markdown-ссылки (`[text](url)`) пока не открываются системным браузером; навигация по ссылкам на задачи работает. Стек истории живёт только до закрытия карточки в список (как у навигатора); перезагрузка приложения его не сохраняет.

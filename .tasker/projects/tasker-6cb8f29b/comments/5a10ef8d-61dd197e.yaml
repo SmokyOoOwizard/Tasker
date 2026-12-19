@@ -1,0 +1,39 @@
+formatVersion: 13
+id: 61dd197e-68d1-4494-8449-47b483f6d5f6
+taskId: 5a10ef8d-47f4-40f7-a473-2dc6cf83be55
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T04:04:23.6752804+00:00
+body: |-
+  Каркас готов к проверке (2026-12-17).
+
+  **Проект и стек**
+  - `dotnet/src/Tasker.Desktop`: Avalonia 12.2.2 (Avalonia, Desktop, Themes.Fluent, Fonts.Inter), .NET 10, C#, XAML, CommunityToolkit.Mvvm 8.4.2.
+  - `dotnet/tests/Tasker.Desktop.Tests`: 21 тест, xUnit v3 3.2.2 + Avalonia.Headless.XUnit 12.2.2.
+  - Проект добавлен в `dotnet/Tasker.slnx`; полная сборка решения проходит.
+
+  **Что реализовано**
+  - `MainWindow.axaml`: окно 960×640 (минимум 640×420), полоса вкладок 34 px, сайдбар 232 px, верхняя панель 44 px, навигация по разделам, хлебные крошки, статус демона, профиль, чип языка/темы.
+  - Тёмная и светлая темы из `design/tokens.json`; цвета/кисти, радиусы, отступы, layout и размеры шрифтов генерируются в `Themes/DesignTokens.axaml` и `Generated/DesignTokens.g.cs`.
+  - RU/EN из `design/strings.json`: `Generated/L10n.g.cs`, 1127 ключей. `scripts/gen-strings.py --check` и `scripts/gen-design-tokens.py --check` проходят.
+  - `MockupIcon` переносит геометрию macOS-иконок на сетку 16×16; `AppStyles.axaml` повторяет состояния и размеры оболочки.
+  - Сохранение темы, языка, раздела и видимости сайдбара в `desktop.json` (`TASKER_HOME`/`TASKER_DESKTOP_SETTINGS` поддерживаются).
+  - Заглушки `ITrayService`, `IFolderPickerService`, `IAutostartService`.
+
+  **Проверка**
+  - `dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false` — успешно.
+  - `dotnet test ...Tasker.Desktop.Tests -c Release` — 21/21. Headless-тест открывает настоящий MainWindow, проверяет размеры 34/232/44, цвета #0C0D10/#F3F0EA, строки RU/EN, выбор раздела, переключение темы/языка, скрытие сайдбара и закрытие вкладки.
+  - Реальный запуск Windows: тёмная RU и светлая EN темы, меню выбора темы/языка, переход на «Доски»; настройки сохранились. На Windows 11 Avalonia 12 рисует системные кнопки окна поверх title bar: системный текст заголовка скрыт, лишняя кнопка полного экрана убрана, чтобы не дублировать вкладку. Скриншоты: `artifacts/desktop/screenshots/dark-ru.png`, `light-en.png` (вне git).
+  - Публикация self-contained без PDB: `win-x64` — 106,24 МБ (222 файла), `linux-x64` — 103,59 МБ (221 файл).
+  - Windows smoke опубликованного exe: код 0. Linux smoke: опубликованный `linux-x64` запущен под Xvfb в Docker `mcr.microsoft.com/dotnet/runtime-deps:10.0` с X11-библиотеками — код 0.
+  - Добавлен workflow `.github/workflows/dotnet-desktop.yml` для Ubuntu/Windows (build, headless-тесты, publish, smoke). YAML проверен локально, но сам GitHub Actions-прогон здесь не запускался.
+
+  **Базовые замеры (Windows 11 10.0.26300, x64, масштаб 150%, Release self-contained JIT)**
+  - первый запуск после публикации: 1065,9 мс; тёплые: 1069,4–1098,9 мс, медиана 1075,6 мс;
+  - Working Set в покое: 152,7–153,6 МБ; Private Bytes: 133,8–136,7 МБ;
+  - CPU за 2 с покоя: 109–125 мс; потоков: 152–153.
+  - Сырые данные: `artifacts/desktop/baseline-metrics.json`. Файлы уже были в кэше ОС, поэтому это не строго холодный старт.
+
+  **Ограничения каркаса**
+  API демона, данные, палитра команд, открытие папок, трей, уведомления, установщик и NativeAOT пока не подключены. Тема временно выбирается в меню чипа языка; после появления палитры команда темы переедет туда. Сочетание в поиске пока отображается как общий строковый ресурс «⌘K». Linux arm64 не публиковался и не проверялся. Память/старт JIT-сборки — базовые; оптимизации (ReadyToRun/NativeAOT/trimming) оставлены следующими задачами.

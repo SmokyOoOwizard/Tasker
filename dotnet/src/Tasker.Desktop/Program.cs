@@ -1,0 +1,20 @@
+using Avalonia;
+
+namespace Tasker.Desktop;
+
+internal static class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        return AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .WithInterFont()
+            .LogToTrace();
+    }
+}

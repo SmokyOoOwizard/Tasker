@@ -1,0 +1,8 @@
+formatVersion: 13
+id: c7d79318-f25b-4a92-9115-d083179b50a6
+taskId: 8a683daf-46a6-4d85-a251-ecd31528f631
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:33:13.3666596+00:00
+body: 'TSK-292 готова к проверке. Commit `ec6e2d00`; merge `4d2c4e8f`. В GraphQL `project.tasks` добавлен `createdAt`, DTO TaskSummary получил CreatedAt; группировка по дате использует локальную дату CreatedAt (fallback UpdatedAt для старых payload). Добавлена сортировка Created (↑/↓, опций 7), обновлены существующие ожидания 6→7. Тесты: CreatedAt, отличный от UpdatedAt (Created ↑/↓), группы Dec 17/16/15 с counts 1/1/2. Задача — Review.'

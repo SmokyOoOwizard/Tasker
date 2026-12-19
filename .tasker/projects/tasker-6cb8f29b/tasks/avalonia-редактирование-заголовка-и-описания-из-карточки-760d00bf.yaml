@@ -1,0 +1,24 @@
+formatVersion: 13
+id: 760d00bf-e812-4304-a3bf-5d784bea590b
+title: 'Avalonia: редактирование заголовка и описания из карточки'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+createdAt: 2026-12-17T04:46:42.4675770+00:00
+updatedAt: 2026-12-17T04:54:39.2393439+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 267
+description: |-
+  Родитель: TSK-261. Продолжение TSK-266.
+
+  Цель
+  Редактировать заголовок и описание задачи из карточки Avalonia-клиента через тот же PATCH с version-контролем. Поля, тип, комментарии, связи и удаление — следующими задачами.
+
+  Что сделать
+  - `ITaskerDaemonClient.UpdateTaskContentAsync` / `ITaskerTaskDetailSource`: `PATCH /w/{key}/api/projects/{projectId}/tasks/{id}` с `{title, description, version}`; разбор TaskDetails и ApiError; сброс кэша списка.
+  - ViewModel режима редактирования: `BeginEditTask`/`CancelEditTask`/`SaveTaskContentAsync`, черновики title/description, `IsEditingTaskCard`/`IsTaskCardViewMode`, `IsTaskContentSaving`, `CanSaveTaskContent`, валидация пустого заголовка, сохранение версии, обновление карточки из ответа и списка через RefreshNowAsync, сообщение об ошибке, конфликт 409 → перечитать карточку и показать сообщение, отмена черновиков при закрытии/смене задачи.
+  - UI: кнопка «Редактировать» в шапке карточки; в режиме редактирования — TextBox заголовка, многострочный TextBox описания, кнопки «Сохранить»/«Отмена», блокировка на время запроса; в обычном режиме — прежние TextBlock. Светлая/тёмная темы.
+  - Тесты: PATCH title/description/version и ApiError; VM успешное сохранение/валидация/отмена/конфликт; headless: кнопка редактирования открывает поля, Save обновляет заголовок.
+  - Живая проверка на TSK-267: изменить описание (добавить строку), сохранить, подтвердить CLI/GraphQL, вернуть исходное описание; проверить, что заголовок в списке обновляется при изменении.
+
+  Готово, когда заголовок/описание сохраняются из карточки, список и карточка обновляются, ошибки видны, тесты и сборка зелёные.

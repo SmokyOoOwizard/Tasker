@@ -619,12 +619,12 @@ public sealed class FilesLinkStorageTests : LinkStorageContract
         Assert.False(types["Blocks"].AllowCycles);
         Assert.True(types["Custom"].AllowCycles);
 
-        // Перезапись пишет признак явно (формат 7).
+        // Перезапись пишет признак явно в текущем формате.
         var custom = types["Custom"];
         await fresh.Resolve<ILinkTypeStorage>().Update(custom with { AllowCycles = false }, custom.Version);
         var text = await File.ReadAllTextAsync(FileFinder.Find(_root, "link-types", customId));
         Assert.Contains("allowCycles: false", text);
-        Assert.Contains("formatVersion: 14", text);
+        Assert.Contains($"formatVersion: {Tasker.Storage.Files.Storages.FormatVersions.Current}", text);
         Assert.Contains("hierarchical: false", text);
         Assert.False((await fresh.Resolve<ILinkTypeStorage>().GetById(project, customId))!.AllowCycles);
     }
@@ -646,7 +646,7 @@ public sealed class FilesLinkStorageTests : LinkStorageContract
                 $"id: {id}\ntitle: {title}\ntypeId: {Guid.NewGuid()}\nstatusId: {Guid.NewGuid()}\ncreatedAt: 2026-01-01T10:00:00.0000000+00:00\nupdatedAt: 2026-01-01T10:00:00.0000000+00:00\nlinks:\n- typeId: {blocksId}\n  taskId: {other}\n");
 
         await using var fresh = Open();
-        var health = await new LinkHealthService(fresh.Resolve<ITaskStorage>(), fresh.Resolve<ILinkTypeStorage>()).Check(project);
+        var health = await new LinkHealthService(fresh.Resolve<ITaskStorage>(), fresh.Resolve<ILinkTypeStorage>(), fresh.Resolve<Tasker.Core.TaskSeries.IWriteScope>()).Check(project);
 
         Assert.True(health.NeedsAttention);
         var cycle = Assert.Single(health.Cycles);

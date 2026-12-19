@@ -1,0 +1,22 @@
+formatVersion: 13
+id: 9f171299-52e1-4afe-986f-5af814dd8507
+taskId: 2bc8d621-3b57-40ff-b9b1-da7e6669dea2
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T05:47:20.0236211+00:00
+body: |-
+  TSK-271 готова к проверке (агент comments-agent; ревью и интеграция лидом). Commit агента `3e0101f4`; merge в эпик `376d5bff`.
+
+  Реализовано:
+  - API: `GetTaskVocabularyAsync` (GraphQL taskTypes/fields/enums с пагинацией; `TaskerTaskVocabulary`, `TaskerTaskTypeSummary`, `TaskerFieldDefinition`, `TaskerFieldEnum`, `TaskerTaskFieldChange`; у `TaskerTaskFieldView` добавлен `EnumId`), `UpdateTaskFieldsAsync` (PATCH fields.values+version), `UpdateTaskTypeAsync` (PATCH typeId + statusId? + version), `DeleteTaskAsync` (DELETE ?version=); `ApiError` → `TaskerApiException`; сброс кэша списка после PATCH/DELETE.
+  - VM: словарь при открытии карточки; редактор полей строки/целые/дробные (`,`→`.`)/bool/дата `yyyy-MM-dd`/enum/ multiple (в т.ч. enum-чекбоксы), нормализация, обязательные, очистка, validation message, ошибка сервера сохраняет черновик, 409 перечитывает карточку; меню типа и выбор статуса при несовместимом статусе; фильтрация статусов по набору типа; удаление с подтверждением (успех закрывает карточку+Refresh; 404 закрывает и обновляет список; 409 перечитывает; прочие ошибки остаются на карточке).
+  - UI: секции «Тип», «Поля» (кликабельные поля → TextBox/CheckBox/ComboBox/чекбоксы), «Действия» с «Удалить задачу…» и подтверждением, Ctrl+Enter/Esc, автофокус; стили на токенах.
+  - README обновлён.
+
+  Интеграция в эпик:
+  - Конфликты merge с TSK-274/TSK-282: README, TaskerDaemonClient (два соседних метода), AppStyles (наборы стилей), VM поля, тесты (соседние члены/тесты) — разрешены с сохранением обеих сторон.
+  - После merge пришлось добавить в `BoardTestSource` (BoardViewModelTests) заглушки новых методов `ITaskerTaskDetailSource` (TSK-274 не знал о TSK-271); иначе тесты не компилировались. Исправлено.
+  - Release после merge: **154/154** теста; полный `dotnet build Tasker.slnx -p:EmbedFrontend=false` — 0 ошибок; генераторы (1128) и `git diff --check` ок; win-x64/linux-x64 publish обновлены; Windows smoke — 0. До merge ветка агента: 140/140.
+
+  Ограничения (заведены): **TSK-286** добавление/удаление полей из каталога и собственные поля; **TSK-287** UX enum/дат/multiple/обязательных; **TSK-288** тост при DELETE 404. Живых мутаций в рабочем Tasker агент не делал; лид живой GUI-прогон полей/удаления не выполнял — проверено unit/headless.

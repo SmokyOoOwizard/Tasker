@@ -381,6 +381,7 @@ internal static class TaskCommands
                 var references = SeriesCommands.References(task, await SeriesCommands.Prefixes(ctx, projectId));
                 ctx.Print(task, $"Created task '{task.Title}' {task.Id}" + (references.Length > 0 ? $" ({string.Join(", ", references)})" : ""));
             }),
+            TaskImport.Build(g),
             list,
             search,
             Kit.Leaf(g, "get", "Shows a task (a reference used by several tasks after a merge shows all of them)", c => c.Arguments.Add(reference), async (parse, ctx) =>

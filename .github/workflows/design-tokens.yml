@@ -8,6 +8,8 @@ on:
       - 'design/**'
       - 'macos/Sources/Tasker/Generated/**'
       - 'macos/Sources/Tasker/Assets.xcassets/Tokens/**'
+      - 'dotnet/src/Tasker.Desktop/Themes/**'
+      - 'dotnet/src/Tasker.Desktop/Generated/DesignTokens.g.cs'
       - 'scripts/gen-design-tokens.py'
       - '.github/workflows/design-tokens.yml'
   pull_request:
@@ -16,6 +18,8 @@ on:
       - 'design/**'
       - 'macos/Sources/Tasker/Generated/**'
       - 'macos/Sources/Tasker/Assets.xcassets/Tokens/**'
+      - 'dotnet/src/Tasker.Desktop/Themes/**'
+      - 'dotnet/src/Tasker.Desktop/Generated/DesignTokens.g.cs'
       - 'scripts/gen-design-tokens.py'
       - '.github/workflows/design-tokens.yml'
   workflow_dispatch:

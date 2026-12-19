@@ -1,0 +1,24 @@
+formatVersion: 13
+id: 6cef90eb-3b3e-4886-91e4-340ffb6052ee
+title: 'Avalonia: Markdown-рендер описания карточки по macOS'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+createdAt: 2026-12-17T04:57:12.1877683+00:00
+updatedAt: 2026-12-17T05:02:07.7294343+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 268
+description: |-
+  Родитель: TSK-261. Продолжение TSK-267.
+
+  Цель
+  Портировать Markdown-рендер описания карточки из macOS (MarkdownBlocks.swift + MarkdownView в TaskDetailComponents.swift), чтобы описание в Avalonia выглядело и разбиралось один-в-один, а не plain text.
+
+  Что сделать
+  - Портировать `MarkdownParser` из `macos/Sources/Tasker/TaskDetail/MarkdownBlocks.swift`: heading 1–6, paragraph, listItem (bullet/checkbox/number, уровень по пробелам/табам), quote, fenced code ```/~~~, rule, таблицы с GFM-выравниванием и экранированием `\|`.
+  - Портировать inline-разметку Markdown (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, ссылки) и подсветку/распознавание `TSK-N`/`PREFIX-N` по префиксам проекта (TaskReference pattern macOS).
+  - Avalonia-контрол `MarkdownView` (StackPanel) со StyledProperty Text: рендер блоков по размерам/отступам macOS: spacing 8, heading title/base+3-level semibold + top6, параграф lineSpacing3, list indent level*16+4 c маркером, quote полоса 3px line2 + mut text отступ gap10, code hov background radius control padding10 mono, rule divider, таблица с border line2/radius control, header hov, ячейки padding 10/6 max width 260, выравнивание.
+  - Заменить plain TextBlock в превью описания карточки на MarkdownView; в режиме редактирования остаётся TextBox с исходным Markdown. Тема/язык не ломать.
+  - Тесты: порт парсера на примерах macOS (heading/list/quote/code/rule/table/escaped pipes/inline), headless-рендер карточки с Markdown (заголовок, список, код, таблица видны как элементы, а не сырой текст). Живая проверка на реальных TSK-267/DENT-1 описаниях.
+
+  Готово, когда описание рендерится блоками как в macOS, тесты и сборка зелёные, живая проверка подтверждена.

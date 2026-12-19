@@ -1,0 +1,155 @@
+<!-- Файл создан scripts/gen-design-tokens.py из design/tokens.json. Не редактировать вручную. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Default">
+      <SolidColorBrush x:Key="DesignBgBrush" Color="#0F1013" />
+      <SolidColorBrush x:Key="DesignSideBrush" Color="#0C0D10" />
+      <SolidColorBrush x:Key="DesignPanelBrush" Color="#14151A" />
+      <SolidColorBrush x:Key="DesignHovBrush" Color="#17181E" />
+      <SolidColorBrush x:Key="DesignSelBrush" Color="#1C1E26" />
+      <SolidColorBrush x:Key="DesignLineBrush" Color="#202228" />
+      <SolidColorBrush x:Key="DesignLine2Brush" Color="#2C2F38" />
+      <SolidColorBrush x:Key="DesignTxBrush" Color="#E4E5E9" />
+      <SolidColorBrush x:Key="DesignMutBrush" Color="#8B8F99" />
+      <SolidColorBrush x:Key="DesignDimBrush" Color="#5D616B" />
+      <SolidColorBrush x:Key="DesignAccBrush" Color="#7B83F5" />
+      <SolidColorBrush x:Key="DesignAccbgBrush" Color="#247B83F5" />
+      <SolidColorBrush x:Key="DesignRedBrush" Color="#E5604D" />
+      <SolidColorBrush x:Key="DesignGreenBrush" Color="#4CB782" />
+      <SolidColorBrush x:Key="DesignAmberBrush" Color="#E0A23B" />
+      <SolidColorBrush x:Key="DesignOvlBrush" Color="#8C050608" />
+      <SolidColorBrush x:Key="DesignQvBrush" Color="#C9A6F7" />
+      <SolidColorBrush x:Key="DesignQoBrush" Color="#E0A23B" />
+      <SolidColorBrush x:Key="DesignOnAccBrush" Color="#FFFFFF" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="DesignBgBrush" Color="#0F1013" />
+      <SolidColorBrush x:Key="DesignSideBrush" Color="#0C0D10" />
+      <SolidColorBrush x:Key="DesignPanelBrush" Color="#14151A" />
+      <SolidColorBrush x:Key="DesignHovBrush" Color="#17181E" />
+      <SolidColorBrush x:Key="DesignSelBrush" Color="#1C1E26" />
+      <SolidColorBrush x:Key="DesignLineBrush" Color="#202228" />
+      <SolidColorBrush x:Key="DesignLine2Brush" Color="#2C2F38" />
+      <SolidColorBrush x:Key="DesignTxBrush" Color="#E4E5E9" />
+      <SolidColorBrush x:Key="DesignMutBrush" Color="#8B8F99" />
+      <SolidColorBrush x:Key="DesignDimBrush" Color="#5D616B" />
+      <SolidColorBrush x:Key="DesignAccBrush" Color="#7B83F5" />
+      <SolidColorBrush x:Key="DesignAccbgBrush" Color="#247B83F5" />
+      <SolidColorBrush x:Key="DesignRedBrush" Color="#E5604D" />
+      <SolidColorBrush x:Key="DesignGreenBrush" Color="#4CB782" />
+      <SolidColorBrush x:Key="DesignAmberBrush" Color="#E0A23B" />
+      <SolidColorBrush x:Key="DesignOvlBrush" Color="#8C050608" />
+      <SolidColorBrush x:Key="DesignQvBrush" Color="#C9A6F7" />
+      <SolidColorBrush x:Key="DesignQoBrush" Color="#E0A23B" />
+      <SolidColorBrush x:Key="DesignOnAccBrush" Color="#FFFFFF" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="DesignBgBrush" Color="#FAF8F4" />
+      <SolidColorBrush x:Key="DesignSideBrush" Color="#F3F0EA" />
+      <SolidColorBrush x:Key="DesignPanelBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="DesignHovBrush" Color="#F1EEE7" />
+      <SolidColorBrush x:Key="DesignSelBrush" Color="#FFF3D1" />
+      <SolidColorBrush x:Key="DesignLineBrush" Color="#E8E4DB" />
+      <SolidColorBrush x:Key="DesignLine2Brush" Color="#D9D4C8" />
+      <SolidColorBrush x:Key="DesignTxBrush" Color="#37352F" />
+      <SolidColorBrush x:Key="DesignMutBrush" Color="#6F6B61" />
+      <SolidColorBrush x:Key="DesignDimBrush" Color="#9B968C" />
+      <SolidColorBrush x:Key="DesignAccBrush" Color="#C2410C" />
+      <SolidColorBrush x:Key="DesignAccbgBrush" Color="#FDEEE3" />
+      <SolidColorBrush x:Key="DesignRedBrush" Color="#D1432D" />
+      <SolidColorBrush x:Key="DesignGreenBrush" Color="#2F9E6E" />
+      <SolidColorBrush x:Key="DesignAmberBrush" Color="#B7791F" />
+      <SolidColorBrush x:Key="DesignOvlBrush" Color="#4737352F" />
+      <SolidColorBrush x:Key="DesignQvBrush" Color="#7C3AED" />
+      <SolidColorBrush x:Key="DesignQoBrush" Color="#B45309" />
+      <SolidColorBrush x:Key="DesignOnAccBrush" Color="#FFFFFF" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <SolidColorBrush x:Key="DesignTag0Brush" Color="#8993A4" />
+  <SolidColorBrush x:Key="DesignTag1Brush" Color="#2684FF" />
+  <SolidColorBrush x:Key="DesignTag2Brush" Color="#F5A623" />
+  <SolidColorBrush x:Key="DesignTag3Brush" Color="#DE350B" />
+  <SolidColorBrush x:Key="DesignTag4Brush" Color="#9B59B6" />
+  <SolidColorBrush x:Key="DesignTag5Brush" Color="#36B37E" />
+  <SolidColorBrush x:Key="DesignTag6Brush" Color="#E0568A" />
+  <SolidColorBrush x:Key="DesignTag7Brush" Color="#17A2B8" />
+
+  <FontFamily x:Key="DesignSansFont">-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif</FontFamily>
+  <FontFamily x:Key="DesignMonoFont">ui-monospace, SFMono-Regular, Menlo, monospace</FontFamily>
+
+  <x:Double x:Key="DesignRadiusXs">2</x:Double>
+  <x:Double x:Key="DesignRadiusS">3</x:Double>
+  <x:Double x:Key="DesignRadiusKbd">5</x:Double>
+  <x:Double x:Key="DesignRadiusChip">6</x:Double>
+  <x:Double x:Key="DesignRadiusControl">7</x:Double>
+  <x:Double x:Key="DesignRadiusCard">8</x:Double>
+  <x:Double x:Key="DesignRadiusBadge">9</x:Double>
+  <x:Double x:Key="DesignRadiusPanel">10</x:Double>
+  <x:Double x:Key="DesignRadiusDialog">12</x:Double>
+  <x:Double x:Key="DesignRadiusPill">999</x:Double>
+  <x:Double x:Key="DesignRadiusTag">5</x:Double>
+
+  <x:Double x:Key="DesignSpacingGap2">2</x:Double>
+  <x:Double x:Key="DesignSpacingGap6">6</x:Double>
+  <x:Double x:Key="DesignSpacingGap8">8</x:Double>
+  <x:Double x:Key="DesignSpacingGap9">9</x:Double>
+  <x:Double x:Key="DesignSpacingGap10">10</x:Double>
+  <x:Double x:Key="DesignSpacingSidebarPadX">8</x:Double>
+  <x:Double x:Key="DesignSpacingSidebarPadY">10</x:Double>
+  <x:Double x:Key="DesignSpacingRowPadX">8</x:Double>
+  <x:Double x:Key="DesignSpacingRowPadY">5</x:Double>
+  <x:Double x:Key="DesignSpacingSidebarSubPadY">3</x:Double>
+  <x:Double x:Key="DesignSpacingPagePadX">20</x:Double>
+  <x:Double x:Key="DesignSpacingToastPadX">14</x:Double>
+  <x:Double x:Key="DesignSpacingToastPadY">8</x:Double>
+  <x:Double x:Key="DesignSpacingToastBottom">22</x:Double>
+
+  <x:Double x:Key="DesignLayoutSidebarWidth">232</x:Double>
+  <x:Double x:Key="DesignLayoutTopBarHeight">44</x:Double>
+  <x:Double x:Key="DesignLayoutTabBarHeight">34</x:Double>
+  <x:Double x:Key="DesignLayoutTaskRowHeight">38</x:Double>
+  <x:Double x:Key="DesignLayoutLogoSize">20</x:Double>
+  <x:Double x:Key="DesignLayoutIconColumn">16</x:Double>
+  <x:Double x:Key="DesignLayoutSidebarSubIndent">26</x:Double>
+  <x:Double x:Key="DesignLayoutSearchPadY">6</x:Double>
+  <x:Double x:Key="DesignLayoutBorderWidth">1</x:Double>
+  <x:Double x:Key="DesignLayoutIconStroke">1.4</x:Double>
+  <x:Double x:Key="DesignLayoutIconBox">16</x:Double>
+  <x:Double x:Key="DesignLayoutStatusIconBox">14</x:Double>
+  <x:Double x:Key="DesignLayoutStatusDot">8</x:Double>
+  <x:Double x:Key="DesignLayoutToastMaxWidth">560</x:Double>
+  <x:Double x:Key="DesignLayoutTreeIndent">22</x:Double>
+  <x:Double x:Key="DesignLayoutTwistyWidth">16</x:Double>
+  <x:Double x:Key="DesignLayoutStatusButton">22</x:Double>
+  <x:Double x:Key="DesignLayoutRefMinWidth">66</x:Double>
+  <x:Double x:Key="DesignLayoutDateMinWidth">52</x:Double>
+  <x:Double x:Key="DesignLayoutTagHeight">19</x:Double>
+  <x:Double x:Key="DesignLayoutTagPadX">7</x:Double>
+  <x:Double x:Key="DesignLayoutRowSelectionBar">2</x:Double>
+  <x:Double x:Key="DesignLayoutGroupRowHeight">34</x:Double>
+
+  <CornerRadius x:Key="DesignCornerRadiusXs">2</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusS">3</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusKbd">5</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusChip">6</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusControl">7</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusCard">8</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusBadge">9</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusPanel">10</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusDialog">12</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusPill">999</CornerRadius>
+  <CornerRadius x:Key="DesignCornerRadiusTag">5</CornerRadius>
+
+  <x:Double x:Key="DesignFontSizeBase">13</x:Double>
+  <x:Double x:Key="DesignFontSizeSmall">12</x:Double>
+  <x:Double x:Key="DesignFontSizeSidebarSub">12.5</x:Double>
+  <x:Double x:Key="DesignFontSizeCaption">11</x:Double>
+  <x:Double x:Key="DesignFontSizeMono">12</x:Double>
+  <x:Double x:Key="DesignFontSizeKbd">11</x:Double>
+  <x:Double x:Key="DesignFontSizeLogo">11</x:Double>
+  <x:Double x:Key="DesignFontSizeTitle">17</x:Double>
+  <x:Double x:Key="DesignFontSizePageTitle">22</x:Double>
+
+</ResourceDictionary>

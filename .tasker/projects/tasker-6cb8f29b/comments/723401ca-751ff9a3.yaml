@@ -1,0 +1,9 @@
+formatVersion: 13
+id: 751ff9a3-278e-4201-99d0-822eef5cd6f4
+taskId: 723401ca-3315-4aa4-bf45-3281b517a5dc
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T09:02:03.6166557+00:00
+editedAt: 2026-12-17T09:02:13.5815742+00:00
+body: 'Повторный фикс по замечанию пользователя про попап: `3f9cc700` — тип поля/enum-списки в `OwnFieldSheet` теперь используют Tasker menu-style (`create-task-menu`: без рамки, шеврон, hover), а чекбоксы «Несколько значений»/«Обязательное»/bool/enum-choices — `TaskerCheckBoxTheme` (16×16 скруглённый чекбокс, акцентная заливка + галочка, hover/focus/disabled). 540/540 tests; живой прогон: попап открыт через «Добавить поле» → «Своё поле…»; скриншоты `live-tsk286-popup-tasker-unchecked.png` и `live-tsk286-popup-tasker-checked.png` (checked Toggle.Toggle). Временная задача удалена, дерево чистое. Задача остаётся Review.'

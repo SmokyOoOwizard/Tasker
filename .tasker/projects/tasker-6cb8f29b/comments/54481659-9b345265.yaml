@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 9b345265-93e2-49d1-a36b-d47fb40a1ba0
+taskId: 54481659-a8c7-4e69-b1a9-9b49b1f72f8d
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T12:44:39.6885939+00:00
+body: |-
+  TSK-289 готова к проверке. Commit `353b4bd2`; merge `66afb08b`; финальный эпик — 676/676 тестов, 1271 ключ.
+
+  Реализовано: GraphQL `project.tasks` принимает `statusIds/typeIds/seriesIds/search/field/sort/query` + offset/limit; добавлен `project.taskQueryAnalysis` (valid/hasSort/errors с позициями + suggestions). VM: серверный режим для search/sort/status/type/field-фильтров/TaskQuery, без повторной локальной фильтрации; fallback на локальное поведение для источников без query API; снятие всех условий возвращает непрофильтрованный снимок. Query bar: `TaskListQueryTextBox`, Enter/«Применить»/«Очистить»/Esc, placeholder, ошибка парсинга/валидации под строкой с сохранением последнего валидного результата; `| sort` блокирует меню сортировки. Field-фильтр: поле каталога + оператор (`= != > >= < <= :set :unset :attached :detached`) + значение, chips с удалением. Persisted state: `TaskListState.TaskQuery` и `FieldFilters` (per project). Пагинация: LoadMore с теми же параметрами и offset, отмена устаревших запросов, live/poll перечитывает активный запрос. +7 тестов (2 GraphQL client, 4 VM, 1 headless). README.
+
+  Живой прогон: ввел `.Status == "Бэклог"` → «Найдено 44», «Загружено 44 из 44», чип/очистка запроса видны; затем live-изменение title TSK-1 через CLI → строка обновилась, запрос и 44/44 сохранились; title возвращён. Скриншоты `live-tsk289-taskquery-44.png`, `live-tsk310-live-patch-taskquery.png`. Ограничения: серверный search только по title, suggestions не отрисованы, enum-значение в field-фильтре вводится текстом — TSK-311. Задача — Review.

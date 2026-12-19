@@ -1,0 +1,24 @@
+formatVersion: 13
+id: 04f69930-4937-4aab-b90d-dcdc8488caa4
+taskId: 2d2dcee8-fbaa-42a8-8f7b-154ad27b4340
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T05:20:31.1604332+00:00
+body: |-
+  TSK-279 готова к проверке (ревью агентом links-agent + повторная проверка лидом).
+
+  Реализовано:
+  - `MarkdownInlineSegment.LinkUrl`; парсер сохраняет URL для `[label](url)` (сбалансированные/вложенные/экранированные скобки, `<...>`, title в `"..."`/`'...'`/`(...)`), autolinks http/https/mailto/email.
+  - `ExternalLinkPolicy` пропускает только абсолютные http/https (непустой host) и mailto; `file:`, `cmd:`, `javascript:`, `data:`, `ftp:`, относительные и битые — отклоняются. `SystemExternalLinkOpener` дополнительно проверяет и вызывает `Process.Start(UseShellExecute=true)`.
+  - `MainWindowViewModel.OpenExternalLinkCommand` с опциональным `IExternalLinkOpener` (fake в тестах), ошибка открытия → TaskCardActionMessage. `MarkdownView.OpenLinkCommand` делает безопасные ссылки кликабельными; task refs работают как раньше.
+  - Новый локализованный ключ `taskDetail.openLinkFailed` (RU/EN) + сгенерированные macOS localization (не логика).
+  - README обновлён.
+
+  Моя перепроверка независимо:
+  - Release: **108/108** тестов в worktree до переноса.
+  - `dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false` → 0 ошибок.
+  - `gen-design-tokens.py --check` — ок; `gen-strings.py --check` — 1128 ключей; `git diff --check` — ок.
+  - `.tasker/` агентом не менялся.
+
+  Ограничение: реальный запуск внешнего браузера/почтового клиента вручную не проверялся (opener подменяется в тестах); URL с literal-пробелом внутри `<...>` отклоняется политикой. Ветка `task/tsk-279-avalonia-open-external-markdown-links`, коммит `76590c77`.

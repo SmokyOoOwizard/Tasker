@@ -1,0 +1,23 @@
+formatVersion: 13
+id: fdfbbd2b-6687-457d-a002-16ce30476b01
+taskId: a927a20b-9f00-4205-8558-06a1b743a362
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T07:32:27.6559869+00:00
+body: |-
+  TSK-283 готова к проверке (агент links-agent; ревью/merge/живой drag-and-drop лидом). Commit агента `7f53d7ae`; merge в эпик `db2ebbe9` поверх TSK-281 (конфликт только README; код смержился автоматически; после merge **230/230** тестов, 1164 ключа).
+
+  Реализовано:
+  - drag-and-drop на pointer events: порог 6 px, ghost с ref/title, полупрозрачная исходная карточка, подсветка целевой колонки, `DragMove`/`No`, отмена вне колонки/Esc/потеря capture; клик без движения по-прежнему открывает карточку.
+  - GraphQL: `columns.dropStatuses { statusSetId statusId }`, `columnTasks.version/createdAt`; вычисление статуса по drop-правилам колонки для набора статусов типа задачи (несколько наборов — свой статус каждому), fallback по единственному правилу/statusId.
+  - API: dedicated `POST /w/{key}/api/projects/{projectId}/boards/{boardId}/columns/{columnId}/move` (`taskId`,`version`), сервер валидирует drop-правило/запрос; не PATCH в обход правил. DTO карточки хранит statusId/typeId/statusSetId/version/createdAt.
+  - успех: busy-состояние, локальный перенос карточки с новым statusId/version/цветом/иконкой, пересчёт счётчиков, сообщение `PREFIX → «статус»`, тихий refresh без Loading; 409/ошибка оставляют карточку на месте, показывают сообщение и позволяют повторить; live во время drag/move откладывается. Тесты: 225 в ветке, после merge 230.
+
+  Живой прогон (финальный published, DentaCRM → «Доски» → «Работа»):
+  - до drag: «Очередь» 36 / «В работе» 1; DENT-11 в «Очередь», statusId 78492b0c….
+  - перетащил DENT-11 из «Очередь» на заголовок колонки «В работе»: во время запроса видно «Карточка переносится…» и затемнение карточки; после — сообщение `DENT-11 → «В работе»`, счётчики 35 / 2, DENT-11 в целевой колонке с синей иконкой; CLI подтвердил statusId 0f9cb755….
+  - перетащил DENT-11 обратно из «В работе» в «Очередь»: сообщение `DENT-11 → «Не начата»`, счётчики вернулись 36 / 1, CLI подтвердил исходный statusId 78492b0c…, версия/updatedAt изменились на сервере (естественно после двух move). Задача возвращена в исходную колонку.
+  - Скриншоты: `artifacts/desktop/screenshots/live-tsk283-before-drag.png`, `live-tsk283-dragging-busy.png`, `live-tsk283-moved-in-work.png`, `live-tsk283-restored-queue.png`.
+
+  Ограничения (заведены): **TSK-305** позиционная перестановка внутри колонки (API порядок не поддерживает, сейчас drop в свою колонку — no-op); **TSK-306** клавиатурный/accessible перенос. Ранее заведённые TSK-285 (query bar/задачи вне колонок/управление досками) тоже остаются. Full build 0 ошибок; генераторы (1164), `git diff --check`, win/linux publish, smoke — ок.

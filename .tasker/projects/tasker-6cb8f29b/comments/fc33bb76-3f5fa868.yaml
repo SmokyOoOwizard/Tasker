@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 3f5fa868-ebbf-4a61-82d2-71e1a78ceb71
+taskId: fc33bb76-586d-4c00-bc7a-2c95e9132533
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:34:12.0606630+00:00
+body: 'TSK-308 готова к проверке. Commit `26388aa9`; merge `8a6e09ac`; финальный эпик — 663 теста, 1257 ключей. Реализованы choice-шаги: field conversionBlocked → clearUnconvertible / several keepFirst|clear + mapping старых enum-значений и по имени; task-type fieldsHaveValues → removedFields keep|clear; enum valuesInUse → removed clear|reassignTo; link type inward пустой → update подставляет outward (undirected). Tasker-диалог каскада со scrim/фокусом/Esc/Ctrl+Enter, 409 сохраняет черновик редактора и открывает каскад, повтор с fresh version. +9 тестов (VM/client/headless). Ограничение: DELETE самих in-use сущностей не поддерживает choice в API — показывается серверная ошибка; mapping не-enum зависит от загруженного TaskSnapshot. Задача — Review.'

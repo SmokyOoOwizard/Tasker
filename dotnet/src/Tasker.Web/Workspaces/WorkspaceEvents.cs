@@ -34,7 +34,9 @@ public sealed class WorkspaceEvents : IDisposable
 
     private readonly IWorkspaceIndex _index;
     private readonly ConcurrentDictionary<Channel<WorkspaceChange>, byte> _subscribers = new();
-    private readonly ConcurrentDictionary<WorkspaceChange, byte> _pending = new();
+    private readonly object _gate = new();
+    private readonly HashSet<WorkspaceChange> _pending = new();
+    private bool _reloadPending;
     private readonly Timer _flush;
 
     public WorkspaceEvents(IWorkspaceIndex index)
@@ -48,8 +50,24 @@ public sealed class WorkspaceEvents : IDisposable
     {
         if (change.Author == null && Tasker.Core.Locks.ChangeAuthor.Current is { } author)
             change = change with { Author = author };
-        _pending.TryAdd(change, 0);
-        _flush.Change(Debounce, Timeout.InfiniteTimeSpan);
+        lock (_gate)
+        {
+            // A full reload subsumes data changes, but not lock notifications. Do not attribute a
+            // coalesced reload to a single author: it may contain changes from several writers.
+            if (change.Entity == "lock")
+                _pending.Add(change);
+            else if (!_reloadPending)
+            {
+                _pending.Add(change);
+                if (_pending.Count(x => x.Entity != "lock") > ManyFiles)
+                {
+                    _pending.RemoveWhere(x => x.Entity != "lock");
+                    _pending.Add(new WorkspaceChange("unknown", null, null));
+                    _reloadPending = true;
+                }
+            }
+            _flush.Change(Debounce, Timeout.InfiniteTimeSpan);
+        }
     }
 
     /// <summary>Блокировку на время правки взяли или сняли: вкладкам перечитать блокировку сущности <paramref name="id"/>.</summary>
@@ -117,9 +135,15 @@ public sealed class WorkspaceEvents : IDisposable
 
     private void Flush()
     {
-        foreach (var change in _pending.Keys)
+        WorkspaceChange[] changes;
+        lock (_gate)
         {
-            _pending.TryRemove(change, out _);
+            changes = _pending.ToArray();
+            _pending.Clear();
+            _reloadPending = false;
+        }
+        foreach (var change in changes)
+        {
             foreach (var subscriber in _subscribers.Keys)
                 subscriber.Writer.TryWrite(change);
         }

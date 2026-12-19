@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 9b4f7649-6d6e-4a29-a531-258349caa228
+taskId: ae4ee8e6-c776-4f1d-9865-11b98ed6819f
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T11:33:40.5880330+00:00
+body: 'TSK-284 готова к проверке. Commit `e65492be`; merge `f44dea56`; финальный эпик — 663/663 теста, 1257 ключей. Доска: project.board(version) + первая страница каждой колонки limit 50, totalCount; «показать все N» страницами по 200; TTL-кэш 10с без запросов/Loading при возврате; live `task` с известным id обновляет только его колонку (+ метаданные), неизвестный id/comment/board/reconnect — первые страницы; polling-fallback 10с только в активном разделе; DnD/deferred-refresh сохранены. Тесты зелёные. Ограничение: columnTasks query pages; «ручной порядок» недоступен API. Задача — Review.'

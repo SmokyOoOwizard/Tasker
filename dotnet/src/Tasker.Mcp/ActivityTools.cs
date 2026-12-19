@@ -13,7 +13,7 @@ internal static class ActivityTools
     internal static readonly FrozenSet<string> Mutations = new[]
     {
         "create_project", "update_project",
-        "create_task", "update_task", "delete_task", "move_task",
+        "create_task", "create_tasks", "update_task", "delete_task", "move_task",
         "create_status", "update_status", "delete_status",
         "create_status_set", "update_status_set", "delete_status_set",
         "create_task_type", "update_task_type", "delete_task_type",

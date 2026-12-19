@@ -300,6 +300,46 @@ public sealed class InMemoryTaskStorage : ITaskStorage
         return version;
     }
 
+    public async Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default)
+    {
+        if (tasks.Count == 0)
+            return [];
+        if (tasks.Select(x => x.ProjectId).Distinct().Skip(1).Any())
+            throw new ArgumentException("All tasks in a batch must belong to the same project", nameof(tasks));
+        if (tasks.Select(x => x.Id).Distinct().Count() != tasks.Count)
+            throw new ArgumentException("A batch cannot contain the same task id twice", nameof(tasks));
+
+        Track();
+        await Task.Yield();
+        var versions = tasks.Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+        lock (_sync)
+        {
+            if (tasks.Any(x => _items.ContainsKey(x.Id)))
+                throw new InvalidOperationException("A task with this id already exists");
+            for (var i = 0; i < tasks.Count; i++)
+                _items[tasks[i].Id] = tasks[i] with { Version = versions[i] };
+            AddCount += tasks.Count;
+        }
+        return versions;
+    }
+
+    public Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default)
+    {
+        lock (_sync)
+        {
+            if (updates.Any(x => !_items.TryGetValue(x.Task.Id, out var current) || current.Version != x.ExpectedVersion))
+                return Task.FromResult<(string[] Added, string[] Updated)?>(null);
+            var added = adds.Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+            var updated = updates.Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+            for (var i = 0; i < adds.Count; i++) _items.Add(adds[i].Id, adds[i] with { Version = added[i] });
+            for (var i = 0; i < updates.Count; i++) _items[updates[i].Task.Id] = updates[i].Task with { Version = updated[i] };
+            AddCount += adds.Count;
+            UpdateCount += updates.Count;
+            return Task.FromResult<(string[] Added, string[] Updated)?>((added, updated));
+        }
+    }
+
     public async Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default)
     {
         Track();
@@ -643,9 +683,9 @@ public sealed class SeriesEnv
         LinkSvc = new TaskLinkService(Tasks, LinkTypeSvc, Clock, Locks, Series, Scope, TestGuards.Open);
         TaskSvc = new TaskService(Tasks, types, sets, Clock, Series, Scope, Locks, new InMemoryFieldStorage(), new InMemoryFieldEnumStorage(), LinkSvc, new InMemoryStatusStorage(), TestGuards.Open);
         SeriesSvc = new SeriesService(Tasks, Series, Scope, Clock, Locks, TestGuards.Open);
-        Health = new SeriesHealthService(Tasks, Series);
+        Health = new SeriesHealthService(Tasks, Series, Scope);
         Cleanup = new CleanupService(Tasks, TaskSvc, Series, LinkTypeSvc, Scope, Locks, Clock, TestGuards.Open);
-        LinkHealthSvc = new LinkHealthService(Tasks, LinkTypes);
+        LinkHealthSvc = new LinkHealthService(Tasks, LinkTypes, Scope);
     }
 
     public Series AddSeries(string prefix) => Series.Seed(Project, prefix);

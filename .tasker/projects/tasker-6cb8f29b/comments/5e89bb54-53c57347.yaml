@@ -1,0 +1,26 @@
+formatVersion: 13
+id: 53c57347-84c7-49c2-ac98-24b72ecffd66
+taskId: 5e89bb54-3a2b-4370-9fb7-cc62c8a7605d
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T04:30:24.9372713+00:00
+body: |-
+  TSK-264 готово к проверке (2026-12-17).
+
+  **Что добавлено**
+  - `ITaskerDaemonClient.GetTaskListAsync`: читает `statuses`, `statusSets`, `seriesList` и `tasks` через GraphQL, каждая коллекция — страницами по 100 до `totalCount`; DTO `TaskerStatusSummary`, `TaskerStatusSetSummary`, `TaskerSeriesSummary`, `TaskerTaskSummary`, `TaskerTaskListData`.
+  - `TaskerWorkspaceConnection`: список задач активного проекта кэшируется на 10 с, чтобы двухсекундный опрос статуса/проекта не выкачивал все задачи постоянно; кэш сбрасывается при смене проекта и при пересоздании клиента после остановки/перезапуска демона.
+  - `MainWindowViewModel`: строки групп и задач, порядок статусов по наборам статусов, только непустые группы, ссылка `PREFIX-N` или `#xxxxxxxx`, короткая дата по языку (RU `15 дек.`, EN `Dec 15`), позиционные/именованные иконки статусов, позиция списка не сбрасывается, если новый ответ совпал по содержимому.
+  - UI основной области: виртуализированный `ListBox` (`VirtualizingStackPanel`), заголовки групп 34 px с шевроном, иконкой, именем и числом; строки 38 px — иконка статуса 22/14 px, моно-ссылка min 66 px, заголовок 13 px, дата 12 px; разделители и hover из токенов.
+  - `StatusGlyphIcon`: порт всех именованных иконок из `design/tokens.json` (dashed, empty, quarter, half, three, review, pause, blocked, done, cancel, flag, star) и позиционного progress-pie; цвет берётся из `status.color`.
+  - Пустое состояние «В проекте пока нет задач»; строки обновляются при смене языка/темы/проекта. Шеврон группы пока декоративный, клик/выбор строки ничего не открывает — карточка и действия в следующих задачах.
+
+  **Проверка**
+  - `dotnet test ...Tasker.Desktop.Tests -c Release` — **54/54**. Новые: GraphQL `statuses/statusSets/seriesList/tasks` с пагинацией, кэш и сброс при смене проекта/демона, сборка групп и строк (порядок, fallback-ссылка, даты, локализация), позиционные иконки, пустой список, headless-рендер групп/строк/иконок.
+  - `dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false` — 0 ошибок; `gen-design-tokens.py --check`, `gen-strings.py --check`, `git diff --check` проходят.
+  - Живой демон, TaskerNew: в основной области сгруппированный список, статусы «Бэклог» (41), «В работе» (8), «Готово» (171), иконки progress-pie/review/done и цвета совпадают; у «Задачи» — 264 (включая созданную TSK-264). DentaCRM: 1076 задач, «Не начата» (36), ссылки `DENT-N`, доска «Работа» в сайдбаре. Скриншоты: `artifacts/desktop/screenshots/live-task-list-top-dark-ru.png`, `live-task-list-in-progress-dark-ru.png`, `live-task-list-review-done-dark-ru.png`, `live-task-list-dentacrm-dark-ru.png`.
+  - Публикация: win-x64 106,37 МБ, linux-x64 103,72 МБ; Windows smoke опубликованного exe — код 0. Отдельный Linux smoke не перезапускался, linux-x64 опубликован успешно.
+
+  **Ограничения первого среза**
+  Группы не сворачиваются, строки не открывают карточку, не реализованы сортировка/поиск/панель запроса и чипы полей (колонка типа по умолчанию скрыта, как в macOS). Список обновляется из кэша TTL 10 с, а не по live-подписке. Все задачи грузятся пагинацией целиком до показа; позже можно перейти на порционную подгрузку.

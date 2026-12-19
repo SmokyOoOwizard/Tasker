@@ -105,6 +105,9 @@ public class TaskLinkService(
     /// <summary>Id иерархических типов проекта (<see cref="LinkType.Hierarchical"/>); пусто — иерархии нет. Типы по умолчанию читаются без записи.</summary>
     public async Task<LinkType[]> LinkTypes(Guid projectId, CancellationToken ct = default) => await types.GetAll(projectId, ct);
 
+    /// <summary>Сохраняет виртуальные типы по умолчанию перед атомарной записью связей.</summary>
+    public Task EnsureDefaults(Guid projectId, CancellationToken ct = default) => types.EnsureDefaults(projectId, ct);
+
     public async Task<Guid[]> HierarchicalTypeIds(Guid projectId, CancellationToken ct = default) =>
         (await types.GetAll(projectId, ct)).Where(x => x.Hierarchical && !x.IsSymmetric).Select(x => x.Id).ToArray();
 
@@ -165,7 +168,10 @@ public class TaskLinkService(
     /// Связи, у которых нет типа или другой задачи (удалены в другой ветке), пропускаются. Порядок: тип, исходящие раньше входящих, заголовок.
     /// </summary>
     /// <returns>null — задачи нет.</returns>
-    public async Task<TaskLinkView[]?> GetLinks(Guid projectId, Guid taskId, CancellationToken ct = default)
+    public Task<TaskLinkView[]?> GetLinks(Guid projectId, Guid taskId, CancellationToken ct = default) =>
+        writes.Read(projectId, () => GetLinksCore(projectId, taskId, ct), ct);
+
+    private async Task<TaskLinkView[]?> GetLinksCore(Guid projectId, Guid taskId, CancellationToken ct)
     {
         return await tasks.GetById(projectId, taskId, ct) is { } task ? await GetLinks(projectId, task, ct) : null;
     }

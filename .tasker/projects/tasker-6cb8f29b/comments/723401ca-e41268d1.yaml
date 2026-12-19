@@ -1,0 +1,13 @@
+formatVersion: 13
+id: e41268d1-981d-4845-bef5-dca8ba2b9842
+taskId: 723401ca-3315-4aa4-bf45-3281b517a5dc
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-17T08:32:33.1606093+00:00
+body: |-
+  TSK-286 готова к проверке. Commit `06f33ccf`; merge `45f45a3c`; после вашего живого ревью — UI-фикс `b2c8344f` (merge `8b349230`), плюс `f4c19d00` (ComboBox показывает имена типов/enum вместо record ToString). Финальный эпик — 540/540 тестов, 1184 ключа.
+
+  Реализовано: `UpdateTaskFieldChangesAsync` → PATCH задачи `{fields:{values?,addFields?,removeFields?,newOwnFields?},version}`; меню «Добавить поле» (catalog-поля + separator + «Своё поле…»), каталог-добавление/удаление extra/own с подтверждением, type-поля защищены; own-поля: создание, value-only правка (`fields.values`, id сохраняется), правка определения = атомарная замена `removeFields`+`newOwnFields` (новый id — API не меняет определение на месте), удаление; enum single/multiple/required, bool, int/float/date/string; валидация, 409/ошибки с сохранением черновика. По замечаниям пользователя: собственное поле теперь открывается модальным попапом-листом (OwnFieldOverlay/OwnFieldEditorPanel, scrim, фокус, Esc, Ctrl+Enter), а не inline; центральная read-only секция «Поля» удалена — поля только в правой панели; добавлено единое меню, компактные строки. Тесты VM/client/connection/headless обновлены, 540 зелёные; build 0, generators 1184.
+
+  Живой прогон: создал own int «ОценкаTSK286»=7 в TaskerNew (старая inline-форма; подтвердилось, что сервер принимает только буквы/цифры в имени), поле появилось; удалил через подтверждение — поле исчезло. После UI-фикса: открыл «Добавить поле» → «Своё поле…» → модальный попап по центру, поля только справа (в центре дубля нет) — скриншоты `live-tsk286-right-only.png`, `live-tsk286-popup.png`. На этом же скриншоте увидел сырой `TaskFieldTypeOption { Value=…, Name=… }` в ComboBox типа; исправлено шаблонами (f4c19d00), 540 тестов после фикса. Ограничения: глобальный CRUD каталога не подключён (TSK-300), own-поле при смене определения получает новый id; кнопки недоступны без словаря; имена полей — только буквы/цифры (правило сервера).
