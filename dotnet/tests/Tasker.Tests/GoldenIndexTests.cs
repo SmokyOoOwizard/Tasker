@@ -176,9 +176,11 @@ public class GoldenIndexTests
         try
         {
             var file = Path.Combine(directory, "new.db");
-            var options = new DbContextOptionsBuilder().UseSqlite(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString()).Options;
-            await using (var context = new AppDbContext(options))
-                await context.Database.EnsureCreatedAsync();
+            var options = new DbContextOptionsBuilder<SqliteAppDbContext>()
+                .UseSqlite(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString())
+                .Options;
+            await using (var context = new SqliteAppDbContext(options))
+                await context.Database.MigrateAsync();
 
             string actual;
             using (var connection = Open(file))
