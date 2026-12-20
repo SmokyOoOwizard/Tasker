@@ -39,6 +39,9 @@ internal record IndexQuery(IndexKind Kind)
     /// <summary>Заголовок содержит эту строку (<see cref="TaskFilter.TitleContains"/>); ищется по <c>sort_text</c> — заголовку в нижнем регистре.</summary>
     public string? TitleContains { get; init; }
 
+    /// <summary>Индексный prefilter широкого поиска по задачам; точное совпадение довершает Core.</summary>
+    public Tasker.Core.Tasks.TaskSearchPrefilter? SearchPrefilter { get; init; }
+
     /// <summary>Задачи, у которых есть исходящая связь одного из этих типов (таблица <c>task_links</c>).</summary>
     public Guid[]? LinkTypeIds { get; init; }
 
@@ -1035,6 +1038,44 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
             command.Parameters.AddWithValue("@title", titleContains);
         }
 
+        if (query.SearchPrefilter is { } search)
+        {
+            var parts = new List<string>
+            {
+                "instr(sort_text, @searchFold) > 0",
+                "instr(lower(coalesce(json_extract(data, '$.Description'), '')), @searchFold) > 0",
+                "path IN (SELECT path FROM task_field_values WHERE instr(lower(value), @searchFold) > 0)",
+                "path IN (SELECT path FROM task_fields WHERE own_name IS NOT NULL AND instr(own_name, @searchFold) > 0)",
+                "path IN (SELECT ts.path FROM task_series ts JOIN files sf ON sf.kind = 'Series' AND sf.project_id = ts.project_id AND sf.id = ts.series_id WHERE ts.project_id = @project AND instr(lower(sf.sort_text || '-' || ts.number), @searchFold) > 0)",
+            };
+            command.Parameters.AddWithValue("@searchFold", search.Folded);
+            var searchTypes = search.TypeIds ?? [];
+            if (searchTypes.Length > 0)
+            {
+                parts.Add("type_id IN (SELECT value FROM json_each(@searchTypes))");
+                command.Parameters.AddWithValue("@searchTypes", IndexJsonContext.Array(searchTypes.Select(Key)));
+            }
+            var searchFields = search.FieldIds ?? [];
+            if (searchFields.Length > 0)
+            {
+                parts.Add("path IN (SELECT path FROM task_fields WHERE field_id IN (SELECT value FROM json_each(@searchFields)))");
+                command.Parameters.AddWithValue("@searchFields", IndexJsonContext.Array(searchFields.Select(Key)));
+            }
+            var searchEnumValues = search.EnumValueIds ?? [];
+            if (searchEnumValues.Length > 0)
+            {
+                parts.Add("path IN (SELECT path FROM task_field_values WHERE value IN (SELECT value FROM json_each(@searchEnumValues)))");
+                command.Parameters.AddWithValue("@searchEnumValues", IndexJsonContext.Array(searchEnumValues));
+            }
+            var idSearch = search.Folded.TrimStart('#');
+            if (idSearch.Length > 0)
+            {
+                parts.Add("instr(lower(files.id), @searchId) > 0");
+                command.Parameters.AddWithValue("@searchId", idSearch);
+            }
+            where.Add("(" + string.Join(" OR ", parts) + ")");
+        }
+
         if (query.LinkTypeIds is { } linkTypeIds)
         {
             where.Add("path IN (SELECT path FROM task_links WHERE type_id IN (SELECT value FROM json_each(@linkTypes)))");
@@ -1252,6 +1293,27 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
             while (await reader.ReadAsync(ct))
                 result.Add(new OwnFieldKind((FieldType)reader.GetInt32(0), reader.IsDBNull(1) ? null : Guid.Parse(reader.GetString(1))));
             return result.ToArray();
+        }, ct);
+    }
+
+    public async Task<OwnField[]> OwnFields(Guid projectId, CancellationToken ct = default)
+    {
+        await EnsureReady();
+        return await Cache(async connection =>
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT data FROM files
+                WHERE kind = 'Task' AND project_id = @project AND error IS NULL AND data IS NOT NULL
+                  AND path IN (SELECT path FROM task_fields WHERE project_id = @project AND own_name IS NOT NULL)
+                """;
+            command.Parameters.AddWithValue("@project", Key(projectId));
+            var tasks = await ReadData<TaskItem>(command, ct);
+            return tasks
+                .SelectMany(task => task.Fields)
+                .Where(field => field.Own is not null)
+                .Select(field => field.Own!)
+                .ToArray();
         }, ct);
     }
 

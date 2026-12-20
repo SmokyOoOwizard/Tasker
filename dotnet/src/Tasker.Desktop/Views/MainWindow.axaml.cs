@@ -3,8 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using System.Globalization;
 using Tasker.Desktop.Models;
 using Tasker.Desktop.ViewModels;
 
@@ -14,6 +16,7 @@ public partial class MainWindow : Window
 {
     private MainWindowViewModel? _viewModel;
     private bool _resettingTaskSelection;
+    private string _taskListQueryHighlightKey = string.Empty;
     private const double BoardDragThreshold = 6;
     private BoardCardItem? _boardDragCard;
     private Point _boardDragStart;
@@ -28,6 +31,8 @@ public partial class MainWindow : Window
     private Guid? _pendingBoardFocusTaskId;
     private bool _wasSettingsEditorOpen;
     private bool _wasSettingsCascadeOpen;
+    private bool _wasTaskListSortPopoverOpen;
+    private bool _wasTaskListFiltersPopoverOpen;
     private Control? _adminFocusBeforeDialog;
     private Control? _createTaskFocusBeforeDiscard;
     private const double TaskListAutoLoadThreshold = 120;
@@ -39,9 +44,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         TaskCommentsList.LayoutUpdated += OnTaskCommentsLayoutUpdated;
+        TaskListBox.LayoutUpdated += OnTaskListLayoutUpdated;
+        TaskListQueryTextBox.LayoutUpdated += OnTaskListQueryLayoutUpdated;
         AddHandler(ScrollViewer.ScrollChangedEvent, OnTaskListScrollChanged, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnBoardPointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnTaskListPopoverPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnBoardPointerMoved, RoutingStrategies.Tunnel);
         AddHandler(PointerReleasedEvent, OnBoardPointerReleased, RoutingStrategies.Tunnel);
         AddHandler(PointerCaptureLostEvent, OnBoardPointerCaptureLost, RoutingStrategies.Tunnel);
@@ -67,6 +75,7 @@ public partial class MainWindow : Window
             RebuildTypeMenu(viewModel);
             RebuildTaskListMenus(viewModel);
             RebuildTaskFieldAddMenu(viewModel);
+            UpdateTaskListQueryErrorHighlights();
         }
     }
 
@@ -173,6 +182,12 @@ public partial class MainWindow : Window
             && _viewModel is not null)
         {
             RebuildTaskFieldAddMenu(_viewModel);
+        }
+
+        if (e.PropertyName is nameof(MainWindowViewModel.TaskListQueryErrors)
+            or nameof(MainWindowViewModel.TaskListQueryText))
+        {
+            Dispatcher.UIThread.Post(UpdateTaskListQueryErrorHighlights);
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingOwnField) &&
@@ -308,7 +323,92 @@ public partial class MainWindow : Window
                 () => CloseBoardOutsideButton.Focus(),
                 DispatcherPriority.Loaded);
         }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsTaskListSortPopoverOpen) &&
+            _viewModel is { } sortPopoverViewModel)
+        {
+            if (sortPopoverViewModel.IsTaskListSortPopoverOpen)
+            {
+                _wasTaskListSortPopoverOpen = true;
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        TaskListSortSearchBox.Focus();
+                        TaskListSortSearchBox.SelectAll();
+                    },
+                    DispatcherPriority.Loaded);
+            }
+            else if (_wasTaskListSortPopoverOpen)
+            {
+                _wasTaskListSortPopoverOpen = false;
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        if (TaskListSortButton.IsEffectivelyVisible)
+                        {
+                            TaskListSortButton.Focus();
+                        }
+                    },
+                    DispatcherPriority.Loaded);
+            }
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsTaskListFiltersPopoverOpen) &&
+            _viewModel is { } filtersPopoverViewModel)
+        {
+            if (filtersPopoverViewModel.IsTaskListFiltersPopoverOpen)
+            {
+                _wasTaskListFiltersPopoverOpen = true;
+                Dispatcher.UIThread.Post(
+                    () => CloseTaskListFiltersButton.Focus(),
+                    DispatcherPriority.Loaded);
+            }
+            else if (_wasTaskListFiltersPopoverOpen)
+            {
+                _wasTaskListFiltersPopoverOpen = false;
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        if (TaskListFiltersButton.IsEffectivelyVisible)
+                        {
+                            TaskListFiltersButton.Focus();
+                        }
+                        else if (TaskListQueryTextBox.IsEffectivelyVisible)
+                        {
+                            TaskListQueryTextBox.Focus();
+                        }
+                    },
+                    DispatcherPriority.Loaded);
+            }
+        }
     }
+
+    private void OnTaskListPopoverPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel ||
+            (!viewModel.IsTaskListSortPopoverOpen && !viewModel.IsTaskListFiltersPopoverOpen) ||
+            e.Source is not Visual source)
+        {
+            return;
+        }
+
+        if (viewModel.IsTaskListSortPopoverOpen &&
+            !IsWithin(source, TaskListSortPopover) &&
+            !IsWithin(source, TaskListSortButton))
+        {
+            viewModel.CloseTaskListSortPopoverCommand.Execute(null);
+        }
+
+        if (viewModel.IsTaskListFiltersPopoverOpen &&
+            !IsWithin(source, TaskListFiltersPopover) &&
+            !IsWithin(source, TaskListFiltersButton))
+        {
+            viewModel.CloseTaskListFiltersPopoverCommand.Execute(null);
+        }
+    }
+
+    private static bool IsWithin(Visual source, Visual container) =>
+        ReferenceEquals(source, container) || source.GetVisualAncestors().Contains(container);
 
     private void FocusBoardEditor()
     {
@@ -350,18 +450,203 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.Down)
+        {
+            if (viewModel.TaskListQuerySuggestions.Count > 0)
+            {
+                e.Handled = true;
+                viewModel.MoveTaskListQuerySuggestion(1);
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Up)
+        {
+            if (viewModel.TaskListQuerySuggestions.Count > 0)
+            {
+                e.Handled = true;
+                viewModel.MoveTaskListQuerySuggestion(-1);
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Tab)
+        {
+            if (viewModel.IsTaskListQuerySuggestionOpen)
+            {
+                e.Handled = true;
+                viewModel.AcceptTaskListQuerySuggestion();
+            }
+
+            return;
+        }
+
         if (e.Key == Key.Enter)
         {
+            if (viewModel.IsTaskListQuerySuggestionOpen &&
+                viewModel.SelectedTaskListQuerySuggestionIndex is not null &&
+                viewModel.AcceptTaskListQuerySuggestion())
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (viewModel.IsTaskListQuerySuggestionOpen)
+            {
+                viewModel.CloseTaskListQuerySuggestions();
+            }
+
             if (viewModel.ApplyTaskListQueryCommand.CanExecute(null))
             {
                 e.Handled = true;
                 viewModel.ApplyTaskListQueryCommand.Execute(null);
             }
         }
-        else if (e.Key == Key.Escape && viewModel.HasTaskListQueryDraft)
+        else if (e.Key == Key.Escape)
         {
-            e.Handled = true;
-            viewModel.ClearTaskListQueryCommand.Execute(null);
+            if (viewModel.IsTaskListQuerySuggestionOpen)
+            {
+                e.Handled = true;
+                viewModel.CloseTaskListQuerySuggestions();
+            }
+            else if (viewModel.HasTaskListQueryDraft)
+            {
+                e.Handled = true;
+                viewModel.ClearTaskListQueryCommand.Execute(null);
+            }
+        }
+    }
+
+    private void OnTaskListQueryKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || sender is not TextBox textBox)
+        {
+            return;
+        }
+
+        if (e.Key is Key.Up or Key.Down or Key.Enter or Key.Tab or Key.Escape)
+        {
+            return;
+        }
+
+        viewModel.SetTaskListQueryCursor(textBox.CaretIndex);
+    }
+
+    private void OnTaskListQueryPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel && sender is TextBox textBox)
+        {
+            viewModel.SetTaskListQueryCursor(textBox.CaretIndex);
+        }
+    }
+
+    private void OnTaskListQuerySuggestionPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || sender is not ListBox listBox)
+        {
+            return;
+        }
+
+        if (listBox.SelectedIndex is >= 0)
+        {
+            viewModel.AcceptTaskListQuerySuggestion(listBox.SelectedIndex);
+        }
+    }
+
+    private void OnTaskListQueryLayoutUpdated(object? sender, EventArgs e) =>
+        UpdateTaskListQueryErrorHighlights();
+
+    private void UpdateTaskListQueryErrorHighlights()
+    {
+        if (_viewModel is null || TaskListQueryErrorLayer is null || TaskListQueryTextBox is null)
+        {
+            return;
+        }
+
+        var errors = _viewModel.TaskListQueryErrors;
+        var text = TaskListQueryTextBox.Text ?? string.Empty;
+        var width = TaskListQueryTextBox.Bounds.Width;
+        var key = string.Join(
+            "\u001f",
+            text,
+            width.ToString("F1", CultureInfo.InvariantCulture),
+            TaskListQueryTextBox.FontSize.ToString("F1", CultureInfo.InvariantCulture),
+            string.Join(";", errors.Select(error => $"{error.Start}:{error.End}")));
+        if (key == _taskListQueryHighlightKey)
+        {
+            return;
+        }
+
+        _taskListQueryHighlightKey = key;
+        TaskListQueryErrorLayer.Children.Clear();
+        if (errors.Count == 0 || text.Length == 0 || width <= 0)
+        {
+            return;
+        }
+
+        var box = TaskListQueryTextBox;
+        var typeface = new Typeface(box.FontFamily, box.FontStyle, box.FontWeight);
+        var red = this.FindResource("DesignRedBrush") as IBrush ?? Brushes.Red;
+        double Measure(string value)
+        {
+            if (value.Length == 0)
+            {
+                return 0;
+            }
+
+            try
+            {
+                return new FormattedText(
+                    value,
+                    CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight,
+                    typeface,
+                    box.FontSize,
+                    Brushes.Transparent).Width;
+            }
+            catch
+            {
+                return value.Length * Math.Max(1, box.FontSize) * 0.6;
+            }
+        }
+
+        var left = Math.Max(0, box.Padding.Left);
+        var top = Math.Max(0, box.Bounds.Height - 2);
+        foreach (var error in errors)
+        {
+            var start = Math.Clamp(error.Start, 0, text.Length);
+            var end = Math.Clamp(error.End, start, text.Length);
+            if (end == start)
+            {
+                if (start < text.Length)
+                {
+                    end = start + 1;
+                }
+                else if (start > 0)
+                {
+                    start--;
+                }
+                else
+                {
+                    continue;
+                }
+            }
+
+            var x1 = left + Measure(text[..start]);
+            var x2 = left + Measure(text[..end]);
+            var underline = new Border
+            {
+                Height = 2,
+                Width = Math.Max(4, x2 - x1),
+                Background = red,
+                CornerRadius = new CornerRadius(1),
+                Opacity = 0.9,
+            };
+            Canvas.SetLeft(underline, x1);
+            Canvas.SetTop(underline, top);
+            TaskListQueryErrorLayer.Children.Add(underline);
         }
     }
 
@@ -591,6 +876,23 @@ public partial class MainWindow : Window
         if (DataContext is not MainWindowViewModel viewModel)
         {
             return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            if (viewModel.IsTaskListSortPopoverOpen)
+            {
+                e.Handled = true;
+                viewModel.CloseTaskListSortPopoverCommand.Execute(null);
+                return;
+            }
+
+            if (viewModel.IsTaskListFiltersPopoverOpen)
+            {
+                e.Handled = true;
+                viewModel.CloseTaskListFiltersPopoverCommand.Execute(null);
+                return;
+            }
         }
 
         if (viewModel.IsAdminDialogOpen)
@@ -1428,21 +1730,6 @@ public partial class MainWindow : Window
             }
         }
 
-        if (TaskListGroupButton.Flyout is MenuFlyout groupMenu)
-        {
-            groupMenu.Items.Clear();
-            foreach (var option in viewModel.TaskListGroupOptions)
-            {
-                groupMenu.Items.Add(new MenuItem
-                {
-                    Header = option.Name,
-                    IsChecked = option.IsCurrent,
-                    Command = viewModel.SetTaskListGroupingCommand,
-                    CommandParameter = option,
-                });
-            }
-        }
-
         if (TaskListStatusFilterButton.Flyout is MenuFlyout statusMenu)
         {
             statusMenu.Items.Clear();
@@ -1483,11 +1770,30 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Infinite scroll: reaching the end of the loaded rows asks for the next page. The
-        // "Load more" button stays as the fallback (including lists that fit the viewport and
-        // therefore have no scrollbar).
+        TryQueueTaskListAutoLoad(viewModel, viewer);
+    }
+
+    private void OnTaskListLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        var viewer = TaskListBox.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        if (viewer is not null)
+        {
+            TryQueueTaskListAutoLoad(viewModel, viewer);
+        }
+    }
+
+    private void TryQueueTaskListAutoLoad(MainWindowViewModel viewModel, ScrollViewer viewer)
+    {
+        // Infinite scroll: reaching the end of the loaded rows asks for the next page. When the
+        // rows do not fill the viewport yet (maximum <= 1), keep filling it automatically instead
+        // of waiting for a scrollbar or an explicit button.
         var maximum = Math.Max(0, viewer.Extent.Height - viewer.Viewport.Height);
-        if (maximum <= 1 || viewer.Offset.Y < maximum - TaskListAutoLoadThreshold)
+        if (maximum > 1 && viewer.Offset.Y < maximum - TaskListAutoLoadThreshold)
         {
             _taskListAutoLoadLoadedCount = -1;
             return;
@@ -1541,12 +1847,19 @@ public partial class MainWindow : Window
         try
         {
             TaskListBox.SelectedItem = null;
-            if (row.IsGroup)
-            {
-                return;
-            }
+                if (row.IsGroup)
+                {
+                    return;
+                }
 
-            viewModel.OpenTaskCommand.Execute(row);
+                if (row.IsTask && viewModel.IsTaskListTree && row.HasTreeChildren)
+                {
+                    // A tree parent row toggles its children instead of opening the task card.
+                    viewModel.ToggleTaskTreeNodeCommand.Execute(row);
+                    return;
+                }
+
+                viewModel.OpenTaskCommand.Execute(row);
         }
         finally
         {

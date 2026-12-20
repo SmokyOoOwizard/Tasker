@@ -668,6 +668,28 @@ public partial class TaskService(
         CancellationToken ct = default, string? sort = null, string? query = null) =>
         writes.Read(projectId, () => ListCore(projectId, filter, fieldFilters, page, descriptionLength, ct, sort, query), ct);
 
+    /// <summary>
+    /// Собственные поля, реально записанные у задач проекта (имя, тип, enum и multiple).
+    /// Нужны UI, чтобы предлагать их в field-фильтре без обхода задач в клиенте.
+    /// </summary>
+    public async Task<OwnField[]> GetOwnFields(Guid projectId, CancellationToken ct = default)
+    {
+        return (await tasks.GetOwnFields(projectId, ct))
+            .GroupBy(field => (FieldNames.Key(field.Name), field.Type, field.EnumId))
+            .Select(group =>
+            {
+                var first = group.First();
+                return first with
+                {
+                    Required = group.Any(field => field.Required),
+                    Multiple = group.Any(field => field.Multiple),
+                };
+            })
+            .OrderBy(field => field.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(field => field.Type)
+            .ToArray();
+    }
+
     private async Task<ListDto<TaskListItem>> ListCore(
         Guid projectId, TaskFilter? filter, IEnumerable<string>? fieldFilters, Page page, int descriptionLength,
         CancellationToken ct, string? sort, string? query)
@@ -688,19 +710,63 @@ public partial class TaskService(
         var conditions = await ParseFieldFilters(projectId, fieldFilters, ct);
         var parsed = await ParseQuery(projectId, query, ct);
         var keys = parsed?.Sort ?? await ParseSort(projectId, sort, ct);
-        if (conditions == null && keys == null && parsed == null)
+        if (conditions == null && keys == null && parsed == null && filter?.SearchContains == null)
             return filter;
 
-        return new TaskFilter
+        var combined = new TaskFilter
         {
             Ids = filter?.Ids,
             TypeIds = filter?.TypeIds, StatusIds = filter?.StatusIds, SeriesIds = filter?.SeriesIds, TitleContains = filter?.TitleContains,
+            SearchContains = filter?.SearchContains,
             LinkTypeIds = filter?.LinkTypeIds, FieldIds = filter?.FieldIds, EnumIds = filter?.EnumIds,
             // Условия, уже заданные фильтром (например, условия колонки доски), и условия клиента — вместе, по И.
             FieldValues = conditions == null ? filter?.FieldValues : [.. filter?.FieldValues ?? [], .. conditions],
             Sort = keys ?? filter?.Sort,
             Predicate = Combine(filter?.Predicate, parsed?.Predicate)
         };
+        if (combined.SearchContains is not { } search)
+            return combined;
+
+        var seriesPrefixes = (await seriesStorage.GetAll(projectId, ct)).ToDictionary(x => x.Id, x => x.Prefix);
+        var typeNames = (await types.GetAll(projectId, ct)).ToDictionary(x => x.Id, x => x.Name);
+        var fieldDefinitions = (await fields.GetAll(projectId, ct)).ToDictionary(x => x.Id);
+        var enumerations = (await enums.GetAll(projectId, ct)).ToDictionary(x => x.Id);
+        var prefilter = new TaskSearchPrefilter(
+            search,
+            typeNames
+                .Where(pair => TaskSortNames.Fold(pair.Value).Contains(search, StringComparison.Ordinal))
+                .Select(pair => pair.Key)
+                .ToArray(),
+            fieldDefinitions.Values
+                .Where(field => TaskSortNames.Fold(field.Name).Contains(search, StringComparison.Ordinal))
+                .Select(field => field.Id)
+                .ToArray(),
+            enumerations.Values
+                .SelectMany(value => value.Values)
+                .Where(value => TaskSortNames.Fold(value.Name).Contains(search, StringComparison.Ordinal))
+                .Select(value => value.Id.ToString("D"))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray());
+        // Хранилище сначала сужает выборку своим индексом/SQL до кандидатов; точное совпадение
+        // (Unicode, ссылки, подписи enum, имена собственных полей) проверяется только по ним.
+        var candidates = await tasks.GetAll(
+            projectId,
+            combined.WithoutSearch().WithSearchPrefilter(prefilter),
+            ct);
+        if (candidates.Length == 0)
+            return combined.WithSearchMatches([]);
+
+        var matchedIds = candidates
+            .Where(task => TaskFilter.MatchesSearch(
+                task,
+                search,
+                seriesPrefixes,
+                typeNames,
+                fieldDefinitions,
+                enumerations))
+            .Select(task => task.Id)
+            .ToArray();
+        return combined.WithSearchMatches(matchedIds);
     }
 
     /// <summary>

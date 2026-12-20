@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 239b2470-89ba-479d-a2a5-ff8862cdc2ee
+taskId: 765b9c68-3c4b-44d5-b982-8cf7389decfb
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T02:33:04.7310080+00:00
+body: |-
+  TSK-317 готова к проверке. Commit `78d08448` (fast-forward в эпик до merge TSK-315/314); финальный эпик — **709/709 Desktop-тестов**, 55/55 серверных, **1351 ключ**.
+
+  Сделано: многоключевая сортировка как macOS — `TaskListSortKey[]`, команды toggle/direction/remove/clear, `TaskListSortPopover` с поиском по полям `TaskListSortSearchBox`, built-in status/type/title/created/updated/series + поля каталога, номер ранга, «Сбросить сортировку»; comma-separated `sort` в сервер и многофакторный локальный comparator; pill на каждый ключ в query bar; миграция old `SortMode`/`SortDescending` в `SortKeys`, derived-совместимость; при `| sort` TaskQuery popup/pills заблокированы. Дерево: каждый parent-узел сворачивается/разворачивается шевроном или кликом по строке (карточка не открывается), потомки скрываются локально, repeated не раскрывает чужое поддерево, `ExpandedTreeNodes` per project до 500 id (default collapsed), Flat/Groups не затронуты. Поповеры сортировки и фильтров закрываются Esc и кликом вне, взаимно исключаются, фокус входит в нужный контрол и возвращается на триггер; поиск сортировки сбрасывается при открытии. +4 теста, README, новый ключ `taskList.sort.empty` (1350 после ветки; 1351 после merge 314).
+
+  Живой прогон на финальном приложении: открыл меню «Сортировка» (popover виден, поле поиска и built-in поля), нажал «Название» → появился pill `↑ Название`, список пересортирован; скриншот `artifacts/desktop/screenshots/live-tsk317-sort-popup.png`. Ограничения: каталог полей для сортировки берётся из уже загруженного `TaskVocabulary` (до загрузки доступны built-in; persisted custom применяется после загрузки); multiple-поле сортируется по первому значению; enum по порядку значений; отсутствие значения всегда в конце. Задача — Review.

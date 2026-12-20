@@ -220,6 +220,147 @@ public sealed class PlatformFeaturesTests : IDisposable
     }
 
     [Fact]
+    public async Task Palette_shows_description_reference_and_field_hits_from_broad_search()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var descriptionTaskId = Guid.NewGuid();
+        var referenceTaskId = Guid.NewGuid();
+        var fieldTaskId = Guid.NewGuid();
+        var descriptionTask = new TaskerTaskSummary(
+            descriptionTaskId, "Description title", statusId, typeId, [],
+            new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero));
+        var referenceTask = new TaskerTaskSummary(
+            referenceTaskId, "Reference title", statusId, typeId, [new TaskerSeriesNumber(seriesId, 42)],
+            new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero));
+        var fieldTask = new TaskerTaskSummary(
+            fieldTaskId, "Field title", statusId, typeId, [],
+            new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero));
+        var snapshot = Snapshot(
+            projectId,
+            "Project",
+            tasks: [],
+            series: [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+            status: statusId);
+        var source = new FakeWorkspaceSource { Snapshot = snapshot };
+        var search = new FakeTaskSearchSource
+        {
+            Handler = _ => Task.FromResult<IReadOnlyList<TaskerTaskSearchHit>?>(
+            [
+                new TaskerTaskSearchHit(descriptionTask, 0.9, "search", "contains", "needle in description"),
+                new TaskerTaskSearchHit(referenceTask, 0.8, "search", "contains", null),
+                new TaskerTaskSearchHit(fieldTask, 0.7, "search", "contains", null),
+            ]),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskSearchSource: search);
+        await vm.RefreshNowAsync();
+
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "needle";
+        await WaitUntilAsync(() => !vm.IsPaletteSearching &&
+            vm.PaletteEntries.Any(entry => entry.Id == "task:" + fieldTaskId));
+
+        Assert.Equal("needle in description",
+            vm.PaletteEntries.Single(entry => entry.Id == "task:" + descriptionTaskId).Snippet);
+        Assert.Equal("TSK-42",
+            vm.PaletteEntries.Single(entry => entry.Id == "task:" + referenceTaskId).Reference);
+        Assert.Equal("Field title",
+            vm.PaletteEntries.Single(entry => entry.Id == "task:" + fieldTaskId).Title);
+    }
+
+    [Fact]
+    public async Task Palette_search_debounces_rapid_input_and_discards_a_stale_response()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var targetId = Guid.NewGuid();
+        var task = new TaskerTaskSummary(
+            taskId, "Fast target", statusId, Guid.NewGuid(), [],
+            new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero));
+        var snapshot = Snapshot(projectId, "TSK", tasks: [task]);
+        var source = new FakeWorkspaceSource { Snapshot = snapshot };
+        var slow = new TaskCompletionSource<IReadOnlyList<TaskerTaskSearchHit>?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var search = new FakeTaskSearchSource
+        {
+            Handler = query => query == "slow"
+                ? slow.Task
+                : Task.FromResult<IReadOnlyList<TaskerTaskSearchHit>?>(
+                    [new TaskerTaskSearchHit(task, 1.0, "search", "contains", null)]),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskSearchSource: search,
+            taskSearchDebounce: TimeSpan.Zero);
+        await vm.RefreshNowAsync();
+
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "slow";
+        await WaitUntilAsync(() => search.Queries.Count == 1);
+        vm.PaletteQuery = "fast";
+        await WaitUntilAsync(() => !vm.IsPaletteSearching &&
+            vm.PaletteEntries.Any(entry => entry.Id == "task:" + taskId));
+
+        slow.SetResult(
+        [
+            new TaskerTaskSearchHit(
+                new TaskerTaskSummary(
+                    targetId, "STALE", statusId, Guid.NewGuid(), [],
+                    new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero)),
+                1.0, "search", "contains", null),
+        ]);
+        await Task.Delay(50);
+        Assert.DoesNotContain(vm.PaletteEntries, entry => entry.Title == "STALE");
+        Assert.Contains(vm.PaletteEntries, entry => entry.Id == "task:" + taskId);
+        Assert.Equal(["slow", "fast"], search.Queries);
+    }
+
+    [Fact]
+    public async Task Palette_search_debounces_rapid_input_to_the_latest_query()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var task = new TaskerTaskSummary(
+            taskId, "Only last", statusId, Guid.NewGuid(), [],
+            new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero));
+        var source = new FakeWorkspaceSource { Snapshot = Snapshot(projectId, "TSK", tasks: [task]) };
+        var search = new FakeTaskSearchSource
+        {
+            Handler = _ => Task.FromResult<IReadOnlyList<TaskerTaskSearchHit>?>(
+                [new TaskerTaskSearchHit(task, 1.0, "search", "contains", null)]),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskSearchSource: search,
+            taskSearchDebounce: TimeSpan.FromMilliseconds(40));
+        await vm.RefreshNowAsync();
+
+        vm.OpenPaletteCommand.Execute(null);
+        vm.PaletteQuery = "debounced";
+        vm.PaletteQuery = "only-last";
+        Assert.Empty(search.Queries);
+        await WaitUntilAsync(() => search.Queries.LastOrDefault() == "only-last" && !vm.IsPaletteSearching);
+        Assert.Equal(["only-last"], search.Queries);
+        Assert.Contains(vm.PaletteEntries, entry => entry.Id == "task:" + taskId);
+        await vm.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Palette_falls_back_to_loaded_rows_when_task_search_is_unavailable()
     {
         var projectId = Guid.NewGuid();

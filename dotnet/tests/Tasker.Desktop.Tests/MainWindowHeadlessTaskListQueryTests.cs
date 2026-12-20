@@ -1,5 +1,7 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tasker.Desktop.Models;
@@ -127,10 +129,13 @@ public sealed partial class MainWindowHeadlessTests
 
             var queryBar = window.FindControl<Border>("TaskListQueryBar")!;
             var queryBox = window.FindControl<TextBox>("TaskListQueryTextBox")!;
-            var applyQuery = window.FindControl<Button>("ApplyTaskListQueryButton")!;
             var clearQuery = window.FindControl<Button>("ClearTaskListQueryButton")!;
             var errorText = window.FindControl<TextBlock>("TaskListQueryErrorText")!;
             var sortButton = window.FindControl<Button>("TaskListSortButton")!;
+            var filtersButton = window.FindControl<Button>("TaskListFiltersButton")!;
+            var filtersPopover = window.FindControl<Border>("TaskListFiltersPopover")!;
+            vm.ToggleTaskListFiltersPopoverCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
             var fieldFilterButton = window.FindControl<Button>("TaskListFieldFilterButton")!;
             var editor = window.FindControl<Border>("TaskListFieldFilterEditor")!;
             var valueBox = window.FindControl<TextBox>("TaskListFieldFilterValueBox")!;
@@ -138,10 +143,12 @@ public sealed partial class MainWindowHeadlessTests
             Assert.True(queryBar.IsVisible);
             Assert.True(queryBox.IsEnabled);
             Assert.Equal(string.Empty, queryBox.Text);
-            Assert.False(applyQuery.IsEnabled);
+            Assert.False(vm.CanApplyTaskListQuery);
             Assert.False(clearQuery.IsVisible);
             Assert.False(errorText.IsVisible);
             Assert.True(fieldFilterButton.IsEnabled);
+            Assert.True(filtersButton.IsVisible);
+            Assert.True(filtersPopover.IsVisible);
             Assert.False(editor.IsVisible);
             Assert.True(sortButton.IsEnabled);
             Assert.Equal("Field…", fieldFilterButton.Content);
@@ -150,9 +157,12 @@ public sealed partial class MainWindowHeadlessTests
             vm.TaskListQueryText = "BadQuery";
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("BadQuery", queryBox.Text);
-            Assert.True(applyQuery.IsEnabled);
+            Assert.True(vm.CanApplyTaskListQuery);
             Assert.True(clearQuery.IsVisible);
-            await vm.ApplyTaskListQueryCommand.ExecuteAsync(null);
+            queryBox.Focus();
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() => vm.HasTaskListQueryError);
             Dispatcher.UIThread.RunJobs();
 
             Assert.True(errorText.IsVisible);
@@ -163,7 +173,11 @@ public sealed partial class MainWindowHeadlessTests
 
             vm.TaskListQueryText = ".Status == \"Todo\"";
             Dispatcher.UIThread.RunJobs();
-            await vm.ApplyTaskListQueryCommand.ExecuteAsync(null);
+            queryBox.Focus();
+            Dispatcher.UIThread.RunJobs();
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await WaitUntilAsync(() => vm.TaskListRows.Count(row => row.IsTask) == 1 &&
+                                       vm.TaskListRows.Single(row => row.IsTask).Title == "Filtered task");
             Dispatcher.UIThread.RunJobs();
 
             Assert.False(errorText.IsVisible);

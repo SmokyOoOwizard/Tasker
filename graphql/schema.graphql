@@ -231,6 +231,7 @@ type Project {
   taskTypes(offset: Int, limit: Int, descriptionLength: Int): TaskTypeListItemPage!
   taskType(id: UUID!): TaskType
   fields(offset: Int, limit: Int): FieldDefinitionPage!
+  taskOwnFields: [OwnField!]!
   field(id: UUID!): FieldDefinition
   enums(offset: Int, limit: Int): FieldEnumPage!
   enum(id: UUID!): FieldEnum

@@ -2,9 +2,9 @@ formatVersion: 13
 id: 007b46e1-0fc9-45b9-9827-dd98607fa887
 title: 'Avalonia: точечный live-патч для остальных сущностей и новых задач'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
 createdAt: 2026-12-17T12:44:10.5892868+00:00
-updatedAt: 2026-12-17T12:44:10.5892868+00:00
+updatedAt: 2026-12-20T01:19:36.5738456+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 312

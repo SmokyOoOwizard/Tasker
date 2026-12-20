@@ -416,6 +416,7 @@ public static class L10nKeys
     public const string TaskListSort = "taskList.sort";
     public const string TaskListSortHint = "taskList.sort.hint";
     public const string TaskListSortSearch = "taskList.sort.search";
+    public const string TaskListSortEmpty = "taskList.sort.empty";
     public const string TaskListSortReset = "taskList.sort.reset";
     public const string TaskListSortToggle = "taskList.sort.toggle";
     public const string TaskListSortRemove = "taskList.sort.remove";
@@ -449,6 +450,7 @@ public static class L10nKeys
     public const string TaskListFilterFieldsActive = "taskList.filter.fieldsActive";
     public const string TaskListFilterFieldAdd = "taskList.filter.fieldAdd";
     public const string TaskListFilterFieldRemove = "taskList.filter.fieldRemove";
+    public const string TaskListFilterOwnFieldMark = "taskList.filter.ownFieldMark";
     public const string TaskListFilterFieldValuePlaceholder = "taskList.filter.fieldValuePlaceholder";
     public const string TaskListFilterFieldValueRequired = "taskList.filter.fieldValueRequired";
     public const string TaskListFilterFieldNoFields = "taskList.filter.fieldNoFields";
@@ -1772,6 +1774,7 @@ internal static class L10nData
         [L10nKeys.TaskListSort] = "Сортировка",
         [L10nKeys.TaskListSortHint] = "Сортировка: клик добавляет ↑, затем ↓, затем убирает",
         [L10nKeys.TaskListSortSearch] = "Начните вводить…",
+        [L10nKeys.TaskListSortEmpty] = "Поля не найдены",
         [L10nKeys.TaskListSortReset] = "Сбросить сортировку",
         [L10nKeys.TaskListSortToggle] = "Сменить направление",
         [L10nKeys.TaskListSortRemove] = "Убрать из сортировки",
@@ -1805,7 +1808,8 @@ internal static class L10nData
         [L10nKeys.TaskListFilterFieldsActive] = "Поля: {0}",
         [L10nKeys.TaskListFilterFieldAdd] = "Добавить условие",
         [L10nKeys.TaskListFilterFieldRemove] = "Убрать фильтр по полю",
-        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Значение (enum — по названию)",
+        [L10nKeys.TaskListFilterOwnFieldMark] = "своё",
+        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Значение поля",
         [L10nKeys.TaskListFilterFieldValueRequired] = "Введите значение для условия",
         [L10nKeys.TaskListFilterFieldNoFields] = "В проекте пока нет полей каталога",
         [L10nKeys.TaskListFilterFieldPresenceHint] = "Для :set, :unset, :attached и :detached значение не нужно",
@@ -3126,6 +3130,7 @@ internal static class L10nData
         [L10nKeys.TaskListSort] = "Sort",
         [L10nKeys.TaskListSortHint] = "Sorting: a click adds ↑, then ↓, then removes",
         [L10nKeys.TaskListSortSearch] = "Start typing…",
+        [L10nKeys.TaskListSortEmpty] = "No fields match",
         [L10nKeys.TaskListSortReset] = "Reset sorting",
         [L10nKeys.TaskListSortToggle] = "Change direction",
         [L10nKeys.TaskListSortRemove] = "Remove from sorting",
@@ -3159,7 +3164,8 @@ internal static class L10nData
         [L10nKeys.TaskListFilterFieldsActive] = "Fields: {0}",
         [L10nKeys.TaskListFilterFieldAdd] = "Add filter",
         [L10nKeys.TaskListFilterFieldRemove] = "Remove field filter",
-        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Value (enum by name)",
+        [L10nKeys.TaskListFilterOwnFieldMark] = "custom",
+        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Field value",
         [L10nKeys.TaskListFilterFieldValueRequired] = "Enter a value for the filter",
         [L10nKeys.TaskListFilterFieldNoFields] = "No catalog fields in the project yet",
         [L10nKeys.TaskListFilterFieldPresenceHint] = "No value is needed for :set, :unset, :attached, :detached",

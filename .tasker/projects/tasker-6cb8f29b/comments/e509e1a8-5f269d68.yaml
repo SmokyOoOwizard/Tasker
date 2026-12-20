@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 5f269d68-1a18-459e-8d79-a37f0fdf376d
+taskId: e509e1a8-63da-45b0-aa23-a3480994ed86
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T02:04:18.8186515+00:00
+body: 'PR #127 открыт в main: https://github.com/SmokyOoOwizard/Tasker/pull/127 (ветка `epic/tsk-261-avalonia-native-client`, mergeable=true).'

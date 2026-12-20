@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 76a3046c-5664-47e5-abb6-3e39ee29fab8
+taskId: f637a995-4a04-4bb2-87b5-f17f09b734a3
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T02:04:19.1547992+00:00
+body: 'PR #127 открыт в main: https://github.com/SmokyOoOwizard/Tasker/pull/127 (ветка `epic/tsk-261-avalonia-native-client`, mergeable=true). Включает финальные исправления TSK-316: mac-вёрстка, бесконечный виртуальный скролл без пейджера, без type-бейджей, выровненная строка.'

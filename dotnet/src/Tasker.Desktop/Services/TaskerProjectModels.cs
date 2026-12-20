@@ -78,6 +78,11 @@ public sealed record TaskerProjectDetails(
     TaskerProjectStats Stats,
     IReadOnlyList<TaskerBoardSummary> Boards);
 
+/// <summary>Project list and the selected project's details, without the task list.</summary>
+public sealed record TaskerProjectMetadata(
+    IReadOnlyList<TaskerProjectSummary> Projects,
+    TaskerProjectDetails Details);
+
 public sealed record TaskerStatusSummary(Guid Id, string Name, string Color, string Icon);
 
 public sealed record TaskerStatusSetSummary(Guid Id, string Name, IReadOnlyList<Guid> StatusIds);
@@ -118,14 +123,29 @@ public sealed record TaskerTaskListPage(
     int Offset,
     int Limit);
 
-public sealed record TaskerTaskListQuery(
-    string? Search = null,
-    IReadOnlyList<Guid>? StatusIds = null,
-    IReadOnlyList<Guid>? TypeIds = null,
-    IReadOnlyList<Guid>? SeriesIds = null,
-    IReadOnlyList<string>? FieldFilters = null,
-    string? Sort = null,
-    string? Query = null);
+    public sealed record TaskerTaskListQuery(
+        string? Search = null,
+        IReadOnlyList<Guid>? StatusIds = null,
+        IReadOnlyList<Guid>? TypeIds = null,
+        IReadOnlyList<Guid>? SeriesIds = null,
+        IReadOnlyList<string>? FieldFilters = null,
+        string? Sort = null,
+        string? Query = null);
+
+    /// <summary>One row of <c>project.taskTree</c>: a task with its visible depth in the hierarchy.</summary>
+    public sealed record TaskerTaskTreeItem(
+        TaskerTaskSummary Task,
+        int Depth,
+        bool Repeated,
+        int TreeChildCount,
+        IReadOnlyList<Guid> ParentIds);
+
+    public sealed record TaskerTaskTreePage(
+        IReadOnlyList<TaskerTaskTreeItem> Items,
+        int TotalCount,
+        int TopLevelCount,
+        int Offset,
+        int Limit);
 
 public sealed record TaskerTaskQueryParam(string Name, string Value);
 
@@ -290,12 +310,17 @@ public sealed record TaskerTaskVocabulary(
     IReadOnlyList<TaskerTaskTypeSummary> TaskTypes,
     IReadOnlyList<TaskerFieldDefinition> Fields,
     IReadOnlyList<TaskerFieldEnum> Enums,
-    IReadOnlyList<TaskerLinkTypeSummary>? LinkTypes = null)
+    IReadOnlyList<TaskerLinkTypeSummary>? LinkTypes = null,
+    IReadOnlyList<TaskerOwnField>? OwnFields = null)
 {
     public static TaskerTaskVocabulary Empty { get; } = new([], [], [], []);
 
     public IReadOnlyList<TaskerLinkTypeSummary> AllLinkTypes => LinkTypes ?? [];
+
+    public IReadOnlyList<TaskerOwnField> AllOwnFields => OwnFields ?? [];
 }
+
+public sealed record TaskerOwnField(string Name, string Type, bool Required, bool Multiple, Guid? EnumId);
 
 public sealed record TaskerSettingsProject(Guid Id, string Name, DateTimeOffset CreatedAt, string Version);
 

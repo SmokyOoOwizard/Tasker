@@ -1,0 +1,15 @@
+formatVersion: 13
+id: 422f63f1-78b6-4c79-995d-a2ffafd6ea4d
+taskId: e509e1a8-63da-45b0-aa23-a3480994ed86
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T01:19:32.7959815+00:00
+body: |-
+  TSK-311 готова к проверке. Commit `06d56855`; merge `442739e1`; финальный эпик после TSK-312+311 — **687/687 Desktop-тестов**, **18/18 TaskQueryApiTests** (DB+Files), 1349 ключей, build/publish/smoke OK.
+
+  Реализовано: Core `TaskFilter.SearchContains` + `TaskService.ListFilter`; GraphQL `project.tasks(search:)` теперь регистронезависимо (Unicode Fold) ищет по title, description, ссылке `PREFIX-N` (или `#id` для задачи без серии), имени типа/поля и значениям полей (enum — по подписи), среди кандидатов, уже отобранных status/type/series/field/query; после search — обычная сортировка/пагинация/totalCount. Работает для DB и Files. `taskQueryAnalysis` вызывается по debounce при вводе/перемещении курсора; suggestions всех типов показываются dropdown `TaskListQuerySuggestionList` (label/detail, ↑↓, Enter/Tab/Esc, клик), вставка по `start/end/insert/caret`, generation+cancellation отбрасывают устаревшие ответы, ошибки с позициями. Enum-значение field-фильтра — ComboBox из значений проекта, bool — true/false, остальные — текст (date `yyyy-MM-dd`). +5 Desktop-тестов (4 VM + 1 headless), +1 серверный тест на оба режима. README.
+
+  Живой прогон на изолированном новом daemon: поиск `EnsureCreated` (есть только в description TSK-1 и TSK-159, не в title) → «Найдено 2», «Загружено 2 из 2», обе строки; ввод `.Sta` → dropdown `.Status`, ошибка `[0–4]`, Tab подставил `.Status `, затем подсказки `==`/`!=`. Скриншоты: `live-tsk311-description-search.png`, `live-tsk311-autocomplete.png`.
+
+  Ограничения: `project.tasks(search:)` фильтрует кандидатов в памяти (O(кандидаты), не индекс); палитра `project.taskSearch` не расширена; field-фильтр предлагает только поля каталога; date — текстом; позиции ошибок без подчёркивания. Follow-up TSK-314. Задача — Review.
