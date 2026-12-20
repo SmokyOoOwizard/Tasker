@@ -42,15 +42,24 @@ public class DbStorageModule(DbConfigs configs) : Module
 
     protected override void Load(ContainerBuilder builder)
     {
-        var options = new DbContextOptionsBuilder();
         switch (ModeOf(configs))
         {
             case DbMode.Postgres:
-                options.UseNpgsql(configs.PostgresConnectionString);
+                var postgres = new DbContextOptionsBuilder<PostgresAppDbContext>()
+                    .UseNpgsql(configs.PostgresConnectionString)
+                    .Options;
+                builder.RegisterInstance(postgres);
+                builder.RegisterType<PostgresAppDbContext>().AsSelf().As<AppDbContext>().InstancePerLifetimeScope();
                 break;
 
             case DbMode.SqliteFile:
-                options.UseSqlite(new SqliteConnectionStringBuilder { DataSource = configs.SqliteFile }.ToString());
+                var file = new DbContextOptionsBuilder<SqliteAppDbContext>()
+                    .UseSqlite(new SqliteConnectionStringBuilder { DataSource = configs.SqliteFile }.ToString())
+                    // lower() в SQLite знает только ASCII, а заголовки задач сравниваются без учёта регистра по Unicode (порядок задач, task list --sort title).
+                    .AddInterceptors(new SqliteUnicodeLower())
+                    .Options;
+                builder.RegisterInstance(file);
+                builder.RegisterType<SqliteAppDbContext>().AsSelf().As<AppDbContext>().InstancePerLifetimeScope();
                 break;
 
             default:
@@ -67,17 +76,15 @@ public class DbStorageModule(DbConfigs configs) : Module
                 keepAlive.Open();
                 builder.RegisterInstance(keepAlive).As<IDisposable>();
 
-                options.UseSqlite(connectionString);
+                var memory = new DbContextOptionsBuilder<SqliteAppDbContext>()
+                    .UseSqlite(connectionString)
+                    .AddInterceptors(new SqliteUnicodeLower())
+                    .Options;
+                builder.RegisterInstance(memory);
+                builder.RegisterType<SqliteAppDbContext>().AsSelf().As<AppDbContext>().InstancePerLifetimeScope();
                 break;
         }
 
-        // lower() в SQLite знает только ASCII, а заголовки задач сравниваются без учёта регистра по Unicode (порядок задач, task list --sort title).
-        if (ModeOf(configs) != DbMode.Postgres)
-            options.AddInterceptors(new SqliteUnicodeLower());
-
-        builder.RegisterInstance(options.Options).As<DbContextOptions>();
-
-        builder.RegisterType<AppDbContext>().InstancePerLifetimeScope();
         builder.RegisterType<DbInitializer>().As<IHostedService>().As<IStorageLifecycle>().SingleInstance();
 
         builder.RegisterType<ProjectStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
