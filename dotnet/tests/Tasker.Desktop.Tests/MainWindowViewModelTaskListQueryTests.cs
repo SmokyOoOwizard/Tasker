@@ -847,4 +847,265 @@ public sealed partial class MainWindowViewModelTests
             await vm.DisposeAsync();
         }
     }
+    private static TaskerTaskDetails QueryDetails(
+        Guid projectId,
+        TaskerTaskSummary task,
+        string? title = null,
+        Guid? statusId = null) =>
+        new(
+            task.Id,
+            projectId,
+            title ?? task.Title,
+            "Description",
+            task.TypeId,
+            statusId ?? task.StatusId,
+            task.SeriesNumbers,
+            task.CreatedAt ?? task.UpdatedAt,
+            task.UpdatedAt,
+            "v1",
+            [],
+            []);
+
+    [Fact]
+    public async Task Server_query_live_status_change_under_title_sort_patches_the_loaded_row_locally()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var doneId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var alphaId = Guid.NewGuid();
+        var betaId = Guid.NewGuid();
+        var statuses = new[]
+        {
+            new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""),
+            new TaskerStatusSummary(doneId, "Done", "#36B37E", "done"),
+        };
+        var snapshot = ServerQuerySnapshot(projectId, statuses, ServerTask(Guid.NewGuid(), "Baseline", todoId, typeId));
+        var (workspace, querySource, vm) = CreateServerQueryVm(snapshot);
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        workspace.LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken);
+        var alpha = ServerTask(alphaId, "Alpha", todoId, typeId);
+        var beta = ServerTask(betaId, "Beta", todoId, typeId);
+        querySource.OnFirstPage = (_, _, _, _, _) => Task.FromResult<TaskerTaskListData?>(new TaskerTaskListData(
+            statuses, snapshot.TaskList!.StatusSets, [], [alpha, beta], 2));
+        querySource.OnGetTask = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(
+            id == alphaId ? QueryDetails(projectId, alpha, statusId: doneId) : null);
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => workspace.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            vm.SetTaskListSortCommand.Execute(
+                vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
+            await WaitUntilAsync(() => querySource.FirstPageRequests.Count == 1 && vm.TaskListLoadedCount == 2);
+            var snapshotRefreshes = workspace.Calls.Count;
+            Assert.Equal(["Alpha", "Beta"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, alphaId, null)));
+            await WaitUntilAsync(() => vm.TaskListRows.Any(row => row.TaskId == alphaId && row.StatusId == doneId));
+
+            // Title sort key and membership are unchanged: one GetTaskAsync patched the loaded
+            // row in place — the server query was not re-run and no pages were requested.
+            Assert.Equal(1, querySource.FirstPageRequests.Count);
+            Assert.Empty(querySource.PageRequests);
+            Assert.Equal([alphaId], querySource.TaskDetailIds);
+            Assert.Equal(snapshotRefreshes, workspace.Calls.Count);
+            Assert.Equal(2, vm.TaskListLoadedCount);
+            Assert.Equal(2, vm.TaskListTotalCount);
+            Assert.Equal(["Alpha", "Beta"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+            Assert.Equal("#36B37E", vm.TaskListRows.Single(row => row.TaskId == alphaId).StatusColorHex);
+            Assert.Equal("Sort: Title ↑", vm.TaskListSortLabel);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_query_live_title_change_under_status_filter_patches_in_place()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var alphaId = Guid.NewGuid();
+        var betaId = Guid.NewGuid();
+        var statuses = new[] { new TaskerStatusSummary(todoId, "Todo", "#2684FF", "") };
+        var snapshot = ServerQuerySnapshot(projectId, statuses, ServerTask(Guid.NewGuid(), "Baseline", todoId, typeId));
+        var (workspace, querySource, vm) = CreateServerQueryVm(snapshot);
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        workspace.LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken);
+        var alpha = ServerTask(alphaId, "Alpha old", todoId, typeId);
+        var beta = ServerTask(betaId, "Beta", todoId, typeId);
+        querySource.OnFirstPage = (_, _, _, _, _) => Task.FromResult<TaskerTaskListData?>(new TaskerTaskListData(
+            statuses, snapshot.TaskList!.StatusSets, [], [alpha, beta], 2));
+        querySource.OnGetTask = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(
+            id == alphaId ? QueryDetails(projectId, alpha, title: "Alpha renamed") : null);
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => workspace.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            vm.SetTaskListStatusFilterCommand.Execute(
+                vm.TaskListStatusFilterOptions.Single(option => option.Id == todoId));
+            await WaitUntilAsync(() =>
+                querySource.FirstPageRequests.Count == 1 &&
+                querySource.FirstPageRequests[^1].Query.StatusIds is [var only] &&
+                only == todoId &&
+                vm.TaskListLoadedCount == 2);
+            var snapshotRefreshes = workspace.Calls.Count;
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, alphaId, null)));
+            await WaitUntilAsync(() => vm.TaskListRows.Any(row => row.Title == "Alpha renamed"));
+
+            // The status filter membership is unchanged and the default sort key (createdAt)
+            // is untouched: one GetTaskAsync patched the row, the query was not re-run.
+            Assert.Equal(1, querySource.FirstPageRequests.Count);
+            Assert.Empty(querySource.PageRequests);
+            Assert.Equal([alphaId], querySource.TaskDetailIds);
+            Assert.Equal(snapshotRefreshes, workspace.Calls.Count);
+            Assert.Equal(2, vm.TaskListLoadedCount);
+            Assert.Equal(2, vm.TaskListTotalCount);
+            Assert.Equal(["Alpha renamed", "Beta"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+            Assert.Equal(2, vm.TaskListRows.Count(row => row.IsTask));
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_query_live_status_change_that_leaves_the_filter_reruns_only_the_query()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var doneId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var alphaId = Guid.NewGuid();
+        var betaId = Guid.NewGuid();
+        var statuses = new[]
+        {
+            new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""),
+            new TaskerStatusSummary(doneId, "Done", "#36B37E", "done"),
+        };
+        var snapshot = ServerQuerySnapshot(projectId, statuses, ServerTask(Guid.NewGuid(), "Baseline", todoId, typeId));
+        var (workspace, querySource, vm) = CreateServerQueryVm(snapshot);
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        workspace.LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken);
+        var alpha = ServerTask(alphaId, "Alpha", todoId, typeId);
+        var beta = ServerTask(betaId, "Beta", todoId, typeId);
+        var queryRuns = 0;
+        querySource.OnFirstPage = (_, _, _, _, _) =>
+        {
+            queryRuns++;
+            return Task.FromResult<TaskerTaskListData?>(new TaskerTaskListData(
+                statuses,
+                snapshot.TaskList!.StatusSets,
+                [],
+                queryRuns == 1 ? [alpha, beta] : [beta],
+                queryRuns == 1 ? 2 : 1));
+        };
+        querySource.OnGetTask = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(
+            id == alphaId ? QueryDetails(projectId, alpha, statusId: doneId) : null);
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => workspace.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            vm.SetTaskListStatusFilterCommand.Execute(
+                vm.TaskListStatusFilterOptions.Single(option => option.Id == todoId));
+            await WaitUntilAsync(() => querySource.FirstPageRequests.Count == 1 && vm.TaskListLoadedCount == 2);
+            var snapshotRefreshes = workspace.Calls.Count;
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, alphaId, null)));
+            await WaitUntilAsync(() => vm.TaskListLoadedCount == 1 && querySource.FirstPageRequests.Count == 2);
+
+            // The status change flips the filtered membership: only the active server query is
+            // re-run (one request), the snapshot is not refreshed and no pages are re-read.
+            Assert.Equal(2, querySource.FirstPageRequests.Count);
+            Assert.Empty(querySource.PageRequests);
+            Assert.Equal([alphaId], querySource.TaskDetailIds);
+            Assert.Equal(snapshotRefreshes, workspace.Calls.Count);
+            Assert.Equal(1, vm.TaskListLoadedCount);
+            Assert.Equal(1, vm.TaskListTotalCount);
+            Assert.Equal(["Beta"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_query_live_title_change_under_title_sort_reruns_only_the_query()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var alphaId = Guid.NewGuid();
+        var betaId = Guid.NewGuid();
+        var statuses = new[] { new TaskerStatusSummary(todoId, "Todo", "#2684FF", "") };
+        var snapshot = ServerQuerySnapshot(projectId, statuses, ServerTask(Guid.NewGuid(), "Baseline", todoId, typeId));
+        var (workspace, querySource, vm) = CreateServerQueryVm(snapshot);
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        workspace.LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken);
+        var alpha = ServerTask(alphaId, "Alpha old", todoId, typeId);
+        var beta = ServerTask(betaId, "Beta", todoId, typeId);
+        var alphaRenamed = ServerTask(alphaId, "Zeta renamed", todoId, typeId);
+        var queryRuns = 0;
+        querySource.OnFirstPage = (_, _, _, _, _) =>
+        {
+            queryRuns++;
+            return Task.FromResult<TaskerTaskListData?>(new TaskerTaskListData(
+                statuses,
+                snapshot.TaskList!.StatusSets,
+                [],
+                queryRuns == 1 ? [alpha, beta] : [beta, alphaRenamed],
+                2));
+        };
+        querySource.OnGetTask = (_, _, id, _) => Task.FromResult<TaskerTaskDetails?>(
+            id == alphaId ? QueryDetails(projectId, alpha, title: "Zeta renamed") : null);
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => workspace.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            vm.SetTaskListSortCommand.Execute(
+                vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
+            await WaitUntilAsync(() => querySource.FirstPageRequests.Count == 1 && vm.TaskListLoadedCount == 2);
+            var snapshotRefreshes = workspace.Calls.Count;
+            Assert.Equal(["Alpha old", "Beta"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, alphaId, null)));
+            await WaitUntilAsync(() =>
+                querySource.FirstPageRequests.Count == 2 &&
+                vm.TaskListRows.Any(row => row.Title == "Zeta renamed"));
+
+            // The title edit changes the active title sort key: re-run the active query only.
+            Assert.Equal(2, querySource.FirstPageRequests.Count);
+            Assert.Empty(querySource.PageRequests);
+            Assert.Equal(snapshotRefreshes, workspace.Calls.Count);
+            Assert.Equal(2, vm.TaskListLoadedCount);
+            Assert.Equal(["Beta", "Zeta renamed"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
 }

@@ -78,6 +78,11 @@ public sealed record TaskerProjectDetails(
     TaskerProjectStats Stats,
     IReadOnlyList<TaskerBoardSummary> Boards);
 
+/// <summary>Project list and the selected project's details, without the task list.</summary>
+public sealed record TaskerProjectMetadata(
+    IReadOnlyList<TaskerProjectSummary> Projects,
+    TaskerProjectDetails Details);
+
 public sealed record TaskerStatusSummary(Guid Id, string Name, string Color, string Icon);
 
 public sealed record TaskerStatusSetSummary(Guid Id, string Name, IReadOnlyList<Guid> StatusIds);

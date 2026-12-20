@@ -61,6 +61,18 @@ public interface ITaskerWorkspaceSource
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Pointwise project metadata for live `project`/`board` events: the project list and the
+/// selected project's details (name, version, stats, board choices) without the task list.
+/// </summary>
+public interface ITaskerProjectMetadataSource
+{
+    Task<TaskerProjectMetadata?> GetProjectMetadataAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+}
+
 public interface ITaskerTaskDetailSource
 {
     Task<TaskerTaskDetails?> GetTaskAsync(
@@ -492,6 +504,7 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerTaskListPager,
     ITaskerTaskListQuerySource,
     ITaskerTaskTreeSource,
+    ITaskerProjectMetadataSource,
     IAsyncDisposable
 {
     private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
@@ -686,6 +699,22 @@ public sealed class TaskerWorkspaceConnection :
                 null,
                 exception.Message);
         }
+    }
+
+    public async Task<TaskerProjectMetadata?> GetProjectMetadataAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        var projects = await client.GetProjectsAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
+        var details = await client.GetProjectAsync(workspaceKey, projectId, cancellationToken).ConfigureAwait(false);
+        return details is null ? null : new TaskerProjectMetadata(projects, details);
     }
 
     public async ValueTask DisposeAsync()

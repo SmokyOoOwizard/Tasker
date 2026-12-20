@@ -21,6 +21,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private readonly ITaskerLiveSource? _liveSource;
     private readonly ITaskerTaskListPager? _taskListPager;
     private readonly ITaskerTaskTreeSource? _taskTreeSource;
+    private readonly ITaskerProjectMetadataSource? _projectMetadataSource;
     private readonly IExternalLinkOpener _externalLinkOpener;
     private readonly TimeSpan _taskSearchDebounce;
     private readonly TimeSpan _liveRefreshDebounce;
@@ -316,6 +317,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _liveStreamFailed;
     private bool _liveVocabularyInvalidated;
     private bool _liveFullRefreshRequired;
+    private bool _liveTaskListStale;
+    private int _livePatchRetryAttempts;
+    private const int LivePatchMaxRetryAttempts = 2;
     private readonly Dictionary<Guid, TaskerTaskSummary> _taskListEntities = [];
     private readonly List<TaskerWorkspaceChange> _pendingLiveChanges = [];
     private bool _isLoadingMoreTasks;
@@ -982,6 +986,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskTreeSource = workspaceSource as ITaskerTaskTreeSource ??
             taskDetailSource as ITaskerTaskTreeSource ??
             _taskListQuerySource as ITaskerTaskTreeSource;
+        _projectMetadataSource = workspaceSource as ITaskerProjectMetadataSource ??
+            taskDetailSource as ITaskerProjectMetadataSource;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
@@ -1522,6 +1528,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public bool HasTaskListLoadMoreError => _taskListLoadMoreError.Length > 0;
 
     public bool IsLiveConnected => _isLiveConnected;
+
+    /// <summary>The last pointwise live patch failed and its changes are queued for a retry.</summary>
+    public bool HasStaleTaskList => _liveTaskListStale;
 
     /// <summary>
     /// SSE is not connected while the daemon is reachable: polling is the active fallback
@@ -3531,18 +3540,34 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         bool RefreshBoard,
         bool RefreshAdministration);
 
+    /// <summary>A live patch request failed; the caller keeps the loaded rows and retries the batch.</summary>
+    private sealed class LivePatchTransientException(string layer, Exception? inner = null)
+        : Exception("Live patch request failed: " + layer, inner);
+
+    private void SetLiveTaskListStale(bool value)
+    {
+        if (_liveTaskListStale == value)
+        {
+            return;
+        }
+
+        _liveTaskListStale = value;
+        OnPropertyChanged(nameof(HasStaleTaskList));
+    }
+
     private static readonly string[] TaskListTaskVocabularyEntities = ["field", "enum", "tasktype", "linktype"];
     private static readonly string[] TaskListMetadataEntities = ["status", "statusset", "series"];
 
     /// <summary>
     /// Applies a batch of live changes without reloading the snapshot or every loaded list page:
-    /// `task` events are patched pointwise (one GetTaskAsync per task); `comment` events do not
-    /// change list rows and only make the open card re-read its comments; vocabulary events
-    /// re-read the task-type/field/enum/link-type vocabulary (one request) and, for statuses,
-    /// status sets and series, only the list metadata (one limit-1 query); `board` events for the
-    /// currently visible board only refresh that board incrementally. Anything else (project,
-    /// unknown, user, ids that do not fit, errors) returns null → the caller does the existing
-    /// snapshot refresh with preserved loaded pages.
+    /// `task` events are patched pointwise (one GetTaskAsync per task; in server-query mode only
+    /// when membership and sort order stay the same); `comment` events do not change list rows;
+    /// vocabulary events re-read only the affected vocabulary/metadata; `project` and `board`
+    /// events refresh the project list/details (which include the board choices) without the
+    /// task list, and the visible board is refreshed incrementally; `user` events only touch the
+    /// administration screens. Anything that cannot be applied pointwise (unknown, changed
+    /// membership/order in a server query, missing sources) returns null → the caller does the
+    /// existing snapshot refresh. Request errors throw <see cref="LivePatchTransientException"/>.
     /// </summary>
     private async Task<LivePatchOutcome?> TryApplyTargetedLiveChangesAsync(
         IReadOnlyList<TaskerWorkspaceChange> changes,
@@ -3554,9 +3579,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 State: TaskerDaemonState.Running,
                 WorkspaceKey: { } workspaceKey,
                 SelectedProject: { } project,
-            } snapshot ||
-            snapshot.TaskList is not { } taskList ||
-            _taskListProjectId != project.Id ||
+            })
+        {
+            return null;
+        }
+
+        if (_taskListProjectId != project.Id ||
             !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
         {
             return null;
@@ -3564,20 +3592,30 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         var projectId = project.Id;
         var taskChanges = new List<TaskerWorkspaceChange>();
+        var taskWithoutIdChanges = new List<TaskerWorkspaceChange>();
         var vocabulary = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var boardChanges = new List<TaskerWorkspaceChange>();
         var hasComment = false;
-        var hasBoard = false;
+        var hasProject = false;
+        var hasUser = false;
         foreach (var change in changes)
         {
             var entity = change.Entity.ToLowerInvariant();
             if (entity == "task")
             {
-                if (change.Id is not Guid || change.ProjectId != projectId)
+                if (change.ProjectId is Guid changedProjectId && changedProjectId != projectId)
                 {
                     return null;
                 }
 
-                taskChanges.Add(change);
+                if (change.Id is Guid)
+                {
+                    taskChanges.Add(change);
+                }
+                else
+                {
+                    taskWithoutIdChanges.Add(change);
+                }
             }
             else if (entity == "comment")
             {
@@ -3592,18 +3630,30 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
             else if (entity == "board")
             {
-                if (change.ProjectId != projectId ||
-                    SelectedSection != AppSection.Boards ||
-                    _boardPhase != BoardPhase.Ready ||
-                    _boardData is not { } board ||
-                    (change.Id is Guid boardId && boardId != board.Id))
+                if (change.ProjectId != projectId)
                 {
                     return null;
                 }
 
-                hasBoard = true;
+                boardChanges.Add(change);
             }
-            else if (entity != "project" && IsLiveVocabularyChange(entity) && change.ProjectId == projectId)
+            else if (entity == "project")
+            {
+                // The project file holds the name/version only; the projects list and the
+                // selected project's details can be re-read without the task list.
+                if (change.ProjectId is not Guid)
+                {
+                    return null;
+                }
+
+                hasProject = true;
+            }
+            else if (entity == "user")
+            {
+                // Users do not change tasks, boards, the list vocabulary or the project file.
+                hasUser = true;
+            }
+            else if (IsLiveVocabularyChange(entity) && change.ProjectId == projectId)
             {
                 vocabulary.Add(entity);
             }
@@ -3613,21 +3663,31 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
         }
 
-        var hasTasks = taskChanges.Count > 0;
+        var hasTasks = taskChanges.Count > 0 || taskWithoutIdChanges.Count > 0;
         var hasVocabulary = vocabulary.Count > 0 || vocabularyWasInvalidated;
-        if (!hasTasks && !hasComment && !hasBoard && !hasVocabulary)
+        var hasBoard = boardChanges.Count > 0;
+        if (!hasTasks && !hasComment && !hasBoard && !hasVocabulary && !hasProject && !hasUser)
         {
             return null;
         }
 
-        Dictionary<Guid, TaskerTaskDetails?>? patchedDetails = null;
-        if (hasTasks)
+        // Project/board metadata changes come first: they replace the snapshot's project list
+        // and selected-project details (including the board choices), keeping the loaded list.
+        if (hasProject || hasBoard)
         {
+            if (!await RefreshProjectMetadataForLiveChangeAsync(workspaceKey, projectId, cancellationToken))
+            {
+                return null;
+            }
+        }
+
+        Dictionary<Guid, TaskerTaskDetails?>? patchedDetails = null;
+        if (taskWithoutIdChanges.Count > 0)
+        {
+            // tasks/ folder-level change: the task id is unknown, so refresh only the loaded
+            // window (chunks of up to 200 tasks) instead of the snapshot and every 100-row page.
             if (_taskListQuerySource is not null && HasActiveServerTaskListCriteria)
             {
-                // Active search / filters / sort / TaskQuery run on the server: the client must
-                // not decide query membership locally. Re-run only that query for the already
-                // loaded count (pages of 200) instead of the snapshot refresh + page reloads.
                 if (!_taskListQueryValid || !_taskListServerResultApplied)
                 {
                     return null;
@@ -3635,7 +3695,33 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
                 if (!await RunServerTaskListQueryAsync(preserveLoadedPages: true, cancellationToken))
                 {
+                    throw new LivePatchTransientException("query");
+                }
+            }
+            else if (!await ReloadTaskListWindowFromServerAsync(workspaceKey, projectId, cancellationToken))
+            {
+                return null;
+            }
+        }
+        else if (taskChanges.Count > 0)
+        {
+            if (_taskListQuerySource is not null && HasActiveServerTaskListCriteria)
+            {
+                if (!_taskListQueryValid || !_taskListServerResultApplied)
+                {
                     return null;
+                }
+
+                patchedDetails = await TryPatchServerQueryTaskListLocalAsync(
+                    taskChanges, workspaceKey, projectId, cancellationToken);
+                if (patchedDetails is null)
+                {
+                    // The change can alter the server-side membership or sort order: re-run
+                    // only the active server query for the already loaded count.
+                    if (!await RunServerTaskListQueryAsync(preserveLoadedPages: true, cancellationToken))
+                    {
+                        throw new LivePatchTransientException("query");
+                    }
                 }
             }
             else
@@ -3649,13 +3735,24 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         if (hasVocabulary &&
-            !await RefreshTaskListVocabularyForLiveChangesAsync(vocabulary, workspaceKey, projectId, snapshot, cancellationToken))
+            !await RefreshTaskListVocabularyForLiveChangesAsync(vocabulary, workspaceKey, projectId, cancellationToken))
         {
             return null;
         }
 
-        var listTouched = hasTasks || hasBoard || hasVocabulary;
-        return new LivePatchOutcome(patchedDetails, listTouched, listTouched);
+        // The visible board is refreshed incrementally when it is ready; a board event for
+        // another board (or while the board is not loaded yet) only needs the project metadata
+        // (board choices) above — a not-ready visible board is loaded as a whole as before.
+        var boardEventTargetsVisibleBoard = hasBoard &&
+            SelectedSection == AppSection.Boards &&
+            (_boardPhase != BoardPhase.Ready ||
+             _boardData is not { } visibleBoard ||
+             boardChanges.All(change => change.Id is not Guid boardId || boardId == visibleBoard.Id));
+        var boardRefresh = hasTasks || hasVocabulary || boardEventTargetsVisibleBoard;
+        return new LivePatchOutcome(
+            patchedDetails,
+            boardRefresh,
+            boardRefresh || hasProject || hasUser || hasBoard);
     }
 
     /// <summary>
@@ -3668,12 +3765,19 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IReadOnlySet<string> entities,
         string workspaceKey,
         Guid projectId,
-        TaskerWorkspaceSnapshot snapshot,
         CancellationToken cancellationToken)
     {
-        if (snapshot.TaskList is not { } taskList ||
-            _snapshot is null ||
-            !ReferenceEquals(_snapshot, snapshot))
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal) ||
+            snapshot.TaskList is not { } taskList)
         {
             return false;
         }
@@ -3701,13 +3805,17 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception exception)
             {
-                return false;
+                throw new LivePatchTransientException("vocabulary", exception);
             }
 
-            if (vocabulary is null ||
-                !ReferenceEquals(_snapshot, snapshot) ||
+            if (vocabulary is null)
+            {
+                throw new LivePatchTransientException("vocabulary");
+            }
+
+            if (!ReferenceEquals(_snapshot, snapshot) ||
                 _taskListProjectId != projectId ||
                 !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
             {
@@ -3740,13 +3848,17 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception exception)
             {
-                return false;
+                throw new LivePatchTransientException("vocabulary", exception);
             }
 
-            if (metadata is null ||
-                !ReferenceEquals(_snapshot, snapshot) ||
+            if (metadata is null)
+            {
+                throw new LivePatchTransientException("vocabulary");
+            }
+
+            if (!ReferenceEquals(_snapshot, snapshot) ||
                 _taskListProjectId != projectId ||
                 !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
             {
@@ -3781,6 +3893,389 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         OnPropertyChanged(nameof(IsTaskListVisible));
         return true;
     }
+
+    /// <summary>
+    /// Pointwise `project`/`board` metadata refresh: the project list and the selected project's
+    /// details (name, version, stats, board choices) are re-read in two requests; the task list,
+    /// its pages and the list vocabulary stay untouched. Returns false when a snapshot refresh is
+    /// still required (no metadata source, project disappeared, board selection changed).
+    /// </summary>
+    private async Task<bool> RefreshProjectMetadataForLiveChangeAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        if (_projectMetadataSource is not { } metadataSource)
+        {
+            return false;
+        }
+
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        TaskerProjectMetadata? metadata;
+        try
+        {
+            metadata = await metadataSource.GetProjectMetadataAsync(workspaceKey, projectId, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new LivePatchTransientException("project", exception);
+        }
+
+        if (metadata is null || metadata.Details.Id != projectId)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot) ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _snapshot = snapshot with
+        {
+            Projects = metadata.Projects,
+            SelectedProject = metadata.Details,
+        };
+        var boardSelectionChanged = RebuildBoardChoices();
+        OnPropertyChanged(nameof(Projects));
+        OnPropertyChanged(nameof(Boards));
+        OnPropertyChanged(nameof(HasBoards));
+        OnPropertyChanged(nameof(HasProjects));
+        OnPropertyChanged(nameof(ProjectName));
+        OnPropertyChanged(nameof(LogoLetter));
+        OnPropertyChanged(nameof(TaskCountText));
+        OnPropertyChanged(nameof(TaskCardSeriesPrefixes));
+        NotifyBoardChanged();
+        NotifyCreateTaskChanged();
+        NotifyAdministrationChanged();
+        return !boardSelectionChanged;
+    }
+
+    /// <summary>
+    /// A tasks/ folder-level live change has no task id. Instead of re-reading the snapshot and
+    /// every 100-row page, reload only the currently loaded window through the list query in
+    /// chunks of up to 200 tasks (the server returns TotalCount and metadata with it) and apply
+    /// it in place: controls, local search/sort/grouping and the loaded count survive.
+    /// </summary>
+    private async Task<bool> ReloadTaskListWindowFromServerAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        if (_taskListQuerySource is not { } querySource ||
+            _snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            snapshot.TaskList is not { } taskList ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var target = Math.Max(1, taskList.Tasks.Count);
+        var query = new TaskerTaskListQuery();
+        TaskerTaskListData? data;
+        try
+        {
+            data = await querySource.QueryTaskListAsync(
+                workspaceKey, projectId, query, Math.Min(200, target), cancellationToken);
+            while (data is not null && data.Tasks.Count < target && data.HasMoreTasks)
+            {
+                var remaining = target - data.Tasks.Count;
+                var page = await querySource.QueryTaskListPageAsync(
+                    workspaceKey,
+                    projectId,
+                    query,
+                    data.Tasks.Count,
+                    Math.Clamp(remaining, 1, 200),
+                    cancellationToken);
+                if (page is null || page.Tasks.Count == 0)
+                {
+                    break;
+                }
+
+                var known = data.Tasks.Select(task => task.Id).ToHashSet();
+                data = data with
+                {
+                    Tasks = data.Tasks.Concat(page.Tasks.Where(task => known.Add(task.Id))).ToArray(),
+                    TotalCount = Math.Max(data.TotalTasks, page.TotalCount),
+                };
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new LivePatchTransientException("task-window", exception);
+        }
+
+        if (data is null)
+        {
+            throw new LivePatchTransientException("task-window");
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot) ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _snapshot = snapshot with
+        {
+            TaskList = data,
+            SelectedProject = snapshotProject with
+            {
+                Stats = snapshotProject.Stats with { Tasks = data.TotalTasks },
+            },
+        };
+        if (ReferenceEquals(_taskListUnfilteredData, taskList))
+        {
+            _taskListUnfilteredData = data;
+        }
+        else if (_taskListUnfilteredData is { } unfiltered)
+        {
+            _taskListUnfilteredData = MergeTaskListMetadata(unfiltered, data);
+        }
+
+        if (_serverTaskListData is { } serverData)
+        {
+            _serverTaskListData = MergeTaskListMetadata(serverData, data);
+        }
+
+        SyncTaskListEntities(data.Tasks);
+        RebuildTaskListControlOptions();
+        RebuildTaskListRows(force: true);
+        NotifyTaskListChanged();
+        OnPropertyChanged(nameof(IsTaskListVisible));
+        OnPropertyChanged(nameof(TaskCountText));
+        _taskListPager?.SyncLoadedTaskList(workspaceKey, projectId, data);
+        return true;
+    }
+
+    /// <summary>
+    /// Local patch of a server-query result when the change cannot alter the query membership
+    /// or the sort position of the changed tasks. Supported exactly: status/type/series filters
+    /// and the title/created/updated/status/type/series/server-default sort keys. Search, field
+    /// filters, TaskQuery text, new/deleted tasks and any change that flips membership or the
+    /// sort key return null → the caller re-runs only the active server query.
+    /// </summary>
+    private async Task<Dictionary<Guid, TaskerTaskDetails?>?> TryPatchServerQueryTaskListLocalAsync(
+        IReadOnlyList<TaskerWorkspaceChange> changes,
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            snapshot.TaskList is not { } taskList ||
+            _taskDetailSource is not { } detailSource ||
+            _appliedServerTaskListQuery is not { } query ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        // Search, field filters and TaskQuery text need the server evaluator: re-run the query.
+        if (query.Search is { Length: > 0 } ||
+            query.FieldFilters is { Count: > 0 } ||
+            query.Query is { Length: > 0 } ||
+            _taskListQueryHasSort)
+        {
+            return null;
+        }
+
+        var sortKey = NormalizeServerSortKey(query.Sort);
+        if (sortKey is null)
+        {
+            // Unknown sort syntax: let the server decide.
+            return null;
+        }
+
+        var changedIds = new HashSet<Guid>();
+        foreach (var change in changes)
+        {
+            if (!string.Equals(change.Entity, "task", StringComparison.OrdinalIgnoreCase) ||
+                change.Id is not Guid changedId ||
+                (change.ProjectId is Guid changedProjectId && changedProjectId != projectId))
+            {
+                return null;
+            }
+
+            changedIds.Add(changedId);
+        }
+
+        var loadedIds = taskList.Tasks.Select(task => task.Id).ToHashSet();
+        var detailsById = new Dictionary<Guid, TaskerTaskDetails?>();
+        foreach (var id in changedIds)
+        {
+            // Only loaded rows can be patched in place; new or not-loaded tasks may enter the
+            // query result at any position → re-run the query.
+            if (!loadedIds.Contains(id))
+            {
+                return null;
+            }
+
+            TaskerTaskDetails? details;
+            try
+            {
+                details = await detailSource.GetTaskAsync(workspaceKey, projectId, id, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                throw new LivePatchTransientException("task", exception);
+            }
+
+            // A deleted task leaves a hole in a server-query page: the server must refill it.
+            if (details is null || details.ProjectId != projectId)
+            {
+                return null;
+            }
+
+            detailsById[id] = details;
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot))
+        {
+            return null;
+        }
+
+        var entities = new Dictionary<Guid, TaskerTaskSummary>();
+        foreach (var (id, details) in detailsById)
+        {
+            var old = taskList.Tasks.First(task => task.Id == id);
+            var updated = ToTaskListSummary(details);
+            if (!ServerQueryMembershipUnchanged(query, old, updated) ||
+                !ServerQuerySortKeyUnchanged(sortKey, old, updated))
+            {
+                return null;
+            }
+
+            entities[id] = updated;
+        }
+
+        foreach (var (id, entity) in entities)
+        {
+            _taskListEntities[id] = entity;
+        }
+
+        var updatedTasks = taskList.Tasks
+            .Select(task => _taskListEntities.TryGetValue(task.Id, out var entity) ? entity : task)
+            .ToArray();
+        var updatedList = taskList with { Tasks = updatedTasks };
+        _snapshot = snapshot with { TaskList = updatedList };
+        _serverTaskListData = updatedList;
+        RebuildTaskListControlOptions();
+        RebuildTaskListRows(force: true);
+        NotifyTaskListChanged();
+        OnPropertyChanged(nameof(IsTaskListVisible));
+        return detailsById;
+    }
+
+    private static string? NormalizeServerSortKey(string? sort)
+    {
+        if (string.IsNullOrWhiteSpace(sort))
+        {
+            return string.Empty;
+        }
+
+        var descending = sort[0] == '-';
+        var key = (descending ? sort[1..] : sort).Trim().ToLowerInvariant();
+        return key is "title" or "created" or "updated" or "status" or "type" or "series"
+            ? (descending ? "-" : string.Empty) + key
+            : null;
+    }
+
+    private static bool ServerQueryMembershipUnchanged(
+        TaskerTaskListQuery query,
+        TaskerTaskSummary before,
+        TaskerTaskSummary after)
+    {
+        if (query.StatusIds is { Count: > 0 } statusIds &&
+            statusIds.Contains(before.StatusId) != statusIds.Contains(after.StatusId))
+        {
+            return false;
+        }
+
+        if (query.TypeIds is { Count: > 0 } typeIds &&
+            typeIds.Contains(before.TypeId) != typeIds.Contains(after.TypeId))
+        {
+            return false;
+        }
+
+        if (query.SeriesIds is { Count: > 0 } seriesIds)
+        {
+            var beforeIn = before.SeriesNumbers.Any(number => seriesIds.Contains(number.SeriesId));
+            var afterIn = after.SeriesNumbers.Any(number => seriesIds.Contains(number.SeriesId));
+            if (beforeIn != afterIn)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ServerQuerySortKeyUnchanged(
+        string sortKey,
+        TaskerTaskSummary before,
+        TaskerTaskSummary after)
+    {
+        return sortKey switch
+        {
+            "" or "created" or "-created" => TaskListCreatedAt(before) == TaskListCreatedAt(after),
+            "updated" or "-updated" => before.UpdatedAt == after.UpdatedAt,
+            "title" or "-title" => string.Equals(before.Title, after.Title, StringComparison.Ordinal),
+            "status" or "-status" => before.StatusId == after.StatusId && before.TypeId == after.TypeId,
+            "type" or "-type" => before.TypeId == after.TypeId,
+            "series" or "-series" => SeriesNumberOf(before) == SeriesNumberOf(after),
+            _ => false,
+        };
+    }
+
+    private static string SeriesNumberOf(TaskerTaskSummary task) =>
+        string.Join("\u001f", task.SeriesNumbers
+            .OrderBy(number => number.SeriesId)
+            .ThenBy(number => number.Number)
+            .Select(number => number.SeriesId.ToString("N") + ":" + number.Number.ToString(CultureInfo.InvariantCulture)));
 
     private static TaskerTaskListData MergeTaskListMetadata(TaskerTaskListData target, TaskerTaskListData metadata) =>
         target with
@@ -3842,7 +4337,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             if (!string.Equals(change.Entity, "task", StringComparison.OrdinalIgnoreCase) ||
                 change.Id is not Guid changedId ||
-                change.ProjectId != projectId)
+                (change.ProjectId is Guid changedProjectId && changedProjectId != projectId))
             {
                 return null;
             }
@@ -3868,9 +4363,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception exception)
             {
-                return null;
+                throw new LivePatchTransientException("task", exception);
             }
 
             if (details is not null && details.ProjectId != projectId)
@@ -3969,12 +4464,17 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 {
                     throw;
                 }
-                catch (Exception)
+                catch (Exception exception)
                 {
-                    return null;
+                    throw new LivePatchTransientException("task-count", exception);
                 }
 
-                if (probe is null || !ReferenceEquals(_snapshot, snapshot))
+                if (probe is null)
+                {
+                    throw new LivePatchTransientException("task-count");
+                }
+
+                if (!ReferenceEquals(_snapshot, snapshot))
                 {
                     return null;
                 }
@@ -8205,6 +8705,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _liveWorkspaceKey = null;
         _liveStreamFailed = false;
         _liveFullRefreshRequired = false;
+        _liveTaskListStale = false;
+        _livePatchRetryAttempts = 0;
         _pendingLiveChanges.Clear();
         if (cts is not null)
         {
@@ -8259,7 +8761,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                         {
                             NotifyLiveChange(change);
                             _pendingLiveChanges.Add(change);
-                            if (IsLiveVocabularyChange(change.Entity))
+                            _livePatchRetryAttempts = 0;
+                            if (IsLiveVocabularyChange(change.Entity) &&
+                                !string.Equals(change.Entity, "project", StringComparison.OrdinalIgnoreCase))
                             {
                                 _liveVocabularyInvalidated = true;
                                 _boardVocabulary = null;
@@ -8271,9 +8775,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                             {
                                 _boardDirtyTaskIds.Add(changedTaskId);
                             }
-                            else if (!string.Equals(change.Entity, "comment", StringComparison.OrdinalIgnoreCase))
+                            else if (!string.Equals(change.Entity, "comment", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(change.Entity, "project", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(change.Entity, "user", StringComparison.OrdinalIgnoreCase))
                             {
-                                // Comments do not change board cards; everything else may.
+                                // Comments, project metadata and users do not change board cards.
                                 _boardPendingScanAll = true;
                             }
 
@@ -8373,52 +8879,83 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 var cardTaskId = IsTaskCardOpen ? _selectedTaskId : null;
                 var pendingChanges = _pendingLiveChanges.ToArray();
                 _pendingLiveChanges.Clear();
-                var patch = !fullRefreshRequired && pendingChanges.Length > 0
-                    ? await TryApplyTargetedLiveChangesAsync(pendingChanges, vocabularyWasInvalidated, cts.Token)
-                    : null;
-                var patchedDetails = patch?.TaskDetails;
-                if (patch is not null)
+                LivePatchOutcome? patch = null;
+                var transientFailure = false;
+                if (!fullRefreshRequired && pendingChanges.Length > 0)
                 {
-                    if (patch.RefreshBoard)
+                    try
                     {
-                        await RefreshBoardAfterLiveTaskPatchAsync(cts.Token);
+                        patch = await TryApplyTargetedLiveChangesAsync(pendingChanges, vocabularyWasInvalidated, cts.Token);
                     }
-
-                    if (patch.RefreshAdministration)
+                    catch (LivePatchTransientException)
                     {
-                        await RefreshAdministrationIfNeededAsync(cts.Token);
+                        transientFailure = true;
+                    }
+                }
+
+                if (transientFailure)
+                {
+                    // Do not wipe the loaded rows with a full snapshot refresh on a failed
+                    // pointwise request: keep them, mark the list stale and queue the same
+                    // batch for a bounded retry (the next live event also retries it).
+                    SetLiveTaskListStale(true);
+                    _livePatchRetryAttempts++;
+                    _pendingLiveChanges.InsertRange(0, pendingChanges);
+                    if (_livePatchRetryAttempts <= LivePatchMaxRetryAttempts)
+                    {
+                        _liveRefreshPending = true;
                     }
                 }
                 else
                 {
-                    if (vocabularyWasInvalidated)
+                    if (patch is not null)
                     {
-                        CancelListVocabularyRequest();
-                        _listVocabulary = null;
-                        _listVocabularyKey = null;
+                        SetLiveTaskListStale(false);
+                        _livePatchRetryAttempts = 0;
+                        if (patch.RefreshBoard)
+                        {
+                            await RefreshBoardAfterLiveTaskPatchAsync(cts.Token);
+                        }
+
+                        if (patch.RefreshAdministration)
+                        {
+                            await RefreshAdministrationIfNeededAsync(cts.Token);
+                        }
+                    }
+                    else
+                    {
+                        SetLiveTaskListStale(false);
+                        _livePatchRetryAttempts = 0;
+                        if (vocabularyWasInvalidated)
+                        {
+                            CancelListVocabularyRequest();
+                            _listVocabulary = null;
+                            _listVocabularyKey = null;
+                        }
+
+                        await RefreshNowAsync(
+                            refreshBoard: SelectedSection == AppSection.Boards,
+                            boardIncremental: true);
                     }
 
-                    await RefreshNowAsync(
-                        refreshBoard: SelectedSection == AppSection.Boards,
-                        boardIncremental: true);
-                }
-
-                if (cardTaskId is Guid taskId &&
-                    _selectedTaskId == taskId &&
-                    IsTaskCardOpen)
-                {
-                    if (HasLocalTaskCardDraft())
+                    var patchedDetails = patch?.TaskDetails;
+                    if (cardTaskId is Guid taskId &&
+                        _selectedTaskId == taskId &&
+                        IsTaskCardOpen)
                     {
-                        TaskerTaskDetails? prefetched = null;
-                        var hasPrefetched = patchedDetails is not null &&
-                                            patchedDetails.TryGetValue(taskId, out prefetched);
-                        await FetchExternalTaskCardUpdateAsync(taskId, hasPrefetched, prefetched);
-                    }
-                    else if (CanLiveReloadTaskCard())
-                    {
-                        ResetTaskCardExternalChangeState(cancelProbe: true);
-                        NotifyTaskCardExternalChangeChanged();
-                        await LoadTaskCardAsync(taskId);
+                        if (HasLocalTaskCardDraft())
+                        {
+                            TaskerTaskDetails? prefetched = null;
+                            var hasPrefetched = patchedDetails is not null &&
+                                                patchedDetails.TryGetValue(taskId, out prefetched);
+                            await FetchExternalTaskCardUpdateAsync(taskId, hasPrefetched, prefetched);
+                        }
+                        else if (CanLiveReloadTaskCard())
+                        {
+                            ResetTaskCardExternalChangeState(cancelProbe: true);
+                            NotifyTaskCardExternalChangeChanged();
+                            await LoadTaskCardAsync(taskId);
+                        }
                     }
                 }
             }
@@ -8504,6 +9041,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         _snapshot = snapshot;
         SyncTaskListEntities(snapshot.TaskList?.Tasks ?? []);
+        if (snapshot.State == TaskerDaemonState.Running && _liveTaskListStale)
+        {
+            // A successful full snapshot refresh makes the list fresh again.
+            SetLiveTaskListStale(false);
+            _livePatchRetryAttempts = 0;
+        }
+
         UpdateLiveSubscription(snapshot);
         if (IsTaskCardOpen &&
             (_taskCardProjectId != snapshot.SelectedProject?.Id ||
@@ -11143,6 +11687,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _listVocabularyKey = null;
         _liveVocabularyInvalidated = false;
         _liveFullRefreshRequired = false;
+        _liveTaskListStale = false;
+        _livePatchRetryAttempts = 0;
         _taskListMatchedTaskCount = 0;
 
         var state = _taskListStates.TryGetValue(TaskListStateKey(projectId), out var saved)
