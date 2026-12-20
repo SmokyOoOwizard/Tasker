@@ -408,4 +408,54 @@ public sealed class TaskSearchTests(ITestOutputHelper output)
             Assert.True(timings.Order().ElementAt(2) < 300, $"{query}: {string.Join(", ", timings)} ms");
         }
     }
+
+    [Theory]
+    [InlineData("files")]
+    [InlineData("sqlite")]
+    public async Task Broad_task_search_prefilter_returns_only_matching_candidates(string backend)
+    {
+        await using var bench = new Bench(backend, null);
+        await bench.Start();
+        var series = await bench.AddSeries("TSK");
+        for (var i = 0; i < 80; i++)
+        {
+            await bench.AddTask($"Noise {i}", "unrelated body");
+        }
+
+        await bench.AddTask("Needle title", "");
+        await bench.AddTask("Plain title", "needle in description");
+        var fieldId = Guid.NewGuid();
+        await bench.Tasks.Add(new TaskItem
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = bench.ProjectId,
+            Title = "Field title",
+            Description = "",
+            TypeId = bench.TypeId,
+            StatusId = bench.StatusId,
+            Fields = [new TaskField(fieldId, ["needle value"])],
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Version = "",
+        });
+        await bench.AddTask("Reference title", "", new TaskSeriesNumber(series, 42));
+
+        var candidates = await bench.Tasks.GetAll(
+            bench.ProjectId,
+            new TaskFilter
+            {
+                SearchPrefilter = new TaskSearchPrefilter(TaskSortNames.Fold("needle")),
+            });
+        Assert.Equal(
+            ["Field title", "Needle title", "Plain title"],
+            candidates.Select(candidate => candidate.Title).OrderBy(title => title).ToArray());
+
+        var reference = await bench.Tasks.GetAll(
+            bench.ProjectId,
+            new TaskFilter
+            {
+                SearchPrefilter = new TaskSearchPrefilter(TaskSortNames.Fold("tsk-42")),
+            });
+        Assert.Equal("Reference title", Assert.Single(reference).Title);
+    }
 }

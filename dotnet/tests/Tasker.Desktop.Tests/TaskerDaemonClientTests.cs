@@ -1186,6 +1186,7 @@ public sealed class TaskerDaemonClientTests
             Assert.Contains("taskTypes(offset: $typesOffset, limit: $limit, descriptionLength: 0)", query);
             Assert.Contains("fields { fieldId required }", query);
             Assert.Contains("linkTypes(offset: $linkTypesOffset, limit: $limit)", query);
+            Assert.Contains("taskOwnFields { name type required multiple enumId }", query);
             var variables = document.RootElement.GetProperty("variables");
             Assert.Equal(projectId, variables.GetProperty("projectId").GetGuid());
             Assert.Equal(0, variables.GetProperty("typesOffset").GetInt32());
@@ -1199,6 +1200,10 @@ public sealed class TaskerDaemonClientTests
                   "taskTypes":{"totalCount":1,"data":[{"id":"22222222-2222-2222-2222-222222222222","name":"Bug","statusSetId":"33333333-3333-3333-3333-333333333333","fields":[{"fieldId":"55555555-5555-5555-5555-555555555555","required":true}]}]},
                   "fields":{"totalCount":1,"data":[{"id":"55555555-5555-5555-5555-555555555555","name":"Priority","type":"enum","multiple":false,"enumId":"44444444-4444-4444-4444-444444444444"}]},
                   "enums":{"totalCount":1,"data":[{"id":"44444444-4444-4444-4444-444444444444","name":"Priority","values":[{"id":"66666666-6666-6666-6666-666666666666","name":"High"},{"id":"77777777-7777-7777-7777-777777777777","name":"Low"}]}]},
+                  "taskOwnFields":[
+                    {"name":"Stage","type":"string","required":false,"multiple":false,"enumId":null},
+                    {"name":"Ship","type":"date","required":true,"multiple":false,"enumId":"44444444-4444-4444-4444-444444444444"}
+                  ],
                   "linkTypes":{"totalCount":2,"data":[
                     {"id":"88888888-8888-8888-8888-888888888888","name":"Blocks","outwardName":"blocks","inwardName":"is blocked by","allowCycles":true,"hierarchical":false,"isSymmetric":false},
                     {"id":"99999999-9999-9999-9999-999999999999","name":"Parent/Child","outwardName":"includes","inwardName":"is part of","allowCycles":false,"hierarchical":true,"isSymmetric":false}
@@ -1229,6 +1234,12 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal("Priority", enumeration.Name);
         Assert.Equal([highId, lowId], enumeration.Values.Select(value => value.Id));
         Assert.Equal(["High", "Low"], enumeration.Values.Select(value => value.Name));
+        Assert.Equal(
+            [
+                new TaskerOwnField("Stage", "string", false, false, null),
+                new TaskerOwnField("Ship", "date", true, false, enumId),
+            ],
+            vocabulary.AllOwnFields);
         Assert.NotNull(vocabulary.LinkTypes);
         Assert.Equal(2, vocabulary.LinkTypes!.Count);
         var blocks = vocabulary.LinkTypes[0];
@@ -2957,10 +2968,11 @@ public sealed class TaskerDaemonClientTests
     }
 
     [Fact]
-    public async Task Task_search_query_maps_hits_and_snippet()
+    public async Task Palette_task_search_uses_broad_tasks_search_and_maps_hits_and_snippet()
     {
         var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");
         var taskId = Guid.Parse("aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb");
+        var secondId = Guid.Parse("bbbbbbbb-1111-2222-3333-cccccccccccc");
         var statusId = Guid.Parse("cccccccc-1111-2222-3333-dddddddddddd");
         var typeId = Guid.Parse("eeeeeeee-1111-2222-3333-ffffffffffff");
         var seriesId = Guid.Parse("11111111-2222-3333-4444-555555555555");
@@ -2968,21 +2980,23 @@ public sealed class TaskerDaemonClientTests
         {
             Assert.Equal("POST", method);
             Assert.NotNull(body);
-            Assert.Contains("taskSearch(query:", body);
+            Assert.Contains("query TaskPaletteSearch", body);
+            Assert.Contains("tasks(search: $search, limit: $limit, descriptionLength: -1)", body);
+            Assert.DoesNotContain("taskSearch", body);
             var variables = Variables(body);
-            Assert.Equal("alpha", variables.GetProperty("query").GetString());
+            Assert.Equal("alpha", variables.GetProperty("search").GetString());
             Assert.Equal(30, variables.GetProperty("limit").GetInt32());
             const string template = """
-                {"data":{"project":{"taskSearch":[{
-                  "score":0.93,"field":"TITLE","match":"PREFIX",
-                  "snippet":{"text":"Alpha bug fix"},
-                  "task":{"id":"__TASK__","title":"Alpha bug","statusId":"__STATUS__","typeId":"__TYPE__",
-                    "seriesNumbers":[{"seriesId":"__SERIES__","number":7}],
-                    "updatedAt":"2026-12-17T04:00:00+00:00"}
-                }]}}}
+                {"data":{"project":{"tasks":{"totalCount":2,"offset":0,"limit":30,"data":[
+                  {"id":"__TASK__","title":"Field match title","description":"Description needle Alpha bug fix tail","statusId":"__STATUS__","typeId":"__TYPE__",
+                    "seriesNumbers":[{"seriesId":"__SERIES__","number":7}],"updatedAt":"2026-12-17T04:00:00+00:00"},
+                  {"id":"__SECOND__","title":"Alpha title","description":null,"statusId":"__STATUS__","typeId":"__TYPE__",
+                    "seriesNumbers":[],"updatedAt":"2026-12-17T04:00:00+00:00"}
+                ]}}}}
                 """;
             return JsonResponse(template
                 .Replace("__TASK__", taskId.ToString())
+                .Replace("__SECOND__", secondId.ToString())
                 .Replace("__STATUS__", statusId.ToString())
                 .Replace("__TYPE__", typeId.ToString())
                 .Replace("__SERIES__", seriesId.ToString()));
@@ -2991,14 +3005,20 @@ public sealed class TaskerDaemonClientTests
 
         var hits = await client.SearchTasksAsync("TaskerNew", projectId, "alpha", 30);
 
-        var hit = Assert.Single(hits!);
+        Assert.Equal(2, hits!.Count);
+        var hit = hits[0];
         Assert.Equal(taskId, hit.Task.Id);
-        Assert.Equal("Alpha bug", hit.Task.Title);
+        Assert.Equal("Field match title", hit.Task.Title);
+        Assert.Equal("Description needle Alpha bug fix tail", hit.Task.Description);
         Assert.Equal(7, Assert.Single(hit.Task.SeriesNumbers).Number);
-        Assert.Equal(0.93, hit.Score);
-        Assert.Equal("TITLE", hit.Field);
-        Assert.Equal("PREFIX", hit.Match);
-        Assert.Equal("Alpha bug fix", hit.SnippetText);
+        Assert.Equal(1.0, hit.Score);
+        Assert.Equal("search", hit.Field);
+        Assert.Equal("contains", hit.Match);
+        Assert.Contains("Alpha bug fix", hit.SnippetText);
+        Assert.Equal(secondId, hits[1].Task.Id);
+        Assert.Equal("Alpha title", hits[1].Task.Title);
+        Assert.Equal(0.99, hits[1].Score);
+        Assert.Null(hits[1].SnippetText);
         Assert.Equal("/w/TaskerNew/api/graphql", Assert.Single(handler.Requests).Path);
         Assert.Equal(projectId, Variables(handler.Requests[0].Body).GetProperty("projectId").GetGuid());
     }

@@ -62,6 +62,9 @@ internal class TaskStorage(TaskerDirectory directory, WorkspaceIndex index) : IT
     public Task<OwnFieldKind[]> GetOwnFieldKinds(Guid projectId, string nameKey, CancellationToken ct = default) =>
         index.OwnFieldKinds(projectId, nameKey, ct);
 
+    public Task<OwnField[]> GetOwnFields(Guid projectId, CancellationToken ct = default) =>
+        index.OwnFields(projectId, ct);
+
     /// <summary>Новая задача — сразу под именем по заголовку.</summary>
     public Task<string> Add(TaskItem task, CancellationToken ct = default) => files.Add(task, ct);
 
@@ -135,6 +138,7 @@ internal class TaskStorage(TaskerDirectory directory, WorkspaceIndex index) : IT
         StatusIds = filter?.StatusIds,
         SeriesIds = filter?.SeriesIds,
         TitleContains = filter?.TitleContains,
+        SearchPrefilter = filter?.SearchPrefilter,
         LinkTypeIds = filter?.LinkTypeIds,
         FieldIds = filter?.FieldIds,
         EnumIds = filter?.EnumIds,

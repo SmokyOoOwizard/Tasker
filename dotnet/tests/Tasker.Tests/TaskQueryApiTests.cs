@@ -282,6 +282,24 @@ public sealed class TaskQueryApiTests : IAsyncLifetime
         Assert.Equal(["Теги А"], await Titles(s, ".Field.Теги == \"a\""));
         Assert.Equal(["Теги А", "Теги АБ"], await Titles(s, ".Field.Теги.Contains(\"a\")"));
 
+        var (_, ownBody) = await GraphReads.Query(
+            _http,
+            s.Base,
+            "query OwnFields($project: UUID!) { project(id: $project) { taskOwnFields { name type required multiple enumId } } }",
+            new { project = s.Project },
+            s.Token);
+        Assert.True(ownBody!["errors"] == null, ownBody["errors"]?.ToJsonString());
+        var ownFields = ownBody["data"]!["project"]!["taskOwnFields"]!.AsArray();
+        Assert.Contains(ownFields, field =>
+            field!["name"]!.GetValue<string>() == "Этап" &&
+            field["type"]!.GetValue<string>() == "string" &&
+            !field["multiple"]!.GetValue<bool>() &&
+            !field["required"]!.GetValue<bool>());
+        Assert.Contains(ownFields, field =>
+            field!["name"]!.GetValue<string>() == "Теги" &&
+            field["type"]!.GetValue<string>() == "string" &&
+            field["multiple"]!.GetValue<bool>());
+
         var single = await Analyze(s, ".Field.Этап.Contains(\"Код\")");
         Assert.Equal("query.unknownFunction", single["errors"]![0]!["code"]!.GetValue<string>());
         var functions = await Analyze(s, ".Field.Теги.");
@@ -361,6 +379,18 @@ public sealed class TaskQueryApiTests : IAsyncLifetime
             typeId = bug,
             fields = new { values = new[] { new { fieldId = estimate, values = new[] { "424242" } } } },
         });
+        await Post(s.Base, $"/projects/{s.Project}/tasks", s.Token, new
+        {
+            title = "Своё поле",
+            typeId = story,
+            fields = new
+            {
+                newOwnFields = new[]
+                {
+                    new { name = "Stage", type = "string", multiple = false, values = new[] { "ready" } },
+                },
+            },
+        });
         var (_, statusBody) = await GraphReads.Query(
             _http,
             s.Base,
@@ -395,6 +425,9 @@ public sealed class TaskQueryApiTests : IAsyncLifetime
         Assert.Equal(["Заметка"], Titles(await Search("tsk-3")));
         Assert.Equal(["Кнопка"], Titles(await Search("WEB-1")));
         Assert.Equal(["Логин падает", "Кнопка", "Экспорт логина", "Числовое значение"], Titles(await Search("bug")));
+        Assert.Equal(["Логин падает", "Экспорт логина"], Titles(await Search("Level")));
+        Assert.Equal(["Своё поле"], Titles(await Search("Stage")));
+        Assert.Equal(["Своё поле"], Titles(await Search("ready")));
         Assert.Equal(["Числовое значение"], Titles(await Search("424242")));
         Assert.Equal(["Логин падает"], Titles(await Search("high")));
         Assert.Equal(["Задача с описанием"], Titles(await Search("needle", statusIds: [todo])));

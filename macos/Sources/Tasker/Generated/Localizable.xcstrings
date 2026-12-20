@@ -18097,6 +18097,23 @@
         }
       }
     },
+    "taskList.filter.ownFieldMark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "custom"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "своё"
+          }
+        }
+      }
+    },
     "taskList.filter.status" : {
       "extractionState" : "manual",
       "localizations" : {

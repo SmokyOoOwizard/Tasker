@@ -935,6 +935,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                   totalCount
                   data { id name outwardName inwardName allowCycles hierarchical isSymmetric }
                 }
+                taskOwnFields { name type required multiple enumId }
               }
             }
             """;
@@ -943,6 +944,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var fields = new List<TaskerFieldDefinition>();
         var enums = new List<TaskerFieldEnum>();
         var linkTypes = new List<TaskerLinkTypeSummary>();
+        var ownFields = new List<TaskerOwnField>();
         var typesOffset = 0;
         var fieldsOffset = 0;
         var enumsOffset = 0;
@@ -989,6 +991,16 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
                 linkTypesOffset += linkTypePage.Data.Length;
             }
 
+            if (project.TaskOwnFields is { } own)
+            {
+                ownFields.AddRange(own.Select(field => new TaskerOwnField(
+                    field.Name,
+                    field.Type,
+                    field.Required,
+                    field.Multiple,
+                    field.EnumId)));
+            }
+
             typesOffset += project.TaskTypes.Data.Length;
             fieldsOffset += project.Fields.Data.Length;
             enumsOffset += project.Enums.Data.Length;
@@ -1003,7 +1015,12 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             }
         }
 
-        return new TaskerTaskVocabulary(taskTypes, fields, enums, linkTypes);
+        return new TaskerTaskVocabulary(
+            taskTypes,
+            fields,
+            enums,
+            linkTypes,
+            ownFields.Distinct().ToArray());
     }
 
     public async Task<TaskerProjectSettings?> GetProjectSettingsAsync(
@@ -1905,16 +1922,13 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         CancellationToken cancellationToken = default)
     {
         const string document = """
-            query TaskPaletteSearch($projectId: UUID!, $query: String!, $limit: Int) {
+            query TaskPaletteSearch($projectId: UUID!, $search: String!, $limit: Int) {
               project(id: $projectId) {
-                taskSearch(query: $query, limit: $limit) {
-                  score
-                  field
-                  match
-                  snippet { text }
-                  task {
+                tasks(search: $search, limit: $limit, descriptionLength: -1) {
+                  data {
                     id
                     title
+                    description
                     statusId
                     typeId
                     seriesNumbers { seriesId number }
@@ -1924,26 +1938,43 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
               }
             }
             """;
-        var data = await PostGraphQlAsync<TaskSearchEnvelope>(
+        var data = await PostGraphQlAsync<TasksEnvelope>(
             workspaceKey,
             document,
-            new { projectId, query, limit },
+            new { projectId, search = query, limit },
             cancellationToken).ConfigureAwait(false);
-        var hits = data.Project?.TaskSearch;
-        if (hits is null)
+        var tasks = data.Project?.Tasks;
+        if (tasks is null)
         {
             return null;
         }
 
-        return hits
-            .Where(hit => hit.Task is not null)
-            .Select(hit => new TaskerTaskSearchHit(
-                MapTaskSummary(hit.Task!),
-                hit.Score,
-                hit.Field ?? string.Empty,
-                hit.Match ?? string.Empty,
-                hit.Snippet?.Text))
+        return tasks.Data
+            .Select((task, index) => new TaskerTaskSearchHit(
+                MapTaskSummary(task),
+                Math.Max(0.01, 1.0 - index * 0.01),
+                "search",
+                "contains",
+                PaletteSearchSnippet(task.Description, query)))
             .ToArray();
+    }
+
+    private static string? PaletteSearchSnippet(string? description, string query)
+    {
+        if (string.IsNullOrEmpty(description) || string.IsNullOrWhiteSpace(query))
+        {
+            return null;
+        }
+
+        var match = description.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase);
+        if (match < 0)
+        {
+            return null;
+        }
+
+        var start = Math.Max(0, match - 40);
+        var length = Math.Min(160, description.Length - start);
+        return description.Substring(start, length).ReplaceLineEndings(" ");
     }
 
     public async Task<IReadOnlyList<TaskerTaskComment>?> GetTaskCommentsAsync(
@@ -3299,7 +3330,15 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         TaskTypePagePayload TaskTypes,
         FieldDefinitionPagePayload Fields,
         FieldEnumPagePayload Enums,
-        LinkTypePagePayload? LinkTypes = null);
+        LinkTypePagePayload? LinkTypes = null,
+        TaskOwnFieldPayload[]? TaskOwnFields = null);
+
+    private sealed record TaskOwnFieldPayload(
+        string Name,
+        string Type,
+        bool Required,
+        bool Multiple,
+        Guid? EnumId);
 
     private sealed record TaskTypePagePayload(int TotalCount, TaskTypeItemPayload[] Data);
 

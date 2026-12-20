@@ -310,12 +310,17 @@ public sealed record TaskerTaskVocabulary(
     IReadOnlyList<TaskerTaskTypeSummary> TaskTypes,
     IReadOnlyList<TaskerFieldDefinition> Fields,
     IReadOnlyList<TaskerFieldEnum> Enums,
-    IReadOnlyList<TaskerLinkTypeSummary>? LinkTypes = null)
+    IReadOnlyList<TaskerLinkTypeSummary>? LinkTypes = null,
+    IReadOnlyList<TaskerOwnField>? OwnFields = null)
 {
     public static TaskerTaskVocabulary Empty { get; } = new([], [], [], []);
 
     public IReadOnlyList<TaskerLinkTypeSummary> AllLinkTypes => LinkTypes ?? [];
+
+    public IReadOnlyList<TaskerOwnField> AllOwnFields => OwnFields ?? [];
 }
+
+public sealed record TaskerOwnField(string Name, string Type, bool Required, bool Multiple, Guid? EnumId);
 
 public sealed record TaskerSettingsProject(Guid Id, string Name, DateTimeOffset CreatedAt, string Version);
 

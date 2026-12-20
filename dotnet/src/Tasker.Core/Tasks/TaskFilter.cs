@@ -3,6 +3,16 @@ using Tasker.Core.Fields;
 
 namespace Tasker.Core.Tasks;
 
+/// <summary>
+/// Дешёвый индексный prefilter широкого поиска: хранилище возвращает только задачи-кандидаты,
+/// а точное совпадение (регистр/Unicode, ссылки, подписи enum) довершает TaskFilter.MatchesSearch.
+/// </summary>
+public sealed record TaskSearchPrefilter(
+    string Folded,
+    Guid[]? TypeIds = null,
+    Guid[]? FieldIds = null,
+    string[]? EnumValueIds = null);
+
 /// <summary>Что проверяет условие по полю каталога (<see cref="FieldCondition"/>).</summary>
 public enum FieldOperator
 {
@@ -158,6 +168,9 @@ public class TaskFilter
     /// </summary>
     public string? SearchContains { get; init; }
 
+    /// <summary>Prefilter для хранилища; не участвует в точном совпадении и сбрасывается после отбора id.</summary>
+    public TaskSearchPrefilter? SearchPrefilter { get; init; }
+
     /// <summary>
     /// Только задачи с этими id (пересечение с остальными условиями): догрузить показанные задачи иерархии (<see cref="TaskService.ListTree"/>)
     /// теми же условиями, что и список. Не отбирает «по смыслу» — клиенты это условие не задают.
@@ -198,6 +211,23 @@ public class TaskFilter
         StatusIds = StatusIds,
         SeriesIds = SeriesIds,
         TitleContains = TitleContains,
+        LinkTypeIds = LinkTypeIds,
+        FieldIds = FieldIds,
+        EnumIds = EnumIds,
+        FieldValues = FieldValues,
+        Sort = Sort,
+        Predicate = Predicate,
+    };
+
+    public TaskFilter WithSearchPrefilter(TaskSearchPrefilter prefilter) => new()
+    {
+        Ids = Ids,
+        TypeIds = TypeIds,
+        StatusIds = StatusIds,
+        SeriesIds = SeriesIds,
+        TitleContains = TitleContains,
+        SearchContains = SearchContains,
+        SearchPrefilter = prefilter,
         LinkTypeIds = LinkTypeIds,
         FieldIds = FieldIds,
         EnumIds = EnumIds,
