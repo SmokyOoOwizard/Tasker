@@ -942,7 +942,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         ILocalProfileStore? localProfile = null,
         PlatformServices? platform = null,
         IWorkspaceRegistrar? workspaceRegistrar = null,
-        ITaskerTaskSearchSource? taskSearchSource = null)
+        ITaskerTaskSearchSource? taskSearchSource = null,
+        TimeSpan? taskQueryDebounce = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -971,6 +972,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _preferredProjectId = settings.ProjectId;
         _pollInterval = pollInterval ?? TimeSpan.FromSeconds(2);
         _taskSearchDebounce = taskSearchDebounce ?? TimeSpan.FromMilliseconds(250);
+        _taskListQueryDebounce = taskQueryDebounce ?? TimeSpan.FromMilliseconds(250);
         _liveRefreshDebounce = liveRefreshDebounce ?? TimeSpan.FromMilliseconds(300);
         _localProfile = localProfile ?? new LocalProfileStore();
         _platform = platform ?? PlatformServices.Stubs;
@@ -7578,7 +7580,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskListTypeFilterId = null;
         _taskListFieldFilters = [];
         RebuildTaskListFieldFilterItems();
-        _taskListQueryError = string.Empty;
+        SetTaskListQueryError(string.Empty);
         ApplyTaskListControlChange();
     }
 
@@ -10135,6 +10137,17 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(CanAddTaskListFieldFilter),
         nameof(CanFilterTaskListByField),
         nameof(IsTaskListFieldFilterEditorOpen),
+        nameof(TaskListQueryCursor),
+        nameof(TaskListQuerySuggestions),
+        nameof(IsTaskListQuerySuggestionOpen),
+        nameof(SelectedTaskListQuerySuggestionIndex),
+        nameof(TaskListQueryHintText),
+        nameof(TaskListQueryErrors),
+        nameof(TaskListFieldFilterValueOptions),
+        nameof(SelectedTaskListFieldFilterValueOption),
+        nameof(IsTaskListFieldFilterChoiceField),
+        nameof(IsTaskListFieldFilterChoiceVisible),
+        nameof(IsTaskListFieldFilterTextValueVisible),
     ];
 
     private void ApplyTaskListControlChange()

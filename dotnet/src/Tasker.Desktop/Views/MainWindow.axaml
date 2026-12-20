@@ -762,7 +762,10 @@
                              ToolTip.Tip="{Binding TaskListQueryPlaceholder}"
                              AutomationProperties.Name="{Binding TaskListQueryLabel}"
                              IsEnabled="{Binding CanUseTaskListServerQuery}"
-                             KeyDown="OnTaskListQueryKeyDown" />
+                             CaretIndex="{Binding TaskListQueryCursor, Mode=OneWay}"
+                             KeyDown="OnTaskListQueryKeyDown"
+                             KeyUp="OnTaskListQueryKeyUp"
+                             PointerReleased="OnTaskListQueryPointerReleased" />
                     <Button Grid.Column="1"
                             x:Name="ApplyTaskListQueryButton"
                             Classes="comment-secondary"
@@ -778,6 +781,48 @@
                             Content="{Binding TaskListQueryClearLabel}"
                             AutomationProperties.Name="{Binding TaskListQueryClearLabel}" />
                   </Grid>
+                  <Border x:Name="TaskListQuerySuggestionList"
+                          IsVisible="{Binding IsTaskListQuerySuggestionOpen}"
+                          Background="{DynamicResource DesignPanelBrush}"
+                          BorderBrush="{DynamicResource DesignLineBrush}"
+                          BorderThickness="1"
+                          CornerRadius="8"
+                          Padding="4">
+                    <StackPanel Spacing="2">
+                      <ListBox x:Name="TaskListQuerySuggestionListBox"
+                               ItemsSource="{Binding TaskListQuerySuggestions}"
+                               SelectedIndex="{Binding SelectedTaskListQuerySuggestionIndex, Mode=OneWay}"
+                               MaxHeight="220"
+                               Background="Transparent"
+                               BorderThickness="0"
+                               ScrollViewer.VerticalScrollBarVisibility="Auto"
+                               AutomationProperties.Name="{Binding TaskListQueryLabel}"
+                               PointerReleased="OnTaskListQuerySuggestionPointerReleased">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate x:DataType="models:TaskListQuerySuggestionItem">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                              <TextBlock Grid.Column="0"
+                                         Text="{Binding Label}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="2"
+                                         Text="{Binding Detail}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignMutBrush}"
+                                         VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                      <TextBlock x:Name="TaskListQueryHintText"
+                                 Text="{Binding TaskListQueryHintText}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{DynamicResource DesignDimBrush}"
+                                 Margin="6,0,6,3"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
                   <TextBlock x:Name="TaskListQueryErrorText"
                              IsVisible="{Binding HasTaskListQueryError}"
                              Text="{Binding TaskListQueryError}"
@@ -896,10 +941,22 @@
                         <TextBox Grid.Column="1"
                                  x:Name="TaskListFieldFilterValueBox"
                                  Classes="field-input"
-                                 IsVisible="{Binding IsTaskListFieldFilterValueVisible}"
+                                 IsVisible="{Binding IsTaskListFieldFilterTextValueVisible}"
                                  Text="{Binding TaskListFieldFilterValueDraft, Mode=TwoWay}"
                                  PlaceholderText="{Binding TaskListFieldFilterValuePlaceholder}"
                                  AutomationProperties.Name="{Binding TaskListFieldFilterValueLabel}" />
+                        <ComboBox Grid.Column="1"
+                                  x:Name="TaskListFieldFilterEnumValueBox"
+                                  IsVisible="{Binding IsTaskListFieldFilterChoiceVisible}"
+                                  ItemsSource="{Binding TaskListFieldFilterValueOptions}"
+                                  SelectedItem="{Binding SelectedTaskListFieldFilterValueOption, Mode=TwoWay}"
+                                  AutomationProperties.Name="{Binding TaskListFieldFilterValueLabel}">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:TaskListFieldFilterValueOption">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
                       </Grid>
                       <TextBlock IsVisible="{Binding !IsTaskListFieldFilterValueVisible}"
                                  Text="{Binding TaskListFieldFilterPresenceHint}"

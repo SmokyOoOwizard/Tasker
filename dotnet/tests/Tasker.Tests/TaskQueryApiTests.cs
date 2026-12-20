@@ -23,6 +23,16 @@ public sealed class TaskQueryApiTests : IAsyncLifetime
         }
         """;
 
+    private const string SearchQuery = """
+        query Search($project: UUID!, $search: String!, $statusIds: [UUID!], $typeIds: [UUID!], $query: String, $field: [String!], $offset: Int, $limit: Int) {
+          project(id: $project) {
+            tasks(search: $search, statusIds: $statusIds, typeIds: $typeIds, query: $query, field: $field, offset: $offset, limit: $limit) {
+              totalCount offset limit data { title }
+            }
+          }
+        }
+        """;
+
     private const string TreeQuery = """
         query Tree($project: UUID!, $query: String) {
           project(id: $project) { taskTree(query: $query, limit: 100) { totalCount data { title } } }
@@ -315,5 +325,85 @@ public sealed class TaskQueryApiTests : IAsyncLifetime
         var middle = await Analyze(s, ".Sta == \"Todo\"", 3);
         Assert.Equal(".Status", middle["suggestions"]![0]!["label"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.OK, (await GraphReads.Query(_http, s.Base, AnalysisQuery, new { project = s.Project, text = "", cursor = (int?)null }, s.Token)).Status);
+    }
+
+    [Theory, MemberData(nameof(Modes))]
+    public async Task Search_matches_title_description_reference_and_field_values_on_the_server(string mode)
+    {
+        var s = await Seed(mode);
+        var (_, typesBody) = await GraphReads.Query(
+            _http,
+            s.Base,
+            "query($project: UUID!) { project(id: $project) { taskTypes { data { id name } } } }",
+            new { project = s.Project },
+            s.Token);
+        var story = typesBody!["data"]!["project"]!["taskTypes"]!["data"]!.AsArray()
+            .First(x => x!["name"]!.GetValue<string>() == "Story")!["id"]!.GetValue<string>();
+        var bug = typesBody!["data"]!["project"]!["taskTypes"]!["data"]!.AsArray()
+            .First(x => x!["name"]!.GetValue<string>() == "Bug")!["id"]!.GetValue<string>();
+        var (_, fieldsBody) = await GraphReads.Query(
+            _http,
+            s.Base,
+            "query($project: UUID!) { project(id: $project) { fields { data { id name } } } }",
+            new { project = s.Project },
+            s.Token);
+        var estimate = fieldsBody!["data"]!["project"]!["fields"]!["data"]!.AsArray()
+            .First(x => x!["name"]!.GetValue<string>() == "Estimate")!["id"]!.GetValue<string>();
+        await Post(s.Base, $"/projects/{s.Project}/tasks", s.Token, new
+        {
+            title = "Задача с описанием",
+            description = "редкое needle слово в описании",
+            typeId = story,
+        });
+        await Post(s.Base, $"/projects/{s.Project}/tasks", s.Token, new
+        {
+            title = "Числовое значение",
+            typeId = bug,
+            fields = new { values = new[] { new { fieldId = estimate, values = new[] { "424242" } } } },
+        });
+        var (_, statusBody) = await GraphReads.Query(
+            _http,
+            s.Base,
+            "query($project: UUID!) { project(id: $project) { statuses { data { id name } } } }",
+            new { project = s.Project },
+            s.Token);
+        var todo = statusBody!["data"]!["project"]!["statuses"]!["data"]!.AsArray()
+            .First(x => x!["name"]!.GetValue<string>() == "Todo")!["id"]!.GetValue<string>();
+
+        async Task<JsonNode> Search(string search, string? query = null, string[]? statusIds = null, string[]? typeIds = null, string[]? field = null, int? offset = null, int? limit = null)
+        {
+            var (_, body) = await GraphReads.Query(_http, s.Base, SearchQuery, new
+            {
+                project = s.Project,
+                search,
+                statusIds,
+                typeIds,
+                query,
+                field,
+                offset,
+                limit,
+            }, s.Token);
+            Assert.True(body!["errors"] == null, $"{search}: {body["errors"]}");
+            return body["data"]!["project"]!["tasks"]!;
+        }
+
+        string[] Titles(JsonNode page) =>
+            page["data"]!.AsArray().Select(x => x!["title"]!.GetValue<string>()).ToArray();
+
+        Assert.Equal(["Задача с описанием"], Titles(await Search("NEEDLE")));
+        Assert.Equal(["Кнопка"], Titles(await Search("КНОП")));
+        Assert.Equal(["Заметка"], Titles(await Search("tsk-3")));
+        Assert.Equal(["Кнопка"], Titles(await Search("WEB-1")));
+        Assert.Equal(["Логин падает", "Кнопка", "Экспорт логина", "Числовое значение"], Titles(await Search("bug")));
+        Assert.Equal(["Числовое значение"], Titles(await Search("424242")));
+        Assert.Equal(["Логин падает"], Titles(await Search("high")));
+        Assert.Equal(["Задача с описанием"], Titles(await Search("needle", statusIds: [todo])));
+        Assert.Equal(["Логин падает"], Titles(await Search("ui", statusIds: [todo], query: ".Field.Estimate > 3")));
+
+        var page = await Search("bug", offset: 1, limit: 1);
+        Assert.Equal(4, page["totalCount"]!.GetValue<int>());
+        Assert.Equal(1, page["offset"]!.GetValue<int>());
+        Assert.Equal(1, page["limit"]!.GetValue<int>());
+        Assert.Equal(["Кнопка"], Titles(page));
     }
 }

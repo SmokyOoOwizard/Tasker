@@ -18035,13 +18035,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Value (enum by name)"
+            "value" : "Field value"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Значение (enum — по названию)"
+            "value" : "Значение поля"
           }
         }
       }
