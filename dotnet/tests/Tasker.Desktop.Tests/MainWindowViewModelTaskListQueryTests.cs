@@ -42,7 +42,8 @@ public sealed partial class MainWindowViewModelTests
     }
 
     private (DelegateWorkspaceSource Workspace, TaskListQueryTestSource QuerySource, MainWindowViewModel Vm) CreateServerQueryVm(
-        TaskerWorkspaceSnapshot snapshot)
+        TaskerWorkspaceSnapshot snapshot,
+        TimeSpan? taskQueryDebounce = null)
     {
         var workspace = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
         var querySource = new TaskListQueryTestSource();
@@ -52,7 +53,8 @@ public sealed partial class MainWindowViewModelTests
             systemCulture: "en-US",
             workspaceSource: workspace,
             taskDetailSource: querySource,
-            taskSearchDebounce: TimeSpan.Zero);
+            taskSearchDebounce: TimeSpan.Zero,
+            taskQueryDebounce: taskQueryDebounce);
         return (workspace, querySource, vm);
     }
 
@@ -453,6 +455,244 @@ public sealed partial class MainWindowViewModelTests
         finally
         {
             await slowVm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_task_list_search_shows_description_reference_and_field_matches_without_local_filtering()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var statuses = new[] { new TaskerStatusSummary(todoId, "Todo", "#2684FF", "") };
+        var snapshot = ServerQuerySnapshot(
+            projectId,
+            statuses,
+            ServerTask(Guid.NewGuid(), "Baseline task", todoId, typeId));
+        var (_, source, vm) = CreateServerQueryVm(snapshot);
+        source.OnFirstPage = (_, _, query, _, _) => Task.FromResult<TaskerTaskListData?>(
+            new TaskerTaskListData(
+                statuses,
+                snapshot.TaskList!.StatusSets,
+                [],
+                [ServerTask(Guid.NewGuid(), query.Search switch
+                {
+                    "hidden description" => "Description match title",
+                    "TSK-42" => "Reference match title",
+                    "High" => "Field match title",
+                    _ => "Unexpected title",
+                }, todoId, typeId)],
+                1));
+        try
+        {
+            await vm.RefreshNowAsync();
+            var searches = new (string Search, string Title)[]
+            {
+                ("hidden description", "Description match title"),
+                ("TSK-42", "Reference match title"),
+                ("High", "Field match title"),
+            };
+            var expectedRequests = 0;
+            foreach (var (search, title) in searches)
+            {
+                expectedRequests++;
+                vm.TaskListSearchQuery = search;
+                await WaitUntilAsync(() => source.FirstPageRequests.Count >= expectedRequests);
+                Assert.Equal(search, source.FirstPageRequests[^1].Query.Search);
+                Assert.Contains(vm.TaskListRows, row => row.IsTask && row.Title == title);
+                Assert.DoesNotContain(vm.TaskListRows, row => row.IsTask && row.Title == "Baseline task");
+            }
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_task_query_autocomplete_debounces_and_inserts_selected_suggestion()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var statuses = new[] { new TaskerStatusSummary(todoId, "Todo", "#2684FF", "") };
+        var snapshot = ServerQuerySnapshot(
+            projectId,
+            statuses,
+            ServerTask(Guid.NewGuid(), "Baseline task", todoId, typeId));
+        var (_, source, vm) = CreateServerQueryVm(snapshot, TimeSpan.Zero);
+        var suggestions = new TaskerTaskQuerySuggestion[]
+        {
+            new("value", "Doing", "\"Doing\" ", 11, 11, 7, null),
+            new("value", "Done", "\"Done\" ", 11, 11, 6, null),
+        };
+        source.OnAnalyze = (_, _, text, _, _) => Task.FromResult<TaskerTaskQueryAnalysis?>(
+            text == ".Status == "
+                ? new TaskerTaskQueryAnalysis(true, false, [], suggestions)
+                : new TaskerTaskQueryAnalysis(true, false, [], []));
+        source.OnFirstPage = (_, _, _, _, _) => Task.FromResult<TaskerTaskListData?>(
+            new TaskerTaskListData(
+                statuses,
+                snapshot.TaskList!.StatusSets,
+                [],
+                [ServerTask(Guid.NewGuid(), "Filtered result", todoId, typeId)],
+                1));
+        try
+        {
+            await vm.RefreshNowAsync();
+            vm.TaskListQueryText = ".Status == ";
+            await WaitUntilAsync(() => vm.IsTaskListQuerySuggestionOpen && vm.TaskListQuerySuggestions.Count == 2);
+            Assert.Equal(".Status == ", source.AnalyzeRequests[^1].Text);
+            Assert.Equal(11, source.AnalyzeRequests[^1].Cursor);
+            Assert.False(vm.HasTaskListQueryError);
+            Assert.Empty(source.FirstPageRequests);
+
+            vm.MoveTaskListQuerySuggestion(1);
+            Assert.Equal(0, vm.SelectedTaskListQuerySuggestionIndex);
+            vm.MoveTaskListQuerySuggestion(1);
+            Assert.Equal(1, vm.SelectedTaskListQuerySuggestionIndex);
+            Assert.True(vm.AcceptTaskListQuerySuggestion());
+            Assert.Equal(".Status == \"Done\" ", vm.TaskListQueryText);
+            Assert.Equal(17, vm.TaskListQueryCursor);
+            Assert.Empty(source.FirstPageRequests);
+
+            await vm.ApplyTaskListQueryCommand.ExecuteAsync(null);
+            Assert.Equal(".Status == \"Done\"", source.FirstPageRequests[^1].Query.Query);
+            Assert.Contains(vm.TaskListRows, row => row.IsTask && row.Title == "Filtered result");
+            Assert.False(vm.IsTaskListQuerySuggestionOpen);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_task_query_autocomplete_keeps_error_positions_and_discards_stale_responses()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var statuses = new[] { new TaskerStatusSummary(todoId, "Todo", "#2684FF", "") };
+        var snapshot = ServerQuerySnapshot(
+            projectId,
+            statuses,
+            ServerTask(Guid.NewGuid(), "Baseline task", todoId, typeId));
+        var (_, source, vm) = CreateServerQueryVm(snapshot, TimeSpan.Zero);
+        var slow = new TaskCompletionSource<TaskerTaskQueryAnalysis?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        source.OnAnalyze = (_, _, text, _, _) =>
+            text == "slow"
+                ? slow.Task
+                : Task.FromResult<TaskerTaskQueryAnalysis?>(
+                    text == "fast"
+                        ? new TaskerTaskQueryAnalysis(
+                            false,
+                            false,
+                            [new TaskerTaskQueryError("query.bad", "Fast error", [], 1, 3)],
+                            [new TaskerTaskQuerySuggestion("value", "Fast suggestion", "fast ", 0, 0, 5, null)])
+                        : new TaskerTaskQueryAnalysis(true, false, [], []));
+        try
+        {
+            await vm.RefreshNowAsync();
+            vm.TaskListQueryText = "slow";
+            await WaitUntilAsync(() => source.AnalyzeRequests.Any(request => request.Text == "slow"));
+            vm.TaskListQueryText = "fast";
+            await WaitUntilAsync(() => vm.TaskListQueryErrors.Count == 1);
+
+            var error = Assert.Single(vm.TaskListQueryErrors);
+            Assert.Equal("query.bad", error.Code);
+            Assert.Equal(1, error.Start);
+            Assert.Equal(3, error.End);
+            Assert.Contains("Fast error [1–3]", vm.TaskListQueryError);
+            Assert.True(vm.IsTaskListQuerySuggestionOpen);
+            Assert.Equal("Fast suggestion", Assert.Single(vm.TaskListQuerySuggestions).Label);
+
+            slow.SetResult(new TaskerTaskQueryAnalysis(
+                true,
+                false,
+                [],
+                [new TaskerTaskQuerySuggestion("value", "STALE", "stale ", 0, 0, 6, null)]));
+            await Task.Delay(50);
+            Assert.DoesNotContain(vm.TaskListQuerySuggestions, suggestion => suggestion.Label == "STALE");
+            Assert.Equal("fast", vm.TaskListQueryText);
+            Assert.Contains("Fast error", vm.TaskListQueryError);
+
+            await vm.ClearTaskListQueryCommand.ExecuteAsync(null);
+            Assert.False(vm.HasTaskListQueryError);
+            Assert.Empty(vm.TaskListQueryErrors);
+            Assert.False(vm.IsTaskListQuerySuggestionOpen);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_field_filter_enum_values_come_from_the_project_enumeration()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var statuses = new[] { new TaskerStatusSummary(todoId, "Todo", "#2684FF", "") };
+        var snapshot = ServerQuerySnapshot(
+            projectId,
+            statuses,
+            ServerTask(Guid.NewGuid(), "Baseline task", todoId, typeId));
+        var (_, source, vm) = CreateServerQueryVm(snapshot);
+        var enumId = Guid.NewGuid();
+        var levelId = Guid.NewGuid();
+        var estimateId = Guid.NewGuid();
+        source.Vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(typeId, "Bug", snapshot.TaskList!.StatusSets[0].Id, [])],
+            [
+                new TaskerFieldDefinition(levelId, "Level", "enum", false, enumId),
+                new TaskerFieldDefinition(estimateId, "Estimate", "int", false, null),
+            ],
+            [
+                new TaskerFieldEnum(
+                    enumId,
+                    "Levels",
+                    [new TaskerFieldEnumValue(Guid.NewGuid(), "High"), new TaskerFieldEnumValue(Guid.NewGuid(), "Low")]),
+            ]);
+        source.OnFirstPage = (_, _, query, _, _) => Task.FromResult<TaskerTaskListData?>(
+            new TaskerTaskListData(
+                statuses,
+                snapshot.TaskList!.StatusSets,
+                [],
+                [ServerTask(Guid.NewGuid(), "Filtered field task", todoId, typeId)],
+                1));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => vm.TaskListFieldFilterFieldOptions.Count == 2);
+            vm.SelectedTaskListFieldFilterField =
+                vm.TaskListFieldFilterFieldOptions.Single(option => option.Name == "Level");
+            Assert.True(vm.IsTaskListFieldFilterChoiceField);
+            Assert.True(vm.IsTaskListFieldFilterChoiceVisible);
+            Assert.False(vm.IsTaskListFieldFilterTextValueVisible);
+            Assert.Equal(["High", "Low"], vm.TaskListFieldFilterValueOptions.Select(option => option.Label));
+            vm.SelectedTaskListFieldFilterValueOption =
+                vm.TaskListFieldFilterValueOptions.Single(option => option.Value == "High");
+            vm.AddTaskListFieldFilterCommand.Execute(null);
+            await WaitUntilAsync(() => source.FirstPageRequests.Any(request =>
+                request.Query.FieldFilters is ["Level=High"]));
+
+            Assert.Equal("Level=High", Assert.Single(vm.TaskListFieldFilters).Text);
+            Assert.Contains(vm.TaskListRows, row => row.IsTask && row.Title == "Filtered field task");
+            var saved = NewStore().Load().TaskListStates![projectId.ToString("D")];
+            Assert.Equal(["Level=High"], saved.FieldFilters);
+
+            vm.SelectedTaskListFieldFilterField =
+                vm.TaskListFieldFilterFieldOptions.Single(option => option.Name == "Estimate");
+            Assert.False(vm.IsTaskListFieldFilterChoiceField);
+            Assert.True(vm.IsTaskListFieldFilterTextValueVisible);
+            Assert.Empty(vm.TaskListFieldFilterValueOptions);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
         }
     }
 }

@@ -350,18 +350,108 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.Down)
+        {
+            if (viewModel.TaskListQuerySuggestions.Count > 0)
+            {
+                e.Handled = true;
+                viewModel.MoveTaskListQuerySuggestion(1);
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Up)
+        {
+            if (viewModel.TaskListQuerySuggestions.Count > 0)
+            {
+                e.Handled = true;
+                viewModel.MoveTaskListQuerySuggestion(-1);
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Tab)
+        {
+            if (viewModel.IsTaskListQuerySuggestionOpen)
+            {
+                e.Handled = true;
+                viewModel.AcceptTaskListQuerySuggestion();
+            }
+
+            return;
+        }
+
         if (e.Key == Key.Enter)
         {
+            if (viewModel.IsTaskListQuerySuggestionOpen &&
+                viewModel.SelectedTaskListQuerySuggestionIndex is not null &&
+                viewModel.AcceptTaskListQuerySuggestion())
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (viewModel.IsTaskListQuerySuggestionOpen)
+            {
+                viewModel.CloseTaskListQuerySuggestions();
+            }
+
             if (viewModel.ApplyTaskListQueryCommand.CanExecute(null))
             {
                 e.Handled = true;
                 viewModel.ApplyTaskListQueryCommand.Execute(null);
             }
         }
-        else if (e.Key == Key.Escape && viewModel.HasTaskListQueryDraft)
+        else if (e.Key == Key.Escape)
         {
-            e.Handled = true;
-            viewModel.ClearTaskListQueryCommand.Execute(null);
+            if (viewModel.IsTaskListQuerySuggestionOpen)
+            {
+                e.Handled = true;
+                viewModel.CloseTaskListQuerySuggestions();
+            }
+            else if (viewModel.HasTaskListQueryDraft)
+            {
+                e.Handled = true;
+                viewModel.ClearTaskListQueryCommand.Execute(null);
+            }
+        }
+    }
+
+    private void OnTaskListQueryKeyUp(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || sender is not TextBox textBox)
+        {
+            return;
+        }
+
+        if (e.Key is Key.Up or Key.Down or Key.Enter or Key.Tab or Key.Escape)
+        {
+            return;
+        }
+
+        viewModel.SetTaskListQueryCursor(textBox.CaretIndex);
+    }
+
+    private void OnTaskListQueryPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel && sender is TextBox textBox)
+        {
+            viewModel.SetTaskListQueryCursor(textBox.CaretIndex);
+        }
+    }
+
+    private void OnTaskListQuerySuggestionPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || sender is not ListBox listBox)
+        {
+            return;
+        }
+
+        if (listBox.SelectedIndex is >= 0)
+        {
+            viewModel.AcceptTaskListQuerySuggestion(listBox.SelectedIndex);
         }
     }
 

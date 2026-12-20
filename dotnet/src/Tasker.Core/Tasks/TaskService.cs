@@ -688,19 +688,42 @@ public partial class TaskService(
         var conditions = await ParseFieldFilters(projectId, fieldFilters, ct);
         var parsed = await ParseQuery(projectId, query, ct);
         var keys = parsed?.Sort ?? await ParseSort(projectId, sort, ct);
-        if (conditions == null && keys == null && parsed == null)
+        if (conditions == null && keys == null && parsed == null && filter?.SearchContains == null)
             return filter;
 
-        return new TaskFilter
+        var combined = new TaskFilter
         {
             Ids = filter?.Ids,
             TypeIds = filter?.TypeIds, StatusIds = filter?.StatusIds, SeriesIds = filter?.SeriesIds, TitleContains = filter?.TitleContains,
+            SearchContains = filter?.SearchContains,
             LinkTypeIds = filter?.LinkTypeIds, FieldIds = filter?.FieldIds, EnumIds = filter?.EnumIds,
             // Условия, уже заданные фильтром (например, условия колонки доски), и условия клиента — вместе, по И.
             FieldValues = conditions == null ? filter?.FieldValues : [.. filter?.FieldValues ?? [], .. conditions],
             Sort = keys ?? filter?.Sort,
             Predicate = Combine(filter?.Predicate, parsed?.Predicate)
         };
+        if (combined.SearchContains is not { } search)
+            return combined;
+
+        var candidates = await tasks.GetAll(projectId, combined.WithoutSearch(), ct);
+        if (candidates.Length == 0)
+            return combined.WithSearchMatches([]);
+
+        var seriesPrefixes = (await seriesStorage.GetAll(projectId, ct)).ToDictionary(x => x.Id, x => x.Prefix);
+        var typeNames = (await types.GetAll(projectId, ct)).ToDictionary(x => x.Id, x => x.Name);
+        var fieldDefinitions = (await fields.GetAll(projectId, ct)).ToDictionary(x => x.Id);
+        var enumerations = (await enums.GetAll(projectId, ct)).ToDictionary(x => x.Id);
+        var matchedIds = candidates
+            .Where(task => TaskFilter.MatchesSearch(
+                task,
+                search,
+                seriesPrefixes,
+                typeNames,
+                fieldDefinitions,
+                enumerations))
+            .Select(task => task.Id)
+            .ToArray();
+        return combined.WithSearchMatches(matchedIds);
     }
 
     /// <summary>

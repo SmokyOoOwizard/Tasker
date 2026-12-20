@@ -57,7 +57,8 @@ internal static class GraphFields
             context.ArgumentValue<Guid[]?>("typeIds"),
             context.ArgumentValue<Guid[]?>("statusIds"),
             context.ArgumentValue<Guid[]?>("seriesIds"),
-            context.ArgumentValue<string?>("search"));
+            titleContains: null,
+            searchContains: context.ArgumentValue<string?>("search"));
 
     public static string[]? FieldFilters(this IResolverContext context) => context.ArgumentValue<string[]?>("field");
 
