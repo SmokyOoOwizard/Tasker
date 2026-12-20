@@ -188,6 +188,10 @@ public sealed partial class MainWindowHeadlessTests
             Dispatcher.UIThread.RunJobs();
             Assert.False(vm.HasTaskListQueryError);
 
+            vm.ToggleTaskListFiltersPopoverCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<Border>("TaskListFiltersPopover")!.IsVisible);
+
             vm.ToggleTaskListFieldFilterEditorCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(editor.IsVisible);

@@ -118,14 +118,29 @@ public sealed record TaskerTaskListPage(
     int Offset,
     int Limit);
 
-public sealed record TaskerTaskListQuery(
-    string? Search = null,
-    IReadOnlyList<Guid>? StatusIds = null,
-    IReadOnlyList<Guid>? TypeIds = null,
-    IReadOnlyList<Guid>? SeriesIds = null,
-    IReadOnlyList<string>? FieldFilters = null,
-    string? Sort = null,
-    string? Query = null);
+    public sealed record TaskerTaskListQuery(
+        string? Search = null,
+        IReadOnlyList<Guid>? StatusIds = null,
+        IReadOnlyList<Guid>? TypeIds = null,
+        IReadOnlyList<Guid>? SeriesIds = null,
+        IReadOnlyList<string>? FieldFilters = null,
+        string? Sort = null,
+        string? Query = null);
+
+    /// <summary>One row of <c>project.taskTree</c>: a task with its visible depth in the hierarchy.</summary>
+    public sealed record TaskerTaskTreeItem(
+        TaskerTaskSummary Task,
+        int Depth,
+        bool Repeated,
+        int TreeChildCount,
+        IReadOnlyList<Guid> ParentIds);
+
+    public sealed record TaskerTaskTreePage(
+        IReadOnlyList<TaskerTaskTreeItem> Items,
+        int TotalCount,
+        int TopLevelCount,
+        int Offset,
+        int Limit);
 
 public sealed record TaskerTaskQueryParam(string Name, string Value);
 

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Media;
 
 namespace Tasker.Desktop.Models;
@@ -42,13 +43,20 @@ public sealed record TaskListRow(
     Guid? StatusId = null,
     string? GroupKey = null,
     bool IsExpanded = true,
-    IReadOnlyList<TaskListChip>? Chips = null)
+    IReadOnlyList<TaskListChip>? Chips = null,
+    int Depth = 0,
+    bool HasTreeChildren = false,
+    bool IsRepeated = false)
 {
     public bool IsCollapsed => !IsExpanded;
 
     public bool HasChips => Chips is { Count: > 0 };
 
     public IReadOnlyList<TaskListChip> ChipItems => Chips ?? [];
+
+    public Thickness RowMargin => new(20 + Depth * 18, 0, 20, 0);
+
+    public bool IsTreeIndented => Depth > 0;
 }
 
 public enum TaskListSortMode
@@ -68,6 +76,7 @@ public enum TaskListGroupMode
     Series,
     Date,
     None,
+    Tree,
 }
 
 public sealed record TaskListChip(

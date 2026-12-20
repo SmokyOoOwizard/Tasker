@@ -254,6 +254,114 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
             limit);
     }
 
+    public async Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        if (offset < 0)
+        {
+            offset = 0;
+        }
+
+        if (limit <= 0)
+        {
+            limit = 500;
+        }
+
+        var page = await QueryTaskTreePageAsync(workspaceKey, projectId, query, offset, limit, cancellationToken)
+            .ConfigureAwait(false);
+        if (page is null)
+        {
+            return null;
+        }
+
+        return new TaskerTaskTreePage(
+            page.Data
+                .Select(item => new TaskerTaskTreeItem(
+                    new TaskerTaskSummary(
+                        item.Id,
+                        item.Title,
+                        item.StatusId,
+                        item.TypeId,
+                        item.SeriesNumbers
+                            .Select(number => new TaskerSeriesNumber(number.SeriesId, number.Number))
+                            .ToArray(),
+                        item.UpdatedAt,
+                        item.Description,
+                        item.Fields?
+                            .Select(field => new TaskerTaskFieldSummary(field.FieldId, field.Values))
+                            .ToArray(),
+                        CreatedAt: item.CreatedAt),
+                    item.Depth,
+                    item.Repeated,
+                    item.TreeChildCount,
+                    item.ParentIds ?? []))
+                .ToArray(),
+            page.TotalCount,
+            page.TopLevelCount,
+            page.Offset,
+            page.Limit);
+    }
+
+    private async Task<TaskTreePagePayload?> QueryTaskTreePageAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery criteria,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string query = """
+            query TaskTree($id: UUID!, $offset: Int!, $limit: Int!, $statusIds: [UUID!], $typeIds: [UUID!], $seriesIds: [UUID!], $search: String, $field: [String!], $sort: String, $query: String) {
+              project(id: $id) {
+                taskTree(statusIds: $statusIds, typeIds: $typeIds, seriesIds: $seriesIds, search: $search, field: $field, sort: $sort, query: $query, offset: $offset, limit: $limit) {
+                  totalCount
+                  topLevelCount
+                  offset
+                  limit
+                  data {
+                    id
+                    title
+                    description
+                    statusId
+                    typeId
+                    seriesNumbers { seriesId number }
+                    fields { fieldId values }
+                    createdAt
+                    updatedAt
+                    depth
+                    repeated
+                    treeChildCount
+                    parentIds
+                  }
+                }
+              }
+            }
+            """;
+        var data = await PostGraphQlAsync<TaskTreeEnvelope>(
+            workspaceKey,
+            query,
+            new
+            {
+                id = projectId,
+                offset,
+                limit,
+                statusIds = criteria.StatusIds?.ToArray(),
+                typeIds = criteria.TypeIds?.ToArray(),
+                seriesIds = criteria.SeriesIds?.ToArray(),
+                search = criteria.Search,
+                field = criteria.FieldFilters?.ToArray(),
+                sort = criteria.Sort,
+                query = criteria.Query,
+            },
+            cancellationToken).ConfigureAwait(false);
+        return data.Project?.TaskTree ?? throw new TaskerApiException("The project was not found in the workspace response");
+    }
+
     public async Task<TaskerTaskQueryAnalysis?> AnalyzeTaskQueryAsync(
         string workspaceKey,
         Guid projectId,
@@ -3056,6 +3164,32 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
     private sealed record TasksProjectPayload(TasksPagePayload Tasks);
 
     private sealed record TasksPagePayload(int TotalCount, int Offset, int Limit, TaskPayload[] Data);
+
+    private sealed record TaskTreeEnvelope(TaskTreeProjectPayload? Project);
+
+    private sealed record TaskTreeProjectPayload(TaskTreePagePayload TaskTree);
+
+    private sealed record TaskTreePagePayload(
+        int TotalCount,
+        int TopLevelCount,
+        int Offset,
+        int Limit,
+        TaskTreeItemPayload[] Data);
+
+    private sealed record TaskTreeItemPayload(
+        Guid Id,
+        string Title,
+        Guid StatusId,
+        Guid TypeId,
+        SeriesNumberPayload[] SeriesNumbers,
+        DateTimeOffset UpdatedAt,
+        int Depth,
+        bool Repeated,
+        int TreeChildCount,
+        Guid[]? ParentIds = null,
+        string? Description = null,
+        TaskFieldSummaryPayload[]? Fields = null,
+        DateTimeOffset? CreatedAt = null);
 
     private sealed record TaskPayload(
         Guid Id,

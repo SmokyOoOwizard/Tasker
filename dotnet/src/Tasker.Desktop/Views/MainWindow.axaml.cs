@@ -1518,21 +1518,6 @@ public partial class MainWindow : Window
             }
         }
 
-        if (TaskListGroupButton.Flyout is MenuFlyout groupMenu)
-        {
-            groupMenu.Items.Clear();
-            foreach (var option in viewModel.TaskListGroupOptions)
-            {
-                groupMenu.Items.Add(new MenuItem
-                {
-                    Header = option.Name,
-                    IsChecked = option.IsCurrent,
-                    Command = viewModel.SetTaskListGroupingCommand,
-                    CommandParameter = option,
-                });
-            }
-        }
-
         if (TaskListStatusFilterButton.Flyout is MenuFlyout statusMenu)
         {
             statusMenu.Items.Clear();

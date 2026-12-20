@@ -3501,6 +3501,115 @@ public sealed class TaskerDaemonClientTests
     }
 
     [Fact]
+    public async Task Task_tree_posts_filters_and_maps_depth_repeated_children_and_parents()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
+        var childId = Guid.NewGuid();
+        var fieldId = Guid.NewGuid();
+        var updatedAt = new DateTimeOffset(2026, 12, 20, 1, 0, 0, TimeSpan.Zero);
+        var handler = new StubHandler((_, body) =>
+        {
+            using var document = JsonDocument.Parse(body!);
+            var query = document.RootElement.GetProperty("query").GetString() ?? string.Empty;
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Contains("query TaskTree", query);
+            Assert.Contains("taskTree(statusIds: $statusIds, typeIds: $typeIds, seriesIds: $seriesIds", query);
+            Assert.Contains("topLevelCount", query);
+            Assert.Contains("treeChildCount", query);
+            Assert.Equal("Epic", variables.GetProperty("search").GetString());
+            Assert.Equal([typeId], variables.GetProperty("typeIds").EnumerateArray().Select(item => item.GetGuid()));
+            Assert.Equal(2, variables.GetProperty("offset").GetInt32());
+            Assert.Equal(5, variables.GetProperty("limit").GetInt32());
+            return JsonResponse(JsonSerializer.Serialize(new
+            {
+                data = new
+                {
+                    project = new
+                    {
+                        taskTree = new
+                        {
+                            totalCount = 7,
+                            topLevelCount = 3,
+                            offset = 2,
+                            limit = 5,
+                            data = new object[]
+                            {
+                                new
+                                {
+                                    id = rootId,
+                                    title = "Epic",
+                                    description = "Details",
+                                    statusId,
+                                    typeId,
+                                    seriesNumbers = new[] { new { seriesId, number = 3 } },
+                                    fields = new[] { new { fieldId, values = new[] { "x" } } },
+                                    createdAt = updatedAt,
+                                    updatedAt,
+                                    depth = 0,
+                                    repeated = false,
+                                    treeChildCount = 2,
+                                    parentIds = Array.Empty<Guid>(),
+                                },
+                                new
+                                {
+                                    id = childId,
+                                    title = "Child",
+                                    description = (string?)null,
+                                    statusId,
+                                    typeId,
+                                    seriesNumbers = Array.Empty<object>(),
+                                    fields = Array.Empty<object>(),
+                                    createdAt = updatedAt,
+                                    updatedAt,
+                                    depth = 1,
+                                    repeated = true,
+                                    treeChildCount = 0,
+                                    parentIds = new[] { rootId },
+                                },
+                            },
+                        },
+                    },
+                },
+            }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var page = await client.GetTaskTreeAsync(
+            "TaskerNew",
+            projectId,
+            new TaskerTaskListQuery(Search: "Epic", TypeIds: [typeId]),
+            2,
+            5);
+
+        Assert.NotNull(page);
+        Assert.Equal((7, 3, 2, 5), (page!.TotalCount, page.TopLevelCount, page.Offset, page.Limit));
+        Assert.Equal(2, page.Items.Count);
+        var root = page.Items[0];
+        Assert.Equal(rootId, root.Task.Id);
+        Assert.Equal("Epic", root.Task.Title);
+        Assert.Equal("Details", root.Task.Description);
+        Assert.Equal("3", Assert.Single(root.Task.SeriesNumbers).Number.ToString());
+        Assert.Equal(fieldId, Assert.Single(root.Task.Fields!).FieldId);
+        Assert.Equal(["x"], root.Task.Fields![0].Values);
+        Assert.Equal(updatedAt, root.Task.CreatedAt);
+        Assert.Equal(0, root.Depth);
+        Assert.False(root.Repeated);
+        Assert.Equal(2, root.TreeChildCount);
+        Assert.Empty(root.ParentIds);
+        var child = page.Items[1];
+        Assert.Equal(childId, child.Task.Id);
+        Assert.Equal(1, child.Depth);
+        Assert.True(child.Repeated);
+        Assert.Equal(0, child.TreeChildCount);
+        Assert.Equal(rootId, Assert.Single(child.ParentIds));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
     public async Task Task_query_analysis_posts_cursor_and_maps_errors_and_suggestions()
     {
         var projectId = Guid.Parse("6cb8f29b-d6d5-4987-a61d-745df39b1ded");

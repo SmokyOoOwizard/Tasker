@@ -20,6 +20,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private readonly ITaskerSettingsCatalogEditor? _settingsEditorSource;
     private readonly ITaskerLiveSource? _liveSource;
     private readonly ITaskerTaskListPager? _taskListPager;
+    private readonly ITaskerTaskTreeSource? _taskTreeSource;
     private readonly IExternalLinkOpener _externalLinkOpener;
     private readonly TimeSpan _taskSearchDebounce;
     private readonly TimeSpan _liveRefreshDebounce;
@@ -40,6 +41,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private TaskListSortMode _taskListSortMode = TaskListSortMode.Default;
     private bool _taskListSortDescending;
     private TaskListGroupMode _taskListGroupMode = TaskListGroupMode.Status;
+    private IReadOnlyList<TaskerTaskTreeItem>? _taskListTreeItems;
+    private string? _taskListTreeKey;
+    private int _taskListTreeGeneration;
+    private int _taskListTreeTotal;
+    private bool _taskListTreeLoading;
+    private bool _isTaskListFiltersPopoverOpen;
     private Guid? _taskListStatusFilterId;
     private Guid? _taskListTypeFilterId;
     private readonly HashSet<string> _collapsedTaskGroups = new(StringComparer.Ordinal);
@@ -964,6 +971,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskListPager = taskListPager ?? workspaceSource as ITaskerTaskListPager;
         _taskListQuerySource = workspaceSource as ITaskerTaskListQuerySource ??
             taskDetailSource as ITaskerTaskListQuerySource;
+        _taskTreeSource = workspaceSource as ITaskerTaskTreeSource ??
+            taskDetailSource as ITaskerTaskTreeSource ??
+            _taskListQuerySource as ITaskerTaskTreeSource;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
@@ -1285,6 +1295,67 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string TaskListSearchClearHelp => T(L10nKeys.TaskListSearchClear);
 
+    public string SidebarSearchLabel => T(L10nKeys.SidebarSearch);
+
+    public string SidebarSearchShortcutText =>
+        OperatingSystem.IsMacOS() ? T(L10nKeys.SidebarSearchShortcut) : "Ctrl+K";
+
+    public string TaskListSortButtonLabel => T(L10nKeys.TaskListSort);
+
+    public bool HasActiveTaskListSort => _taskListSortMode != TaskListSortMode.Default;
+
+    public bool ShowTaskListSortPill => HasActiveTaskListSort && !_taskListQueryHasSort;
+
+    public string TaskListActiveSortLabel
+    {
+        get
+        {
+            var name = _taskListSortOptions.FirstOrDefault(option => option.IsCurrent)?.Name
+                       ?? T(L10nKeys.TaskListSortDefault);
+            var arrow = _taskListSortMode == TaskListSortMode.Default
+                ? string.Empty
+                : _taskListSortDescending ? "↓" : "↑";
+            return arrow.Length == 0 ? name : $"{arrow} {name}";
+        }
+    }
+
+    public string TaskListSortToggleHelp => T(L10nKeys.TaskListSortToggle);
+
+    public string TaskListSortRemoveHelp => T(L10nKeys.TaskListSortRemove);
+
+    public string TaskListViewTitle => T(L10nKeys.TaskListView);
+
+    public string TaskListViewGroupsLabel => T(L10nKeys.TaskListViewGroups);
+
+    public string TaskListViewFlatLabel => T(L10nKeys.TaskListViewFlat);
+
+    public string TaskListViewTreeLabel => T(L10nKeys.TaskListViewTree);
+
+    public bool IsTaskListGroupedByStatus => _taskListGroupMode == TaskListGroupMode.Status;
+
+    public bool IsTaskListFlat => _taskListGroupMode == TaskListGroupMode.None;
+
+    public bool IsTaskListTree => _taskListGroupMode == TaskListGroupMode.Tree;
+
+    public bool CanUseTaskListTree => _taskTreeSource is not null;
+
+    public bool IsTaskListTreeLoading => _taskListTreeLoading;
+
+    public bool IsTaskListFiltersPopoverOpen => _isTaskListFiltersPopoverOpen;
+
+    public string TaskListFiltersButtonLabel =>
+        HasActiveTaskListFilters
+            ? string.Format(
+                T(L10nKeys.TaskListFilterActive),
+                (_taskListStatusFilterId is null ? 0 : 1) +
+                (_taskListTypeFilterId is null ? 0 : 1) +
+                _taskListFieldFilters.Count)
+            : T(L10nKeys.TaskListFilter);
+
+    public string TaskListFiltersTitle => T(L10nKeys.TaskListFilter);
+
+    public string TaskListFiltersCloseLabel => T(L10nKeys.BoardClose);
+
     public bool HasActiveTaskListFilters =>
         _taskListStatusFilterId is not null ||
         _taskListTypeFilterId is not null ||
@@ -1300,6 +1371,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _snapshot?.TaskList is not null && HasActiveTaskListControls;
 
     public string TaskListEmptyResultText => T(L10nKeys.TaskListEmpty);
+
+    public string TaskListLoadingLabel => T(L10nKeys.TaskListLoading);
 
     public string TaskListFoundText =>
         string.Format(T(L10nKeys.TaskListFound), _taskListMatchedTaskCount);
@@ -7585,6 +7658,59 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     }
 
     [RelayCommand]
+    private void ToggleTaskListSortDirection()
+    {
+        var current = _taskListSortOptions.FirstOrDefault(option => option.IsCurrent);
+        if (current is null || _taskListSortMode == TaskListSortMode.Default)
+        {
+            return;
+        }
+
+        SetTaskListSort(current);
+    }
+
+    [RelayCommand]
+    private void ClearTaskListSort()
+    {
+        if (_taskListSortMode == TaskListSortMode.Default)
+        {
+            return;
+        }
+
+        _taskListSortMode = TaskListSortMode.Default;
+        _taskListSortDescending = false;
+        ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void SetTaskListViewMode(string? mode)
+    {
+        var target = (mode ?? string.Empty).ToLowerInvariant() switch
+        {
+            "groups" or "status" => TaskListGroupMode.Status,
+            "flat" or "none" => TaskListGroupMode.None,
+            "tree" => TaskListGroupMode.Tree,
+            _ => (TaskListGroupMode?)null,
+        };
+        if (target is not { } groupMode ||
+            groupMode == _taskListGroupMode ||
+            (groupMode == TaskListGroupMode.Tree && _taskTreeSource is null))
+        {
+            return;
+        }
+
+        _taskListGroupMode = groupMode;
+        ApplyTaskListViewChange();
+    }
+
+    [RelayCommand]
+    private void ToggleTaskListFiltersPopover()
+    {
+        _isTaskListFiltersPopoverOpen = !_isTaskListFiltersPopoverOpen;
+        OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
+    }
+
+    [RelayCommand]
     private async Task LoadMoreTasksAsync()
     {
         if (_taskListQuerySource is not null && HasActiveServerTaskListCriteria)
@@ -9421,7 +9547,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private static string WorkspaceNameFromPath(string path) =>
         DesktopLaunchOptions.NameFromPath(path) ?? path.TrimEnd('/', '\\');
 
-    private bool RebuildTaskListRows(bool force = false)
+    private bool RebuildTaskListRows(bool force = false, bool keepTreeCache = false)
     {
         var data = _snapshot?.TaskList;
         var language = CurrentLanguage;
@@ -9432,6 +9558,19 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         _rowsSource = data;
         _rowsLanguage = language;
+        if (_taskListGroupMode == TaskListGroupMode.Tree)
+        {
+            if (!keepTreeCache)
+            {
+                InvalidateTaskListTree();
+            }
+
+            if (_taskListTreeItems is null)
+            {
+                _ = EnsureTaskListTreeAsync();
+            }
+        }
+
         var rows = BuildTaskListRows(data, language, out var matchedTasks);
         _taskListMatchedTaskCount = matchedTasks;
         if (rows.Count == _taskListRows.Count && rows.SequenceEqual(_taskListRows))
@@ -9441,6 +9580,104 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         _taskListRows = rows;
         return true;
+    }
+
+    private void InvalidateTaskListTree()
+    {
+        _taskListTreeItems = null;
+        _taskListTreeKey = null;
+        _taskListTreeTotal = 0;
+        _taskListTreeLoading = false;
+        _taskListTreeGeneration++;
+    }
+
+    private async Task EnsureTaskListTreeAsync()
+    {
+        if (_taskListGroupMode != TaskListGroupMode.Tree ||
+            _taskListTreeLoading ||
+            _taskTreeSource is not { } source ||
+            _snapshot is not
+            {
+                WorkspaceKey: { } workspaceKey,
+                SelectedProject: { } project,
+            })
+        {
+            return;
+        }
+
+        var query = BuildCurrentServerTaskListQuery();
+        var key = workspaceKey + "|" + project.Id.ToString("N") + "|" + ServerTaskListQueryKey(query);
+        if (_taskListTreeKey == key && _taskListTreeItems is not null)
+        {
+            return;
+        }
+
+        var generation = _taskListTreeGeneration;
+        _taskListTreeKey = key;
+        _taskListTreeLoading = true;
+        OnPropertyChanged(nameof(IsTaskListTreeLoading));
+        try
+        {
+            const int pageSize = 500;
+            var items = new List<TaskerTaskTreeItem>();
+            var offset = 0;
+            var total = 0;
+            while (true)
+            {
+                var page = await source.GetTaskTreeAsync(
+                    workspaceKey,
+                    project.Id,
+                    query,
+                    offset,
+                    pageSize,
+                    CancellationToken.None);
+                if (generation != _taskListTreeGeneration)
+                {
+                    return;
+                }
+
+                if (page is null)
+                {
+                    items = [];
+                    total = 0;
+                    break;
+                }
+
+                total = page.TotalCount;
+                items.AddRange(page.Items);
+                offset += pageSize;
+                if (page.Items.Count == 0 || offset >= page.TopLevelCount)
+                {
+                    break;
+                }
+            }
+
+            if (generation != _taskListTreeGeneration)
+            {
+                return;
+            }
+
+            _taskListTreeItems = items;
+            _taskListTreeTotal = total;
+            _taskListTreeKey = key;
+        }
+        catch (Exception)
+        {
+            if (generation == _taskListTreeGeneration)
+            {
+                _taskListTreeItems = [];
+                _taskListTreeTotal = 0;
+            }
+        }
+        finally
+        {
+            if (generation == _taskListTreeGeneration)
+            {
+                _taskListTreeLoading = false;
+                RebuildTaskListRows(force: true, keepTreeCache: true);
+                NotifyTaskListChanged();
+            }
+        }
     }
 
     private IReadOnlyList<TaskListRow> BuildTaskListRows(
@@ -9490,16 +9727,49 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
         }
 
+        var rows = new List<TaskListRow>();
+        if (_taskListGroupMode == TaskListGroupMode.Tree)
+        {
+            if (_taskListTreeItems is not { } treeItems)
+            {
+                return [];
+            }
+
+            matchedTasks = _taskListTreeTotal;
+            foreach (var item in treeItems)
+            {
+                var row = BuildTaskListTaskRow(
+                    item.Task,
+                    statusById,
+                    statusIndex,
+                    orderedStatuses.Length,
+                    language,
+                    prefixes,
+                    typeNames,
+                    fieldDefinitions,
+                    enumerations);
+                rows.Add(row with
+                {
+                    Depth = item.Depth,
+                    HasTreeChildren = item.TreeChildCount > 0,
+                    IsRepeated = item.Repeated,
+                });
+            }
+
+            return rows;
+        }
+
         var filtered = data.Tasks
             .Where(task => MatchesTaskListFilters(task, prefixes, typeNames, fieldDefinitions, enumerations))
             .ToList();
-        matchedTasks = _taskListServerResultApplied ? data.TotalTasks : filtered.Count;
+        matchedTasks = _taskListServerResultApplied || !HasActiveTaskListControls
+            ? data.TotalTasks
+            : filtered.Count;
         if (filtered.Count == 0)
         {
             return [];
         }
 
-        var rows = new List<TaskListRow>();
         if (_taskListGroupMode == TaskListGroupMode.None)
         {
             foreach (var task in SortTaskListTasks(filtered, statusIndex, prefixes, typeNames))
@@ -10073,6 +10343,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(HasActiveTaskListControls),
         nameof(ShowTaskListEmptyResult),
         nameof(TaskListEmptyResultText),
+        nameof(TaskListLoadingLabel),
         nameof(TaskListFoundText),
         nameof(HasTaskListFoundText),
         nameof(TaskListSortOptions),
@@ -10109,6 +10380,27 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(HasTaskListQueryError),
         nameof(TaskListQueryError),
         nameof(HasTaskListQuerySort),
+        nameof(HasActiveTaskListSort),
+        nameof(ShowTaskListSortPill),
+        nameof(TaskListActiveSortLabel),
+        nameof(TaskListSortButtonLabel),
+        nameof(TaskListSortToggleHelp),
+        nameof(TaskListSortRemoveHelp),
+        nameof(TaskListViewTitle),
+        nameof(TaskListViewGroupsLabel),
+        nameof(TaskListViewFlatLabel),
+        nameof(TaskListViewTreeLabel),
+        nameof(IsTaskListGroupedByStatus),
+        nameof(IsTaskListFlat),
+        nameof(IsTaskListTree),
+        nameof(CanUseTaskListTree),
+        nameof(IsTaskListTreeLoading),
+        nameof(IsTaskListFiltersPopoverOpen),
+        nameof(TaskListFiltersButtonLabel),
+        nameof(TaskListFiltersTitle),
+        nameof(TaskListFiltersCloseLabel),
+        nameof(SidebarSearchLabel),
+        nameof(SidebarSearchShortcutText),
         nameof(CanChangeTaskListSort),
         nameof(TaskListSortLockedHint),
         nameof(CanApplyTaskListQuery),

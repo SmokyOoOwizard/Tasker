@@ -464,6 +464,18 @@ public interface ITaskerTaskListQuerySource
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Hierarchy rows (project.taskTree) for the task list's Tree view mode.</summary>
+public interface ITaskerTaskTreeSource
+{
+    Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Owns the local daemon connection. Every refresh re-reads daemon.json so a restarted daemon
 /// (new port/token/pid) is picked up without restarting the Avalonia app.
@@ -479,6 +491,7 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerTaskSearchSource,
     ITaskerTaskListPager,
     ITaskerTaskListQuerySource,
+    ITaskerTaskTreeSource,
     IAsyncDisposable
 {
     private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
@@ -1459,6 +1472,29 @@ public sealed class TaskerWorkspaceConnection :
                 text,
                 cursor,
                 cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        return await client.GetTaskTreeAsync(
+            workspaceKey,
+            projectId,
+            query,
+            Math.Max(0, offset),
+            Math.Clamp(limit, 1, 1000),
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskerTaskListData?> LoadMoreTasksAsync(
