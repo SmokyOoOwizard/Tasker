@@ -269,6 +269,7 @@ extension Components {
                 case auth_localOnly = "auth.localOnly"
                 case auth_required = "auth.required"
                 case auth_sessionExpired = "auth.sessionExpired"
+                case auth_tooManyAttempts = "auth.tooManyAttempts"
                 case board_columnOverlap = "board.columnOverlap"
                 case board_columnQueryInvalid = "board.columnQueryInvalid"
                 case board_dropSetNotOnBoard = "board.dropSetNotOnBoard"
