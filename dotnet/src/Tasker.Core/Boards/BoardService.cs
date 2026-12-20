@@ -132,6 +132,14 @@ public class BoardService(
     }
 
     /// <summary>
+    /// Составное чтение доски (доска и задачи её колонок) в согласованной области чтения проекта:
+    /// кооперативные записи Tasker не вклиниваются между колонками. Внешние правки YAML/Git не входят в гарантию;
+    /// БД дополнительной изоляции не даёт.
+    /// </summary>
+    public Task<T> ReadConsistently<T>(Guid projectId, Func<Task<T>> action, CancellationToken ct = default) =>
+        writes.Read(projectId, action, ct);
+
+    /// <summary>
     /// Задачи колонки: тип задачи использует один из наборов статусов доски,
     /// а статус — один из статусов колонки, и задача подходит под запрос колонки (<see cref="BoardColumn.Query"/>), а его сортировка задаёт порядок, если клиент не задал свою. null — нет такой доски или колонки.
     /// <paramref name="fieldFilters"/> — необязательный срез по значениям полей («Имя=значение», И; см. <see cref="TaskService.ParseFieldFilters"/>):

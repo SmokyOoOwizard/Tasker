@@ -319,6 +319,7 @@ public struct TaskQuery: GraphQLQuery {
           description
           typeId
           statusId
+          createdBy
           seriesNumbers {
             __typename
             seriesId
@@ -373,6 +374,7 @@ public struct TaskQuery: GraphQLQuery {
                 GraphQLField("description"),
                 GraphQLField("typeId"),
                 GraphQLField("statusId"),
+                GraphQLField("createdBy"),
                 GraphQLField("seriesNumbers", selections: [
                     GraphQLField("__typename"),
                     GraphQLField("seriesId"),
@@ -453,6 +455,7 @@ public struct TaskQuery: GraphQLQuery {
                 public var description: String?
                 public var typeId: UUID
                 public var statusId: UUID
+                public var createdBy: UUID?
                 public var seriesNumbers: [SeriesNumbers]
                 public var createdAt: Date
                 public var updatedAt: Date
@@ -460,13 +463,14 @@ public struct TaskQuery: GraphQLQuery {
                 public var fieldViews: [FieldViews]
                 public var linkViews: [LinkViews]
 
-                public init(id: UUID, projectId: UUID, title: String, description: String?, typeId: UUID, statusId: UUID, seriesNumbers: [SeriesNumbers], createdAt: Date, updatedAt: Date, version: String, fieldViews: [FieldViews], linkViews: [LinkViews]) {
+                public init(id: UUID, projectId: UUID, title: String, description: String?, typeId: UUID, statusId: UUID, createdBy: UUID?, seriesNumbers: [SeriesNumbers], createdAt: Date, updatedAt: Date, version: String, fieldViews: [FieldViews], linkViews: [LinkViews]) {
                     self.id = id
                     self.projectId = projectId
                     self.title = title
                     self.description = description
                     self.typeId = typeId
                     self.statusId = statusId
+                    self.createdBy = createdBy
                     self.seriesNumbers = seriesNumbers
                     self.createdAt = createdAt
                     self.updatedAt = updatedAt

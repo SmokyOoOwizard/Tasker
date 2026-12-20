@@ -9043,17 +9043,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
     }
 
-    private static string WorkspaceNameFromPath(string path)
-    {
-        var trimmed = Path.TrimEndingDirectorySeparator(path);
-        var name = Path.GetFileName(trimmed);
-        if (string.Equals(name, ".tasker", StringComparison.OrdinalIgnoreCase))
-        {
-            name = Path.GetFileName(Path.GetDirectoryName(trimmed));
-        }
-
-        return string.IsNullOrWhiteSpace(name) ? trimmed : name;
-    }
+    private static string WorkspaceNameFromPath(string path) =>
+        DesktopLaunchOptions.NameFromPath(path) ?? path.TrimEnd('/', '\\');
 
     private bool RebuildTaskListRows(bool force = false)
     {

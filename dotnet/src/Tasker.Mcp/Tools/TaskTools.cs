@@ -74,7 +74,7 @@ public static class TaskTools
     [Description(
         "Gets a task by id (" + TaskIdHint + "), including its current `version` needed to update or delete it. `fieldViews` lists the task's fields with definitions: " +
         "fieldId, name, type, multiple, required, source (type: field of its task type, extra: field added from the catalog, own: defined in the task), " +
-        "values (enum: value ids) and texts (enum: value names). `fields` holds only the stored values. `linkViews` lists the task's links from both sides (the ones it starts and the ones pointing at it, same shape as get_task_links: typeId, typeName, direction outward|inward, name from this task's side such as 'blocks' / 'is blocked by', task {id, title, statusId, seriesNumbers}); `linkCount` is the total (linkViews holds at most 100, use get_task_links for all). `links` holds only the stored outgoing links (typeId, targetId); list_tasks has no linkViews.")]
+        "values (enum: value ids, person: user ids) and texts (enum: value names, person: usernames). `fields` holds only the stored values. `createdBy` is the id of the user who created the task and never changes. `linkViews` lists the task's links from both sides (the ones it starts and the ones pointing at it, same shape as get_task_links: typeId, typeName, direction outward|inward, name from this task's side such as 'blocks' / 'is blocked by', task {id, title, statusId, seriesNumbers}); `linkCount` is the total (linkViews holds at most 100, use get_task_links for all). `links` holds only the stored outgoing links (typeId, targetId); list_tasks has no linkViews.")]
     public static Task<TaskDetails> GetTask(ProjectService projects, TaskService tasks, Guid projectId, string taskId, CancellationToken ct) =>
         McpCall.Run(async () =>
         {
@@ -83,7 +83,7 @@ public static class TaskTools
         });
 
     [McpServerTool(Name = "create_task")]
-    [Description("Creates a task. statusId must be in the status set of the task type; omit it to use the set's first status. " +
+    [Description("Creates a task. statusId must be in the status set of the task type; omit it to use the set's first status. The creator is the current user (the agent in MCP), stored in `createdBy`. " +
         "seriesIds (optional): ids of series the new task joins, it gets the next number in each (see the result's seriesNumbers; reference it as PREFIX-number). " +
         "fields (optional): values and extra fields, see " + FieldsHint + " Required fields of the task type must get values, otherwise the call fails with [invalid].")]
     public static Task<TaskDetails> CreateTask(
@@ -93,6 +93,23 @@ public static class TaskTools
         {
             await McpCall.RequireProject(projects, projectId, ct);
             return await tasks.Describe(projectId, await tasks.Create(projectId, new CreateTask(title, description, typeId, statusId, seriesIds, fields), ct), ct);
+        });
+
+    [McpServerTool(Name = "create_tasks")]
+    [Description("Creates up to 500 tasks. Supply either `tasks` for the legacy atomic result, or `items` for a per-item report: each item has task, optional ref, externalId and links by ref. mode is Atomic or Continue; dryRun validates without writing. Continue processes connected new items together, including forward refs; an invalid component fails while independent components continue. Links requiring a change to an existing source are rejected. Existing externalId returns the task unchanged; its requested links must already exist and are checked. Dry-run ids and numbers are provisional.")]
+    public static Task<object> CreateTasks(
+        ProjectService projects, TaskService service, Guid projectId, CreateTask[]? tasks = null,
+        CreateBatchTask[]? items = null, BatchMode mode = BatchMode.Atomic, bool dryRun = false, CancellationToken ct = default) =>
+        McpCall.Run(async () =>
+        {
+            await McpCall.RequireProject(projects, projectId, ct);
+            if (items != null && tasks != null) throw Tasker.Core.TaskerErrors.Invalid("Use either tasks or items, not both");
+            if (items != null)
+                return (object)await service.ImportBatch(projectId, items, mode, dryRun, ct);
+            if (tasks == null) throw Tasker.Core.TaskerErrors.Invalid("Tasks or items are required");
+            if (dryRun || mode != BatchMode.Atomic) throw Tasker.Core.TaskerErrors.Invalid("Mode and dryRun require items");
+            var created = await service.CreateBatch(projectId, tasks, ct);
+            return await Task.WhenAll(created.Select(x => service.Describe(projectId, x, ct)));
         });
 
     [McpServerTool(Name = "update_task", Idempotent = true)]

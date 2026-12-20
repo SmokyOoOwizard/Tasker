@@ -109,7 +109,7 @@ public class FoundCountTests
         {
             (["project", "list"], 1), (["status", "list"], 2), (["status-set", "list"], 1), (["task-type", "list"], 1), (["series", "list"], 1),
             (["board", "list"], 1), (["task", "list"], 2), (["task", "links", "TSK-1"], 1), (["board", "tasks", "Main", "Open"], 1),
-            (["field", "list"], 1), (["enum", "list"], 1), (["user", "list"], 1), (["agent", "list"], 1)
+            (["field", "list"], 1), (["enum", "list"], 1), (["user", "list"], 2), (["agent", "list"], 1)
         })
         {
             var result = await Ok(ws.Run(args));

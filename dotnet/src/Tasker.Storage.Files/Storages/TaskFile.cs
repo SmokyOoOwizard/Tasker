@@ -13,6 +13,7 @@ namespace Tasker.Storage.Files.Storages;
 /// title: Настроить CI
 /// typeId: 9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
 /// statusId: 5d2c1a3b-7e4f-4a6b-8c9d-0e1f2a3b4c5d
+/// createdBy: 4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8
 /// createdAt: 2026-09-25T10:00:00.0000000+00:00
 /// updatedAt: 2026-09-25T10:00:00.0000000+00:00
 /// series:
@@ -37,6 +38,7 @@ namespace Tasker.Storage.Files.Storages;
 ///   Первая строка описания.
 ///   Вторая строка.
 /// </code>
+/// <c>createdBy</c> — id автора; ключа нет, если автор неизвестен (старая задача).
 /// Описание — последний ключ: длинный текст не отодвигает служебные поля. Читаются ключи в любом порядке; <see cref="ReorderKeys"/>
 /// переставляет описание в конец файла, записанного в прежнем порядке (<c>tasker migrate</c>).
 /// Списки есть, только если они не пусты: <c>series</c> — номера в сериях (порядок как в <see cref="TaskItem.SeriesNumbers"/>),
@@ -54,6 +56,10 @@ internal static class TaskFile
 
     public static Task<string> Write(string path, TaskItem task, CancellationToken ct) =>
         YamlFile.Write(path, ToFile(task), ct);
+
+    /// <summary>Подготовка файла для durable-публикации пакета задач.</summary>
+    public static Task<string> WriteDurable(string path, TaskItem task, CancellationToken ct) =>
+        YamlFile.WriteDurable(path, ToFile(task), ct);
 
     /// <summary>Перезапись; <paramref name="newPath"/> другой — файл переименовывается (заголовок изменился или имя старого формата).</summary>
     public static Task<string?> Update(string path, string newPath, TaskItem task, string expectedVersion, CancellationToken ct) =>
@@ -108,8 +114,10 @@ internal static class TaskFile
     {
         Id = task.Id,
         Title = task.Title,
+        ExternalId = task.ExternalId,
         TypeId = task.TypeId,
         StatusId = task.StatusId,
+        CreatedBy = task.CreatedBy,
         CreatedAt = task.CreatedAt,
         UpdatedAt = task.UpdatedAt,
         Series = task.SeriesNumbers.Count == 0
@@ -138,9 +146,11 @@ internal static class TaskFile
         Id = file.Model.Id,
         ProjectId = projectId,
         Title = file.Model.Title ?? "",
+        ExternalId = file.Model.ExternalId,
         Description = file.Model.Description,
         TypeId = file.Model.TypeId,
         StatusId = file.Model.StatusId,
+        CreatedBy = file.Model.CreatedBy,
         CreatedAt = file.Model.CreatedAt,
         UpdatedAt = file.Model.UpdatedAt,
         SeriesNumbers = file.Model.Series?.Select(x => new TaskSeriesNumber(x.SeriesId, x.Number)).ToArray() ?? [],
@@ -169,8 +179,10 @@ internal static class TaskFile
     {
         public Guid Id { get; set; }
         public string? Title { get; set; }
+        public string? ExternalId { get; set; }
         public Guid TypeId { get; set; }
         public Guid StatusId { get; set; }
+        public Guid? CreatedBy { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
         public List<TaskSeriesFileModel>? Series { get; set; }

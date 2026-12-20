@@ -152,6 +152,100 @@ public class SeriesApiTests
     private static string Id(JsonNode node) => node["id"]!.GetValue<string>();
     private static string Version(JsonNode node) => node["version"]!.GetValue<string>();
 
+    [Fact]
+    public async Task Batch_import_dry_run_and_external_id_are_exposed_over_http()
+    {
+        await using var api = await ApiHost.Start("files");
+        var items = new[] { new { externalId = "source:1", task = new { title = "Imported", typeId = api.TypeId } } };
+        var dry = await api.Post(api.P("/tasks/batch"), new { items, dryRun = true });
+        Assert.Equal(HttpStatusCode.OK, dry.Status);
+        Assert.Equal(0, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+        var first = await api.Post(api.P("/tasks/batch"), new { items });
+        var second = await api.Post(api.P("/tasks/batch"), new { items });
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        Assert.Equal(HttpStatusCode.OK, second.Status);
+        Assert.Equal(first.Body!["items"]![0]!["task"]!["id"]!.ToString(), second.Body!["items"]![0]!["task"]!["id"]!.ToString());
+        Assert.Equal(1, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Batch_import_updates_an_existing_task_through_its_new_link_and_reports_the_new_version()
+    {
+        await using var api = await ApiHost.Start("files");
+        var first = await api.Post(api.P("/tasks/batch"), new
+        {
+            items = new[] { new { @ref = "old", externalId = "source:old", task = new { title = "Old", typeId = api.TypeId } } }
+        });
+        Assert.Equal(HttpStatusCode.OK, first.Status);
+        var old = first.Body!["items"]![0]!["task"]!;
+        var oldId = Guid.Parse(Id(old));
+        var oldVersion = Version(old);
+        var blocks = Guid.Parse(Id((await api.Get(api.P("/link-types"))).Body!["data"]!.AsArray()
+            .Single(x => x!["name"]!.GetValue<string>() == "Blocks")!));
+        var items = new object[]
+        {
+            new { @ref = "old", externalId = "source:old", task = new { title = "Old", typeId = api.TypeId },
+                links = new[] { new { typeId = blocks, @ref = "new" } } },
+            new { @ref = "new", externalId = "source:new", task = new { title = "New", typeId = api.TypeId } }
+        };
+
+        var result = await api.Post(api.P("/tasks/batch"), new { items });
+
+        Assert.Equal(HttpStatusCode.OK, result.Status);
+        var existing = result.Body!["items"]!.AsArray().Single(x => x!["status"]!.GetValue<string>() == "existing")!;
+        var created = result.Body!["items"]!.AsArray().Single(x => x!["status"]!.GetValue<string>() == "created")!;
+        var newId = Guid.Parse(Id(created["task"]!));
+        Assert.NotEqual(oldVersion, Version(existing["task"]!));
+        Assert.Equal(newId, Guid.Parse(Assert.Single(existing["task"]!["links"]!.AsArray())!["targetId"]!.GetValue<string>()));
+        var read = (await api.Get(api.P($"/tasks/{oldId}"))).Body!;
+        Assert.Equal(Version(existing["task"]!), Version(read));
+        Assert.Contains(newId.ToString(), read["links"]!.ToJsonString());
+        var stale = await api.Patch(api.P($"/tasks/{oldId}"), new { title = "Stale", version = oldVersion });
+        Assert.Equal(HttpStatusCode.Conflict, stale.Status);
+        Assert.Equal("Old", (await api.Get(api.P($"/tasks/{oldId}"))).Body!["title"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Batch_create_accepts_500_tasks_and_allocates_consecutive_numbers()
+    {
+        await using var api = await ApiHost.Start("files");
+        var series = await api.NewSeries("TSK");
+        var commands = Enumerable.Range(1, 500).Select(i => new
+        {
+            title = $"Task {i}", typeId = api.TypeId, seriesIds = new[] { Id(series) }
+        }).ToArray();
+
+        var (status, body) = await api.Post(api.P("/tasks/batch"), new { tasks = commands });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var created = body!.AsArray();
+        Assert.Equal(500, created.Count);
+        Assert.Equal(Enumerable.Range(1, 500), created.Select(x => x!["seriesNumbers"]![0]!["number"]!.GetValue<int>()));
+        Assert.Equal(500, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+    }
+
+    [Theory, MemberData(nameof(Storages))]
+    public async Task Batch_create_returns_task_details_in_input_order_with_consecutive_series_numbers(string storage)
+    {
+        await using var api = await ApiHost.Start(storage);
+        var series = await api.NewSeries("TSK");
+
+        var (status, body) = await api.Post(api.P("/tasks/batch"), new
+        {
+            tasks = new[]
+            {
+                new { title = "first", typeId = api.TypeId, seriesIds = new[] { Id(series) } },
+                new { title = "second", typeId = api.TypeId, seriesIds = new[] { Id(series) } }
+            }
+        });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var created = body!.AsArray();
+        Assert.Equal(["first", "second"], created.Select(x => x!["title"]!.GetValue<string>()));
+        Assert.Equal([1, 2], created.Select(x => x!["seriesNumbers"]![0]!["number"]!.GetValue<int>()));
+        Assert.Equal(2, (await api.Get(api.P("/tasks"))).Body!["totalCount"]!.GetValue<int>());
+    }
+
     [Theory, MemberData(nameof(Storages))]
     public async Task Create_get_list_in_prefix_order_with_paging(string storage)
     {

@@ -5,6 +5,8 @@ namespace Tasker.Core.Tasks;
 /// <summary>Тип собственного поля (и его перечисление — у типа enum).</summary>
 public record OwnFieldKind(Fields.FieldType Type, Guid? EnumId);
 
+public record VersionedTaskUpdate(TaskItem Task, string ExpectedVersion);
+
 /// <summary>
 /// Хранилище задач. Реализации: Tasker.Storage.Db (SQLite / Postgres)
 /// и Tasker.Storage.Files (папка .tasker в рабочем каталоге).
@@ -97,6 +99,32 @@ public interface ITaskStorage
     Task<int> CountUnreadable(Guid projectId, CancellationToken ct = default);
 
     Task<string> Add(TaskItem task, CancellationToken ct = default);
+
+    /// <summary>
+    /// Добавляет подготовленные задачи как одну запись хранилища. Все задачи должны быть одного проекта,
+    /// а результат идёт в том же порядке. Реализации не оставляют успешный префикс при ошибке:
+    /// БД использует транзакцию, а файловое хранилище завершает зафиксированный журнал при восстановлении.
+    /// Файловая публикация состоит из нескольких переименований: сторонние читатели и наблюдатели могут
+    /// видеть промежуточное состояние. Ошибка после фиксации журнала не означает откат: исход операции
+    /// неопределён до восстановления. Гарантия сохранности при отключении питания не заявляется.
+    /// </summary>
+    Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default);
+
+    /// <summary>
+    /// Mixed batch in one project, with distinct IDs. Returns versions in input order, or null
+    /// on a missing or stale update, before publication. Database implementations roll back on
+    /// mismatch or exception (also inside an outer transaction); outer commit/rollback still applies.
+    /// File storage journals the batch: after its commit marker an error has an indeterminate outcome
+    /// until recovery, not a rollback. Readers may observe partial publication. Cooperative Tasker
+    /// writers lock; external YAML/Git writers do not. Conflicts are checked but there is no filesystem
+    /// compare-and-swap, so an external edit racing a check and replacement may be lost. Power-loss
+    /// durability is not promised. Caller supplies edit-lock protection; only versions are checked.
+    /// Unsupported implementations throw NotSupportedException before writing.
+    /// </summary>
+    Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default) =>
+        throw new NotSupportedException("Mixed task batches are not supported by this storage");
+
     Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default);
     Task<bool> Delete(Guid projectId, Guid id, string expectedVersion, CancellationToken ct = default);
 }

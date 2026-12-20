@@ -65,7 +65,7 @@ struct TaskPageView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 20)
                     }
-                    .frame(width: 290)
+                    .frame(width: 350)
                 }
             }
         }
@@ -331,6 +331,8 @@ struct PropertiesColumn: View {
             statusRow
             typeRow
             PropertyGap()
+            authorRow
+            PropertyGap()
             ForEach(model.typeFields) { FieldRowView(model: model, field: $0) }
             if !model.extraFields.isEmpty { PropertyGap() }
             ForEach(model.extraFields) { FieldRowView(model: model, field: $0) }
@@ -412,6 +414,29 @@ struct PropertiesColumn: View {
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
+        }
+    }
+
+    private var authorRow: some View {
+        PropertyRow(label: Text(l.string(.webTasksAuthor)), tappable: false) {
+            HStack(spacing: 6) {
+                if let id = detail.createdBy {
+                    let person = model.vocabulary.person(id: id)
+                    PersonAvatarView(name: person?.username ?? "", size: 22)
+                    Text(verbatim: person?.username ?? l.string(.webTasksAuthorUnknown))
+                        .lineLimit(1)
+                    if let person, model.vocabulary.isCurrent(person) {
+                        Text(l.string(.webPersonYou))
+                            .font(.design(DesignTypography.captionSize))
+                            .foregroundStyle(DesignColor.dim.color)
+                    }
+                    Text(l.string(.webTasksAuthorReadonly))
+                        .font(.design(DesignTypography.captionSize))
+                        .foregroundStyle(DesignColor.dim.color)
+                } else {
+                    Text(l.string(.taskDetailNotSet)).foregroundStyle(DesignColor.dim.color)
+                }
+            }
         }
     }
 

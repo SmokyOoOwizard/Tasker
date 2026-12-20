@@ -1,0 +1,27 @@
+formatVersion: 13
+id: 24c3530b-45b5-4c16-bcb6-f15e2f536028
+title: 'Docker: собрать образ Tasker.Server для самостоятельного развёртывания'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-20T00:24:33.5516320+00:00
+updatedAt: 2026-12-20T00:24:33.5516320+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 313
+description: |-
+  Зачем
+  Tasker — open-source проект, и нужна готовая Docker-поставка, чтобы пользователь мог самостоятельно поднять Tasker.Server у себя. Это не задача про наш хостинг, TLS/reverse proxy, мониторинг или SaaS-эксплуатацию.
+
+  Что сделать
+  - Dockerfile для Tasker.Server: multi-stage сборка фронтенда (npm ci && npm run build) и .NET-сервера со встроенным фронтендом; минимальный runtime-образ, запуск не от root.
+  - .dockerignore, чтобы в контекст сборки не попадали .git, bin/obj, node_modules, тестовые и временные файлы.
+  - Пример запуска через docker run и/или docker compose: порт 5156, том для файла SQLite или подключение к внешнему Postgres через TASKER_DB_CONFIGS_POSTGRES_CONNECTION_STRING, ключ подписи через TASKER_AUTH_CONFIGS_SIGNING_KEY. Секреты и пароли не должны быть зашиты в образ.
+  - Healthcheck на /api/health и корректная остановка контейнера по SIGTERM.
+  - Документация (README или wiki): сборка образа, запуск, переменные окружения, persistent volume для SQLite и вариант с Postgres.
+  - CI: сборка образа и smoke-проверка (контейнер стартует, /api/health отвечает, UI открывается). Публикацию в registry (например GHCR) можно вынести отдельным решением, если она не нужна для базовой задачи.
+
+  Готово, когда
+  - образ собирается из чистого checkout по инструкции;
+  - контейнер стартует, /api/health отвечает 200, веб-интерфейс открывается;
+  - данные не теряются после перезапуска контейнера при смонтированном volume;
+  - smoke-проверка проходит в CI, а параметры запуска и переменные окружения описаны в документации.

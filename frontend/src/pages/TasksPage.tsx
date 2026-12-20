@@ -1,18 +1,26 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { useSession } from '../auth'
+import type { User } from '../auth'
 import { api } from '../api'
 import { LockBadge } from '../components/LockBadge'
+import PersonCombobox from '../components/PersonCombobox'
 import { StatusChip } from '../components/ui'
 import { useT, useLocale } from '../i18n'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
-import { loadProjectSettings, loadTasks } from '../reads'
-import type { Status, Task, TaskType } from '../types'
+import { loadPersonPeople, loadProjectSettings, loadTasks } from '../reads'
+import type { FieldDefinition, Status, Task, TaskType } from '../types'
+import { isDesktop } from '../workspace'
 import '../styles/forms.css'
 import '../styles/settings.css'
+import '../styles/task-fields.css'
 
 const pageSize = 50
+
+type PersonFieldDefinition = FieldDefinition & { required: boolean }
+type NewTaskFieldValue = { fieldId: string; values: string[] }
 
 function TasksPage() {
   const t = useT()
@@ -20,25 +28,31 @@ function TasksPage() {
   const { projectId } = useParams()
   const base = `/projects/${projectId}`
   const [shown, setShown] = useState(pageSize)
+  const [filterText, setFilterText] = useState('')
+  const [appliedFilter, setAppliedFilter] = useState('')
   const locks = useLocks(projectId!)
+  const me = useSession()?.user
 
   const settings = useLoad(() => loadProjectSettings(projectId!), [projectId])
+  const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
 
   const tasks = useLoad(async () => {
     const items: Task[] = []
     let total = 0
+    const field = appliedFilter ? [appliedFilter] : []
     do {
-      const page = await loadTasks(projectId!, items.length, Math.min(200, shown - items.length))
+      const page = await loadTasks(projectId!, items.length, Math.min(200, shown - items.length), field)
       items.push(...page.data)
       total = page.totalCount
       if (page.data.length === 0) break
     } while (items.length < Math.min(shown, total))
     return { items, total }
-  }, [projectId, shown])
+  }, [projectId, shown, appliedFilter])
 
   const reload = () => {
     tasks.reload()
     settings.reload()
+    people.reload()
   }
   const { busy, error, run } = useAction(reload)
 
@@ -60,10 +74,28 @@ function TasksPage() {
   const statusesOf = (typeId: string) =>
     (setById.get(typeById.get(typeId)?.statusSetId ?? '')?.statusIds ?? []).flatMap((id) => statusById.get(id) ?? [])
 
-  const create = (title: string, typeId: string) => run(() => api(`${base}/tasks`, { method: 'POST', body: { title, typeId } }))
+  const create = (title: string, typeId: string, fieldValues: NewTaskFieldValue[]) =>
+    run(() =>
+      api(`${base}/tasks`, {
+        method: 'POST',
+        body: { title, typeId, ...(fieldValues.length > 0 ? { fields: { values: fieldValues } } : {}) },
+      }),
+    )
 
   const changeStatus = (task: Task, statusId: string) =>
     run(() => api(`${base}/tasks/${task.id}`, { method: 'PATCH', body: { statusId, version: task.version } }))
+
+  const applyFilter = (event: FormEvent) => {
+    event.preventDefault()
+    setShown(pageSize)
+    setAppliedFilter(filterText.trim())
+  }
+
+  const clearFilter = () => {
+    setFilterText('')
+    setAppliedFilter('')
+    setShown(pageSize)
+  }
 
   return (
     <div className="page page-wide">
@@ -80,10 +112,38 @@ function TasksPage() {
           </p>
         </div>
       ) : (
-        <NewTaskForm key={tasks.data.total} types={data.taskTypes} busy={busy} onCreate={create} />
+        <NewTaskForm
+          key={tasks.data.total}
+          types={data.taskTypes}
+          fields={data.fields}
+          people={people.data ?? []}
+          currentUserId={me?.id}
+          catalogLabel={isDesktop ? t('web.person.localUsers') : t('web.person.members')}
+          busy={busy}
+          onCreate={create}
+        />
       )}
 
       {error && <div className="error-message">{error}</div>}
+
+      <form className="card task-filter" onSubmit={applyFilter}>
+        <div className="task-filter-row">
+          <input
+            className="input"
+            value={filterText}
+            placeholder={t('web.tasks.fieldFilterPlaceholder')}
+            aria-label={t('web.tasks.fieldFilterPlaceholder')}
+            onChange={(event) => setFilterText(event.target.value)}
+          />
+          <button className="button button-secondary" type="submit">{t('web.tasks.fieldFilterApply')}</button>
+          {appliedFilter && (
+            <button className="button button-secondary" type="button" onClick={clearFilter}>
+              {t('web.tasks.fieldFilterClear')}
+            </button>
+          )}
+        </div>
+        <p className="task-filter-help">{t('web.tasks.fieldFilterHelp')}</p>
+      </form>
 
       {tasks.data.items.length > 0 && (
         <div className="card card-flush">
@@ -102,7 +162,7 @@ function TasksPage() {
                 return (
                 <tr key={task.id}>
                   <td className="table-title">
-                    {task.title} {other && <LockBadge lock={other} />}
+                    <Link className="task-title-link" to={`${base}/tasks/${task.id}`}>{task.title}</Link> {other && <LockBadge lock={other} />}
                   </td>
                   <td>{typeById.get(task.typeId)?.name ?? '—'}</td>
                   <td>
@@ -123,6 +183,10 @@ function TasksPage() {
         </div>
       )}
 
+      {tasks.data.total === 0 && appliedFilter && (
+        <p className="muted">{t('web.tasks.fieldFilterEmpty')}</p>
+      )}
+
       {tasks.data.items.length < tasks.data.total && (
         <button type="button" className="button button-secondary" onClick={() => setShown(shown + pageSize)}>
           {t('web.tasks.showMore')}
@@ -132,29 +196,102 @@ function TasksPage() {
   )
 }
 
-function NewTaskForm({ types, busy, onCreate }: { types: TaskType[]; busy: boolean; onCreate: (title: string, typeId: string) => void }) {
+function NewTaskForm({
+  types,
+  fields,
+  people,
+  currentUserId,
+  catalogLabel,
+  busy,
+  onCreate,
+}: {
+  types: TaskType[]
+  fields: FieldDefinition[]
+  people: User[]
+  currentUserId?: string
+  catalogLabel: string
+  busy: boolean
+  onCreate: (title: string, typeId: string, fieldValues: NewTaskFieldValue[]) => void
+}) {
   const t = useT()
   const [title, setTitle] = useState('')
   const [typeId, setTypeId] = useState(types[0].id)
+  const [values, setValues] = useState<Record<string, string[]>>({})
+  const [attempted, setAttempted] = useState(false)
+
+  const selectedType = types.find((item) => item.id === typeId)
+  const personFields: PersonFieldDefinition[] = (selectedType?.fields ?? [])
+    .map((entry) => {
+      const definition = fields.find((field) => field.id === entry.fieldId)
+      return definition?.type === 'person' ? { ...definition, required: entry.required } : undefined
+    })
+    .filter((field): field is PersonFieldDefinition => field !== undefined)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onCreate(title, typeId)
+    setAttempted(true)
+    if (!title.trim()) return
+    if (personFields.some((field) => field.required && (values[field.id]?.length ?? 0) === 0)) return
+    const fieldValues = personFields
+      .map((field) => ({ fieldId: field.id, values: values[field.id] ?? [] }))
+      .filter((field) => field.values.length > 0)
+    onCreate(title.trim(), typeId, fieldValues)
   }
 
   return (
-    <form className="card inline-form inline-form-row" onSubmit={submit}>
-      <input className="input" placeholder={t('web.tasks.newPlaceholder')} value={title} onChange={(e) => setTitle(e.target.value)} />
-      <select className="input select" value={typeId} onChange={(e) => setTypeId(e.target.value)} title={t('web.tasks.typeTitle')}>
-        {types.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name}
-          </option>
-        ))}
-      </select>
-      <button className="button" type="submit" disabled={busy || !title.trim()}>
-        {t('web.common.create')}
-      </button>
+    <form className="card inline-form inline-form-row task-create-form" onSubmit={submit}>
+      <div className="task-create-row">
+        <input className="input" placeholder={t('web.tasks.newPlaceholder')} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <select
+          className="input select"
+          value={typeId}
+          onChange={(e) => {
+            setTypeId(e.target.value)
+            setValues({})
+            setAttempted(false)
+          }}
+          title={t('web.tasks.typeTitle')}
+        >
+          {types.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <button className="button" type="submit" disabled={busy || !title.trim()}>
+          {t('web.common.create')}
+        </button>
+      </div>
+      {personFields.length > 0 && (
+        <div className="task-create-fields">
+          {personFields.map((field) => {
+            const error = attempted && field.required && (values[field.id]?.length ?? 0) === 0
+              ? t('web.person.required', field.name)
+              : undefined
+            return (
+              <div className="task-create-field" key={field.id}>
+                <span className="task-field-label">
+                  {field.name}
+                  {field.required && <span className="task-field-required"> *</span>}
+                </span>
+                <PersonCombobox
+                  fieldName={field.name}
+                  values={values[field.id] ?? []}
+                  options={people}
+                  multiple={field.multiple}
+                  required={field.required}
+                  invalid={!!error}
+                  disabled={busy}
+                  currentUserId={currentUserId}
+                  catalogLabel={catalogLabel}
+                  onChange={(next) => setValues((previous) => ({ ...previous, [field.id]: next }))}
+                />
+                {error && <div className="task-field-error">{error}</div>}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </form>
   )
 }

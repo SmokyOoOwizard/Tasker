@@ -4,22 +4,34 @@ public sealed record DesktopLaunchOptions(string? WorkspacePath, bool SmokeTest)
 {
     public string? WorkspaceName
     {
-        get
+        get => NameFromPath(WorkspacePath);
+    }
+
+    /// <summary>Workspace folder name; understands both path separators regardless of OS.</summary>
+    public static string? NameFromPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        var trimmed = path.TrimEnd('/', '\\');
+        if (trimmed.Length == 0)
+            return null;
+
+        var name = LastSegment(trimmed);
+        if (string.Equals(name, ".tasker", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(WorkspacePath))
-            {
-                return null;
-            }
-
-            var trimmed = Path.TrimEndingDirectorySeparator(WorkspacePath);
-            var name = Path.GetFileName(trimmed);
-            if (string.Equals(name, ".tasker", StringComparison.OrdinalIgnoreCase))
-            {
-                name = Path.GetFileName(Path.GetDirectoryName(trimmed));
-            }
-
-            return string.IsNullOrWhiteSpace(name) ? null : name;
+            var parent = trimmed[..^name.Length].TrimEnd('/', '\\');
+            if (parent.Length > 0)
+                name = LastSegment(parent);
         }
+
+        return string.IsNullOrWhiteSpace(name) ? null : name;
+    }
+
+    private static string LastSegment(string path)
+    {
+        var at = path.LastIndexOfAny(['/', '\\']);
+        return at >= 0 ? path[(at + 1)..] : path;
     }
 
     public static DesktopLaunchOptions Parse(IReadOnlyList<string> args)

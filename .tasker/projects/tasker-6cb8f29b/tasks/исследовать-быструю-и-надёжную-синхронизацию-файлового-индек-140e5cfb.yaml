@@ -2,9 +2,9 @@ formatVersion: 13
 id: 140e5cfb-8ab5-4ba3-bd2d-8af5665f03da
 title: Исследовать быструю и надёжную синхронизацию файлового индекса
 typeId: d4d2c639-a723-4157-92a4-e704ef534e1c
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-16T19:11:18.7783960+00:00
-updatedAt: 2026-12-16T22:12:13.0013880+00:00
+updatedAt: 2026-12-17T07:05:03.0580420+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 258

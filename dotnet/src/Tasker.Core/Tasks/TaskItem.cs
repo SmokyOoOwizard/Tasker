@@ -10,11 +10,22 @@ public record TaskItem
     public required string Title { get; init; }
     public string? Description { get; init; }
 
+    /// <summary>Необязательный ключ импорта, уникальный в проекте.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExternalId { get; init; }
+
     /// <summary>Ссылка на <see cref="TaskType"/>.</summary>
     public required Guid TypeId { get; init; }
 
     /// <summary>Ссылка на <see cref="Statuses.Status"/> из набора статусов типа задачи.</summary>
     public required Guid StatusId { get; init; }
+
+    /// <summary>
+    /// Кто создал задачу: пользователь, от имени которого она создана (на сервере — вошедший, в MCP — агент,
+    /// в приложении macOS и консоли — локальный человек). null — у задач, созданных до появления поля.
+    /// При правке задача не меняется; удаление пользователя ссылку не очищает.
+    /// </summary>
+    public Guid? CreatedBy { get; init; }
 
     /// <summary>
     /// Номера в сериях (<see cref="TaskSeries.Series"/>); пусто — задача не в сериях. Одна серия — не больше одного раза.

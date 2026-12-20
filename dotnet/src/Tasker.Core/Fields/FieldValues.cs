@@ -16,13 +16,15 @@ public static class FieldValues
     /// Одно значение — у поля без «нескольких значений»; повторов нет; пустое значение недопустимо (убрать значения — пустым списком).
     /// </summary>
     /// <param name="enumeration">Перечисление поля — для типа enum.</param>
+    /// <param name="person">Ссылка на пользователя из текста → канонический id (проверяет существование и участие в проекте); null — только разбор Guid.</param>
     /// <exception cref="TaskerValidationException">Значение не подходит типу, лишние значения, повтор.</exception>
-    public static string[] Normalize(string name, FieldType type, bool multiple, FieldEnum? enumeration, IEnumerable<string?>? raw)
+    public static string[] Normalize(
+        string name, FieldType type, bool multiple, FieldEnum? enumeration, IEnumerable<string?>? raw, Func<string, string?>? person = null)
     {
         var result = new List<string>();
         foreach (var value in raw ?? [])
         {
-            var canonical = One(name, type, enumeration, value);
+            var canonical = One(name, type, enumeration, value, person);
             if (result.Contains(canonical, StringComparer.Ordinal))
                 throw TaskerErrors.FieldValueRepeated(name, value ?? "");
             result.Add(canonical);
@@ -46,7 +48,7 @@ public static class FieldValues
         }
     }
 
-    private static string One(string name, FieldType type, FieldEnum? enumeration, string? raw)
+    private static string One(string name, FieldType type, FieldEnum? enumeration, string? raw, Func<string, string?>? person = null)
     {
         var text = raw?.Trim();
         if (string.IsNullOrEmpty(text))
@@ -85,6 +87,11 @@ public static class FieldValues
             case FieldType.Enum:
                 return EnumValue(name, enumeration, text).ToString("D");
 
+            case FieldType.Person:
+                if (person != null)
+                    return person(text) ?? throw Invalid(name, text, type, "a user id or username");
+                return Guid.TryParse(text, out var user) ? user.ToString("D") : throw Invalid(name, text, type, "a user id");
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(type), type, null);
         }
@@ -105,11 +112,22 @@ public static class FieldValues
             : throw TaskerErrors.FieldValueNotInEnum(name, text, enumeration.Name, enumeration.Values.Select(x => x.Name).ToArray());
     }
 
-    /// <summary>Значения для показа: у enum — названия значений (неизвестное значение — как есть), у остальных — сами значения.</summary>
-    public static string[] Texts(FieldType type, FieldEnum? enumeration, IEnumerable<string> values) =>
-        type == FieldType.Enum
-            ? values.Select(x => Guid.TryParse(x, out var id) && enumeration?.Values.FirstOrDefault(v => v.Id == id) is { } found ? found.Name : x).ToArray()
-            : values.ToArray();
+    /// <summary>
+    /// Значения для показа: у enum — названия значений (неизвестное значение — как есть), у person — имена пользователей
+    /// (если передан словарь; неизвестный — id), у остальных — сами значения.
+    /// </summary>
+    public static string[] Texts(
+        FieldType type, FieldEnum? enumeration, IEnumerable<string> values, IReadOnlyDictionary<Guid, string>? people = null) =>
+        type switch
+        {
+            FieldType.Enum => values
+                .Select(x => Guid.TryParse(x, out var id) && enumeration?.Values.FirstOrDefault(v => v.Id == id) is { } found ? found.Name : x)
+                .ToArray(),
+            FieldType.Person => values
+                .Select(x => Guid.TryParse(x, out var id) && people != null && people.TryGetValue(id, out var name) ? name : x)
+                .ToArray(),
+            _ => values.ToArray()
+        };
 
     private static TaskerValidationException Invalid(string name, string text, FieldType type, string expected) =>
         TaskerErrors.FieldValueInvalid(name, text, type.ToString().ToLowerInvariant(), $"Field '{name}': '{text}' is not {expected}");

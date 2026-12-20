@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Tasker.Core;
 using Tasker.Core.Agents;
+using Tasker.Core.AgentActivity;
 using Tasker.Core.Auth;
 using Tasker.Core.Boards;
 using Tasker.Core.Comments;
@@ -37,6 +38,9 @@ internal static class TaskerApi
 
     /// <summary>Тело <c>POST /tasks/{id}/series/{seriesId}/renumber</c>: <c>to</c> null — следующий свободный номер.</summary>
     private record RenumberTask(int? To, string? Version);
+
+    /// <summary>Тело <c>POST /tasks/batch</c>: до 500 новых задач, атомарно.</summary>
+    private record CreateTaskBatch(CreateTask[]? Tasks, CreateBatchTask[]? Items = null, BatchMode Mode = BatchMode.Atomic, bool DryRun = false);
 
     /// <summary>Тело <c>POST /series/{id}/resolve-conflicts</c>: <c>token</c> — токен плана, который клиент видел (GraphQL <c>seriesConflictPlan</c>).</summary>
     private record ResolveSeriesConflicts(string? Token);
@@ -168,6 +172,17 @@ internal static class TaskerApi
         project.MapPost("/tasks", async (TaskService service, Guid projectId, CreateTask command, CancellationToken ct) =>
             Created(await service.Describe(projectId, await service.Create(projectId, command, ct), ct)))
             .RespondsCreated<TaskDetails>("createTask");
+
+        project.MapPost("/tasks/batch", async (TaskService service, Guid projectId, CreateTaskBatch command, CancellationToken ct) =>
+        {
+            if (command.Items != null && command.Tasks != null) throw TaskerErrors.Invalid("Use either tasks or items, not both");
+            if (command.Items != null)
+                return Results.Ok((object)await service.ImportBatch(projectId, command.Items, command.Mode, command.DryRun, ct));
+            if (command.Tasks == null) throw TaskerErrors.Invalid("Tasks or items are required");
+            if (command.DryRun || command.Mode != BatchMode.Atomic) throw TaskerErrors.Invalid("Mode and dryRun require items");
+            return Results.Ok((object)await Task.WhenAll((await service.CreateBatch(projectId, command.Tasks, ct))
+                .Select(x => service.Describe(projectId, x, ct))));
+        }).RespondsOk<object>("createTaskBatch");
 
         project.MapPatch("/tasks/{id:guid}", async (TaskService service, Guid projectId, Guid id, UpdateTask command, CancellationToken ct) =>
             await service.Update(projectId, id, command, ct) is { } updated
@@ -366,6 +381,16 @@ internal static class TaskerApi
     /// </summary>
     private static void MapAgents(IEndpointRouteBuilder root, TaskerMode mode)
     {
+        // Курсор исключительный: следующая страница начинается до последнего sequence предыдущей.
+        root.MapGet("/agents/{id:guid}/activity", async (Guid id, long? beforeSequence, int? limit,
+            UserService users, AgentActivityReader reader, CancellationToken ct) =>
+        {
+            await users.GetCurrentHuman(ct);
+            if (beforeSequence is <= 0 || limit is <= 0 or > 100)
+                throw TaskerErrors.Invalid("beforeSequence must be positive and limit must be between 1 and 100");
+            return OkOrNotFound(await reader.Read(id, beforeSequence, limit ?? 50, ct));
+        }).RespondsOk<IReadOnlyList<TaskActivityPageItem>>("getAgentActivity");
+
         root.MapPost("/agents", async (AgentService agents, CreateAgent command, CancellationToken ct) =>
             Created(await agents.Create(command, ct)))
             .RespondsCreated<User>("createAgent");

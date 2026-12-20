@@ -170,6 +170,76 @@ import Testing
 }
 
 @Suite struct RESTClientTests {
+    @Test func readsAgentActivity() async throws {
+        let agent = UUID(uuidString: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")!
+        let server = StubServer { _, _ in .json("""
+        [{"sequence":42,"entry":{"agentId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","projectId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","taskId":null,"operation":"update","outcome":"success","at":"2026-12-16T12:00:00Z"}}]
+        """) }
+        let items = try await server.client().agentActivity(agent: agent, beforeSequence: 43, limit: 30)
+        #expect(items.count == 1)
+        #expect(items[0].sequence == 42)
+        #expect(items[0].entry.agentId == agent)
+        #expect(items[0].entry.operation == "update")
+        #expect(items[0].entry.taskId == nil)
+        let request = try #require(server.requests.first)
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/w/\(server.id)/api/agents/\(agent.uuidString.lowercased())/activity")
+        let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(query.contains(URLQueryItem(name: "beforeSequence", value: "43")))
+        #expect(query.contains(URLQueryItem(name: "limit", value: "30")))
+    }
+    @Test func readsActivityEntitySnapshotsWithoutDroppingEmptyValues() async throws {
+        let agent = UUID()
+        let server = StubServer { _, _ in .json("""
+        [{"sequence":1,"entry":{"agentId":"\(agent.uuidString)","operation":"update","outcome":"success","at":"2026-12-16T12:00:00Z","entityBefore":{"name":"","values":[],"flag":false,"count":0,"nested":{"value":null}},"entityAfter":{"name":"new"}}}]
+        """) }
+        let item = try #require(try await server.client().agentActivity(agent: agent, beforeSequence: nil, limit: 3).first)
+        #expect(item.entry.entityBefore?["name"] == .string(""))
+        #expect(item.entry.entityBefore?["values"] == .array([]))
+        #expect(item.entry.entityBefore?["flag"] == .bool(false))
+        #expect(item.entry.entityBefore?["count"] == .int(0))
+        #expect(item.entry.entityBefore?["nested"]?["value"] == .null)
+        #expect(item.entry.entityAfter?["name"] == .string("new"))
+    }
+    @Test func readsHistoricalSeriesReferencesAndLegacySnapshot() async throws {
+        let project = UUID(), task = UUID(), first = UUID(), second = UUID(), linkType = UUID(), target = UUID(), field = UUID(), enumId = UUID()
+        let json = """
+        {"projectId":"\(project)","taskId":"\(task)","title":"Historical title","description":null,"fields":[],"typeName":"Bug","statusName":"Todo","seriesReferences":[{"seriesId":"\(first)","number":15,"prefix":"TSK"},{"seriesId":"\(second)","number":2,"prefix":"ALT"}],"linkReferences":[{"typeId":"\(linkType)","targetId":"\(target)","typeName":"blocks","targetTitle":"Target","targetSeriesReferences":[{"seriesId":"\(first)","number":1,"prefix":"TSK"}]}],"fieldReferences":[{"fieldId":"\(field)","name":"Priority","type":"enum","required":false,"multiple":false,"enumId":"\(enumId)","texts":["High"]}]}
+        """
+        let decoder = JSONDecoder()
+        let snapshot = try decoder.decode(AgentActivitySnapshot.self, from: Data(json.utf8))
+        #expect(snapshot.seriesReferences?.map(\.prefix) == ["TSK", "ALT"])
+        #expect(snapshot.seriesReferences?.map(\.number) == [15, 2])
+        #expect(snapshot.typeName == "Bug")
+        #expect(snapshot.statusName == "Todo")
+        #expect(snapshot.linkReferences?.first?.typeName == "blocks")
+        #expect(snapshot.linkReferences?.first?.targetTitle == "Target")
+        #expect(snapshot.linkReferences?.first?.targetSeriesReferences?.first?.prefix == "TSK")
+        #expect(snapshot.fieldReferences?.first?.name == "Priority")
+        #expect(snapshot.fieldReferences?.first?.texts == ["High"])
+        let legacy = """
+        {"projectId":"\(project)","taskId":"\(task)","title":"Legacy","description":null,"fields":[]}
+        """
+        #expect(try decoder.decode(AgentActivitySnapshot.self, from: Data(legacy.utf8)).seriesReferences == nil)
+        #expect(try decoder.decode(AgentActivitySnapshot.self, from: Data(legacy.utf8)).linkReferences == nil)
+    }
+    @Test func readsCompleteActivitySnapshots() async throws {
+        let agent = UUID(), project = UUID(), task = UUID(), field = UUID()
+        let longText = String(repeating: "текст", count: 3000)
+        let body: [String: Any] = ["sequence": 1, "entry": ["agentId": agent.uuidString, "projectId": project.uuidString,
+            "taskId": task.uuidString, "operation": "update", "outcome": "success", "at": "2026-12-16T12:00:00Z",
+            "after": ["projectId": project.uuidString, "taskId": task.uuidString, "title": longText, "description": longText,
+                "fields": [["fieldId": field.uuidString, "values": [longText], "own": ["name": "Поле", "type": "string", "required": true, "multiple": false]]]]]]
+        let data = try JSONSerialization.data(withJSONObject: [body])
+        let server = StubServer { _, _ in .json(String(decoding: data, as: UTF8.self)) }
+        let result = try await server.client().agentActivity(agent: agent, beforeSequence: nil, limit: 10)
+        let snapshot = try #require(result.first?.entry.after)
+        #expect(snapshot.title == longText)
+        #expect(snapshot.description == longText)
+        #expect(snapshot.fields[0].values == [longText])
+        #expect(snapshot.fields[0].own?.name == "Поле")
+        #expect(snapshot.fields[0].own?.required == true)
+    }
     @Test func createsProject() async throws {
         let server = StubServer { _, _ in .fixture("rest-project-created.json", status: 201) }
         let api = server.client()

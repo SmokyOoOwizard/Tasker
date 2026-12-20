@@ -154,6 +154,22 @@ public class DefaultProjectMcpTests : IDisposable
         Assert.StartsWith("[invalid] projectId is required", await Fail(key, "create_status", new { name = "Todo", color = "#112233" }));
         Assert.StartsWith("[invalid] projectId is required", await Fail(key, "list_tasks", new { projectId = (string?)null }));
 
+        // No project may be guessed for this early rejection; read-only calls are not audited.
+        var db = Path.Combine(_daemon.Root, "a", ".tasker", ".cache", "activity.db");
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={db};Mode=ReadOnly"))
+        {
+            await connection.OpenAsync();
+            await using var query = connection.CreateCommand();
+            query.CommandText = "SELECT tool, project, outcome, before_snapshot, after_snapshot FROM task_activity";
+            await using var reader = await query.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Equal("create_status", reader.GetString(0));
+            Assert.True(reader.IsDBNull(1));
+            Assert.Equal(2, reader.GetInt32(2));
+            Assert.True(reader.IsDBNull(3)); Assert.True(reader.IsDBNull(4));
+            Assert.False(await reader.ReadAsync());
+        }
+
         // С projectId — как раньше; инструменты без него от числа проектов не зависят.
         await Call(key, "create_status", new { projectId = beta, name = "Todo", color = "#112233" });
         Assert.Equal(1, (await Call(key, "list_statuses", new { projectId = beta }))["totalCount"]!.GetValue<int>());

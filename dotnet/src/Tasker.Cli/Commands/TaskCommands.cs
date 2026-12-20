@@ -2,10 +2,12 @@ using System.CommandLine;
 using System.Text.Json.Nodes;
 using Tasker.Cli.Completion;
 using Tasker.Core;
+using Tasker.Core.Dto;
 using Tasker.Core.Links;
 using Tasker.Core.Statuses;
 using Tasker.Core.Tasks;
 using Tasker.Core.TaskSeries;
+using Tasker.Core.Users;
 
 namespace Tasker.Cli.Commands;
 
@@ -34,6 +36,21 @@ internal static class TaskCommands
         return found[0];
     }
 
+    /// <summary>Все пользователи области — чтобы показать имя автора задачи.</summary>
+    private static async Task<User[]> AllUsers(Context ctx)
+    {
+        var storage = ctx.Get<IUserStorage>();
+        var all = new List<User>();
+        while (true)
+        {
+            var page = await storage.GetRange(null, new Page(all.Count, Page.MaxLimit), ctx.Ct);
+            all.AddRange(page.Data);
+            if (page.Data.Length == 0 || all.Count >= page.TotalCount)
+                break;
+        }
+        return [.. all];
+    }
+
     /// <summary>Текст задачи для <c>get</c>: поля, номера в сериях и пометка дубликата.</summary>
     private static async Task<(string Text, TaskFieldView[] Fields, TaskLinkView[] Links)> Describe(Context ctx, Guid projectId, TaskItem task)
     {
@@ -41,11 +58,13 @@ internal static class TaskCommands
         var statuses = await ctx.Get<IStatusStorage>().GetAll(projectId, ctx.Ct);
         var prefixes = await SeriesCommands.Prefixes(ctx, projectId);
         var references = SeriesCommands.References(task, prefixes);
+        var users = await AllUsers(ctx);
 
         var text = Kit.Fields(
             ("id", task.Id), ("title", task.Title),
             ("type", Kit.Named(types, task.TypeId, x => x.Id, x => x.Name)),
             ("status", Kit.Named(statuses, task.StatusId, x => x.Id, x => x.Name)),
+            ("createdBy", task.CreatedBy is { } creator ? Kit.Named(users, creator, x => x.Id, x => x.Username) : null),
             ("series", references.Length == 0 ? null : string.Join(", ", references)),
             ("created", task.CreatedAt), ("updated", task.UpdatedAt), ("version", task.Version));
 
@@ -362,6 +381,7 @@ internal static class TaskCommands
                 var references = SeriesCommands.References(task, await SeriesCommands.Prefixes(ctx, projectId));
                 ctx.Print(task, $"Created task '{task.Title}' {task.Id}" + (references.Length > 0 ? $" ({string.Join(", ", references)})" : ""));
             }),
+            TaskImport.Build(g),
             list,
             search,
             Kit.Leaf(g, "get", "Shows a task (a reference used by several tasks after a merge shows all of them)", c => c.Arguments.Add(reference), async (parse, ctx) =>

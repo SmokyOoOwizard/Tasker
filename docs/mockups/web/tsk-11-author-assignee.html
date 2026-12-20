@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TSK-11 · Автор задачи и поле «Персона» — общий макет Tasker</title>
+<style>
+:root{--bg:#0f1013;--side:#0c0d10;--panel:#14151a;--hov:#17181e;--sel:#1c1e26;--line:#202228;--line2:#2c2f38;--tx:#e4e5e9;--mut:#8b8f99;--dim:#5d616b;--acc:#7b83f5;--accbg:rgba(123,131,245,.14);--red:#e5604d;--green:#4cb782;--amber:#e0a23b;--shadow:0 16px 48px rgba(0,0,0,.55)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--tx);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.page{max-width:1240px;margin:0 auto;padding:38px 28px 72px}
+.hero{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:30px}
+.eyebrow{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--acc);font-weight:650;margin-bottom:8px}
+h1{font-size:29px;line-height:1.15;letter-spacing:-.02em;margin:0 0 8px}
+.lead{color:var(--mut);font-size:14px;line-height:1.55;margin:0;max-width:760px}
+.mktag{flex:none;border:1px solid var(--line2);border-radius:999px;color:var(--mut);font-size:11.5px;padding:4px 10px;margin-top:3px;white-space:nowrap}
+.mktag b{color:var(--tx);font-weight:550}
+.mock{margin-top:30px}
+.mh{display:flex;align-items:flex-start;gap:12px;margin:0 0 12px}
+.mn{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--accbg);color:var(--acc);font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;flex:none;margin-top:2px}
+.mh h2{font-size:17px;letter-spacing:-.01em;margin:0 0 3px}
+.mh p{margin:0;color:var(--mut);font-size:12.5px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.stage.pad{padding:22px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 350px}
+.divide{border-left:1px solid var(--line)}
+.doc{padding:26px 30px}
+.crumbs{color:var(--dim);font-size:12px;margin-bottom:16px}
+.doc h3{margin:0 0 10px;font-size:23px;line-height:1.2;letter-spacing:-.01em}
+.doc .desc{color:var(--mut);line-height:1.6;max-width:520px;margin:0}
+.doc .line{height:1px;background:var(--line);margin:18px 0}
+.sech{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:12px;font-weight:600;margin-bottom:8px}
+.minirow{display:flex;align-items:center;gap:8px;padding:7px 0;color:var(--mut);font-size:12px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.minirow:first-of-type{border-top:0}
+.props{padding:18px 16px 16px;position:relative}
+.prop{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px;align-items:center;min-height:31px}
+.prop .pl{color:var(--mut);font-size:12px}
+.prop .pv{min-width:0}
+.prop-sep{height:1px;background:var(--line);margin:8px 0}
+.seclabel{color:var(--dim);font-size:10px;letter-spacing:.07em;text-transform:uppercase;margin:10px 0 4px}
+.status{display:flex;align-items:center;gap:7px}
+.glyph{width:13px;height:13px;border-radius:50%;border:2px solid var(--green);display:inline-block;position:relative}
+.glyph.blue{border-color:var(--acc)}
+.glyph.half{border-color:var(--amber);border-right-color:transparent}
+.tag{display:inline-flex;align-items:center;border:1px solid color-mix(in srgb,var(--acc) 30%,var(--line));background:var(--accbg);color:var(--acc);border-radius:6px;padding:1px 7px;font-size:11.5px;line-height:19px}
+.tag.person{border-color:color-mix(in srgb,var(--green) 30%,var(--line));background:rgba(76,183,130,.1);color:var(--green)}
+.val{font-size:12.5px}
+.person{display:inline-flex;align-items:center;gap:7px;min-height:26px;padding:2px 7px 2px 3px;border:1px solid var(--line2);border-radius:8px;background:var(--panel)}
+.person:hover{border-color:var(--dim);background:var(--hov)}
+.person.none{color:var(--mut);border-style:dashed}
+.person .chev{color:var(--dim);margin-left:2px}
+.av{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accbg);color:var(--acc);font-size:10px;font-weight:650;flex:none;letter-spacing:.01em}
+.av.av2{background:rgba(76,183,130,.14);color:var(--green)}
+.av.av3{background:rgba(224,162,59,.14);color:var(--amber)}
+.av.av4{background:rgba(229,96,77,.12);color:var(--red)}
+.av.none{background:transparent;border:1px dashed var(--line2);color:var(--dim)}
+.you{color:var(--dim);font-size:11px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line2);border-radius:7px;padding:1px 5px 1px 2px;font-size:12px}
+.chip .x{color:var(--dim);font-size:13px;padding:0 2px}
+.chip.add{padding:2px 7px;color:var(--mut);border-style:dashed}
+.help{color:var(--dim);font-size:11px;line-height:1.45}
+.lock{color:var(--dim);font-size:10.5px;margin-left:5px;white-space:nowrap}
+.authorline{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:12px}
+.pop{position:absolute;z-index:20;left:auto;right:8px;top:212px;width:284px;background:var(--panel);border:1px solid var(--line2);border-radius:11px;box-shadow:var(--shadow);overflow:hidden}
+.poph{display:flex;align-items:center;justify-content:space-between;padding:11px 12px 8px;font-size:12px;font-weight:650}
+.popx{color:var(--dim);font-size:16px;line-height:1}
+.search{margin:0 9px 7px;border:1px solid var(--line2);border-radius:7px;background:var(--bg);padding:5px 8px;color:var(--dim);font-size:12px}
+.search:before{content:"⌕ ";}
+.opt{display:flex;align-items:center;gap:8px;width:100%;padding:5px 11px;min-height:29px;font-size:12.5px}
+.opt:hover{background:var(--hov)}
+.opt .nm{flex:1;min-width:0}
+.opt .ck{color:var(--acc);font-weight:700}
+.opt small{color:var(--dim);font-size:11px}
+.poplist{padding:1px 0 5px}
+.poplabel{color:var(--dim);font-size:10px;letter-spacing:.07em;text-transform:uppercase;padding:8px 12px 4px}
+.popfoot{padding:8px 12px;border-top:1px solid var(--line);color:var(--dim);font-size:11px;line-height:1.4}
+.popseparator{height:1px;background:var(--line);margin:4px 0}
+.note{margin-top:10px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--side) 45%,transparent);padding:9px 11px;color:var(--mut);font-size:12px}
+.note b{color:var(--tx);font-weight:550}
+.create{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:320px}
+.create .doc{padding:24px 30px}
+.titleph{font-size:20px;color:var(--dim);letter-spacing:-.01em;margin-bottom:14px}
+.ta{border:1px solid var(--line2);border-radius:8px;background:var(--bg);color:var(--dim);padding:11px 12px;min-height:86px}
+.crb{display:flex;gap:5px;align-items:center;color:var(--dim);font-size:11px;margin-bottom:11px}
+.createfoot{border-top:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:8px;background:var(--side)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:7px;padding:4px 11px;font-size:12px;color:var(--tx)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.link{border-color:transparent;color:var(--acc);padding-left:0}
+.btn.dim{border-color:transparent;color:var(--mut)}
+.sp{flex:1}
+.listtop{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:13px 16px 11px;border-bottom:1px solid var(--line);position:relative}
+.searchbox{display:flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:7px;padding:4px 9px;color:var(--dim);width:190px;font-size:12px}
+.fchip{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--acc) 36%,var(--line2));background:var(--accbg);color:var(--acc);border-radius:7px;padding:3px 8px;font-size:12px}
+.fchip .x{color:var(--acc);opacity:.65;font-size:14px}
+.fchip b{font-weight:600}
+.fmenu{position:absolute;z-index:20;right:18px;top:50px;width:300px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.fmopt{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12px}
+.fmopt:hover{background:var(--hov)}
+.fmopt .nm{flex:1}
+.fmopt .t{color:var(--dim);font-size:10.5px}
+.listwrap{position:relative}
+.thead,.trow{display:grid;grid-template-columns:minmax(230px,1fr) 86px 110px 100px;gap:10px;align-items:center;padding:0 16px}
+.thead{height:30px;color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.055em;border-bottom:1px solid var(--line)}
+.trow{min-height:43px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);font-size:12.5px}
+.trow:hover{background:var(--hov)}
+.trow .tt{font-weight:550}
+.trow .ref{color:var(--dim);font-size:11px;margin-right:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.trow .glyph{width:11px;height:11px;border-width:1.5px}
+.trow .sub{color:var(--dim);font-size:11px}
+.empty{margin:16px;border:1px dashed var(--line2);border-radius:10px;padding:30px 16px;text-align:center;color:var(--mut)}
+.empty .big{font-size:13px;color:var(--tx);margin-bottom:4px}
+.empty .sub{font-size:12px;margin-bottom:8px}
+.states{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.state{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--panel)}
+.st-h{font-size:11px;letter-spacing:.05em;color:var(--dim);text-transform:uppercase;margin-bottom:9px}
+.st-body{color:var(--mut);font-size:12px;line-height:1.5}
+.st-body strong{color:var(--tx);font-weight:550}
+.errorline{border:1px solid color-mix(in srgb,var(--red) 50%,var(--line));border-radius:7px;padding:6px 8px;color:var(--red);font-size:12px;background:rgba(229,96,77,.06)}
+.pseudo-pop{border:1px solid var(--line2);border-radius:9px;background:var(--panel);overflow:hidden;margin-top:5px}
+.pseudo-pop .opt{padding-left:9px}
+.decisions{margin-top:36px;border-top:1px solid var(--line);padding-top:20px}
+.decisions h2{font-size:15px;margin:0 0 10px}
+.decisions ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}
+.decisions li{color:var(--mut);font-size:12px;line-height:1.5;padding-left:15px;position:relative}
+.decisions li:before{content:"·";position:absolute;left:2px;color:var(--acc);font-weight:700}
+.decisions li b{color:var(--tx);font-weight:550}
+.foot{margin-top:22px;color:var(--dim);font-size:11px}
+.kbd{font:10.5px ui-monospace,Menlo,monospace;border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;padding:0 4px;color:var(--mut);background:var(--panel)}
+@media (max-width:1050px){.split,.create{grid-template-columns:1fr}.divide{border-left:0;border-top:1px solid var(--line)}.pop{position:static;margin:8px 0 0;width:auto}.grid2{grid-template-columns:1fr}.thead,.trow{grid-template-columns:minmax(220px,1fr) 80px 105px}.thead span:nth-child(4),.trow span:nth-child(4){display:none}}
+@media (max-width:760px){.states,.decisions ul{grid-template-columns:1fr}.hero{display:block}.mktag{display:inline-block;margin-top:12px}.thead,.trow{grid-template-columns:minmax(160px,1fr) 110px}.thead span:nth-child(2),.trow span:nth-child(2),.thead span:nth-child(3),.trow span:nth-child(3){display:none}}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">TSK-11 · макет для согласования · новая постановка</div>
+      <h1>Автор задачи и поле «Персона»</h1>
+      <p class="lead">Один общий интерфейс Tasker для веба и macOS. Автор — системное поле, всегда есть и только для чтения. «Исполнитель» — не системное поле, а обычное пользовательское поле типа <b>Person</b>; таких полей может быть несколько, они идут в порядке полей типа задачи. Ниже — карточка, создание и правка, список с фильтром и пустые состояния.</p>
+    </div>
+    <span class="mktag"><b>Web + macOS</b> · один макет</span>
+  </header>
+
+  <section class="mock">
+    <div class="mh"><span class="mn">01</span><div><h2>Карточка задачи · автор всегда, поля «Персона» — как обычные поля</h2><p>В свойствах: статус и тип, затем поля типа в том порядке, который задан в типе задачи. «Автор» — отдельный системный блок: только чтение, не меню, без выбора. Никакого жёсткого порядка «Исполнитель → Автор» нет.</p></div></div>
+    <div class="grid2">
+      <div class="stage">
+        <div class="split" style="min-height:475px">
+          <div class="doc">
+            <div class="crumbs">Проект <b>Tasker</b> <span>›</span> Задачи <span>›</span> TSK-11</div>
+            <h3>Автор и исполнитель задачи</h3>
+            <p class="desc">У задачи должен быть тот, кто её создал, и тот, кому она назначена. Автор заполняется сам при создании и не меняется; исполнитель — обычное поле типа «Персона» из каталога проекта.</p>
+            <div class="line"></div>
+            <div class="sech">Комментарии</div>
+            <div class="minirow"><span class="av">АП</span><span>Анна Петрова <span class="you">вы</span></span><span class="sp"></span><span>5 мин назад</span></div>
+          </div>
+          <aside class="props divide">
+            <div class="prop"><span class="pl">Статус</span><span class="pv status"><span class="glyph"></span>В работе</span></div>
+            <div class="prop"><span class="pl">Тип</span><span class="pv"><span class="tag">Задача</span></span></div>
+            <div class="seclabel">Системное поле</div>
+            <div class="prop"><span class="pl">Автор <span class="lock">системное</span></span><span class="pv authorline"><span class="av">АП</span>Анна Петрова<span class="you">вы</span><span class="lock">только чтение</span></span></div>
+            <div class="prop-sep"></div>
+            <div class="seclabel">Поля типа · порядок из типа задачи</div>
+            <div class="prop"><span class="pl">Оценка</span><span class="pv">3</span></div>
+            <div class="prop"><span class="pl">Исполнитель <span class="tag person">person</span></span><span class="pv">
+              <button class="person" aria-haspopup="listbox" aria-expanded="true"><span class="av av2">ИП</span>Иван Петров<span class="chev">⌄</span></button>
+            </span></div>
+            <div class="prop"><span class="pl">Проверяющий <span class="tag person">person</span></span><span class="pv"><span class="chips"><span class="chip"><span class="av">АП</span>Анна Петрова<span class="x">×</span></span><span class="chip"><span class="av av2">ИП</span>Иван Петров<span class="x">×</span></span><span class="chip add">＋</span></span></span></div>
+            <div class="prop-sep"></div>
+            <div class="prop"><span class="pl">Создана</span><span class="pv" style="color:var(--mut)">10 дек 2026, 14:32</span></div>
+            <div class="prop"><span class="pl">Обновлена</span><span class="pv" style="color:var(--mut)">10 дек 2026, 15:08</span></div>
+            <div class="pop" role="listbox" aria-label="Исполнитель">
+              <div class="poph">Исполнитель <span class="popx">×</span></div>
+              <div class="search">Найти участника…</div>
+              <div class="poplist">
+                <button class="opt"><span class="av none">–</span><span class="nm">Без исполнителя</span></button>
+                <div class="popseparator"></div>
+                <div class="poplabel">Участники проекта</div>
+                <button class="opt"><span class="av">АП</span><span class="nm">Анна Петрова <span class="you">вы</span></span></button>
+                <button class="opt"><span class="av av2">ИП</span><span class="nm">Иван Петров</span><span class="ck">✓</span></button>
+                <button class="opt"><span class="av av3">МС</span><span class="nm">Мария Соколова</span></button>
+                <button class="opt"><span class="av av4">С</span><span class="nm">Сборщик</span><small>агент</small></button>
+              </div>
+              <div class="popfoot">На сервере — только участники проекта; в локальной области — все пользователи.</div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <div class="stage">
+        <div class="split" style="min-height:475px">
+          <div class="doc">
+            <div class="crumbs">Тип <b>Задача</b> <span>›</span> другой порядок полей</div>
+            <h3>Тот же набор полей — другой порядок</h3>
+            <p class="desc">Порядок задаёт тип задачи. В другом типе «Проверяющий» может идти раньше «Исполнителя». Автор при этом остаётся на своём системном месте и не участвует в порядке полей.</p>
+            <div class="line"></div>
+            <div class="sech">Поля типа</div>
+            <div class="minirow"><span>Проверяющий</span><span class="sp"></span><span class="tag person">person</span></div>
+            <div class="minirow"><span>Оценка</span><span class="sp"></span><span>int</span></div>
+            <div class="minirow"><span>Исполнитель</span><span class="sp"></span><span class="tag person">person</span></div>
+          </div>
+          <aside class="props divide">
+            <div class="prop"><span class="pl">Статус</span><span class="pv status"><span class="glyph blue"></span>В бэклоге</span></div>
+            <div class="prop"><span class="pl">Тип</span><span class="pv"><span class="tag">Задача</span></span></div>
+            <div class="seclabel">Поля типа · порядок из типа задачи</div>
+            <div class="prop"><span class="pl">Проверяющий <span class="tag person">person</span></span><span class="pv"><span class="chips"><span class="chip"><span class="av av3">МС</span>Мария Соколова<span class="x">×</span></span><span class="chip add">＋</span></span></span></div>
+            <div class="prop"><span class="pl">Оценка</span><span class="pv">5</span></div>
+            <div class="prop"><span class="pl">Исполнитель <span class="tag person">person</span></span><span class="pv"><button class="person none"><span class="av none">–</span>Не выбрано<span class="chev">＋</span></button></span></div>
+            <div class="prop-sep"></div>
+            <div class="prop"><span class="pl">Автор <span class="lock">системное</span></span><span class="pv authorline"><span class="av">АП</span>Анна Петрова<span class="you">вы</span><span class="lock">только чтение</span></span></div>
+            <div class="note" style="margin-top:12px"><b>«Исполнитель» ничем не особенный.</b> Это поле каталога с типом <span class="tag person">person</span>: подключается к типам, имеет multiple/required, живёт в общем списке полей и в общем фильтре.</div>
+          </aside>
+        </div>
+      </div>
+    </div>
+    <div class="note"><b>Поведение поля «Персона»:</b> один клик открывает список пользователей с поиском. Выбор применяется сразу, без кнопки «Сохранить». <span class="kbd">Esc</span> и клик мимо закрывают список. У необязательного поля первый пункт — «Без исполнителя» (очистить значение). У обязательного поля нет пункта очистки; пустое значение — ошибка валидации.</div>
+  </section>
+
+  <section class="mock">
+    <div class="mh"><span class="mn">02</span><div><h2>Создание и редактирование</h2><p>В форме — те же поля типа и тот же компонент «Персона». Автор не выбирается: он уже определён текущим пользователем и показан подсказкой. Правка значения в карточке — тем же меню.</p></div></div>
+    <div class="stage">
+      <div class="create">
+        <div class="doc">
+          <div class="crb">Новая задача <span>›</span> Tasker</div>
+          <div class="titleph">Название задачи</div>
+          <div class="ta">Описание…</div>
+          <div style="height:24px"></div>
+          <div class="authorline"><span class="av">АП</span> Автор: <strong style="color:var(--tx);font-weight:550">Анна Петрова</strong> <span class="you">вы</span> <span class="lock">заполнится сам · изменить нельзя</span></div>
+        </div>
+        <aside class="props divide">
+          <div class="prop"><span class="pl">Статус</span><span class="pv status"><span class="glyph blue"></span>Бэклог</span></div>
+          <div class="prop"><span class="pl">Тип</span><span class="pv"><span class="tag">Задача</span></span></div>
+          <div class="seclabel">Поля типа</div>
+          <div class="prop"><span class="pl">Оценка</span><span class="pv" style="color:var(--dim)">—</span></div>
+          <div class="prop"><span class="pl">Исполнитель <span class="tag person">person</span></span><span class="pv"><button class="person none"><span class="av none">–</span>Не выбрано<span class="chev">⌄</span></button></span></div>
+          <div class="prop"><span class="pl">Проверяющий <span class="tag person">person</span></span><span class="pv"><button class="person none"><span class="av none">–</span>Не выбрано<span class="chev">⌄</span></button></span></div>
+          <div class="help" style="margin:7px 0 0 100px">Обязательное поле помечено «*»; если его не заполнить, создание вернёт ошибку. Порядок полей — как в типе задачи.</div>
+        </aside>
+      </div>
+      <div class="createfoot">
+        <span class="help">Правка существующей задачи — то же поле в свойствах: новое значение сохраняется сразу.</span>
+        <span class="sp"></span>
+        <span class="btn dim">Отмена</span><span class="btn pri">Создать задачу</span>
+      </div>
+    </div>
+    <div class="note"><b>Ошибки.</b> Если выбрать пользователя, который перестал быть участником проекта, значение не меняется: «Пользователь не участвует в проекте». Для несуществующего id — «Пользователь не найден». Одна и та же ошибка в вебе, macOS, REST и MCP. Для необязательного поля пустое значение — нормальное состояние.</div>
+  </section>
+
+  <section class="mock">
+    <div class="mh"><span class="mn">03</span><div><h2>Список и фильтр · без системной колонки «Исполнитель»</h2><p>Отдельной колонки или особого фильтра у «Исполнителя» нет. Это обычное поле: фильтр по нему — через общий фильтр полей, как по любому полю каталога.</p></div></div>
+    <div class="stage listwrap">
+      <div class="listtop">
+        <span class="searchbox">⌕ Поиск по задачам</span>
+        <span class="fchip"><b>Поля:</b> Исполнитель = Иван Петров <span class="x">×</span></span>
+        <button class="btn dim">＋ Поле</button>
+        <span class="sp"></span>
+        <span class="help">Найдено 2</span>
+        <div class="fmenu" role="listbox" aria-label="Фильтр по полю">
+          <div class="poph">Фильтр по полю <span class="popx">×</span></div>
+          <div class="poplist">
+            <div class="poplabel">Поля каталога</div>
+            <button class="fmopt"><span class="nm">Оценка</span><span class="t">int</span></button>
+            <button class="fmopt"><span class="nm">Исполнитель</span><span class="tag person">person</span></button>
+            <button class="fmopt"><span class="nm">Проверяющий</span><span class="tag person">person</span></button>
+            <div class="popseparator"></div>
+            <div class="poplabel">Значение · Исполнитель</div>
+            <button class="fmopt"><span class="av av2">ИП</span><span class="nm">Иван Петров</span><span class="ck">✓</span></button>
+            <button class="fmopt"><span class="av">АП</span><span class="nm">Анна Петрова</span></button>
+            <button class="fmopt"><span class="av av3">МС</span><span class="nm">Мария Соколова</span></button>
+            <button class="fmopt"><span class="av none">–</span><span class="nm">Без исполнителя</span></button>
+          </div>
+          <div class="popfoot">Тот же список пользователей и тот же пункт очистки, что в карточке.</div>
+        </div>
+      </div>
+      <div class="thead"><span>Задача</span><span>Тип</span><span>Статус</span><span>Изменена</span></div>
+      <div class="trow"><span><span class="ref">TSK-41</span><span class="tt">Починить вход</span></span><span><span class="tag">Баг</span></span><span class="status"><span class="glyph half"></span>В работе</span><span class="sub">5 мин</span></div>
+      <div class="trow"><span><span class="ref">TSK-42</span><span class="tt">Обновить OpenAPI</span></span><span><span class="tag">Задача</span></span><span class="status"><span class="glyph"></span>Готово</span><span class="sub">1 ч</span></div>
+      <div class="trow"><span><span class="ref">TSK-44</span><span class="tt">Проверить выгрузку</span></span><span><span class="tag">Задача</span></span><span class="status"><span class="glyph blue"></span>Бэклог</span><span class="sub">вчера</span></div>
+      <div style="padding:11px 16px" class="help">Так выглядит фильтр по полю «Персона»: «Поля: Исполнитель = Иван Петров». Он работает так же для «Проверяющего» и любого другого поля типа Person — и по имени, и по id пользователя.</div>
+    </div>
+  </section>
+
+  <section class="mock">
+    <div class="mh"><span class="mn">04</span><div><h2>Пустое, обязательное и особые состояния</h2><p>Один и тот же компонент поля. Пустое значение у необязательного поля — нормальное состояние; у обязательного — ошибка валидации.</p></div></div>
+    <div class="states">
+      <div class="state">
+        <div class="st-h">Необязательное поле пустое</div>
+        <div class="st-body"><div class="prop"><span class="pl">Исполнитель <span class="tag person">person</span></span><span class="pv"><button class="person none"><span class="av none">–</span>Не выбрано<span class="chev">＋</span></button></span></div>
+        <div class="help" style="margin-top:7px">Пунктирный триггер, не ошибка. В меню первый пункт — «Без исполнителя». Клик открывает список пользователей.</div></div>
+      </div>
+      <div class="state">
+        <div class="st-h">Обязательное поле пустое</div>
+        <div class="st-body"><div class="prop"><span class="pl">Проверяющий <span class="tag person">person</span></span><span class="pv"><button class="person none" style="border-color:var(--red)"><span class="av none">–</span>Не выбрано<span class="chev">＋</span></button></span></div>
+        <div class="errorline" style="margin-top:7px">Поле «Проверяющий» обязательно — выберите хотя бы одного пользователя.</div>
+        <div class="help" style="margin-top:7px">То же при создании задачи. Пункта «Без исполнителя» у обязательного поля нет.</div></div>
+      </div>
+      <div class="state">
+        <div class="st-h">Ошибки назначения</div>
+        <div class="st-body"><div class="errorline">Пользователь не найден: «nobody».</div><div class="errorline" style="margin-top:6px">Пользователь «Мария Соколова» не участвует в проекте.</div>
+        <div class="help" style="margin-top:7px">Значение в поле не меняется. На сервере выбирать можно только участников; в локальной области — всех пользователей.</div></div>
+      </div>
+      <div class="state">
+        <div class="st-h">Пользователя удалили или исключили</div>
+        <div class="st-body"><div class="prop"><span class="pl">Проверяющий <span class="tag person">person</span></span><span class="pv"><span class="chips"><span class="chip"><span class="av av3">МС</span>Мария Соколова<span class="x">×</span></span><span class="chip add">＋</span></span></span></div>
+        <div class="help" style="margin-top:7px">Значение удалённого пользователя очищается; остальные значения поля остаются. <strong style="color:var(--tx)">Автор не меняется</strong> и остаётся историей.</div></div>
+      </div>
+      <div class="state">
+        <div class="st-h">Некому назначить</div>
+        <div class="st-body"><div class="pseudo-pop"><div class="poph">Исполнитель <span class="popx">×</span></div><div class="poplist"><button class="opt"><span class="av none">–</span><span class="nm">Без исполнителя</span><span class="ck">✓</span></button><div class="poplabel">Участники проекта</div><div class="opt" style="color:var(--dim)">Пока только вы. Добавьте участников в настройках → «Участники».</div></div></div></div>
+      </div>
+      <div class="state">
+        <div class="st-h">Нет задач под фильтром поля</div>
+        <div class="empty" style="margin:0;padding:18px 10px"><div class="big">Задач с Исполнитель = Иван Петров нет</div><div class="sub">Попробуйте другое значение или сбросьте фильтр поля.</div><button class="btn">Сбросить фильтр</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="decisions">
+    <h2>Что предлагается зафиксировать в макете (уточнения владельца учтены)</h2>
+    <ul>
+      <li><b>Автор — системное поле.</b> Всегда есть и всегда показывается в карточке только для чтения; не меняется. После удаления пользователя остаётся историей.</li>
+      <li><b>Person-поля — обычные поля.</b> «Исполнитель» и любые будущие поля типа Person могут располагаться в любом порядке, как остальные поля типа. Отдельной системной колонки в списке нет.</li>
+      <li><b>Один компонент «Персона».</b> Аватар с инициалом + имя; picker с поиском, пометками «вы»/«агент», пунктом «Без исполнителя» для необязательного поля.</li>
+      <li><b>Кого можно выбрать.</b> На сервере — участники проекта (люди и агенты с пометкой «агент»); в локальной области — все пользователи; не-участник отклоняется.</li>
+      <li><b>Пустое значение.</b> Нормально для необязательного поля. Если поле required — ошибка валидации. Ошибки назначения: «Пользователь не найден» / «Не участвует в проекте».</li>
+      <li><b>Удаление и исключение.</b> Значения person-полей очищаются; createdBy остаётся. Фильтр — общий фильтр по полю, без особого системного фильтра.</li>
+    </ul>
+  </section>
+  <div class="foot">TSK-11 · общий HTML-макет для веба и macOS · дизайн-токены Tasker · без привязки к платформе. UI-реализация — после согласования владельцем.</div>
+</div>
+</body>
+</html>

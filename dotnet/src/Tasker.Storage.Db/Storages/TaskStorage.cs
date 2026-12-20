@@ -345,24 +345,25 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
         return kinds.Select(x => new OwnFieldKind((Core.Fields.FieldType)x.OwnType!.Value, x.OwnEnumId)).ToArray();
     }
 
-    public async Task<string> Add(TaskItem task, CancellationToken ct = default)
+    public async Task<string> Add(TaskItem task, CancellationToken ct = default) =>
+        (await AddMany([task], ct))[0];
+
+    public async Task<string[]> AddMany(IReadOnlyList<TaskItem> tasks, CancellationToken ct = default)
     {
-        var model = new TaskDbModel
-        {
-            Id = task.Id,
-            ProjectId = task.ProjectId,
-            Title = task.Title,
-            Description = task.Description,
-            TypeId = task.TypeId,
-            StatusId = task.StatusId,
-            CreatedAt = DbTime.ToDb(task.CreatedAt),
-            UpdatedAt = DbTime.ToDb(task.UpdatedAt),
-            Version = DbVersion.Initial
-        };
-        var numbers = NumberModels(task);
-        var links = LinkModels(task);
-        var (fields, values) = FieldModels(task);
-        context.Tasks.Add(model);
+        if (tasks.Count == 0)
+            return [];
+        if (tasks.Select(x => x.ProjectId).Distinct().Skip(1).Any())
+            throw new ArgumentException("All tasks in a batch must belong to the same project", nameof(tasks));
+        if (tasks.Select(x => x.Id).Distinct().Count() != tasks.Count)
+            throw new ArgumentException("A batch cannot contain the same task id twice", nameof(tasks));
+
+        var models = tasks.Select(Model).ToArray();
+        var numbers = tasks.SelectMany(NumberModels).ToArray();
+        var links = tasks.SelectMany(LinkModels).ToArray();
+        var fieldParts = tasks.Select(FieldModels).ToArray();
+        var fields = fieldParts.SelectMany(x => x.Fields).ToArray();
+        var values = fieldParts.SelectMany(x => x.Values).ToArray();
+        context.Tasks.AddRange(models);
         context.TaskSeriesNumbers.AddRange(numbers);
         context.TaskLinks.AddRange(links);
         context.TaskFields.AddRange(fields);
@@ -375,13 +376,79 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
         {
             // Отвергнутая (например, уникальным индексом номеров) запись не должна висеть в трекере:
             // иначе следующее сохранение на этом контексте повторит её вставку.
-            context.Entry(model).State = EntityState.Detached;
+            foreach (var model in models)
+                context.Entry(model).State = EntityState.Detached;
             Detach(numbers);
             Detach(links);
             Detach(fields, values);
         }
-        return DbVersion.ToText(DbVersion.Initial);
+        return Enumerable.Repeat(DbVersion.ToText(DbVersion.Initial), tasks.Count).ToArray();
     }
+
+    public async Task<(string[] Added, string[] Updated)?> ApplyMixedBatch(
+        IReadOnlyList<TaskItem> adds, IReadOnlyList<VersionedTaskUpdate> updates, CancellationToken ct = default)
+    {
+        var all = adds.Concat(updates.Select(x => x.Task)).ToArray();
+        if (all.Select(x => x.ProjectId).Distinct().Skip(1).Any())
+            throw new ArgumentException("All tasks in a batch must belong to the same project");
+        if (all.Select(x => x.Id).Distinct().Count() != all.Length)
+            throw new ArgumentException("A batch cannot contain the same task id twice");
+        if (all.Length == 0) return ([], []);
+
+        var outer = context.Database.CurrentTransaction;
+        if (outer != null && !outer.SupportsSavepoints)
+            throw new NotSupportedException("Mixed task batches require transaction savepoints");
+        var own = outer == null ? await context.Database.BeginTransactionAsync(ct) : null;
+        var transaction = outer ?? own!;
+        var savepoint = "task_batch_" + Guid.NewGuid().ToString("N");
+        await using (own)
+        {
+            if (outer != null) await transaction.CreateSavepointAsync(savepoint, ct);
+            try
+            {
+                // New targets must exist before updated tasks can reference them.
+                var added = await AddMany(adds, ct);
+                var versions = new string[updates.Count];
+                for (var i = 0; i < updates.Count; i++)
+                {
+                    var version = await Update(updates[i].Task, updates[i].ExpectedVersion, ct);
+                    if (version == null)
+                    {
+                        if (outer != null) await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                        else await transaction.RollbackAsync(CancellationToken.None);
+                        if (outer != null) await transaction.ReleaseSavepointAsync(savepoint, CancellationToken.None);
+                        return null;
+                    }
+                    versions[i] = version;
+                }
+                if (outer != null) await transaction.ReleaseSavepointAsync(savepoint, ct);
+                else await transaction.CommitAsync(ct);
+                return (added, versions);
+            }
+            catch
+            {
+                if (outer != null) await transaction.RollbackToSavepointAsync(savepoint, CancellationToken.None);
+                else await transaction.RollbackAsync(CancellationToken.None);
+                if (outer != null) await transaction.ReleaseSavepointAsync(savepoint, CancellationToken.None);
+                throw;
+            }
+        }
+    }
+
+    private static TaskDbModel Model(TaskItem task) => new()
+    {
+        Id = task.Id,
+        ProjectId = task.ProjectId,
+        Title = task.Title,
+        ExternalId = task.ExternalId,
+        Description = task.Description,
+        TypeId = task.TypeId,
+        StatusId = task.StatusId,
+        CreatedBy = task.CreatedBy,
+        CreatedAt = DbTime.ToDb(task.CreatedAt),
+        UpdatedAt = DbTime.ToDb(task.UpdatedAt),
+        Version = DbVersion.Initial
+    };
 
     public async Task<string?> Update(TaskItem task, string expectedVersion, CancellationToken ct = default)
     {
@@ -567,9 +634,11 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
         Id = model.Id,
         ProjectId = model.ProjectId,
         Title = model.Title,
+        ExternalId = model.ExternalId,
         Description = model.Description,
         TypeId = model.TypeId,
         StatusId = model.StatusId,
+        CreatedBy = model.CreatedBy,
         SeriesNumbers = numbers,
         Links = links,
         Fields = fields,

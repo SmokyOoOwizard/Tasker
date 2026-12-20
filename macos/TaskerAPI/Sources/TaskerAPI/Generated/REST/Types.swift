@@ -26,6 +26,9 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /api/agents/{id}`.
     /// - Remark: Generated from `#/paths//api/agents/{id}/delete(deleteAgent)`.
     func deleteAgent(_ input: Operations.DeleteAgent.Input) async throws -> Operations.DeleteAgent.Output
+    /// - Remark: HTTP `GET /api/agents/{id}/activity`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/activity/get(getAgentActivity)`.
+    func getAgentActivity(_ input: Operations.GetAgentActivity.Input) async throws -> Operations.GetAgentActivity.Output
     /// - Remark: HTTP `POST /api/agents/{id}/tokens`.
     /// - Remark: Generated from `#/paths//api/agents/{id}/tokens/post(createAgentToken)`.
     func createAgentToken(_ input: Operations.CreateAgentToken.Input) async throws -> Operations.CreateAgentToken.Output
@@ -203,6 +206,9 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/projects/{projectId}/tasks`.
     /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/post(createTask)`.
     func createTask(_ input: Operations.CreateTask.Input) async throws -> Operations.CreateTask.Output
+    /// - Remark: HTTP `POST /api/projects/{projectId}/tasks/batch`.
+    /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/batch/post(createTaskBatch)`.
+    func createTaskBatch(_ input: Operations.CreateTaskBatch.Input) async throws -> Operations.CreateTaskBatch.Output
     /// - Remark: HTTP `PATCH /api/projects/{projectId}/tasks/{id}`.
     /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/{id}/patch(updateTask)`.
     func updateTask(_ input: Operations.UpdateTask.Input) async throws -> Operations.UpdateTask.Output
@@ -308,6 +314,19 @@ extension APIProtocol {
         headers: Operations.DeleteAgent.Input.Headers = .init()
     ) async throws -> Operations.DeleteAgent.Output {
         try await deleteAgent(Operations.DeleteAgent.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /api/agents/{id}/activity`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/activity/get(getAgentActivity)`.
+    public func getAgentActivity(
+        path: Operations.GetAgentActivity.Input.Path,
+        query: Operations.GetAgentActivity.Input.Query = .init(),
+        headers: Operations.GetAgentActivity.Input.Headers = .init()
+    ) async throws -> Operations.GetAgentActivity.Output {
+        try await getAgentActivity(Operations.GetAgentActivity.Input(
             path: path,
             query: query,
             headers: headers
@@ -1015,6 +1034,19 @@ extension APIProtocol {
         body: Operations.CreateTask.Input.Body
     ) async throws -> Operations.CreateTask.Output {
         try await createTask(Operations.CreateTask.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /api/projects/{projectId}/tasks/batch`.
+    /// - Remark: Generated from `#/paths//api/projects/{projectId}/tasks/batch/post(createTaskBatch)`.
+    public func createTaskBatch(
+        path: Operations.CreateTaskBatch.Input.Path,
+        headers: Operations.CreateTaskBatch.Input.Headers = .init(),
+        body: Operations.CreateTaskBatch.Input.Body
+    ) async throws -> Operations.CreateTaskBatch.Output {
+        try await createTaskBatch(Operations.CreateTaskBatch.Input(
             path: path,
             headers: headers,
             body: body

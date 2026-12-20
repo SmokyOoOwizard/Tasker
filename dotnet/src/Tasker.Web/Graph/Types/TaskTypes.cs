@@ -60,10 +60,12 @@ internal sealed class TaskItemType : ObjectType<TaskItem>
     {
         descriptor.Field(x => x.Id);
         descriptor.Field(x => x.ProjectId);
+        descriptor.Field(x => x.ExternalId);
         descriptor.Field(x => x.Title);
         descriptor.Field(x => x.Description);
         descriptor.Field(x => x.TypeId);
         descriptor.Field(x => x.StatusId);
+        descriptor.Field(x => x.CreatedBy);
         descriptor.Field(x => x.SeriesNumbers);
         descriptor.Field(x => x.Links);
         descriptor.Field(x => x.Fields);
