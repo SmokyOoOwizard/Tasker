@@ -1214,6 +1214,7 @@ public static class L10nKeys
     public const string ErrorAgentRightsAgentOnly = "error.agent.rightsAgentOnly";
     public const string ErrorAgentRightsOnMembership = "error.agent.rightsOnMembership";
     public const string ErrorAuthInvalidCredentials = "error.auth.invalidCredentials";
+    public const string ErrorAuthTooManyAttempts = "error.auth.tooManyAttempts";
     public const string ErrorAuthLocalOnly = "error.auth.localOnly";
     public const string ErrorAuthRequired = "error.auth.required";
     public const string ErrorAuthSessionExpired = "error.auth.sessionExpired";
@@ -2569,6 +2570,7 @@ internal static class L10nData
         [L10nKeys.ErrorAgentRightsAgentOnly] = "«{0}» — человек: права задаются только агентам.",
         [L10nKeys.ErrorAgentRightsOnMembership] = "На сервере права агента задаются в участниках проекта.",
         [L10nKeys.ErrorAuthInvalidCredentials] = "Неверное имя для входа, адрес почты или пароль.",
+        [L10nKeys.ErrorAuthTooManyAttempts] = "Слишком много попыток входа. Повторите позже.",
         [L10nKeys.ErrorAuthLocalOnly] = "Разрешены только локальные запросы.",
         [L10nKeys.ErrorAuthRequired] = "Войдите в учётную запись.",
         [L10nKeys.ErrorAuthSessionExpired] = "Сессия истекла. Войдите снова.",
@@ -3922,6 +3924,7 @@ internal static class L10nData
         [L10nKeys.ErrorAgentRightsAgentOnly] = "“{0}” is a person: rights are set only for agents.",
         [L10nKeys.ErrorAgentRightsOnMembership] = "On the server agent rights are set in the project members.",
         [L10nKeys.ErrorAuthInvalidCredentials] = "Invalid username, email or password.",
+        [L10nKeys.ErrorAuthTooManyAttempts] = "Too many sign-in attempts. Try again later.",
         [L10nKeys.ErrorAuthLocalOnly] = "Only local requests are allowed.",
         [L10nKeys.ErrorAuthRequired] = "Sign in to continue.",
         [L10nKeys.ErrorAuthSessionExpired] = "The session has expired. Sign in again.",

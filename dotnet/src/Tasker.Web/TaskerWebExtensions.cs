@@ -1,6 +1,7 @@
 using Tasker.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
@@ -40,6 +41,9 @@ public static class TaskerWebExtensions
 
         if (mode == TaskerMode.Server)
         {
+            // IP-адрес клиента для ограничения попыток входа. По умолчанию ASP.NET Core доверяет
+            // X-Forwarded-For только от loopback-прокси; другой прокси настраивается стандартно.
+            app.UseForwardedHeaders();
             app.UseAuthentication();
             app.UseAuthorization();
         }

@@ -67,6 +67,7 @@ internal static class ModeRegistration
         builder.RegisterInstance(new TokenService(auth, TimeProvider.System)).As<TokenService>().As<IAccessTokenIssuer>();
         builder.RegisterInstance(new AuthSessionOptions(auth.RefreshTokenLifetime));
         builder.RegisterType<AuthService>().AsSelf().InstancePerLifetimeScope();
+        builder.RegisterType<LoginAttemptLimiter>().AsSelf().SingleInstance();
 
         builder.RegisterInstance(new UserOptions(RequireCredentials: true));
         builder.RegisterType<MemberProjectAccess>().As<IProjectAccess>().InstancePerLifetimeScope();

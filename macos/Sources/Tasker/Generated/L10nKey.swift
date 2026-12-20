@@ -1210,6 +1210,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case errorAgentRightsAgentOnly = "error.agent.rightsAgentOnly"
     case errorAgentRightsOnMembership = "error.agent.rightsOnMembership"
     case errorAuthInvalidCredentials = "error.auth.invalidCredentials"
+    case errorAuthTooManyAttempts = "error.auth.tooManyAttempts"
     case errorAuthLocalOnly = "error.auth.localOnly"
     case errorAuthRequired = "error.auth.required"
     case errorAuthSessionExpired = "error.auth.sessionExpired"

@@ -1209,6 +1209,7 @@
     "error.agent.rightsAgentOnly": {"ru": "«{0}» — человек: права задаются только агентам.", "en": "“{0}” is a person: rights are set only for agents."},
     "error.agent.rightsOnMembership": {"ru": "На сервере права агента задаются в участниках проекта.", "en": "On the server agent rights are set in the project members."},
     "error.auth.invalidCredentials": {"ru": "Неверное имя для входа, адрес почты или пароль.", "en": "Invalid username, email or password."},
+    "error.auth.tooManyAttempts": {"ru": "Слишком много попыток входа. Повторите позже.", "en": "Too many sign-in attempts. Try again later."},
     "error.auth.localOnly": {"ru": "Разрешены только локальные запросы.", "en": "Only local requests are allowed."},
     "error.auth.required": {"ru": "Войдите в учётную запись.", "en": "Sign in to continue."},
     "error.auth.sessionExpired": {"ru": "Сессия истекла. Войдите снова.", "en": "The session has expired. Sign in again."},

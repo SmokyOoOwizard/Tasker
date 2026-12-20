@@ -45,6 +45,11 @@
       "params": [],
       "usages": false
     },
+    "auth.tooManyAttempts": {
+      "status": 429,
+      "params": [],
+      "usages": false
+    },
     "board.columnOverlap": {
       "status": 400,
       "params": [

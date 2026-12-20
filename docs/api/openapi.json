@@ -8514,6 +8514,7 @@
               "auth.localOnly",
               "auth.required",
               "auth.sessionExpired",
+              "auth.tooManyAttempts",
               "board.columnOverlap",
               "board.columnQueryInvalid",
               "board.dropSetNotOnBoard",

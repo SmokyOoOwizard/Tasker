@@ -8,6 +8,7 @@ export const strings = {
     "error.auth.localOnly": "Only local requests are allowed.",
     "error.auth.required": "Sign in to continue.",
     "error.auth.sessionExpired": "The session has expired. Sign in again.",
+    "error.auth.tooManyAttempts": "Too many sign-in attempts. Try again later.",
     "error.board.columnOverlap": "Status “{0}” is already in column “{1}”, and the queries of these columns do not exclude each other.",
     "error.board.columnQueryInvalid": "The query of column “{0}” no longer parses. Fix it in the board settings.",
     "error.board.dropSetNotOnBoard": "Status set “{0}” is not on the board.",
@@ -368,6 +369,7 @@ export const strings = {
     "error.auth.localOnly": "Разрешены только локальные запросы.",
     "error.auth.required": "Войдите в учётную запись.",
     "error.auth.sessionExpired": "Сессия истекла. Войдите снова.",
+    "error.auth.tooManyAttempts": "Слишком много попыток входа. Повторите позже.",
     "error.board.columnOverlap": "Статус «{0}» уже есть в колонке «{1}», а запросы этих колонок не исключают друг друга.",
     "error.board.columnQueryInvalid": "Запрос колонки «{0}» больше не разбирается. Исправьте его в настройках доски.",
     "error.board.dropSetNotOnBoard": "Набора статусов «{0}» нет на доске.",
@@ -737,6 +739,7 @@ export const errorParams: Record<string, readonly string[]> = {
   "auth.localOnly": [],
   "auth.required": [],
   "auth.sessionExpired": [],
+  "auth.tooManyAttempts": [],
   "board.columnOverlap": [
     "status",
     "otherColumn",

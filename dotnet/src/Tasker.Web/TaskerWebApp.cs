@@ -1,6 +1,7 @@
 using Autofac;
 using Autofac.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using Tasker.Configs;
@@ -68,6 +69,11 @@ public static class TaskerWebApp
         });
 
         builder.Services.AddTaskerMode(mode, localMcp);
+        if (mode == TaskerMode.Server)
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            });
 
         // Логирование ASP.NET Core идёт в Serilog (Log.Logger, настроенный хостом).
         builder.Services.AddSerilog();

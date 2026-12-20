@@ -4745,6 +4745,23 @@
         }
       }
     },
+    "error.auth.tooManyAttempts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many sign-in attempts. Try again later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком много попыток входа. Повторите позже."
+          }
+        }
+      }
+    },
     "error.board.columnOverlap" : {
       "extractionState" : "manual",
       "localizations" : {

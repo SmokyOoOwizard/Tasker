@@ -45,6 +45,8 @@ public static class ErrorCatalog
     {
         if (type == typeof(TaskerUnauthenticatedException))
             return 401;
+        if (type == typeof(TaskerRateLimitedException))
+            return 429;
         if (type == typeof(TaskerInternalException))
             return 500;
         if (type.IsAssignableTo(typeof(TaskerValidationException)))

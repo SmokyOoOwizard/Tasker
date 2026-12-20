@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -327,10 +328,23 @@ internal static class TaskerApi
             Created(await auth.Register(command, ct)))
             .RespondsCreated<AuthSession>("register");
 
-        anonymous.MapPost("/auth/login", async (AuthService auth, SignIn command, CancellationToken ct) =>
-            await auth.SignIn(command, ct) is { } session
-                ? Results.Ok(session)
-                : Refusal(TaskerErrors.InvalidCredentials()))
+        anonymous.MapPost("/auth/login", async (HttpContext http, AuthService auth, LoginAttemptLimiter limiter, SignIn command, CancellationToken ct) =>
+        {
+            var lease = limiter.TryBegin("login", (command.Login ?? "").Trim().ToLowerInvariant(), ClientAddress(http), out var retryAfter);
+            if (lease == null) return TooManyAttempts(http, retryAfter);
+            try
+            {
+                if (await auth.SignIn(command, ct) is not { } session)
+                    return Refusal(TaskerErrors.InvalidCredentials());
+                limiter.Succeeded(lease);
+                return Results.Ok(session);
+            }
+            catch
+            {
+                limiter.Cancelled(lease);
+                throw;
+            }
+        })
             .RespondsOk<AuthSession>("login");
 
         // Без access-токена: к моменту обмена он обычно уже истёк.
@@ -369,10 +383,47 @@ internal static class TaskerApi
         if (mode == TaskerMode.Server)
         {
             // Смена пароля завершает все сессии пользователя: access- и refresh-токены перестают действовать.
-            root.MapPost("/users/{id:guid}/password", async (AuthService auth, Guid id, ChangePassword command, CancellationToken ct) =>
-                NoContentOrNotFound(await auth.ChangePassword(id, command, ct)))
+            root.MapPost("/users/{id:guid}/password", async (HttpContext http, ICurrentUser current, AuthService auth, LoginAttemptLimiter limiter, Guid id, ChangePassword command, CancellationToken ct) =>
+            {
+                LoginAttemptLimiter.Lease? lease = null;
+                if (command.CurrentPassword != null && current.Id == id)
+                {
+                    lease = limiter.TryBegin("password", id.ToString("N"), ClientAddress(http), out var retryAfter);
+                    if (lease == null) return TooManyAttempts(http, retryAfter);
+                }
+                try
+                {
+                    var changed = await auth.ChangePassword(id, command, ct);
+                    if (lease != null)
+                    {
+                        if (changed) limiter.Succeeded(lease);
+                        else limiter.Cancelled(lease);
+                    }
+                    return NoContentOrNotFound(changed);
+                }
+                catch (TaskerValidationException e) when (e.Code == "user.currentPasswordIncorrect")
+                {
+                    // Оставляем резерв попытки в счётчике: текущий пароль не совпал.
+                    throw;
+                }
+                catch
+                {
+                    if (lease != null) limiter.Cancelled(lease);
+                    throw;
+                }
+            })
                 .RespondsNoContent("changeUserPassword");
         }
+    }
+
+    private static string ClientAddress(HttpContext http) =>
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    private static IResult TooManyAttempts(HttpContext http, TimeSpan retryAfter)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+        http.Response.Headers["Retry-After"] = seconds.ToString(CultureInfo.InvariantCulture);
+        return Refusal(TaskerErrors.TooManyAttempts());
     }
 
     /// <summary>
