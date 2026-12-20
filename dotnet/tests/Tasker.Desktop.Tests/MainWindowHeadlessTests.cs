@@ -2442,7 +2442,7 @@ public sealed partial class MainWindowHeadlessTests
             Assert.True(modeGroups.Classes.Contains("selected"));
             Assert.False(modeFlat.Classes.Contains("selected"));
             Assert.True(modeTree.IsEnabled);
-            Assert.True(filtersButton.IsVisible);
+        Assert.False(filtersButton.IsVisible);
             Assert.False(filtersPopover.IsVisible);
             Assert.False(statusFilterButton.IsEffectivelyVisible);
             Assert.False(typeFilterButton.IsEffectivelyVisible);
@@ -2458,10 +2458,23 @@ public sealed partial class MainWindowHeadlessTests
             sidebarSearch.Command!.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(vm.IsPaletteOpen);
-            vm.ClosePaletteCommand.Execute(null);
-            Dispatcher.UIThread.RunJobs();
+        vm.ClosePaletteCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
 
-            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+        sidebarSearch.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var filtersEntry = Assert.Single(vm.PaletteEntries, entry => entry.Id == "task-list-filters");
+        vm.ClosePaletteCommand.Execute(null);
+        filtersEntry.Run!.Invoke();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(filtersButton.IsVisible);
+        Assert.True(filtersPopover.IsVisible);
+        vm.ToggleTaskListFiltersPopoverCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(filtersButton.IsVisible);
+        Assert.False(filtersPopover.IsVisible);
+
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Bug", texts);
             Assert.Contains("High", texts);
             Assert.Contains("Flag", texts);

@@ -469,6 +469,18 @@ public partial class MainWindowViewModel
             Keywords = "settings application autostart notifications tray",
             Run = () => OpenAppSettingsCommand.Execute(null),
         });
+        if (IsTaskListVisible)
+        {
+            entries.Add(new PaletteEntry
+            {
+                Id = "task-list-filters",
+                Title = T(L10nKeys.TaskListFilter),
+                Detail = T(L10nKeys.PaletteKindView),
+                Icon = MockupIconKind.Search,
+                Keywords = "filter filters status type field",
+                Run = () => ToggleTaskListFiltersPopoverCommand.Execute(null),
+            });
+        }
 
         var targetTheme = SelectedTheme == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
         entries.Add(new PaletteEntry

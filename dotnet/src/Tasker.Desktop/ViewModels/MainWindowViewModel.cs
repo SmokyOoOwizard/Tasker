@@ -1361,6 +1361,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskListTypeFilterId is not null ||
         _taskListFieldFilters.Count > 0;
 
+    public bool ShowTaskListFiltersButton =>
+        HasActiveTaskListFilters || IsTaskListFiltersPopoverOpen;
+
     public bool HasActiveTaskListControls =>
         _appliedTaskListSearchQuery.Length > 0 ||
         _appliedTaskListTaskQuery.Length > 0 ||
@@ -7708,6 +7711,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     {
         _isTaskListFiltersPopoverOpen = !_isTaskListFiltersPopoverOpen;
         OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
+        OnPropertyChanged(nameof(ShowTaskListFiltersButton));
     }
 
     [RelayCommand]
@@ -10340,6 +10344,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(TaskListSearchQuery),
         nameof(HasTaskListSearchText),
         nameof(HasActiveTaskListFilters),
+        nameof(ShowTaskListFiltersButton),
         nameof(HasActiveTaskListControls),
         nameof(ShowTaskListEmptyResult),
         nameof(TaskListEmptyResultText),

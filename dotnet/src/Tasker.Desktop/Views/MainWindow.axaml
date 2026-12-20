@@ -453,6 +453,7 @@
                     Classes.connected="{Binding IsLiveConnected}"
                     Classes.fallback="{Binding IsLiveFallback}"
                     Classes.offline="{Binding IsLiveOffline}"
+                    IsVisible="{Binding !IsLiveConnected}"
                     ToolTip.Tip="{Binding LiveStatusTooltip}"
                     AutomationProperties.Name="{Binding LiveStatusTooltip}"
                     Margin="8,0,8,4"
@@ -759,6 +760,7 @@
                             Content="{Binding TaskListFiltersButtonLabel}"
                             ToolTip.Tip="{Binding TaskListFiltersTitle}"
                             AutomationProperties.Name="{Binding TaskListFiltersButtonLabel}"
+                            IsVisible="{Binding ShowTaskListFiltersButton}"
                             VerticalAlignment="Center" />
                     <TextBlock Grid.Column="3"
                                x:Name="TaskListFoundText"
