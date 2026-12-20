@@ -376,6 +376,26 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <Button x:Name="SidebarNewBoardButton"
+                    Classes="chrome sidebar-row"
+                    Command="{Binding OpenNewBoardEditorCommand}"
+                    IsVisible="{Binding HasBoards}"
+                    AutomationProperties.Name="{Binding BoardNewButtonLabel}"
+                    Padding="8,2"
+                    HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:MockupIcon Kind="Plus"
+                                     Width="9"
+                                     Height="9"
+                                     Foreground="{DynamicResource DesignDimBrush}"
+                                     VerticalAlignment="Center" />
+                <TextBlock Text="{Binding BoardNewButtonLabel}"
+                           FontSize="{StaticResource DesignFontSizeSidebarSub}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </StackPanel>
 
           <StackPanel Grid.Row="2" Spacing="2">
