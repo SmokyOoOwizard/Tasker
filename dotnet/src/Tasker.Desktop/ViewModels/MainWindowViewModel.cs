@@ -577,6 +577,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(BoardEditButtonLabel),
         nameof(BoardEditButtonTooltip),
         nameof(BoardNewButtonLabel),
+        nameof(SidebarNewBoardLabel),
         nameof(HasBoardQueryDraft),
         nameof(HasBoardQuery),
         nameof(CanApplyBoardQuery),
@@ -1075,6 +1076,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string BoardEditButtonTooltip => T(L10nKeys.BoardEditHelp);
 
     public string BoardNewButtonLabel => T(L10nKeys.PaletteNewBoard);
+
+    public string SidebarNewBoardLabel => T(L10nKeys.BoardTitleNew);
 
     public string BoardQueryDraft
     {

@@ -1267,7 +1267,9 @@ public sealed class BoardViewModelTests : IDisposable
 
             source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("board", fixture.ProjectId, fixture.BoardId, null)));
-            await WaitUntilAsync(() => source.BoardInfoCalls.Count > infoCalls);
+            await WaitUntilAsync(() =>
+                source.BoardInfoCalls.Count > infoCalls &&
+                source.ColumnPageCalls.Count > pageCalls);
 
             // Board event for the visible board: incremental board refresh only — the snapshot
             // was not reloaded and no list pages were re-read.

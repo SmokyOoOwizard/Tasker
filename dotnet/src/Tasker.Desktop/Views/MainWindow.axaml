@@ -381,7 +381,7 @@
                     Classes="chrome sidebar-row"
                     Command="{Binding OpenNewBoardEditorCommand}"
                     IsVisible="{Binding HasBoards}"
-                    AutomationProperties.Name="{Binding BoardNewButtonLabel}"
+                    AutomationProperties.Name="{Binding SidebarNewBoardLabel}"
                     Padding="8,2"
                     HorizontalAlignment="Left">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -390,7 +390,7 @@
                                      Height="9"
                                      Foreground="{DynamicResource DesignDimBrush}"
                                      VerticalAlignment="Center" />
-                <TextBlock Text="{Binding BoardNewButtonLabel}"
+                <TextBlock Text="{Binding SidebarNewBoardLabel}"
                            FontSize="{StaticResource DesignFontSizeSidebarSub}"
                            Foreground="{DynamicResource DesignMutBrush}"
                            VerticalAlignment="Center" />
