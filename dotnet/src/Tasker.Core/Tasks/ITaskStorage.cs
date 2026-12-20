@@ -49,6 +49,16 @@ public interface ITaskStorage
     /// </summary>
     Task<OwnFieldKind[]> GetOwnFieldKinds(Guid projectId, string nameKey, CancellationToken ct = default);
 
+    /// <summary>Собственные поля, записанные у задач проекта (все имена/типы/перечисления).</summary>
+    async Task<OwnField[]> GetOwnFields(Guid projectId, CancellationToken ct = default)
+    {
+        var all = await GetAll(projectId, new TaskFilter(), ct);
+        return all.SelectMany(task => task.Fields)
+            .Where(field => field.Own is not null)
+            .Select(field => field.Own!)
+            .ToArray();
+    }
+
     /// <summary>Наибольший номер в серии среди задач проекта; 0 — в серии ещё нет задач. Считает и недействительные ссылки.</summary>
     Task<int> GetMaxNumber(Guid projectId, Guid seriesId, CancellationToken ct = default);
 

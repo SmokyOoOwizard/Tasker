@@ -10444,6 +10444,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(SelectedTaskListFieldFilterValueOption),
         nameof(IsTaskListFieldFilterChoiceField),
         nameof(IsTaskListFieldFilterChoiceVisible),
+        nameof(IsTaskListFieldFilterDateField),
+        nameof(IsTaskListFieldFilterDateVisible),
+        nameof(TaskListFieldFilterDateValue),
         nameof(IsTaskListFieldFilterTextValueVisible),
     ];
 

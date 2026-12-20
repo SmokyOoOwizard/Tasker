@@ -204,13 +204,47 @@ public partial class MainWindowViewModel
             _paletteSearchCts = cts;
             SetPaletteSearching(true);
             RebuildPaletteEntries(resetSelection: true);
-            _ = SearchPaletteTasksAsync(_taskSearchSource, workspaceKey, project, text, generation, cts);
+            _ = SearchPaletteTasksAfterDebounceAsync(
+                _taskSearchSource,
+                workspaceKey,
+                project,
+                text,
+                generation,
+                cts);
             return;
         }
 
         _paletteTaskHits = SearchLoadedTasks(text);
         SetPaletteSearching(false);
         RebuildPaletteEntries(resetSelection: true);
+    }
+
+    private async Task SearchPaletteTasksAfterDebounceAsync(
+        ITaskerTaskSearchSource source,
+        string workspaceKey,
+        Guid projectId,
+        string text,
+        int generation,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            if (_taskSearchDebounce > TimeSpan.Zero)
+            {
+                await Task.Delay(_taskSearchDebounce, cts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (cts.IsCancellationRequested || generation != _paletteSearchGeneration || !_isPaletteOpen)
+        {
+            return;
+        }
+
+        await SearchPaletteTasksAsync(source, workspaceKey, projectId, text, generation, cts);
     }
 
     private async Task SearchPaletteTasksAsync(

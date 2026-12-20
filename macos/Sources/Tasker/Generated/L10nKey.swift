@@ -445,6 +445,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskListFilterFieldsActive = "taskList.filter.fieldsActive"
     case taskListFilterFieldAdd = "taskList.filter.fieldAdd"
     case taskListFilterFieldRemove = "taskList.filter.fieldRemove"
+    case taskListFilterOwnFieldMark = "taskList.filter.ownFieldMark"
     case taskListFilterFieldValuePlaceholder = "taskList.filter.fieldValuePlaceholder"
     case taskListFilterFieldValueRequired = "taskList.filter.fieldValueRequired"
     case taskListFilterFieldNoFields = "taskList.filter.fieldNoFields"

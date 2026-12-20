@@ -449,6 +449,7 @@ public static class L10nKeys
     public const string TaskListFilterFieldsActive = "taskList.filter.fieldsActive";
     public const string TaskListFilterFieldAdd = "taskList.filter.fieldAdd";
     public const string TaskListFilterFieldRemove = "taskList.filter.fieldRemove";
+    public const string TaskListFilterOwnFieldMark = "taskList.filter.ownFieldMark";
     public const string TaskListFilterFieldValuePlaceholder = "taskList.filter.fieldValuePlaceholder";
     public const string TaskListFilterFieldValueRequired = "taskList.filter.fieldValueRequired";
     public const string TaskListFilterFieldNoFields = "taskList.filter.fieldNoFields";
@@ -1804,6 +1805,7 @@ internal static class L10nData
         [L10nKeys.TaskListFilterFieldsActive] = "Поля: {0}",
         [L10nKeys.TaskListFilterFieldAdd] = "Добавить условие",
         [L10nKeys.TaskListFilterFieldRemove] = "Убрать фильтр по полю",
+        [L10nKeys.TaskListFilterOwnFieldMark] = "своё",
         [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Значение поля",
         [L10nKeys.TaskListFilterFieldValueRequired] = "Введите значение для условия",
         [L10nKeys.TaskListFilterFieldNoFields] = "В проекте пока нет полей каталога",
@@ -3157,6 +3159,7 @@ internal static class L10nData
         [L10nKeys.TaskListFilterFieldsActive] = "Fields: {0}",
         [L10nKeys.TaskListFilterFieldAdd] = "Add filter",
         [L10nKeys.TaskListFilterFieldRemove] = "Remove field filter",
+        [L10nKeys.TaskListFilterOwnFieldMark] = "custom",
         [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Field value",
         [L10nKeys.TaskListFilterFieldValueRequired] = "Enter a value for the filter",
         [L10nKeys.TaskListFilterFieldNoFields] = "No catalog fields in the project yet",

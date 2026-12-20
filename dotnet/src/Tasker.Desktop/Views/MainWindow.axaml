@@ -717,7 +717,8 @@
                                              Height="13"
                                              Foreground="{DynamicResource DesignDimBrush}"
                                              VerticalAlignment="Center" />
-                        <TextBox Grid.Column="1"
+                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <TextBox
                                  x:Name="TaskListQueryTextBox"
                                  Classes="query-input"
                                  Text="{Binding TaskListQueryText, Mode=TwoWay}"
@@ -730,6 +731,10 @@
                                  KeyUp="OnTaskListQueryKeyUp"
                                  PointerReleased="OnTaskListQueryPointerReleased"
                                  VerticalAlignment="Center" />
+                        <Canvas x:Name="TaskListQueryErrorLayer"
+                                IsHitTestVisible="False"
+                                ClipToBounds="True" />
+                        </Grid>
                         <Button Grid.Column="2"
                                 x:Name="ClearTaskListQueryButton"
                                 Classes="chrome comment-icon"
@@ -998,11 +1003,11 @@
                                     ItemsSource="{Binding TaskListFieldFilterFieldOptions}"
                                     SelectedItem="{Binding SelectedTaskListFieldFilterField, Mode=TwoWay}"
                                     AutomationProperties.Name="{Binding TaskListFieldFilterFieldLabel}">
-                            <ComboBox.ItemTemplate>
-                              <DataTemplate x:DataType="models:TaskListFieldFilterFieldOption">
-                                <TextBlock Text="{Binding Name}" />
-                              </DataTemplate>
-                            </ComboBox.ItemTemplate>
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:TaskListFieldFilterFieldOption">
+                              <TextBlock Text="{Binding DisplayLabel}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
                           </ComboBox>
                           <TextBlock Grid.Column="2"
                                      Text="{Binding TaskListFieldFilterOperatorLabel}"
@@ -1045,6 +1050,14 @@
                               </DataTemplate>
                             </ComboBox.ItemTemplate>
                           </ComboBox>
+                          <CalendarDatePicker Grid.Column="1"
+                                              x:Name="TaskListFieldFilterDatePicker"
+                                              IsVisible="{Binding IsTaskListFieldFilterDateVisible}"
+                                              SelectedDate="{Binding TaskListFieldFilterDateValue, Mode=TwoWay}"
+                                              SelectedDateFormat="Custom"
+                                              CustomDateFormatString="yyyy-MM-dd"
+                                              HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="{Binding TaskListFieldFilterValueLabel}" />
                         </Grid>
                         <TextBlock IsVisible="{Binding !IsTaskListFieldFilterValueVisible}"
                                    Text="{Binding TaskListFieldFilterPresenceHint}"

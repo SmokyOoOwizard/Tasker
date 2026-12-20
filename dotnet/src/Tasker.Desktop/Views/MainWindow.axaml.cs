@@ -3,8 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using System.Globalization;
 using Tasker.Desktop.Models;
 using Tasker.Desktop.ViewModels;
 
@@ -14,6 +16,7 @@ public partial class MainWindow : Window
 {
     private MainWindowViewModel? _viewModel;
     private bool _resettingTaskSelection;
+    private string _taskListQueryHighlightKey = string.Empty;
     private const double BoardDragThreshold = 6;
     private BoardCardItem? _boardDragCard;
     private Point _boardDragStart;
@@ -40,6 +43,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         TaskCommentsList.LayoutUpdated += OnTaskCommentsLayoutUpdated;
         TaskListBox.LayoutUpdated += OnTaskListLayoutUpdated;
+        TaskListQueryTextBox.LayoutUpdated += OnTaskListQueryLayoutUpdated;
         AddHandler(ScrollViewer.ScrollChangedEvent, OnTaskListScrollChanged, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnBoardPointerPressed, RoutingStrategies.Tunnel);
@@ -68,6 +72,7 @@ public partial class MainWindow : Window
             RebuildTypeMenu(viewModel);
             RebuildTaskListMenus(viewModel);
             RebuildTaskFieldAddMenu(viewModel);
+            UpdateTaskListQueryErrorHighlights();
         }
     }
 
@@ -174,6 +179,12 @@ public partial class MainWindow : Window
             && _viewModel is not null)
         {
             RebuildTaskFieldAddMenu(_viewModel);
+        }
+
+        if (e.PropertyName is nameof(MainWindowViewModel.TaskListQueryErrors)
+            or nameof(MainWindowViewModel.TaskListQueryText))
+        {
+            Dispatcher.UIThread.Post(UpdateTaskListQueryErrorHighlights);
         }
 
         if (e.PropertyName == nameof(MainWindowViewModel.IsEditingOwnField) &&
@@ -453,6 +464,101 @@ public partial class MainWindow : Window
         if (listBox.SelectedIndex is >= 0)
         {
             viewModel.AcceptTaskListQuerySuggestion(listBox.SelectedIndex);
+        }
+    }
+
+    private void OnTaskListQueryLayoutUpdated(object? sender, EventArgs e) =>
+        UpdateTaskListQueryErrorHighlights();
+
+    private void UpdateTaskListQueryErrorHighlights()
+    {
+        if (_viewModel is null || TaskListQueryErrorLayer is null || TaskListQueryTextBox is null)
+        {
+            return;
+        }
+
+        var errors = _viewModel.TaskListQueryErrors;
+        var text = TaskListQueryTextBox.Text ?? string.Empty;
+        var width = TaskListQueryTextBox.Bounds.Width;
+        var key = string.Join(
+            "\u001f",
+            text,
+            width.ToString("F1", CultureInfo.InvariantCulture),
+            TaskListQueryTextBox.FontSize.ToString("F1", CultureInfo.InvariantCulture),
+            string.Join(";", errors.Select(error => $"{error.Start}:{error.End}")));
+        if (key == _taskListQueryHighlightKey)
+        {
+            return;
+        }
+
+        _taskListQueryHighlightKey = key;
+        TaskListQueryErrorLayer.Children.Clear();
+        if (errors.Count == 0 || text.Length == 0 || width <= 0)
+        {
+            return;
+        }
+
+        var box = TaskListQueryTextBox;
+        var typeface = new Typeface(box.FontFamily, box.FontStyle, box.FontWeight);
+        var red = this.FindResource("DesignRedBrush") as IBrush ?? Brushes.Red;
+        double Measure(string value)
+        {
+            if (value.Length == 0)
+            {
+                return 0;
+            }
+
+            try
+            {
+                return new FormattedText(
+                    value,
+                    CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight,
+                    typeface,
+                    box.FontSize,
+                    Brushes.Transparent).Width;
+            }
+            catch
+            {
+                return value.Length * Math.Max(1, box.FontSize) * 0.6;
+            }
+        }
+
+        var left = Math.Max(0, box.Padding.Left);
+        var top = Math.Max(0, box.Bounds.Height - 2);
+        foreach (var error in errors)
+        {
+            var start = Math.Clamp(error.Start, 0, text.Length);
+            var end = Math.Clamp(error.End, start, text.Length);
+            if (end == start)
+            {
+                if (start < text.Length)
+                {
+                    end = start + 1;
+                }
+                else if (start > 0)
+                {
+                    start--;
+                }
+                else
+                {
+                    continue;
+                }
+            }
+
+            var x1 = left + Measure(text[..start]);
+            var x2 = left + Measure(text[..end]);
+            var underline = new Border
+            {
+                Height = 2,
+                Width = Math.Max(4, x2 - x1),
+                Background = red,
+                CornerRadius = new CornerRadius(1),
+                Opacity = 0.9,
+            };
+            Canvas.SetLeft(underline, x1);
+            Canvas.SetTop(underline, top);
+            TaskListQueryErrorLayer.Children.Add(underline);
         }
     }
 

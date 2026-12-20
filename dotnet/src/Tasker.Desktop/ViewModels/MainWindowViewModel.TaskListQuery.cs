@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Tasker.Desktop.Localization;
 using Tasker.Desktop.Models;
@@ -36,6 +37,7 @@ public partial class MainWindowViewModel
     private IReadOnlyList<TaskerTaskQueryError> _taskListQueryErrors = [];
     private IReadOnlyList<TaskListFieldFilterValueOption> _taskListFieldFilterValueOptions = [];
     private TaskListFieldFilterValueOption? _selectedTaskListFieldFilterValueOption;
+    private DateTimeOffset? _taskListFieldFilterDateValue;
     private TaskerTaskListData? _serverTaskListData;
     private TaskerTaskListData? _taskListUnfilteredData;
     private bool _taskListServerResultApplied;
@@ -179,7 +181,7 @@ public partial class MainWindowViewModel
             }
 
             if (ReferenceEquals(_selectedTaskListFieldFilterField, value) ||
-                _selectedTaskListFieldFilterField?.Id == value.Id)
+                _selectedTaskListFieldFilterField?.Key == value.Key)
             {
                 _selectedTaskListFieldFilterField = value;
                 return;
@@ -219,6 +221,7 @@ public partial class MainWindowViewModel
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTaskListFieldFilterValueVisible));
             OnPropertyChanged(nameof(IsTaskListFieldFilterChoiceVisible));
+            OnPropertyChanged(nameof(IsTaskListFieldFilterDateVisible));
             OnPropertyChanged(nameof(IsTaskListFieldFilterTextValueVisible));
             OnPropertyChanged(nameof(CanAddTaskListFieldFilter));
         }
@@ -263,6 +266,23 @@ public partial class MainWindowViewModel
         }
     }
 
+    public DateTimeOffset? TaskListFieldFilterDateValue
+    {
+        get => _taskListFieldFilterDateValue;
+        set
+        {
+            if (_taskListFieldFilterDateValue == value)
+            {
+                return;
+            }
+
+            _taskListFieldFilterDateValue = value;
+            ClearTaskListFieldFilterError();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanAddTaskListFieldFilter));
+        }
+    }
+
     public string TaskListFieldFilterError => _taskListFieldFilterError;
 
     public bool HasTaskListFieldFilterError => _taskListFieldFilterError.Length > 0;
@@ -279,8 +299,16 @@ public partial class MainWindowViewModel
     public bool IsTaskListFieldFilterChoiceVisible =>
         IsTaskListFieldFilterValueVisible && IsTaskListFieldFilterChoiceField;
 
+    public bool IsTaskListFieldFilterDateField =>
+        _selectedTaskListFieldFilterField?.Type.Equals("date", StringComparison.OrdinalIgnoreCase) == true;
+
+    public bool IsTaskListFieldFilterDateVisible =>
+        IsTaskListFieldFilterValueVisible && IsTaskListFieldFilterDateField;
+
     public bool IsTaskListFieldFilterTextValueVisible =>
-        IsTaskListFieldFilterValueVisible && !IsTaskListFieldFilterChoiceField;
+        IsTaskListFieldFilterValueVisible &&
+        !IsTaskListFieldFilterChoiceField &&
+        !IsTaskListFieldFilterDateField;
 
     public bool CanAddTaskListFieldFilter =>
         _taskListQuerySource is not null &&
@@ -288,7 +316,10 @@ public partial class MainWindowViewModel
         _selectedTaskListFieldFilterOperator is not null &&
         (!IsTaskListFieldFilterValueVisible ||
          !IsTaskListFieldFilterChoiceField ||
-         _selectedTaskListFieldFilterValueOption is not null);
+         _selectedTaskListFieldFilterValueOption is not null) &&
+        (!IsTaskListFieldFilterValueVisible ||
+         !IsTaskListFieldFilterDateField ||
+         _taskListFieldFilterDateValue is not null);
 
     public bool CanFilterTaskListByField =>
         _taskListQuerySource is not null && _taskListFieldFilterFieldOptions.Count > 0;
@@ -331,6 +362,8 @@ public partial class MainWindowViewModel
         nameof(SelectedTaskListQuerySuggestionIndex), nameof(TaskListQueryHintText), nameof(TaskListQueryErrors),
         nameof(TaskListFieldFilterValueOptions), nameof(SelectedTaskListFieldFilterValueOption),
         nameof(IsTaskListFieldFilterChoiceField), nameof(IsTaskListFieldFilterChoiceVisible),
+        nameof(IsTaskListFieldFilterDateField), nameof(IsTaskListFieldFilterDateVisible),
+        nameof(TaskListFieldFilterDateValue),
         nameof(IsTaskListFieldFilterTextValueVisible),
     ];
 
@@ -688,6 +721,7 @@ public partial class MainWindowViewModel
         _selectedTaskListFieldFilterOperator = null;
         _taskListFieldFilterValueOptions = [];
         _selectedTaskListFieldFilterValueOption = null;
+        _taskListFieldFilterDateValue = null;
         _taskListFieldFilterValueDraft = string.Empty;
         _taskListFieldFilterError = string.Empty;
     }
@@ -701,16 +735,31 @@ public partial class MainWindowViewModel
 
     private void RebuildTaskListQueryControlOptions()
     {
-        _taskListFieldFilterFieldOptions = _listVocabulary?.Fields
+        var catalog = _listVocabulary?.Fields
             .Select(definition => new TaskListFieldFilterFieldOption(
                 definition.Id,
                 definition.Name,
                 definition.Type,
                 definition.EnumId))
             .ToArray() ?? [];
-        var selectedId = _selectedTaskListFieldFilterField?.Id;
+        var catalogNames = catalog
+            .Select(option => option.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ownMark = T(L10nKeys.TaskListFilterOwnFieldMark);
+        var own = _listVocabulary?.AllOwnFields
+            .Where(definition => !catalogNames.Contains(definition.Name))
+            .Select(definition => new TaskListFieldFilterFieldOption(
+                Guid.Empty,
+                definition.Name,
+                definition.Type,
+                definition.EnumId,
+                true,
+                $"{definition.Name} · {ownMark}"))
+            .ToArray() ?? [];
+        _taskListFieldFilterFieldOptions = [.. catalog, .. own];
+        var selectedKey = _selectedTaskListFieldFilterField?.Key;
         _selectedTaskListFieldFilterField = _taskListFieldFilterFieldOptions
-            .FirstOrDefault(option => option.Id == selectedId)
+            .FirstOrDefault(option => option.Key == selectedKey)
             ?? _taskListFieldFilterFieldOptions.FirstOrDefault();
         RebuildTaskListFieldFilterOperatorOptions();
         RebuildTaskListFieldFilterValueOptions();
@@ -806,7 +855,9 @@ public partial class MainWindowViewModel
 
         var value = IsTaskListFieldFilterChoiceField
             ? _selectedTaskListFieldFilterValueOption?.Value ?? string.Empty
-            : _taskListFieldFilterValueDraft.Trim();
+            : IsTaskListFieldFilterDateField
+                ? _taskListFieldFilterDateValue?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty
+                : _taskListFieldFilterValueDraft.Trim();
         if (!operatorOption.Value.StartsWith(':') && value.Length == 0)
         {
             FailTaskListFieldFilter(T(L10nKeys.TaskListFilterFieldValueRequired));
