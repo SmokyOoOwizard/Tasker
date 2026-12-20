@@ -32,6 +32,9 @@ public static class TaskerErrors
     private static TaskerUnauthenticatedException Unauthenticated(string message, object?[] values, [CallerMemberName] string factory = "") =>
         new(Build(factory, message, values));
 
+    private static TaskerRateLimitedException RateLimited(string message, object?[] values, [CallerMemberName] string factory = "") =>
+        new(Build(factory, message, values));
+
     private static TaskerConflictException Conflict(string message, object?[] values, Usages? usages = null, [CallerMemberName] string factory = "") =>
         new(Build(factory, message, values, usages?.Items));
 
@@ -354,6 +357,10 @@ public static class TaskerErrors
 
     [ErrorCode("auth.invalidCredentials")]
     public static TaskerUnauthenticatedException InvalidCredentials() => Unauthenticated("Invalid username/email or password", []);
+
+    [ErrorCode("auth.tooManyAttempts")]
+    public static TaskerRateLimitedException TooManyAttempts() =>
+        RateLimited("Too many authentication attempts. Try again later", []);
 
     [ErrorCode("auth.sessionExpired")]
     public static TaskerUnauthenticatedException SessionExpired() =>

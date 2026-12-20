@@ -17,6 +17,7 @@ enum ErrorCatalog {
         "auth.localOnly": ErrorCatalogEntry(key: .errorAuthLocalOnly, params: [], shown: 0, plural: nil),
         "auth.required": ErrorCatalogEntry(key: .errorAuthRequired, params: [], shown: 0, plural: nil),
         "auth.sessionExpired": ErrorCatalogEntry(key: .errorAuthSessionExpired, params: [], shown: 0, plural: nil),
+        "auth.tooManyAttempts": ErrorCatalogEntry(key: .errorAuthTooManyAttempts, params: [], shown: 0, plural: nil),
         "board.columnOverlap": ErrorCatalogEntry(key: .errorBoardColumnOverlap, params: ["status", "otherColumn", "columnIndex"], shown: 2, plural: nil),
         "board.columnQueryInvalid": ErrorCatalogEntry(key: .errorBoardColumnQueryInvalid, params: ["column", "query"], shown: 1, plural: nil),
         "board.dropSetNotOnBoard": ErrorCatalogEntry(key: .errorBoardDropSetNotOnBoard, params: ["statusSet", "columnIndex"], shown: 1, plural: nil),

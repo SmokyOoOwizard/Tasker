@@ -21,4 +21,26 @@ public class AuthConfigs : AConfigs
     /// активный пользователь не разлогинивается. <c>TASKER_AUTH_CONFIGS_REFRESH_TOKEN_LIFETIME</c>, формат <c>30.00:00:00</c>.
     /// </summary>
     public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Сколько неудачных попыток входа или проверки текущего пароля допускается для одного пользователя за окно.
+    /// <c>TASKER_AUTH_CONFIGS_LOGIN_ATTEMPT_LIMIT</c> или <c>--loginattempts=5</c>.
+    /// </summary>
+    [ConfigAlias("loginattempts")]
+    public int LoginAttemptLimit { get; set; } = 5;
+
+    /// <summary>
+    /// Окно, за которое считаются неудачные попытки входа и проверки текущего пароля.
+    /// <c>TASKER_AUTH_CONFIGS_LOGIN_ATTEMPT_WINDOW</c> или <c>--loginwindow=00:15:00</c>.
+    /// </summary>
+    [ConfigAlias("loginwindow")]
+    public TimeSpan LoginAttemptWindow { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// Сколько всего неудачных попыток входа или проверки текущего пароля допускается с одного IP-адреса за окно.
+    /// Больше лимита на пользователя, чтобы ошибки одного аккаунта не блокировали другой за тем же NAT.
+    /// <c>TASKER_AUTH_CONFIGS_LOGIN_IP_ATTEMPT_LIMIT</c> или <c>--loginipattempts=50</c>.
+    /// </summary>
+    [ConfigAlias("loginipattempts")]
+    public int LoginIpAttemptLimit { get; set; } = 50;
 }
