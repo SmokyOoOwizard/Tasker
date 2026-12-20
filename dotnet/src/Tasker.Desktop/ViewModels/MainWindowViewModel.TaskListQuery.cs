@@ -800,6 +800,7 @@ public partial class MainWindowViewModel
                 _taskListQueryError = string.Empty;
             }
             _snapshot = current with { TaskList = data };
+            SyncTaskListEntities(data.Tasks);
             RebuildTaskListControlOptions();
             RebuildTaskListRows(force: true);
             NotifyTaskListChanged();
@@ -906,6 +907,7 @@ public partial class MainWindowViewModel
             };
             _serverTaskListData = updated;
             _snapshot = _snapshot with { TaskList = updated };
+            SyncTaskListEntities(updated.Tasks);
             RebuildTaskListControlOptions();
             RebuildTaskListRows(force: true);
             NotifyTaskListChanged();

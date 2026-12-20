@@ -4211,7 +4211,7 @@ public sealed partial class MainWindowViewModelTests : IDisposable
 
             // Live events keep updating the list while the periodic polling is parked.
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
-                new TaskerWorkspaceChange("comment", projectId, Guid.NewGuid(), null)));
+                new TaskerWorkspaceChange("project", projectId, projectId, null)));
             await WaitUntilAsync(() => Volatile.Read(ref refreshCalls) >= connectedCalls + 1);
             var afterLiveEvent = Volatile.Read(ref refreshCalls);
             await Task.Delay(120);
@@ -4443,7 +4443,8 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             await WaitUntilAsync(() => Volatile.Read(ref vocabularyCalls) > initialCalls);
             await WaitUntilAsync(() => vm.TaskListTypeFilterOptions.Any(option => option.Name == "Issue"));
             Assert.DoesNotContain(vm.TaskListTypeFilterOptions, option => option.Name == "Bug");
-            Assert.True(refreshCalls > initialRefreshes);
+            // The vocabulary is re-read pointwise: no snapshot refresh and no list page reloads.
+            Assert.Equal(initialRefreshes, refreshCalls);
             var afterField = Volatile.Read(ref vocabularyCalls);
             var afterFieldRefreshes = refreshCalls;
 
@@ -4686,9 +4687,9 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             channel.Writer.TryWrite(TaskerLiveEvent.Connected());
             await WaitUntilAsync(() => vm.IsLiveConnected);
             allTasks[299] = allTasks[299] with { Title = "Alpha 299 LIVE" };
-            // A comment event is not point-patchable and takes the snapshot-refresh fallback.
+            // A project event is not point-patchable and takes the snapshot-refresh fallback.
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
-                new TaskerWorkspaceChange("comment", projectId, Guid.NewGuid(), null)));
+                new TaskerWorkspaceChange("project", projectId, projectId, null)));
             await WaitUntilAsync(() =>
                 refreshCalls >= 2 &&
                 vm.TaskListRows.Any(row => row.IsTask && row.Title == "Alpha 299 LIVE"));
@@ -4937,7 +4938,7 @@ public sealed partial class MainWindowViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Live_new_task_detail_error_and_foreign_project_fall_back_to_snapshot_refresh()
+    public async Task Live_new_task_is_appended_locally_and_detail_error_falls_back_to_snapshot_refresh()
     {
         var projectId = Guid.NewGuid();
         var otherProjectId = Guid.NewGuid();
@@ -4988,13 +4989,14 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             channel.Writer.TryWrite(TaskerLiveEvent.Connected());
             await WaitUntilAsync(() => vm.IsLiveConnected);
 
-            // A task outside the loaded window (a newly created one): fall back to the snapshot.
+            // All pages are loaded, so an unknown id is a new task: append it locally from the
+            // details, bump the counters — no snapshot refresh and no page reloads.
             var created = TaskSummary(Guid.NewGuid(), statusId, "Created by CLI");
             serverTasks.Add(created);
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("task", projectId, created.Id, null)));
             await WaitUntilAsync(() => vm.TaskListRows.Any(row => row.Title == "Created by CLI"));
-            Assert.Equal(2, refreshCalls);
+            Assert.Equal(1, refreshCalls);
             Assert.Equal(1, source.TaskDetailCalls);
             Assert.Equal(6, vm.TaskListLoadedCount);
             Assert.Equal(6, vm.TaskListTotalCount);
@@ -5004,7 +5006,7 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             detailThrow = true;
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("task", projectId, serverTasks[0].Id, null)));
-            await WaitUntilAsync(() => refreshCalls == 3);
+            await WaitUntilAsync(() => refreshCalls == 2);
             await Task.Delay(40);
             Assert.Equal(2, source.TaskDetailCalls);
             Assert.Equal(6, vm.TaskListLoadedCount);
@@ -5014,7 +5016,7 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             // A task event without a project cannot be point-patched → snapshot refresh.
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("task", null, Guid.NewGuid(), null)));
-            await WaitUntilAsync(() => refreshCalls == 4);
+            await WaitUntilAsync(() => refreshCalls == 3);
             Assert.Equal(6, vm.TaskListLoadedCount);
             Assert.Equal(6, vm.TaskListTotalCount);
 
@@ -5023,7 +5025,7 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("task", otherProjectId, serverTasks[0].Id, null)));
             await Task.Delay(100);
-            Assert.Equal(4, refreshCalls);
+            Assert.Equal(3, refreshCalls);
             Assert.Equal(detailCalls, source.TaskDetailCalls);
             Assert.Equal("Created by CLI", vm.TaskListRows.Single(row => row.TaskId == created.Id).Title);
         }
@@ -5090,6 +5092,518 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             Assert.False(vm.HasTaskCardExternalChangeNotice);
             Assert.False(vm.HasPendingExternalTaskCardChange);
             Assert.Equal(1, refreshCalls);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_comment_event_skips_snapshot_refresh_and_reloads_only_the_open_card()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var statusSetId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var allTasks = Enumerable.Range(0, 300)
+            .Select(index => new TaskerTaskSummary(Guid.NewGuid(), $"Alpha {index:D3}", statusId, typeId, [], updated))
+            .ToArray();
+        allTasks[299] = allTasks[299] with { Id = taskId };
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(statusSetId, "Default", [statusId])],
+            [],
+            allTasks.Take(100).ToArray(),
+            TotalCount: 300);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(300, 0, 300, 0, 0, 0, 0), []),
+            null,
+            taskList);
+        var comments = new List<TaskerTaskComment>
+        {
+            new(Guid.NewGuid(), taskId, null, 0, new TaskerCommentAuthor(Guid.NewGuid(), "Bob", "human"),
+                "Existing comment", updated, null, false, false, "c1"),
+        };
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var pageState = 100;
+        var refreshCalls = 0;
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            refreshCalls++;
+            pageState = 100;
+            return Task.FromResult(snapshot with
+            {
+                TaskList = taskList with { Tasks = allTasks.Take(pageState).ToArray() },
+            });
+        })
+        {
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+            OnLoadMoreTasks = (_, _, _) =>
+            {
+                pageState = Math.Min(300, pageState + 100);
+                return Task.FromResult<TaskerTaskListData?>(
+                    taskList with { Tasks = allTasks.Take(pageState).ToArray() });
+            },
+            TaskDetails = (_, _, id, _) =>
+            {
+                var task = allTasks.FirstOrDefault(item => item.Id == id);
+                return Task.FromResult<TaskerTaskDetails?>(
+                    task is null
+                        ? null
+                        : new TaskerTaskDetails(
+                            task.Id, projectId, task.Title, "Description", task.TypeId, task.StatusId,
+                            task.SeriesNumbers, updated, task.UpdatedAt, "v1", [], []));
+            },
+            TaskCommentsAsync = (_, _, _, _) =>
+                Task.FromResult<IReadOnlyList<TaskerTaskComment>?>(comments.ToArray()),
+            TaskVocabularyAsync = (_, _, _) =>
+                Task.FromResult<TaskerTaskVocabulary?>(new TaskerTaskVocabulary(
+                    [new TaskerTaskTypeSummary(typeId, "Bug", statusSetId, [])], [], [])),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromHours(1),
+            taskSearchDebounce: TimeSpan.Zero,
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            await vm.LoadMoreTasksCommand.ExecuteAsync(null);
+            await vm.LoadMoreTasksCommand.ExecuteAsync(null);
+            Assert.Equal(300, vm.TaskListLoadedCount);
+            Assert.Equal(2, source.LoadMoreCalls);
+            vm.TaskListSearchQuery = "Alpha 299";
+            vm.SetTaskListSortCommand.Execute(
+                vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            Assert.Equal("Found 1", vm.TaskListFoundText);
+
+            // A comment event without an open card changes nothing on screen: zero requests.
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("comment", projectId, Guid.NewGuid(), null)));
+            await Task.Delay(180);
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(2, source.LoadMoreCalls);
+            Assert.Equal(0, source.TaskDetailCalls);
+            Assert.Equal(0, source.CommentLoadCalls);
+            Assert.Equal("Found 1", vm.TaskListFoundText);
+
+            await vm.OpenTaskCommand.ExecuteAsync(vm.TaskListRows.Single(row => row.IsTask));
+            await WaitUntilAsync(() => vm.AreTaskCommentsLoaded && vm.IsTaskCardReady);
+            Assert.Single(vm.TaskComments);
+            Assert.Equal(1, source.CommentLoadCalls);
+            var detailsAfterOpen = source.TaskDetailCalls;
+
+            comments.Add(new TaskerTaskComment(
+                Guid.NewGuid(), taskId, null, 0, new TaskerCommentAuthor(Guid.NewGuid(), "Alice", "human"),
+                "New remote comment", updated.AddMinutes(1), null, false, false, "c2"));
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("comment", projectId, comments[1].Id, null)));
+            await WaitUntilAsync(() =>
+                vm.TaskComments.Count == 2 &&
+                vm.TaskComments.Any(comment => comment.Body == "New remote comment"));
+
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(2, source.LoadMoreCalls);
+            Assert.Equal(2, source.CommentLoadCalls);
+            Assert.True(source.TaskDetailCalls > detailsAfterOpen);
+            Assert.Equal(300, vm.TaskListLoadedCount);
+            Assert.Equal("Found 1", vm.TaskListFoundText);
+            Assert.Equal("Alpha 299", vm.TaskListSearchQuery);
+            Assert.Equal("Alpha 299", Assert.Single(vm.TaskListRows, row => row.IsTask).Title);
+            Assert.Equal("Sort: Title ↑", vm.TaskListSortLabel);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_tasktype_event_refreshes_vocabulary_without_snapshot_refresh_or_page_reloads()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var allTasks = Enumerable.Range(0, 300)
+            .Select(index => new TaskerTaskSummary(Guid.NewGuid(), $"Alpha {index:D3}", statusId, typeId, [], updated))
+            .ToArray();
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+            [],
+            allTasks.Take(100).ToArray(),
+            TotalCount: 300);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(300, 0, 300, 0, 0, 0, 0), []),
+            null,
+            taskList);
+        var vocabularyCalls = 0;
+        var pageState = 100;
+        var refreshCalls = 0;
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var source = new DelegateWorkspaceSource((_, _) =>
+        {
+            refreshCalls++;
+            pageState = 100;
+            return Task.FromResult(snapshot with
+            {
+                TaskList = taskList with { Tasks = allTasks.Take(pageState).ToArray() },
+            });
+        })
+        {
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+            OnLoadMoreTasks = (_, _, _) =>
+            {
+                pageState = Math.Min(300, pageState + 100);
+                return Task.FromResult<TaskerTaskListData?>(
+                    taskList with { Tasks = allTasks.Take(pageState).ToArray() });
+            },
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(
+                Interlocked.Increment(ref vocabularyCalls) == 1
+                    ? new TaskerTaskVocabulary([new TaskerTaskTypeSummary(typeId, "Bug", Guid.NewGuid(), [])], [], [])
+                    : new TaskerTaskVocabulary([new TaskerTaskTypeSummary(typeId, "Issue", Guid.NewGuid(), [])], [], [])),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            pollInterval: TimeSpan.FromHours(1),
+            taskSearchDebounce: TimeSpan.Zero,
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            await WaitUntilAsync(() => vm.TaskListTypeFilterOptions.Any(option => option.Name == "Bug"));
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            await vm.LoadMoreTasksCommand.ExecuteAsync(null);
+            await vm.LoadMoreTasksCommand.ExecuteAsync(null);
+            vm.TaskListSearchQuery = "Alpha 299";
+            vm.SetTaskListSortCommand.Execute(
+                vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            Assert.Equal(300, vm.TaskListLoadedCount);
+            Assert.Equal(2, source.LoadMoreCalls);
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("taskType", projectId, typeId, null)));
+            await WaitUntilAsync(() => vm.TaskListTypeFilterOptions.Any(option => option.Name == "Issue"));
+
+            Assert.DoesNotContain(vm.TaskListTypeFilterOptions, option => option.Name == "Bug");
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(2, source.LoadMoreCalls);
+            Assert.Equal(2, source.VocabularyCalls);
+            Assert.Equal(300, vm.TaskListLoadedCount);
+            Assert.Equal(300, vm.TaskListTotalCount);
+            Assert.Equal("Found 1", vm.TaskListFoundText);
+            Assert.Equal("Alpha 299", vm.TaskListSearchQuery);
+            Assert.Equal("Alpha 299", Assert.Single(vm.TaskListRows, row => row.IsTask).Title);
+            Assert.Equal("Sort: Title ↑", vm.TaskListSortLabel);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_status_and_series_events_refresh_only_list_metadata_without_page_reloads()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var statusSetId = Guid.NewGuid();
+        var seriesId = Guid.NewGuid();
+        var created = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var tasks = Enumerable.Range(0, 5)
+            .Select(index => new TaskerTaskSummary(
+                Guid.NewGuid(),
+                $"Task {index}",
+                statusId,
+                Guid.NewGuid(),
+                [new TaskerSeriesNumber(seriesId, index + 1)],
+                created.AddMinutes(index),
+                CreatedAt: created.AddMinutes(index)))
+            .ToArray();
+        var taskList = new TaskerTaskListData(
+            [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+            [new TaskerStatusSetSummary(statusSetId, "Default", [statusId])],
+            [new TaskerSeriesSummary(seriesId, "Tasks", "TSK")],
+            tasks);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(5, 0, 1, 1, 1, 0, 6), []),
+            null,
+            taskList);
+        var refreshCalls = 0;
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var workspace = new DelegateWorkspaceSource((_, _) =>
+        {
+            refreshCalls++;
+            return Task.FromResult(snapshot);
+        })
+        {
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var metadataCalls = 0;
+        var querySource = new TaskListQueryTestSource
+        {
+            Vocabulary = new TaskerTaskVocabulary([], [], []),
+            OnFirstPage = (_, _, _, _, _) =>
+            {
+                metadataCalls++;
+                var status = new TaskerStatusSummary(statusId, "Done", "#36B37E", "");
+                var series = metadataCalls >= 2
+                    ? new TaskerSeriesSummary(seriesId, "Tasks", "FIX")
+                    : new TaskerSeriesSummary(seriesId, "Tasks", "TSK");
+                return Task.FromResult<TaskerTaskListData?>(new TaskerTaskListData(
+                    [status],
+                    [new TaskerStatusSetSummary(statusSetId, "Default", [statusId])],
+                    [series],
+                    tasks.Take(1).ToArray(),
+                    tasks.Length));
+            },
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: workspace,
+            taskDetailSource: querySource,
+            pollInterval: TimeSpan.FromHours(1),
+            taskSearchDebounce: TimeSpan.Zero,
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => workspace.WatchCalls == 1);
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            Assert.Equal(
+                ["All statuses", "Todo"],
+                vm.TaskListStatusFilterOptions.Select(option => option.Name));
+            var taskId = tasks[0].Id;
+            Assert.Equal("TSK-1", vm.TaskListRows.Single(row => row.TaskId == taskId).Reference);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("status", projectId, statusId, null)));
+            await WaitUntilAsync(() => vm.TaskListStatusFilterOptions.Any(option => option.Name == "Done"));
+
+            Assert.Equal(1, metadataCalls);
+            Assert.Equal(1, querySource.FirstPageRequests[^1].Limit);
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(5, vm.TaskListLoadedCount);
+            Assert.Equal("Found 5", vm.TaskListFoundText);
+            Assert.Equal("#36B37E", vm.TaskListRows.Single(row => row.TaskId == taskId).StatusColorHex);
+            Assert.Equal("TSK-1", vm.TaskListRows.Single(row => row.TaskId == taskId).Reference);
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("series", projectId, seriesId, null)));
+            await WaitUntilAsync(() => vm.TaskListRows.Any(row => row.TaskId == taskId && row.Reference == "FIX-1"));
+
+            Assert.Equal(2, metadataCalls);
+            Assert.All(querySource.FirstPageRequests, request => Assert.Equal(1, request.Limit));
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(5, vm.TaskListRows.Count(row => row.IsTask));
+            Assert.Equal("Found 5", vm.TaskListFoundText);
+            Assert.Equal("#36B37E", vm.TaskListRows.Single(row => row.TaskId == taskId).StatusColorHex);
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Live_task_outside_a_partially_loaded_window_uses_one_count_probe()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var created = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        var allTasks = Enumerable.Range(0, 300)
+            .Select(index => new TaskerTaskSummary(
+                Guid.NewGuid(),
+                $"Task {index:D3}",
+                statusId,
+                typeId,
+                [],
+                created.AddMinutes(index),
+                CreatedAt: created.AddMinutes(index)))
+            .ToArray();
+        TaskerTaskDetails DetailsFor(TaskerTaskSummary task) => new(
+            task.Id,
+            projectId,
+            task.Title,
+            "Description",
+            task.TypeId,
+            task.StatusId,
+            task.SeriesNumbers,
+            task.CreatedAt ?? created,
+            task.UpdatedAt,
+            "v1",
+            [],
+            []);
+        var detailsById = allTasks.ToDictionary(task => task.Id, DetailsFor);
+        var snapshot = new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            "0.1.0",
+            "e3d50752",
+            "TaskerNew",
+            @"D:\work\TaskerNew",
+            "open",
+            null,
+            [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+            new TaskerProjectDetails(projectId, "Tasker", "v1", new TaskerProjectStats(300, 0, 300, 0, 0, 0, 0), []),
+            null,
+            new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [statusId])],
+                [],
+                allTasks.Take(100).ToArray(),
+                TotalCount: 300));
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        var refreshCalls = 0;
+        var workspace = new DelegateWorkspaceSource((_, _) =>
+        {
+            refreshCalls++;
+            return Task.FromResult(snapshot);
+        })
+        {
+            LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken),
+        };
+        var serverTotal = 300;
+        var probeCalls = 0;
+        var querySource = new TaskListQueryTestSource
+        {
+            Vocabulary = new TaskerTaskVocabulary([], [], []),
+            OnFirstPage = (_, _, _, limit, _) =>
+            {
+                probeCalls++;
+                return Task.FromResult<TaskerTaskListData?>(new TaskerTaskListData(
+                    [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                    snapshot.TaskList!.StatusSets,
+                    [],
+                    allTasks.Take(Math.Min(limit, 1)).ToArray(),
+                    serverTotal));
+            },
+            OnGetTask = (_, _, id, _) =>
+                Task.FromResult(detailsById.TryGetValue(id, out var details) ? details : null),
+        };
+        var vm = new MainWindowViewModel(
+            new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks },
+            NewStore(),
+            systemCulture: "en-US",
+            workspaceSource: workspace,
+            taskDetailSource: querySource,
+            pollInterval: TimeSpan.FromHours(1),
+            taskSearchDebounce: TimeSpan.Zero,
+            liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => workspace.WatchCalls == 1);
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            Assert.Equal(100, vm.TaskListLoadedCount);
+            Assert.Equal(300, vm.TaskListTotalCount);
+            Assert.Equal("Loaded 100 of 300", vm.TaskListPaginationText);
+            Assert.Equal(0, probeCalls);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+
+            // A new task arrives while only the first 100 of 300 are loaded: it belongs to the
+            // unloaded tail, so the loaded prefix is untouched; one limit-1 probe supplies the
+            // authoritative total (301) — no snapshot refresh, no page reloads.
+            var newTask = new TaskerTaskSummary(
+                Guid.NewGuid(),
+                "Created while paging",
+                statusId,
+                typeId,
+                [],
+                created.AddHours(1),
+                CreatedAt: created.AddHours(1));
+            detailsById[newTask.Id] = DetailsFor(newTask);
+            serverTotal = 301;
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, newTask.Id, null)));
+            await WaitUntilAsync(() => vm.TaskListTotalCount == 301);
+
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(1, probeCalls);
+            Assert.Equal(1, querySource.FirstPageRequests[^1].Limit);
+            Assert.Equal(100, vm.TaskListLoadedCount);
+            Assert.Equal("Loaded 100 of 301", vm.TaskListPaginationText);
+            Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == newTask.Id);
+
+            // A task from a later page is edited: still not loaded, still no insertion.
+            var outside = allTasks[150];
+            detailsById[outside.Id] = DetailsFor(outside with { Title = "Edited outside window", UpdatedAt = created.AddHours(2) });
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, outside.Id, null)));
+            await WaitUntilAsync(() => probeCalls == 2);
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(100, vm.TaskListLoadedCount);
+            Assert.Equal(301, vm.TaskListTotalCount);
+            Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == outside.Id);
+
+            // A task from a later page is deleted: total drops to 300; the loaded prefix stays.
+            var deletedOutside = allTasks[250];
+            detailsById.Remove(deletedOutside.Id);
+            serverTotal = 300;
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, deletedOutside.Id, null)));
+            await WaitUntilAsync(() => vm.TaskListTotalCount == 300);
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal(3, probeCalls);
+            Assert.Equal(100, vm.TaskListLoadedCount);
+            Assert.Equal("Loaded 100 of 300", vm.TaskListPaginationText);
+            Assert.Equal(100, vm.TaskListRows.Count(row => row.IsTask));
         }
         finally
         {

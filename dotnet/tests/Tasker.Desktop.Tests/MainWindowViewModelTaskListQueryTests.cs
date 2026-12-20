@@ -1,6 +1,7 @@
 using Tasker.Desktop.Models;
 using Tasker.Desktop.Services;
 using Tasker.Desktop.ViewModels;
+using System.Threading.Channels;
 
 namespace Tasker.Desktop.Tests;
 
@@ -453,6 +454,69 @@ public sealed partial class MainWindowViewModelTests
         finally
         {
             await slowVm.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_query_live_task_event_reruns_only_the_active_query_without_snapshot_refresh()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        var statuses = new[] { new TaskerStatusSummary(statusId, "Todo", "#2684FF", "") };
+        var snapshot = ServerQuerySnapshot(projectId, statuses, ServerTask(firstId, "Baseline", statusId, typeId));
+        var (workspace, querySource, vm) = CreateServerQueryVm(snapshot);
+        var channel = Channel.CreateUnbounded<TaskerLiveEvent>();
+        workspace.LiveEvents = (_, cancellationToken) => ReadLiveEventsAsync(channel.Reader, cancellationToken);
+        var queryRuns = 0;
+        querySource.OnFirstPage = (_, _, _, _, _) =>
+        {
+            queryRuns++;
+            return Task.FromResult<TaskerTaskListData?>(new TaskerTaskListData(
+                statuses,
+                snapshot.TaskList!.StatusSets,
+                [],
+                queryRuns == 1
+                    ? [ServerTask(firstId, "Alpha old", statusId, typeId), ServerTask(secondId, "Beta", statusId, typeId)]
+                    : [ServerTask(firstId, "Alpha live", statusId, typeId), ServerTask(secondId, "Beta", statusId, typeId)],
+                3));
+        };
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => workspace.WatchCalls == 1);
+            channel.Writer.TryWrite(TaskerLiveEvent.Connected());
+            await WaitUntilAsync(() => vm.IsLiveConnected);
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+
+            vm.TaskListSearchQuery = "Alpha";
+            await WaitUntilAsync(() => querySource.FirstPageRequests.Count == 1 && vm.TaskListLoadedCount == 2);
+            var snapshotRefreshes = workspace.Calls.Count;
+
+            channel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("task", projectId, firstId, null)));
+            await WaitUntilAsync(() => vm.TaskListRows.Any(row => row.IsTask && row.Title == "Alpha live"));
+
+            // The live task event re-ran only the active server query (one first-page request);
+            // the snapshot was not refreshed and no list pages were re-read via the pager.
+            Assert.Equal(snapshotRefreshes, workspace.Calls.Count);
+            Assert.Equal(2, querySource.FirstPageRequests.Count);
+            Assert.Equal(100, querySource.FirstPageRequests[^1].Limit);
+            Assert.Empty(querySource.PageRequests);
+            Assert.Empty(querySource.TaskDetailIds);
+            Assert.Equal("Alpha", vm.TaskListSearchQuery);
+            Assert.Equal(2, vm.TaskListLoadedCount);
+            Assert.Equal(3, vm.TaskListTotalCount);
+            Assert.Contains(vm.TaskListRows, row => row.IsTask && row.Title == "Alpha live");
+            Assert.DoesNotContain(vm.TaskListRows, row => row.IsTask && row.Title == "Alpha old");
+        }
+        finally
+        {
+            channel.Writer.TryComplete();
+            await vm.DisposeAsync();
         }
     }
 }

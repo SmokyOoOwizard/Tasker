@@ -1249,6 +1249,47 @@ public sealed class BoardViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Board_live_board_event_refreshes_only_the_current_board_without_snapshot_refresh()
+    {
+        var fixture = new DragBoardFixture();
+        var source = fixture.CreateSource();
+        source.EnableLive = true;
+        var vm = CreateViewModel(source, liveRefreshDebounce: TimeSpan.FromMilliseconds(20));
+        try
+        {
+            await vm.RefreshNowAsync();
+            await WaitUntilAsync(() => source.WatchCalls == 1);
+            Assert.True(vm.IsBoardReady);
+            var refreshes = source.RefreshCalls;
+            var boardCalls = source.BoardCalls.Count;
+            var infoCalls = source.BoardInfoCalls.Count;
+            var pageCalls = source.ColumnPageCalls.Count;
+
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("board", fixture.ProjectId, fixture.BoardId, null)));
+            await WaitUntilAsync(() => source.BoardInfoCalls.Count > infoCalls);
+
+            // Board event for the visible board: incremental board refresh only — the snapshot
+            // was not reloaded and no list pages were re-read.
+            Assert.Equal(refreshes, source.RefreshCalls);
+            Assert.Equal(boardCalls, source.BoardCalls.Count);
+            Assert.True(source.ColumnPageCalls.Count > pageCalls);
+            Assert.True(vm.IsBoardReady);
+
+            // A board event for another board cannot be applied to the visible board: the
+            // snapshot refresh fallback runs so the board choices pick up the change.
+            source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
+                new TaskerWorkspaceChange("board", fixture.ProjectId, Guid.NewGuid(), null)));
+            await WaitUntilAsync(() => source.RefreshCalls > refreshes);
+            Assert.True(vm.IsBoardReady);
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Board_query_bar_refetches_columns_with_query_and_hides_outside_count()
     {
         var fixture = new DragBoardFixture();
@@ -2034,11 +2075,14 @@ public sealed class BoardViewModelTests : IDisposable
 
         public List<(Guid BoardId, string Version)> DeletedBoards { get; } = [];
 
+        public int RefreshCalls { get; private set; }
+
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
             string? preferredWorkspacePath,
             Guid? preferredProjectId,
             CancellationToken cancellationToken = default)
         {
+            RefreshCalls++;
             return Task.FromResult(RefreshHandler(preferredWorkspacePath, preferredProjectId));
         }
 
