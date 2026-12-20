@@ -1277,12 +1277,19 @@ public sealed class BoardViewModelTests : IDisposable
             Assert.Equal(boardCalls, source.BoardCalls.Count);
             Assert.True(source.ColumnPageCalls.Count > pageCalls);
             Assert.True(vm.IsBoardReady);
+            Assert.Equal(1, source.ProjectMetadataCalls);
+            var infoAfterFirst = source.BoardInfoCalls.Count;
+            var pagesAfterFirst = source.ColumnPageCalls.Count;
 
-            // A board event for another board cannot be applied to the visible board: the
-            // snapshot refresh fallback runs so the board choices pick up the change.
+            // A board event for another board only refreshes the project metadata (board
+            // choices) in two requests — neither the snapshot/list nor the visible board reload.
             source.LiveChannel.Writer.TryWrite(TaskerLiveEvent.ForChange(
                 new TaskerWorkspaceChange("board", fixture.ProjectId, Guid.NewGuid(), null)));
-            await WaitUntilAsync(() => source.RefreshCalls > refreshes);
+            await WaitUntilAsync(() => source.ProjectMetadataCalls == 2);
+            await Task.Delay(60);
+            Assert.Equal(refreshes, source.RefreshCalls);
+            Assert.Equal(infoAfterFirst, source.BoardInfoCalls.Count);
+            Assert.Equal(pagesAfterFirst, source.ColumnPageCalls.Count);
             Assert.True(vm.IsBoardReady);
         }
         finally
@@ -2007,6 +2014,7 @@ public sealed class BoardViewModelTests : IDisposable
         ITaskerTaskDetailSource,
         ITaskerBoardSource,
         ITaskerLiveSource,
+        ITaskerProjectMetadataSource,
         IAsyncDisposable
     {
         public Func<string?, Guid?, TaskerWorkspaceSnapshot> RefreshHandler { get; set; } =
@@ -2078,6 +2086,20 @@ public sealed class BoardViewModelTests : IDisposable
         public List<(Guid BoardId, string Version)> DeletedBoards { get; } = [];
 
         public int RefreshCalls { get; private set; }
+
+        public int ProjectMetadataCalls { get; private set; }
+
+        public Task<TaskerProjectMetadata?> GetProjectMetadataAsync(
+            string workspaceKey,
+            Guid projectId,
+            CancellationToken cancellationToken = default)
+        {
+            ProjectMetadataCalls++;
+            var snapshot = RefreshHandler(null, projectId);
+            return Task.FromResult(snapshot.SelectedProject is { } details
+                ? new TaskerProjectMetadata(snapshot.Projects, details)
+                : null);
+        }
 
         public Task<TaskerWorkspaceSnapshot> RefreshAsync(
             string? preferredWorkspacePath,
