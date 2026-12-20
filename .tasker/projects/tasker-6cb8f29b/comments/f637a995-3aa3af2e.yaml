@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 3aa3af2e-9887-4d0c-ab74-de844f498bed
+taskId: f637a995-4a04-4bb2-87b5-f17f09b734a3
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T02:01:18.3353046+00:00
+body: 'Ещё одно исправление по замечанию пользователя — commit `63a75bb3` (HEAD `63a75bb3`). Причина кривизны: после удаления type-бейджа контентная колонка `Grid.Column="2"` с `RowDefinitions="Auto,Auto"` оставалась прижатой к верху строки 38 px, тогда как дата/статус центрировались по всей высоте — `TSK-…` и title сидели выше даты. Добавлен `VerticalAlignment="Center"` для этой колонки: reference, title и date теперь на одной вертикальной оси, как `TaskedCellView.centered` в mac. Живой скриншот обновлён: `artifacts/desktop/screenshots/live-tsk316-task-list-final.png`. Desktop **689/689** зелёные. Задача — Review.'
