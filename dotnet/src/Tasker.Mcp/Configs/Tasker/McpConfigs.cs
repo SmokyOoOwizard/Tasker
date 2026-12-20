@@ -12,4 +12,18 @@ public class McpConfigs : AConfigs
     /// </summary>
     [ConfigAlias("mcpport")]
     public int? Port { get; set; }
+
+    /// <summary>
+    /// Сервер: сколько запросов к <c>/mcp</c> допускается от одного агента за окно.
+    /// <c>TASKER_MCP_CONFIGS_RATE_LIMIT</c> или <c>--mcpratelimit=300</c>.
+    /// </summary>
+    [ConfigAlias("mcpratelimit")]
+    public int RateLimit { get; set; } = 300;
+
+    /// <summary>
+    /// Сервер: окно ограничения частоты запросов к <c>/mcp</c>.
+    /// <c>TASKER_MCP_CONFIGS_RATE_WINDOW</c> или <c>--mcpratewindow=00:01:00</c>.
+    /// </summary>
+    [ConfigAlias("mcpratewindow")]
+    public TimeSpan RateWindow { get; set; } = TimeSpan.FromMinutes(1);
 }
