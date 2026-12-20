@@ -18505,6 +18505,23 @@
         }
       }
     },
+    "taskList.sort.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fields match"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поля не найдены"
+          }
+        }
+      }
+    },
     "taskList.sort.hint" : {
       "extractionState" : "manual",
       "localizations" : {

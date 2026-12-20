@@ -5679,6 +5679,170 @@ public sealed partial class MainWindowViewModelTests : IDisposable
             []);
     }
 
+    [Fact]
+    public async Task Task_list_multi_key_sort_cycles_field_values_pills_and_persists()
+    {
+        var projectId = Guid.NewGuid();
+        var todoStatus = Guid.NewGuid();
+        var doneStatus = Guid.NewGuid();
+        var typeId = Guid.NewGuid();
+        var estimateId = Guid.NewGuid();
+        var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+        TaskerTaskSummary Row(Guid id, string title, string? estimate, Guid statusId) => new(
+            id,
+            title,
+            statusId,
+            typeId,
+            [],
+            updated,
+            Fields: estimate is null ? null : [new TaskerTaskFieldSummary(estimateId, [estimate])],
+            CreatedAt: updated);
+        var alpha = Row(Guid.NewGuid(), "Alpha", "3", todoStatus);
+        var bravo = Row(Guid.NewGuid(), "Bravo", "10", todoStatus);
+        var charlie = Row(Guid.NewGuid(), "Charlie", "2", doneStatus);
+        var delta = Row(Guid.NewGuid(), "Delta", null, todoStatus);
+        var echo = Row(Guid.NewGuid(), "Echo", "3", doneStatus);
+        var snapshot = SnapshotWithStatuses(
+            projectId,
+            [
+                new TaskerStatusSummary(todoStatus, "Todo", "#2684FF", ""),
+                new TaskerStatusSummary(doneStatus, "Done", "#36B37E", ""),
+            ],
+            [new TaskerStatusSetSummary(Guid.NewGuid(), "Default", [todoStatus, doneStatus])],
+            alpha,
+            bravo,
+            charlie,
+            delta,
+            echo);
+        var vocabulary = new TaskerTaskVocabulary(
+            [new TaskerTaskTypeSummary(typeId, "Task", snapshot.TaskList!.StatusSets[0].Id, [])],
+            [new TaskerFieldDefinition(estimateId, "Estimate", "int", false, null)],
+            []);
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot))
+        {
+            TaskVocabularyAsync = (_, _, _) => Task.FromResult<TaskerTaskVocabulary?>(vocabulary),
+        };
+        var store = NewStore();
+        MainWindowViewModel Create(DesktopSettings settings) => new(
+            settings,
+            store,
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            taskSearchDebounce: TimeSpan.Zero);
+        var vm = Create(new DesktopSettings { Language = AppLanguage.En, Section = AppSection.Tasks });
+        await vm.RefreshNowAsync();
+        vm.SetTaskListGroupingCommand.Execute(
+            vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+        string[] Titles() => vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title).ToArray();
+        var initial = Titles();
+
+        Assert.Equal(
+            ["status", "type", "title", "created", "updated", "series", "Estimate"],
+            vm.TaskListSortFieldOptions.Select(option => option.Key));
+
+        vm.ToggleTaskListSortKeyCommand.Execute("Estimate");
+        Assert.Equal(["Charlie", "Alpha", "Echo", "Bravo", "Delta"], Titles());
+        Assert.Equal(["↑ Estimate"], vm.TaskListSortPills.Select(pill => pill.Label));
+        Assert.Equal("Sort: Estimate ↑", vm.TaskListSortLabel);
+        Assert.Equal("↑ Estimate", vm.TaskListActiveSortLabel);
+        Assert.True(vm.HasActiveTaskListSort);
+        Assert.True(vm.ShowTaskListSortPill);
+        var activeEstimate = vm.TaskListSortFieldOptions.Single(option => option.Key == "Estimate");
+        Assert.True(activeEstimate.IsActive);
+        Assert.False(activeEstimate.Descending);
+        Assert.False(activeEstimate.IsRankVisible);
+        Assert.Equal("↑", activeEstimate.Arrow);
+
+        vm.ToggleTaskListSortKeyCommand.Execute("title");
+        Assert.Equal(["Charlie", "Alpha", "Echo", "Bravo", "Delta"], Titles());
+        Assert.Equal(["↑ Estimate", "↑ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+        Assert.Equal("1", vm.TaskListSortFieldOptions.Single(option => option.Key == "Estimate").RankText);
+        Assert.Equal("2", vm.TaskListSortFieldOptions.Single(option => option.Key == "title").RankText);
+
+        vm.ToggleTaskListSortKeyCommand.Execute("title");
+        Assert.Equal(["Charlie", "Echo", "Alpha", "Bravo", "Delta"], Titles());
+        Assert.Equal(["↑ Estimate", "↓ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+
+        vm.ToggleTaskListSortKeyCommand.Execute("Estimate");
+        Assert.Equal(["Bravo", "Echo", "Alpha", "Charlie", "Delta"], Titles());
+        Assert.Equal(["↓ Estimate", "↓ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+        var titleOption = vm.TaskListSortFieldOptions.Single(option => option.Key == "title");
+        Assert.True(titleOption.IsActive);
+        Assert.True(titleOption.Descending);
+        Assert.Equal("↓", titleOption.Arrow);
+        Assert.Equal("2", titleOption.RankText);
+
+        var saved = store.Load().TaskListStates![projectId.ToString("D")];
+        Assert.Equal(
+            [new TaskListSortKey("Estimate", true), new TaskListSortKey("title", true)],
+            saved.SortKeys);
+        Assert.True(saved.SortDescending);
+
+        var restarted = Create(store.Load());
+        await restarted.RefreshNowAsync();
+        Assert.Equal(["↓ Estimate", "↓ Title"], restarted.TaskListSortPills.Select(pill => pill.Label));
+        Assert.Equal(
+            ["Bravo", "Echo", "Alpha", "Charlie", "Delta"],
+            restarted.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+
+        // A third click on a key removes it (↑ → ↓ → removed), like macOS TaskSort.cycled.
+        vm.ToggleTaskListSortKeyCommand.Execute("Estimate");
+        Assert.Equal(["↓ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+        Assert.Equal(["Echo", "Delta", "Charlie", "Bravo", "Alpha"], Titles());
+        vm.ToggleTaskListSortKeyDirectionCommand.Execute("title");
+        Assert.Equal(["↑ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+        Assert.Equal(["Alpha", "Bravo", "Charlie", "Delta", "Echo"], Titles());
+        vm.RemoveTaskListSortKeyCommand.Execute("title");
+        Assert.Equal(initial, Titles());
+        Assert.Empty(vm.TaskListSortPills);
+        Assert.False(vm.HasActiveTaskListSort);
+        Assert.Equal("Sort: Default", vm.TaskListSortLabel);
+    }
+
+    [Fact]
+    public async Task Task_list_sort_migrates_legacy_single_key_state_to_sort_keys()
+    {
+        var projectId = Guid.NewGuid();
+        var statusId = Guid.NewGuid();
+        var snapshot = SnapshotFor(projectId, TaskSummary(Guid.NewGuid(), statusId, "Task"));
+        var source = new DelegateWorkspaceSource((_, _) => Task.FromResult(snapshot));
+        var store = NewStore();
+        var legacy = new TaskListState
+        {
+            GroupMode = TaskListGroupMode.None,
+            SortMode = TaskListSortMode.Title,
+            SortDescending = true,
+        };
+        Assert.True(store.TrySave(new DesktopSettings
+        {
+            TaskListStates = new Dictionary<string, TaskListState>
+            {
+                [projectId.ToString("D")] = legacy,
+            },
+        }));
+        var vm = new MainWindowViewModel(
+            store.Load(),
+            store,
+            systemCulture: "en-US",
+            workspaceSource: source,
+            taskDetailSource: source,
+            taskSearchDebounce: TimeSpan.Zero);
+        await vm.RefreshNowAsync();
+
+        Assert.Empty(legacy.SortKeys);
+        Assert.Equal(["↓ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+        Assert.Equal("Sort: Title ↓", vm.TaskListSortLabel);
+        Assert.True(vm.HasActiveTaskListSort);
+
+        vm.ToggleTaskListSortKeyDirectionCommand.Execute("Title");
+        var saved = store.Load().TaskListStates![projectId.ToString("D")];
+        Assert.Equal([new TaskListSortKey("title", false)], saved.SortKeys);
+        Assert.Equal(TaskListSortMode.Title, saved.SortMode);
+        Assert.False(saved.SortDescending);
+        Assert.Equal(["↑ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+    }
+
     private MainWindowViewModel CreateTaskViewModel(DelegateWorkspaceSource source)
     {
         return new MainWindowViewModel(

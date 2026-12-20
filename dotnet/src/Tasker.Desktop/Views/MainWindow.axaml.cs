@@ -28,6 +28,8 @@ public partial class MainWindow : Window
     private Guid? _pendingBoardFocusTaskId;
     private bool _wasSettingsEditorOpen;
     private bool _wasSettingsCascadeOpen;
+    private bool _wasTaskListSortPopoverOpen;
+    private bool _wasTaskListFiltersPopoverOpen;
     private Control? _adminFocusBeforeDialog;
     private Control? _createTaskFocusBeforeDiscard;
     private const double TaskListAutoLoadThreshold = 120;
@@ -43,6 +45,7 @@ public partial class MainWindow : Window
         AddHandler(ScrollViewer.ScrollChangedEvent, OnTaskListScrollChanged, RoutingStrategies.Bubble);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnBoardPointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, OnTaskListPopoverPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(PointerMovedEvent, OnBoardPointerMoved, RoutingStrategies.Tunnel);
         AddHandler(PointerReleasedEvent, OnBoardPointerReleased, RoutingStrategies.Tunnel);
         AddHandler(PointerCaptureLostEvent, OnBoardPointerCaptureLost, RoutingStrategies.Tunnel);
@@ -309,7 +312,92 @@ public partial class MainWindow : Window
                 () => CloseBoardOutsideButton.Focus(),
                 DispatcherPriority.Loaded);
         }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsTaskListSortPopoverOpen) &&
+            _viewModel is { } sortPopoverViewModel)
+        {
+            if (sortPopoverViewModel.IsTaskListSortPopoverOpen)
+            {
+                _wasTaskListSortPopoverOpen = true;
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        TaskListSortSearchBox.Focus();
+                        TaskListSortSearchBox.SelectAll();
+                    },
+                    DispatcherPriority.Loaded);
+            }
+            else if (_wasTaskListSortPopoverOpen)
+            {
+                _wasTaskListSortPopoverOpen = false;
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        if (TaskListSortButton.IsEffectivelyVisible)
+                        {
+                            TaskListSortButton.Focus();
+                        }
+                    },
+                    DispatcherPriority.Loaded);
+            }
+        }
+
+        if (e.PropertyName == nameof(MainWindowViewModel.IsTaskListFiltersPopoverOpen) &&
+            _viewModel is { } filtersPopoverViewModel)
+        {
+            if (filtersPopoverViewModel.IsTaskListFiltersPopoverOpen)
+            {
+                _wasTaskListFiltersPopoverOpen = true;
+                Dispatcher.UIThread.Post(
+                    () => CloseTaskListFiltersButton.Focus(),
+                    DispatcherPriority.Loaded);
+            }
+            else if (_wasTaskListFiltersPopoverOpen)
+            {
+                _wasTaskListFiltersPopoverOpen = false;
+                Dispatcher.UIThread.Post(
+                    () =>
+                    {
+                        if (TaskListFiltersButton.IsEffectivelyVisible)
+                        {
+                            TaskListFiltersButton.Focus();
+                        }
+                        else if (TaskListQueryTextBox.IsEffectivelyVisible)
+                        {
+                            TaskListQueryTextBox.Focus();
+                        }
+                    },
+                    DispatcherPriority.Loaded);
+            }
+        }
     }
+
+    private void OnTaskListPopoverPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel ||
+            (!viewModel.IsTaskListSortPopoverOpen && !viewModel.IsTaskListFiltersPopoverOpen) ||
+            e.Source is not Visual source)
+        {
+            return;
+        }
+
+        if (viewModel.IsTaskListSortPopoverOpen &&
+            !IsWithin(source, TaskListSortPopover) &&
+            !IsWithin(source, TaskListSortButton))
+        {
+            viewModel.CloseTaskListSortPopoverCommand.Execute(null);
+        }
+
+        if (viewModel.IsTaskListFiltersPopoverOpen &&
+            !IsWithin(source, TaskListFiltersPopover) &&
+            !IsWithin(source, TaskListFiltersButton))
+        {
+            viewModel.CloseTaskListFiltersPopoverCommand.Execute(null);
+        }
+    }
+
+    private static bool IsWithin(Visual source, Visual container) =>
+        ReferenceEquals(source, container) || source.GetVisualAncestors().Contains(container);
 
     private void FocusBoardEditor()
     {
@@ -682,6 +770,23 @@ public partial class MainWindow : Window
         if (DataContext is not MainWindowViewModel viewModel)
         {
             return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            if (viewModel.IsTaskListSortPopoverOpen)
+            {
+                e.Handled = true;
+                viewModel.CloseTaskListSortPopoverCommand.Execute(null);
+                return;
+            }
+
+            if (viewModel.IsTaskListFiltersPopoverOpen)
+            {
+                e.Handled = true;
+                viewModel.CloseTaskListFiltersPopoverCommand.Execute(null);
+                return;
+            }
         }
 
         if (viewModel.IsAdminDialogOpen)
@@ -1636,12 +1741,19 @@ public partial class MainWindow : Window
         try
         {
             TaskListBox.SelectedItem = null;
-            if (row.IsGroup)
-            {
-                return;
-            }
+                if (row.IsGroup)
+                {
+                    return;
+                }
 
-            viewModel.OpenTaskCommand.Execute(row);
+                if (row.IsTask && viewModel.IsTaskListTree && row.HasTreeChildren)
+                {
+                    // A tree parent row toggles its children instead of opening the task card.
+                    viewModel.ToggleTaskTreeNodeCommand.Execute(row);
+                    return;
+                }
+
+                viewModel.OpenTaskCommand.Execute(row);
         }
         finally
         {

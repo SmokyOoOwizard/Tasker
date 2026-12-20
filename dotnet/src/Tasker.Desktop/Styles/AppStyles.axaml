@@ -1211,6 +1211,52 @@
     <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
   </Style>
 
+  <Style Selector="Border.sort-popover">
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="TextBox.sort-search-input">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="2,4" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="FontSize" Value="{StaticResource DesignFontSizeBase}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+  <Style Selector="TextBox.sort-search-input:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="TextBox.sort-search-input:focus">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.sort-field-row">
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.sort-field-row:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+  </Style>
+
+  <Style Selector="Button.tree-toggle-button">
+    <Setter Property="Foreground" Value="{DynamicResource DesignMutBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource DesignCornerRadiusChip}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.tree-toggle-button:pointerover">
+    <Setter Property="Background" Value="{DynamicResource DesignHovBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource DesignTxBrush}" />
+  </Style>
+
   <Style Selector="Border.filters-popover">
     <Setter Property="Background" Value="{DynamicResource DesignPanelBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DesignLine2Brush}" />

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using System.Globalization;
 
 namespace Tasker.Desktop.Models;
 
@@ -57,6 +58,10 @@ public sealed record TaskListRow(
     public Thickness RowMargin => new(20 + Depth * 18, 0, 20, 0);
 
     public bool IsTreeIndented => Depth > 0;
+
+    public bool ShowTreeExpanded => HasTreeChildren && IsExpanded;
+
+    public bool ShowTreeCollapsed => HasTreeChildren && !IsExpanded;
 }
 
 public enum TaskListSortMode
@@ -77,6 +82,35 @@ public enum TaskListGroupMode
     Date,
     None,
     Tree,
+}
+
+/// <summary>One multi-key sort term; <see cref="Term"/> is the server sort syntax (minus = descending).</summary>
+public sealed record TaskListSortKey(string Key, bool Descending)
+{
+    public string Term => (Descending ? "-" : "") + Key;
+}
+
+public sealed record TaskListSortPillItem(string Key, string Name, bool Descending)
+{
+    public string Arrow => Descending ? "↓" : "↑";
+
+    public string Label => Arrow + " " + Name;
+}
+
+public sealed record TaskListSortFieldOption(
+    string Key,
+    string Name,
+    bool IsActive,
+    bool Descending,
+    int Rank)
+{
+    public string Arrow => !IsActive ? string.Empty : Descending ? "↓" : "↑";
+
+    public bool HasArrow => IsActive;
+
+    public bool IsRankVisible => IsActive && Rank > 0;
+
+    public string RankText => IsRankVisible ? Rank.ToString(CultureInfo.InvariantCulture) : string.Empty;
 }
 
 public sealed record TaskListChip(

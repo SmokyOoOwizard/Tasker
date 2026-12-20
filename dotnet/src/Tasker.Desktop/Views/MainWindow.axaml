@@ -635,6 +635,7 @@
                       Classes.active="{Binding HasActiveTaskListSort}"
                       IsVisible="{Binding IsTaskListVisible}"
                       IsEnabled="{Binding CanChangeTaskListSort}"
+                      Command="{Binding ToggleTaskListSortPopoverCommand}"
                       ToolTip.Tip="{Binding TaskListSortButtonLabel}"
                       AutomationProperties.Name="{Binding TaskListSortButtonLabel}"
                       VerticalAlignment="Center">
@@ -649,9 +650,6 @@
                              Foreground="{Binding $parent[Button].Foreground}"
                              VerticalAlignment="Center" />
                 </StackPanel>
-                <Button.Flyout>
-                  <MenuFlyout />
-                </Button.Flyout>
               </Button>
               <Border x:Name="TaskListModePicker"
                       Classes="segmented-picker"
@@ -747,31 +745,44 @@
                     </Border>
                     <Border Grid.Column="1"
                             x:Name="TaskListSortPill"
-                            Classes="sort-pill"
                             IsVisible="{Binding ShowTaskListSortPill}"
                             VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="2">
-                        <Button x:Name="TaskListSortPillToggleButton"
-                                Classes="chrome sort-pill-action"
-                                Command="{Binding ToggleTaskListSortDirectionCommand}"
-                                ToolTip.Tip="{Binding TaskListSortToggleHelp}"
-                                AutomationProperties.Name="{Binding TaskListActiveSortLabel}">
-                          <TextBlock Text="{Binding TaskListActiveSortLabel}"
-                                     FontSize="{StaticResource DesignFontSizeSmall}"
-                                     Foreground="{Binding $parent[Button].Foreground}"
-                                     VerticalAlignment="Center" />
-                        </Button>
-                        <Button x:Name="TaskListSortPillRemoveButton"
-                                Classes="chrome comment-icon"
-                                Command="{Binding ClearTaskListSortCommand}"
-                                ToolTip.Tip="{Binding TaskListSortRemoveHelp}"
-                                AutomationProperties.Name="{Binding TaskListSortRemoveHelp}">
-                          <controls:MockupIcon Kind="X"
-                                               Width="9"
-                                               Height="9"
-                                               Foreground="{Binding $parent[Button].Foreground}" />
-                        </Button>
-                      </StackPanel>
+                      <ItemsControl x:Name="TaskListSortPillsList"
+                                    ItemsSource="{Binding TaskListSortPills}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="models:TaskListSortPillItem">
+                            <Border Classes="sort-pill">
+                              <StackPanel Orientation="Horizontal" Spacing="2">
+                                <Button Classes="chrome sort-pill-action"
+                                        Command="{Binding $parent[Window].DataContext.ToggleTaskListSortKeyDirectionCommand}"
+                                        CommandParameter="{Binding Key}"
+                                        ToolTip.Tip="{Binding $parent[Window].DataContext.TaskListSortToggleHelp}"
+                                        AutomationProperties.Name="{Binding Label}">
+                                  <TextBlock Text="{Binding Label}"
+                                             FontSize="{StaticResource DesignFontSizeSmall}"
+                                             Foreground="{Binding $parent[Button].Foreground}"
+                                             VerticalAlignment="Center" />
+                                </Button>
+                                <Button Classes="chrome comment-icon"
+                                        Command="{Binding $parent[Window].DataContext.RemoveTaskListSortKeyCommand}"
+                                        CommandParameter="{Binding Key}"
+                                        ToolTip.Tip="{Binding $parent[Window].DataContext.TaskListSortRemoveHelp}"
+                                        AutomationProperties.Name="{Binding $parent[Window].DataContext.TaskListSortRemoveHelp}">
+                                  <controls:MockupIcon Kind="X"
+                                                       Width="9"
+                                                       Height="9"
+                                                       Foreground="{Binding $parent[Button].Foreground}" />
+                                </Button>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </Border>
                     <Button Grid.Column="2"
                             x:Name="TaskListFiltersButton"
@@ -840,6 +851,91 @@
                              FontSize="{StaticResource DesignFontSizeSmall}"
                              Foreground="{DynamicResource DesignRedBrush}"
                              TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Row="1"
+                      x:Name="TaskListSortPopover"
+                      Classes="filters-popover sort-popover"
+                      IsVisible="{Binding IsTaskListSortPopoverOpen}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Top"
+                      Width="340"
+                      Margin="0,4,20,0"
+                      ZIndex="30">
+                <StackPanel Spacing="0">
+                  <TextBlock Text="{Binding TaskListSortHintText}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource DesignDimBrush}"
+                             Margin="10,10,10,6"
+                             TextWrapping="Wrap" />
+                  <TextBox x:Name="TaskListSortSearchBox"
+                           Classes="sort-search-input"
+                           Text="{Binding TaskListSortSearch, Mode=TwoWay}"
+                           PlaceholderText="{Binding TaskListSortSearchPlaceholder}"
+                           AutomationProperties.Name="{Binding TaskListSortSearchPlaceholder}"
+                           Margin="10,0,10,8" />
+                  <Border Height="1" Background="{DynamicResource DesignLineBrush}" />
+                  <ScrollViewer MaxHeight="320"
+                                VerticalScrollBarVisibility="Auto"
+                                HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="TaskListSortFieldList"
+                                  ItemsSource="{Binding TaskListSortFieldOptions}"
+                                  Margin="6">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:TaskListSortFieldOption">
+                          <Button Classes="chrome sort-field-row"
+                                  Command="{Binding $parent[Window].DataContext.ToggleTaskListSortKeyCommand}"
+                                  CommandParameter="{Binding Key}"
+                                  HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch"
+                                  AutomationProperties.Name="{Binding Name}">
+                            <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
+                              <TextBlock Grid.Column="0"
+                                         Text="{Binding Arrow}"
+                                         IsVisible="{Binding HasArrow}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignAccBrush}"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding Name}"
+                                         FontSize="{StaticResource DesignFontSizeBase}"
+                                         Foreground="{DynamicResource DesignTxBrush}"
+                                         VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="2"
+                                         Text="{Binding RankText}"
+                                         IsVisible="{Binding IsRankVisible}"
+                                         FontFamily="{StaticResource DesignMonoFont}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignDimBrush}"
+                                         VerticalAlignment="Center" />
+                            </Grid>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                  <TextBlock x:Name="TaskListSortEmptyText"
+                             IsVisible="{Binding !HasTaskListSortFieldOptions}"
+                             Text="{Binding TaskListSortEmptyText}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignDimBrush}"
+                             Margin="12,8"
+                             TextWrapping="Wrap" />
+                  <Border x:Name="TaskListSortResetBar"
+                          IsVisible="{Binding HasActiveTaskListSort}"
+                          BorderBrush="{DynamicResource DesignLineBrush}"
+                          BorderThickness="0,1,0,0"
+                          Padding="10,8">
+                    <Button x:Name="ResetTaskListSortButton"
+                            Classes="chrome comment-action"
+                            Command="{Binding ClearTaskListSortCommand}"
+                            Content="{Binding TaskListSortResetLabel}"
+                            HorizontalAlignment="Left"
+                            AutomationProperties.Name="{Binding TaskListSortResetLabel}" />
+                  </Border>
                 </StackPanel>
               </Border>
               <Border Grid.Row="1"
@@ -1139,18 +1235,28 @@
                       <Grid IsVisible="{Binding IsTask}"
                             ColumnDefinitions="Auto,Auto,*,Auto"
                             Margin="{Binding RowMargin}">
-                        <Border Grid.Column="0"
+                        <Button Grid.Column="0"
+                                Classes="chrome tree-toggle-button"
                                 Width="16"
                                 Margin="0,0,4,0"
                                 IsVisible="{Binding HasTreeChildren}"
+                                Command="{Binding $parent[Window].DataContext.ToggleTaskTreeNodeCommand}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="{Binding Title}"
                                 VerticalAlignment="Center">
-                          <controls:MockupIcon Kind="ChevronDown"
-                                               Width="11"
-                                               Height="11"
-                                               Foreground="{DynamicResource DesignMutBrush}"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
-                        </Border>
+                          <Grid Width="11" Height="11">
+                            <controls:MockupIcon Kind="ChevronDown"
+                                                 Width="11"
+                                                 Height="11"
+                                                 Foreground="{Binding $parent[Button].Foreground}"
+                                                 IsVisible="{Binding ShowTreeExpanded}" />
+                            <controls:MockupIcon Kind="ChevronRight"
+                                                 Width="11"
+                                                 Height="11"
+                                                 Foreground="{Binding $parent[Button].Foreground}"
+                                                 IsVisible="{Binding ShowTreeCollapsed}" />
+                          </Grid>
+                        </Button>
                         <Border Grid.Column="1"
                                 Width="{StaticResource DesignLayoutStatusButton}"
                                 Height="{StaticResource DesignLayoutStatusButton}"

@@ -48,7 +48,7 @@ public partial class MainWindowViewModel
         _appliedTaskListSearchQuery.Length > 0 ||
         _taskListFieldFilters.Count > 0 ||
         _appliedTaskListTaskQuery.Length > 0 ||
-        _taskListSortMode != TaskListSortMode.Default;
+        _taskListSortKeys.Count > 0;
 
     public bool CanUseTaskListServerQuery => _taskListQuerySource is not null;
 
@@ -852,22 +852,12 @@ public partial class MainWindowViewModel
             return null;
         }
 
-        var key = _taskListSortMode switch
-        {
-            TaskListSortMode.Title => "title",
-            TaskListSortMode.Created => "created",
-            TaskListSortMode.Updated => "updated",
-            TaskListSortMode.Status => "status",
-            TaskListSortMode.Type => "type",
-            TaskListSortMode.Reference => "series",
-            _ => null,
-        };
-        if (key is null)
+        if (_taskListSortKeys.Count == 0)
         {
             return null;
         }
 
-        return _taskListSortDescending ? "-" + key : key;
+        return string.Join(",", _taskListSortKeys.Select(key => key.Term));
     }
 
     private TaskerTaskListQuery BuildCurrentServerTaskListQuery() => new(

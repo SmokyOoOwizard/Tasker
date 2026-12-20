@@ -416,6 +416,7 @@ public static class L10nKeys
     public const string TaskListSort = "taskList.sort";
     public const string TaskListSortHint = "taskList.sort.hint";
     public const string TaskListSortSearch = "taskList.sort.search";
+    public const string TaskListSortEmpty = "taskList.sort.empty";
     public const string TaskListSortReset = "taskList.sort.reset";
     public const string TaskListSortToggle = "taskList.sort.toggle";
     public const string TaskListSortRemove = "taskList.sort.remove";
@@ -1771,6 +1772,7 @@ internal static class L10nData
         [L10nKeys.TaskListSort] = "Сортировка",
         [L10nKeys.TaskListSortHint] = "Сортировка: клик добавляет ↑, затем ↓, затем убирает",
         [L10nKeys.TaskListSortSearch] = "Начните вводить…",
+        [L10nKeys.TaskListSortEmpty] = "Поля не найдены",
         [L10nKeys.TaskListSortReset] = "Сбросить сортировку",
         [L10nKeys.TaskListSortToggle] = "Сменить направление",
         [L10nKeys.TaskListSortRemove] = "Убрать из сортировки",
@@ -3124,6 +3126,7 @@ internal static class L10nData
         [L10nKeys.TaskListSort] = "Sort",
         [L10nKeys.TaskListSortHint] = "Sorting: a click adds ↑, then ↓, then removes",
         [L10nKeys.TaskListSortSearch] = "Start typing…",
+        [L10nKeys.TaskListSortEmpty] = "No fields match",
         [L10nKeys.TaskListSortReset] = "Reset sorting",
         [L10nKeys.TaskListSortToggle] = "Change direction",
         [L10nKeys.TaskListSortRemove] = "Remove from sorting",

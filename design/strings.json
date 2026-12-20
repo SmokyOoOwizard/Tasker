@@ -411,6 +411,7 @@
     "taskList.sort": {"ru": "Сортировка", "en": "Sort"},
     "taskList.sort.hint": {"ru": "Сортировка: клик добавляет ↑, затем ↓, затем убирает", "en": "Sorting: a click adds ↑, then ↓, then removes"},
     "taskList.sort.search": {"ru": "Начните вводить…", "en": "Start typing…"},
+    "taskList.sort.empty": {"ru": "Поля не найдены", "en": "No fields match"},
     "taskList.sort.reset": {"ru": "Сбросить сортировку", "en": "Reset sorting"},
     "taskList.sort.toggle": {"ru": "Сменить направление", "en": "Change direction"},
     "taskList.sort.remove": {"ru": "Убрать из сортировки", "en": "Remove from sorting"},

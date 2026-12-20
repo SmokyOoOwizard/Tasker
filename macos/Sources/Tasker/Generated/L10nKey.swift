@@ -412,6 +412,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskListSort = "taskList.sort"
     case taskListSortHint = "taskList.sort.hint"
     case taskListSortSearch = "taskList.sort.search"
+    case taskListSortEmpty = "taskList.sort.empty"
     case taskListSortReset = "taskList.sort.reset"
     case taskListSortToggle = "taskList.sort.toggle"
     case taskListSortRemove = "taskList.sort.remove"

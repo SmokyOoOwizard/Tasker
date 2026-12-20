@@ -40,6 +40,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private string _appliedTaskListSearchQuery = string.Empty;
     private TaskListSortMode _taskListSortMode = TaskListSortMode.Default;
     private bool _taskListSortDescending;
+    private List<TaskListSortKey> _taskListSortKeys = [];
+    private IReadOnlyList<TaskListSortPillItem> _taskListSortPills = [];
+    private IReadOnlyList<TaskListSortFieldOption> _taskListSortFieldOptions = [];
+    private IReadOnlyList<TaskListSortFieldOption> _filteredTaskListSortFieldOptions = [];
+    private string _taskListSortSearch = string.Empty;
+    private bool _isTaskListSortPopoverOpen;
     private TaskListGroupMode _taskListGroupMode = TaskListGroupMode.Status;
     private IReadOnlyList<TaskerTaskTreeItem>? _taskListTreeItems;
     private string? _taskListTreeKey;
@@ -47,6 +53,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private int _taskListTreeTotal;
     private bool _taskListTreeLoading;
     private bool _isTaskListFiltersPopoverOpen;
+    private readonly HashSet<Guid> _expandedTreeNodes = [];
     private Guid? _taskListStatusFilterId;
     private Guid? _taskListTypeFilterId;
     private readonly HashSet<string> _collapsedTaskGroups = new(StringComparer.Ordinal);
@@ -1305,7 +1312,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string TaskListSortButtonLabel => T(L10nKeys.TaskListSort);
 
-    public bool HasActiveTaskListSort => _taskListSortMode != TaskListSortMode.Default;
+    public bool HasActiveTaskListSort => _taskListSortKeys.Count > 0;
 
     public bool ShowTaskListSortPill => HasActiveTaskListSort && !_taskListQueryHasSort;
 
@@ -1313,18 +1320,52 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     {
         get
         {
-            var name = _taskListSortOptions.FirstOrDefault(option => option.IsCurrent)?.Name
-                       ?? T(L10nKeys.TaskListSortDefault);
-            var arrow = _taskListSortMode == TaskListSortMode.Default
-                ? string.Empty
-                : _taskListSortDescending ? "↓" : "↑";
-            return arrow.Length == 0 ? name : $"{arrow} {name}";
+            if (_taskListSortKeys.Count == 0)
+            {
+                return T(L10nKeys.TaskListSortDefault);
+            }
+
+            var first = _taskListSortKeys[0];
+            return (first.Descending ? "↓ " : "↑ ") + TaskListSortKeyName(first.Key);
         }
     }
 
     public string TaskListSortToggleHelp => T(L10nKeys.TaskListSortToggle);
 
     public string TaskListSortRemoveHelp => T(L10nKeys.TaskListSortRemove);
+
+    public IReadOnlyList<TaskListSortPillItem> TaskListSortPills => _taskListSortPills;
+
+    public bool IsTaskListSortPopoverOpen => _isTaskListSortPopoverOpen;
+
+    public string TaskListSortSearch
+    {
+        get => _taskListSortSearch;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (string.Equals(_taskListSortSearch, text, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _taskListSortSearch = text;
+            OnPropertyChanged();
+            RebuildFilteredTaskListSortFields();
+        }
+    }
+
+    public IReadOnlyList<TaskListSortFieldOption> TaskListSortFieldOptions => _filteredTaskListSortFieldOptions;
+
+    public bool HasTaskListSortFieldOptions => _filteredTaskListSortFieldOptions.Count > 0;
+
+    public string TaskListSortHintText => T(L10nKeys.TaskListSortHint);
+
+    public string TaskListSortSearchPlaceholder => T(L10nKeys.TaskListSortSearch);
+
+    public string TaskListSortResetLabel => T(L10nKeys.TaskListSortReset);
+
+    public string TaskListSortEmptyText => T(L10nKeys.TaskListSortEmpty);
 
     public string TaskListViewTitle => T(L10nKeys.TaskListView);
 
@@ -1397,12 +1438,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     {
         get
         {
-            var current = _taskListSortOptions.FirstOrDefault(option => option.IsCurrent)?.Name
-                          ?? T(L10nKeys.TaskListSort);
-            var arrow = _taskListSortMode == TaskListSortMode.Default
-                ? string.Empty
-                : _taskListSortDescending ? " ↓" : " ↑";
-            return $"{T(L10nKeys.TaskListSort)}: {current}{arrow}";
+            if (_taskListSortKeys.Count == 0)
+            {
+                return $"{T(L10nKeys.TaskListSort)}: {T(L10nKeys.TaskListSortDefault)}";
+            }
+
+            var first = _taskListSortKeys[0];
+            return $"{T(L10nKeys.TaskListSort)}: {TaskListSortKeyName(first.Key)}{(first.Descending ? " ↓" : " ↑")}";
         }
     }
 
@@ -7598,22 +7640,65 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             return;
         }
 
-        if (option.Mode == TaskListSortMode.Default)
+        var key = TaskListSortKeyForMode(option.Mode);
+        if (key is null)
         {
-            _taskListSortMode = TaskListSortMode.Default;
-            _taskListSortDescending = false;
+            _taskListSortKeys.Clear();
         }
-        else if (_taskListSortMode == option.Mode)
+        else if (_taskListSortKeys.Count == 1 &&
+                 string.Equals(_taskListSortKeys[0].Key, key, StringComparison.OrdinalIgnoreCase))
         {
-            _taskListSortDescending = !_taskListSortDescending;
+            _taskListSortKeys[0] = _taskListSortKeys[0] with { Descending = !_taskListSortKeys[0].Descending };
         }
         else
         {
-            _taskListSortMode = option.Mode;
-            _taskListSortDescending = false;
+            _taskListSortKeys = [new TaskListSortKey(key, false)];
         }
 
+        SyncLegacyTaskListSort();
         ApplyTaskListControlChange();
+    }
+
+    private static string? TaskListSortKeyForMode(TaskListSortMode mode) => mode switch
+    {
+        TaskListSortMode.Title => "title",
+        TaskListSortMode.Created => "created",
+        TaskListSortMode.Updated => "updated",
+        TaskListSortMode.Status => "status",
+        TaskListSortMode.Type => "type",
+        TaskListSortMode.Reference => "series",
+        _ => null,
+    };
+
+    private static TaskListSortMode TaskListLegacySortModeFor(string key) => key.ToLowerInvariant() switch
+    {
+        "title" => TaskListSortMode.Title,
+        "created" => TaskListSortMode.Created,
+        "updated" => TaskListSortMode.Updated,
+        "status" => TaskListSortMode.Status,
+        "type" => TaskListSortMode.Type,
+        "series" => TaskListSortMode.Reference,
+        _ => TaskListSortMode.Default,
+    };
+
+    private string TaskListSortKeyName(string key) => key.ToLowerInvariant() switch
+    {
+        "status" => T(L10nKeys.TaskListSortStatus),
+        "type" => T(L10nKeys.TaskListSortType),
+        "title" => T(L10nKeys.TaskListSortTitle),
+        "created" => T(L10nKeys.TaskListSortCreated),
+        "updated" => T(L10nKeys.TaskListSortUpdated),
+        "series" => T(L10nKeys.TaskListColumnKey),
+        _ => _listVocabulary?.Fields
+                 .FirstOrDefault(field => string.Equals(field.Name, key, StringComparison.OrdinalIgnoreCase))?.Name
+             ?? key,
+    };
+
+    private void SyncLegacyTaskListSort()
+    {
+        var first = _taskListSortKeys.Count > 0 ? _taskListSortKeys[0] : null;
+        _taskListSortMode = first is null ? TaskListSortMode.Default : TaskListLegacySortModeFor(first.Key);
+        _taskListSortDescending = first?.Descending ?? false;
     }
 
     [RelayCommand]
@@ -7666,26 +7751,137 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     [RelayCommand]
     private void ToggleTaskListSortDirection()
     {
-        var current = _taskListSortOptions.FirstOrDefault(option => option.IsCurrent);
-        if (current is null || _taskListSortMode == TaskListSortMode.Default)
+        if (_taskListSortKeys.Count == 0)
         {
             return;
         }
 
-        SetTaskListSort(current);
+        ToggleTaskListSortKeyDirection(_taskListSortKeys[0].Key);
     }
 
     [RelayCommand]
     private void ClearTaskListSort()
     {
-        if (_taskListSortMode == TaskListSortMode.Default)
+        if (_taskListSortKeys.Count == 0)
         {
             return;
         }
 
-        _taskListSortMode = TaskListSortMode.Default;
-        _taskListSortDescending = false;
+        _taskListSortKeys.Clear();
+        SyncLegacyTaskListSort();
         ApplyTaskListControlChange();
+    }
+
+    /// <summary>macOS TaskSort.cycled: a new key appends ascending, an active key goes ↑ → ↓ → removed.</summary>
+    [RelayCommand]
+    private void ToggleTaskListSortKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || !CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        var index = _taskListSortKeys.FindIndex(item =>
+            string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+        {
+            if (_taskListSortKeys[index].Descending)
+            {
+                _taskListSortKeys.RemoveAt(index);
+            }
+            else
+            {
+                _taskListSortKeys[index] = _taskListSortKeys[index] with { Descending = true };
+            }
+        }
+        else
+        {
+            _taskListSortKeys.Add(new TaskListSortKey(key, false));
+        }
+
+        SyncLegacyTaskListSort();
+        ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void ToggleTaskListSortKeyDirection(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || !CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        var index = _taskListSortKeys.FindIndex(item =>
+            string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return;
+        }
+
+        _taskListSortKeys[index] = _taskListSortKeys[index] with
+        {
+            Descending = !_taskListSortKeys[index].Descending,
+        };
+        SyncLegacyTaskListSort();
+        ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void RemoveTaskListSortKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || !CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        if (_taskListSortKeys.RemoveAll(item =>
+                string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase)) == 0)
+        {
+            return;
+        }
+
+        SyncLegacyTaskListSort();
+        ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void ToggleTaskListSortPopover()
+    {
+        if (_isTaskListSortPopoverOpen)
+        {
+            CloseTaskListSortPopover();
+            return;
+        }
+
+        if (!CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        _isTaskListSortPopoverOpen = true;
+        _taskListSortSearch = string.Empty;
+        OnPropertyChanged(nameof(TaskListSortSearch));
+        RebuildFilteredTaskListSortFields();
+        if (_isTaskListFiltersPopoverOpen)
+        {
+            _isTaskListFiltersPopoverOpen = false;
+            OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
+            OnPropertyChanged(nameof(ShowTaskListFiltersButton));
+        }
+
+        OnPropertyChanged(nameof(IsTaskListSortPopoverOpen));
+    }
+
+    [RelayCommand]
+    private void CloseTaskListSortPopover()
+    {
+        if (!_isTaskListSortPopoverOpen)
+        {
+            return;
+        }
+
+        _isTaskListSortPopoverOpen = false;
+        OnPropertyChanged(nameof(IsTaskListSortPopoverOpen));
     }
 
     [RelayCommand]
@@ -7709,10 +7905,61 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         ApplyTaskListViewChange();
     }
 
+    /// <summary>Toggles a Tree-mode parent node; its descendants are hidden/shown locally.</summary>
+    [RelayCommand]
+    private void ToggleTaskTreeNode(TaskListRow? row)
+    {
+        if (row is null ||
+            _taskListGroupMode != TaskListGroupMode.Tree ||
+            row.TaskId is not Guid taskId ||
+            !row.HasTreeChildren)
+        {
+            return;
+        }
+
+        if (!_expandedTreeNodes.Remove(taskId))
+        {
+            _expandedTreeNodes.Add(taskId);
+            if (_expandedTreeNodes.Count > 500)
+            {
+                _expandedTreeNodes.Remove(_expandedTreeNodes.First());
+            }
+        }
+
+        RebuildTaskListRows(force: true, keepTreeCache: true);
+        NotifyTaskListChanged();
+        SaveTaskListState();
+    }
+
     [RelayCommand]
     private void ToggleTaskListFiltersPopover()
     {
-        _isTaskListFiltersPopoverOpen = !_isTaskListFiltersPopoverOpen;
+        if (_isTaskListFiltersPopoverOpen)
+        {
+            CloseTaskListFiltersPopover();
+            return;
+        }
+
+        _isTaskListFiltersPopoverOpen = true;
+        if (_isTaskListSortPopoverOpen)
+        {
+            _isTaskListSortPopoverOpen = false;
+            OnPropertyChanged(nameof(IsTaskListSortPopoverOpen));
+        }
+
+        OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
+        OnPropertyChanged(nameof(ShowTaskListFiltersButton));
+    }
+
+    [RelayCommand]
+    private void CloseTaskListFiltersPopover()
+    {
+        if (!_isTaskListFiltersPopoverOpen)
+        {
+            return;
+        }
+
+        _isTaskListFiltersPopoverOpen = false;
         OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
         OnPropertyChanged(nameof(ShowTaskListFiltersButton));
     }
@@ -9743,8 +9990,27 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
 
             matchedTasks = _taskListTreeTotal;
+            var ancestors = new List<(int Depth, Guid TaskId)>();
+            int? hiddenAboveDepth = null;
             foreach (var item in treeItems)
             {
+                if (hiddenAboveDepth is int hiddenDepth && item.Depth > hiddenDepth)
+                {
+                    continue;
+                }
+
+                hiddenAboveDepth = null;
+                while (ancestors.Count > 0 && ancestors[^1].Depth >= item.Depth)
+                {
+                    ancestors.RemoveAt(ancestors.Count - 1);
+                }
+
+                var hasChildren = item.TreeChildCount > 0;
+                var repeatsAncestor = hasChildren &&
+                    ancestors.Any(ancestor => ancestor.TaskId == item.Task.Id);
+                var expanded = hasChildren &&
+                    _expandedTreeNodes.Contains(item.Task.Id) &&
+                    !repeatsAncestor;
                 var row = BuildTaskListTaskRow(
                     item.Task,
                     statusById,
@@ -9758,9 +10024,21 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 rows.Add(row with
                 {
                     Depth = item.Depth,
-                    HasTreeChildren = item.TreeChildCount > 0,
+                    HasTreeChildren = hasChildren,
                     IsRepeated = item.Repeated,
+                    IsExpanded = expanded,
                 });
+                if (hasChildren)
+                {
+                    if (expanded)
+                    {
+                        ancestors.Add((item.Depth, item.Task.Id));
+                    }
+                    else
+                    {
+                        hiddenAboveDepth = item.Depth;
+                    }
+                }
             }
 
             return rows;
@@ -10216,66 +10494,191 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IReadOnlyDictionary<Guid, string> prefixes,
         IReadOnlyDictionary<Guid, string> typeNames)
     {
-        if (_taskListServerResultApplied)
-        {
-            return tasks;
-        }
-
-        if (_taskListSortMode == TaskListSortMode.Default)
+        if (_taskListServerResultApplied || _taskListSortKeys.Count == 0)
         {
             return tasks;
         }
 
         var sorted = tasks.ToList();
-        var mode = _taskListSortMode;
-        var descending = _taskListSortDescending;
+        var keys = _taskListSortKeys.ToArray();
+        var fields = _listVocabulary?.Fields ?? [];
+        var enums = _listVocabulary?.Enums ?? [];
         sorted.Sort((left, right) =>
         {
-            int primary;
-            switch (mode)
+            foreach (var sortKey in keys)
             {
-                case TaskListSortMode.Title:
-                    primary = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
-                    break;
-                case TaskListSortMode.Created:
-                    primary = TaskListCreatedAt(left).CompareTo(TaskListCreatedAt(right));
-                    break;
-                case TaskListSortMode.Updated:
-                    primary = left.UpdatedAt.CompareTo(right.UpdatedAt);
-                    break;
-                case TaskListSortMode.Status:
-                    primary = (statusIndex.TryGetValue(left.StatusId, out var leftIndex) ? leftIndex : int.MaxValue)
-                        .CompareTo(statusIndex.TryGetValue(right.StatusId, out var rightIndex) ? rightIndex : int.MaxValue);
-                    break;
-                case TaskListSortMode.Type:
-                    primary = string.Compare(
-                        typeNames.GetValueOrDefault(left.TypeId) ?? string.Empty,
-                        typeNames.GetValueOrDefault(right.TypeId) ?? string.Empty,
-                        StringComparison.OrdinalIgnoreCase);
-                    break;
-                case TaskListSortMode.Reference:
-                    primary = CompareTaskListReferences(
-                        FormatReference(left, prefixes),
-                        FormatReference(right, prefixes));
-                    break;
-                default:
-                    primary = 0;
-                    break;
+                var key = sortKey.Key;
+                if (IsBuiltInTaskListSortKey(key))
+                {
+                    var primary = CompareBuiltInTaskListSort(
+                        left,
+                        right,
+                        key.ToLowerInvariant(),
+                        statusIndex,
+                        prefixes,
+                        typeNames);
+                    if (primary != 0)
+                    {
+                        return sortKey.Descending ? -primary : primary;
+                    }
+
+                    continue;
+                }
+
+                var leftHasValue = TryGetTaskListSortField(
+                    left, key, fields, enums, out var leftValue, out var leftType, out var leftEnum);
+                var rightHasValue = TryGetTaskListSortField(
+                    right, key, fields, enums, out var rightValue, out var rightType, out var rightEnum);
+                if (leftHasValue != rightHasValue)
+                {
+                    // A task without a value stays at the end regardless of the direction.
+                    return leftHasValue ? -1 : 1;
+                }
+
+                if (!leftHasValue)
+                {
+                    continue;
+                }
+
+                var fieldComparison = CompareTaskListSortFieldValues(
+                    leftValue!,
+                    rightValue!,
+                    leftType!,
+                    leftEnum);
+                if (fieldComparison != 0)
+                {
+                    return sortKey.Descending ? -fieldComparison : fieldComparison;
+                }
             }
 
-            if (primary == 0)
-            {
-                primary = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
-            }
-
-            if (primary == 0)
-            {
-                primary = left.Id.CompareTo(right.Id);
-            }
-
-            return descending ? -primary : primary;
+            var fallback = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
+            return fallback != 0 ? fallback : left.Id.CompareTo(right.Id);
         });
         return sorted;
+    }
+
+    private static bool IsBuiltInTaskListSortKey(string key) =>
+        key.ToLowerInvariant() is "status" or "type" or "title" or "created" or "updated" or "series";
+
+    private static int CompareBuiltInTaskListSort(
+        TaskerTaskSummary left,
+        TaskerTaskSummary right,
+        string key,
+        IReadOnlyDictionary<Guid, int> statusIndex,
+        IReadOnlyDictionary<Guid, string> prefixes,
+        IReadOnlyDictionary<Guid, string> typeNames) => key switch
+        {
+            "title" => string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase),
+            "created" => TaskListCreatedAt(left).CompareTo(TaskListCreatedAt(right)),
+            "updated" => left.UpdatedAt.CompareTo(right.UpdatedAt),
+            "status" => (statusIndex.TryGetValue(left.StatusId, out var leftIndex) ? leftIndex : int.MaxValue)
+                .CompareTo(statusIndex.TryGetValue(right.StatusId, out var rightIndex) ? rightIndex : int.MaxValue),
+            "type" => string.Compare(
+                typeNames.GetValueOrDefault(left.TypeId) ?? string.Empty,
+                typeNames.GetValueOrDefault(right.TypeId) ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase),
+            "series" => CompareTaskListReferences(
+                FormatReference(left, prefixes),
+                FormatReference(right, prefixes)),
+            _ => 0,
+        };
+
+    private static bool TryGetTaskListSortField(
+        TaskerTaskSummary task,
+        string fieldName,
+        IReadOnlyList<TaskerFieldDefinition> fields,
+        IReadOnlyList<TaskerFieldEnum> enums,
+        out string? value,
+        out TaskerFieldDefinition? definition,
+        out TaskerFieldEnum? enumeration)
+    {
+        definition = fields.FirstOrDefault(field =>
+            string.Equals(field.Name, fieldName, StringComparison.OrdinalIgnoreCase));
+        enumeration = definition?.EnumId is Guid enumId
+            ? enums.FirstOrDefault(item => item.Id == enumId)
+            : null;
+        value = null;
+        if (definition is null)
+        {
+            return false;
+        }
+
+        var resolvedDefinition = definition;
+        var stored = task.Fields?.FirstOrDefault(field => field.FieldId == resolvedDefinition.Id);
+        if (stored is null || stored.Values.Count == 0)
+        {
+            return false;
+        }
+
+        value = stored.Values[0];
+        return true;
+    }
+
+    private static int CompareTaskListSortFieldValues(
+        string left,
+        string right,
+        TaskerFieldDefinition definition,
+        TaskerFieldEnum? enumeration)
+    {
+        var type = definition.Type.ToLowerInvariant();
+        switch (type)
+        {
+            case "int":
+                if (long.TryParse(left, NumberStyles.Integer, CultureInfo.InvariantCulture, out var leftInt) &&
+                    long.TryParse(right, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rightInt))
+                {
+                    return leftInt.CompareTo(rightInt);
+                }
+
+                break;
+            case "float":
+                if (double.TryParse(left, NumberStyles.Float, CultureInfo.InvariantCulture, out var leftFloat) &&
+                    double.TryParse(right, NumberStyles.Float, CultureInfo.InvariantCulture, out var rightFloat))
+                {
+                    return leftFloat.CompareTo(rightFloat);
+                }
+
+                break;
+            case "date":
+                if (DateTimeOffset.TryParse(left, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var leftDate) &&
+                    DateTimeOffset.TryParse(right, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var rightDate))
+                {
+                    return leftDate.CompareTo(rightDate);
+                }
+
+                break;
+            case "bool":
+                if (bool.TryParse(left, out var leftBool) && bool.TryParse(right, out var rightBool))
+                {
+                    return leftBool.CompareTo(rightBool);
+                }
+
+                break;
+            case "enum":
+                if (enumeration is not null)
+                {
+                    int Index(string raw)
+                    {
+                        for (var i = 0; i < enumeration.Values.Count; i++)
+                        {
+                            var candidate = enumeration.Values[i];
+                            if (string.Equals(candidate.Name, raw, StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(candidate.Id.ToString("D"), raw, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return i;
+                            }
+                        }
+
+                        return int.MaxValue;
+                    }
+
+                    return Index(left).CompareTo(Index(right));
+                }
+
+                break;
+        }
+
+        return string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int CompareTaskListReferences(string left, string right)
@@ -10391,6 +10794,15 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(TaskListSortButtonLabel),
         nameof(TaskListSortToggleHelp),
         nameof(TaskListSortRemoveHelp),
+        nameof(TaskListSortPills),
+        nameof(IsTaskListSortPopoverOpen),
+        nameof(TaskListSortSearch),
+        nameof(TaskListSortFieldOptions),
+        nameof(HasTaskListSortFieldOptions),
+        nameof(TaskListSortHintText),
+        nameof(TaskListSortSearchPlaceholder),
+        nameof(TaskListSortResetLabel),
+        nameof(TaskListSortEmptyText),
         nameof(TaskListViewTitle),
         nameof(TaskListViewGroupsLabel),
         nameof(TaskListViewFlatLabel),
@@ -10568,15 +10980,22 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     private void RebuildTaskListControlOptions()
     {
+        bool ActiveSort(TaskListSortMode mode)
+        {
+            var key = TaskListSortKeyForMode(mode);
+            return key is not null &&
+                   _taskListSortKeys.Any(item => string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+        }
+
         _taskListSortOptions =
         [
-            new(TaskListSortMode.Default, T(L10nKeys.TaskListSortDefault), _taskListSortMode == TaskListSortMode.Default),
-            new(TaskListSortMode.Title, T(L10nKeys.TaskListSortTitle), _taskListSortMode == TaskListSortMode.Title),
-            new(TaskListSortMode.Created, T(L10nKeys.TaskListSortCreated), _taskListSortMode == TaskListSortMode.Created),
-            new(TaskListSortMode.Updated, T(L10nKeys.TaskListSortUpdated), _taskListSortMode == TaskListSortMode.Updated),
-            new(TaskListSortMode.Status, T(L10nKeys.TaskListSortStatus), _taskListSortMode == TaskListSortMode.Status),
-            new(TaskListSortMode.Type, T(L10nKeys.TaskListSortType), _taskListSortMode == TaskListSortMode.Type),
-            new(TaskListSortMode.Reference, T(L10nKeys.TaskListColumnKey), _taskListSortMode == TaskListSortMode.Reference),
+            new(TaskListSortMode.Default, T(L10nKeys.TaskListSortDefault), _taskListSortKeys.Count == 0),
+            new(TaskListSortMode.Title, T(L10nKeys.TaskListSortTitle), ActiveSort(TaskListSortMode.Title)),
+            new(TaskListSortMode.Created, T(L10nKeys.TaskListSortCreated), ActiveSort(TaskListSortMode.Created)),
+            new(TaskListSortMode.Updated, T(L10nKeys.TaskListSortUpdated), ActiveSort(TaskListSortMode.Updated)),
+            new(TaskListSortMode.Status, T(L10nKeys.TaskListSortStatus), ActiveSort(TaskListSortMode.Status)),
+            new(TaskListSortMode.Type, T(L10nKeys.TaskListSortType), ActiveSort(TaskListSortMode.Type)),
+            new(TaskListSortMode.Reference, T(L10nKeys.TaskListColumnKey), ActiveSort(TaskListSortMode.Reference)),
         ];
         _taskListGroupOptions =
         [
@@ -10606,7 +11025,81 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _taskTypeFilterOptions = typeOptions;
+        RebuildTaskListSortPills();
+        RebuildTaskListSortFieldOptions();
         RebuildTaskListQueryControlOptions();
+    }
+
+    private void RebuildTaskListSortPills()
+    {
+        _taskListSortPills = _taskListSortKeys
+            .Select(key => new TaskListSortPillItem(key.Key, TaskListSortKeyName(key.Key), key.Descending))
+            .ToArray();
+    }
+
+    private void RebuildTaskListSortFieldOptions()
+    {
+        var builtIns = new (string Key, string Name)[]
+        {
+            ("status", T(L10nKeys.TaskListSortStatus)),
+            ("type", T(L10nKeys.TaskListSortType)),
+            ("title", T(L10nKeys.TaskListSortTitle)),
+            ("created", T(L10nKeys.TaskListSortCreated)),
+            ("updated", T(L10nKeys.TaskListSortUpdated)),
+            ("series", T(L10nKeys.TaskListSortSeries)),
+        };
+        var options = new List<TaskListSortFieldOption>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void AddOption(string key, string name)
+        {
+            if (!seen.Add(key))
+            {
+                return;
+            }
+
+            var index = _taskListSortKeys.FindIndex(item =>
+                string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+            options.Add(new TaskListSortFieldOption(
+                key,
+                name,
+                index >= 0,
+                index >= 0 && _taskListSortKeys[index].Descending,
+                index >= 0 && _taskListSortKeys.Count > 1 ? index + 1 : 0));
+        }
+
+        foreach (var builtIn in builtIns)
+        {
+            AddOption(builtIn.Key, builtIn.Name);
+        }
+
+        if (_listVocabulary is { } vocabulary)
+        {
+            foreach (var field in vocabulary.Fields)
+            {
+                if (!string.IsNullOrEmpty(field.Name) &&
+                    field.Name.All(char.IsLetterOrDigit))
+                {
+                    AddOption(field.Name, field.Name);
+                }
+            }
+        }
+
+        _taskListSortFieldOptions = options;
+        RebuildFilteredTaskListSortFields();
+    }
+
+    private void RebuildFilteredTaskListSortFields()
+    {
+        var text = _taskListSortSearch.Trim();
+        _filteredTaskListSortFieldOptions = text.Length == 0
+            ? _taskListSortFieldOptions
+            : _taskListSortFieldOptions
+                .Where(option =>
+                    option.Name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                    option.Key.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+        OnPropertyChanged(nameof(TaskListSortFieldOptions));
+        OnPropertyChanged(nameof(HasTaskListSortFieldOptions));
     }
 
     private static string TaskListStateKey(Guid projectId) => projectId.ToString("D");
@@ -10616,12 +11109,14 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         GroupMode = _taskListGroupMode,
         SortMode = _taskListSortMode,
         SortDescending = _taskListSortDescending,
+        SortKeys = _taskListSortKeys.ToArray(),
         StatusFilterId = _taskListStatusFilterId,
         TypeFilterId = _taskListTypeFilterId,
         SearchQuery = _taskListSearchQuery,
         TaskQuery = _taskListTaskQuery,
         FieldFilters = _taskListFieldFilters.ToArray(),
         CollapsedGroups = _collapsedTaskGroups.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
+        ExpandedTreeNodes = _expandedTreeNodes.OrderBy(id => id).ToArray(),
     };
 
     /// <summary>Persists the list controls (search, sort, grouping, filters, collapsed groups) per project.</summary>
@@ -10655,8 +11150,26 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             : new TaskListState();
         _taskListSearchQuery = state.SearchQuery ?? string.Empty;
         _appliedTaskListSearchQuery = _taskListSearchQuery.Trim();
-        _taskListSortMode = state.SortMode;
-        _taskListSortDescending = state.SortDescending;
+        _taskListSortKeys = [];
+        if (state.SortKeys is { Count: > 0 })
+        {
+            var seenSortKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in state.SortKeys)
+            {
+                if (!string.IsNullOrWhiteSpace(key.Key) && seenSortKeys.Add(key.Key))
+                {
+                    _taskListSortKeys.Add(key);
+                }
+            }
+        }
+        else if (state.SortMode != TaskListSortMode.Default &&
+                 TaskListSortKeyForMode(state.SortMode) is { } legacySortKey)
+        {
+            // Migration from the pre-TSK-317 single-key state.
+            _taskListSortKeys.Add(new TaskListSortKey(legacySortKey, state.SortDescending));
+        }
+
+        SyncLegacyTaskListSort();
         _taskListGroupMode = state.GroupMode;
         _taskListStatusFilterId = state.StatusFilterId;
         _taskListTypeFilterId = state.TypeFilterId;
@@ -10664,6 +11177,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         foreach (var groupKey in state.CollapsedGroups ?? [])
         {
             _collapsedTaskGroups.Add(groupKey);
+        }
+
+        _expandedTreeNodes.Clear();
+        foreach (var taskId in (state.ExpandedTreeNodes ?? []).Distinct().TakeLast(500))
+        {
+            _expandedTreeNodes.Add(taskId);
         }
 
         RestoreTaskListQueryControls(state);

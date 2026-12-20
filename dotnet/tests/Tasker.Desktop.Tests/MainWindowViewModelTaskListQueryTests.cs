@@ -759,4 +759,92 @@ public sealed partial class MainWindowViewModelTests
             await vm.DisposeAsync();
         }
     }
+
+    [Fact]
+    public async Task Multi_key_sort_sends_comma_separated_sort_and_task_query_sort_wins()
+    {
+        var projectId = Guid.NewGuid();
+        var todoId = Guid.NewGuid();
+        var reviewId = Guid.NewGuid();
+        var bugTypeId = Guid.NewGuid();
+        var featureTypeId = Guid.NewGuid();
+        var statuses = new[]
+        {
+            new TaskerStatusSummary(todoId, "Todo", "#2684FF", ""),
+            new TaskerStatusSummary(reviewId, "Review", "#E0A23B", ""),
+        };
+        var snapshot = ServerQuerySnapshot(
+            projectId,
+            statuses,
+            ServerTask(Guid.NewGuid(), "Baseline task", todoId, bugTypeId));
+        var (_, source, vm) = CreateServerQueryVm(snapshot);
+        source.Vocabulary = new TaskerTaskVocabulary(
+            [
+                new TaskerTaskTypeSummary(bugTypeId, "Bug", snapshot.TaskList!.StatusSets[0].Id, []),
+                new TaskerTaskTypeSummary(featureTypeId, "Feature", snapshot.TaskList!.StatusSets[0].Id, []),
+            ],
+            [],
+            []);
+        source.OnFirstPage = (_, _, _, _, _) => Task.FromResult<TaskerTaskListData?>(
+            new TaskerTaskListData(
+                statuses,
+                snapshot.TaskList!.StatusSets,
+                [],
+                [ServerTask(Guid.NewGuid(), "Zeta server", reviewId, featureTypeId)],
+                1));
+        try
+        {
+            await vm.RefreshNowAsync();
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+
+            vm.ToggleTaskListSortKeyCommand.Execute("status");
+            await WaitUntilAsync(() => source.FirstPageRequests.Count >= 1);
+            Assert.Equal("status", source.FirstPageRequests[^1].Query.Sort);
+            Assert.Equal(["↑ Status"], vm.TaskListSortPills.Select(pill => pill.Label));
+
+            vm.ToggleTaskListSortKeyCommand.Execute("status");
+            await WaitUntilAsync(() => source.FirstPageRequests.Count >= 2 &&
+                                       source.FirstPageRequests[^1].Query.Sort == "-status");
+            vm.ToggleTaskListSortKeyCommand.Execute("updated");
+            await WaitUntilAsync(() => source.FirstPageRequests.Count >= 3 &&
+                                       source.FirstPageRequests[^1].Query.Sort == "-status,updated");
+            Assert.Equal(["↓ Status", "↑ Updated"], vm.TaskListSortPills.Select(pill => pill.Label));
+            Assert.Equal("Sort: Status ↓", vm.TaskListSortLabel);
+
+            vm.ToggleTaskListSortKeyDirectionCommand.Execute("updated");
+            await WaitUntilAsync(() => source.FirstPageRequests.Count >= 4 &&
+                                       source.FirstPageRequests[^1].Query.Sort == "-status,-updated");
+            Assert.Equal(["↓ Status", "↓ Updated"], vm.TaskListSortPills.Select(pill => pill.Label));
+
+            vm.RemoveTaskListSortKeyCommand.Execute("status");
+            await WaitUntilAsync(() => source.FirstPageRequests.Count >= 5 &&
+                                       source.FirstPageRequests[^1].Query.Sort == "-updated");
+            Assert.Equal(["↓ Updated"], vm.TaskListSortPills.Select(pill => pill.Label));
+
+            source.OnAnalyze = (_, _, _, _, _) => Task.FromResult<TaskerTaskQueryAnalysis?>(
+                new TaskerTaskQueryAnalysis(true, true, [], []));
+            vm.TaskListQueryText = ".Status == \"Todo\" | sort -.Updated";
+            await vm.ApplyTaskListQueryCommand.ExecuteAsync(null);
+            await WaitUntilAsync(() => vm.HasTaskListQuerySort && source.FirstPageRequests.Count >= 6);
+            Assert.Null(source.FirstPageRequests[^1].Query.Sort);
+            Assert.False(vm.CanChangeTaskListSort);
+            Assert.False(vm.ShowTaskListSortPill);
+            // Adding/removing keys is ignored while TaskQuery owns the order.
+            vm.ToggleTaskListSortKeyCommand.Execute("title");
+            vm.RemoveTaskListSortKeyCommand.Execute("updated");
+            Assert.Equal(["↓ Updated"], vm.TaskListSortPills.Select(pill => pill.Label));
+
+            await vm.ClearTaskListQueryCommand.ExecuteAsync(null);
+            await WaitUntilAsync(() => source.FirstPageRequests.Count >= 7 && !vm.HasTaskListQuerySort);
+            Assert.Equal("-updated", source.FirstPageRequests[^1].Query.Sort);
+            Assert.True(vm.CanChangeTaskListSort);
+            Assert.True(vm.ShowTaskListSortPill);
+            Assert.Equal(["↓ Updated"], vm.TaskListSortPills.Select(pill => pill.Label));
+        }
+        finally
+        {
+            await vm.DisposeAsync();
+        }
+    }
 }
