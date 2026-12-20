@@ -4,10 +4,10 @@ title: 'DaemonController.LogTail: показывать причину паден
 typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
 statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-17T03:43:50.7439100+00:00
-updatedAt: 2026-12-17T08:14:16.2888600+00:00
+updatedAt: 2026-12-20T00:31:09.8128280+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
-  number: 260
+  number: 314
 description: |-
   Проблема
   Когда тестовый или настоящий MCP-демон падает при старте, CLI пишет только `Error: The MCP server crashed`. Настоящая причина (тип исключения и сообщение) теряется: `DaemonController.LogTail` (dotnet/src/Tasker.Daemon/DaemonController.cs) читает последний `mcp-*.log` после `Starting the MCP server` и возвращает только одну строку с `[ERR]` или `[FTL]`, а Serilog пишет исключение следующими строками.
