@@ -2475,11 +2475,9 @@ public sealed partial class MainWindowHeadlessTests
         Assert.False(filtersPopover.IsVisible);
 
         var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
-            Assert.Contains("Bug", texts);
             Assert.Contains("High", texts);
             Assert.Contains("Flag", texts);
             Assert.Contains("Estimate 3", texts);
-            Assert.Contains("Feature", texts);
             Assert.Contains("Low", texts);
             Assert.Equal(56, vm.TaskListRows.Single(row => row.TaskId == firstId).Height);
 
@@ -2728,7 +2726,7 @@ public sealed partial class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
-    public async Task Task_list_shows_loaded_of_total_and_load_more_preserves_controls()
+    public async Task Task_list_has_no_pager_and_auto_loads_all_rows_when_viewport_is_not_full()
     {
         var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-pagination-" + Guid.NewGuid().ToString("N"));
         var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
@@ -2791,61 +2789,22 @@ public sealed partial class MainWindowHeadlessTests
             await vm.RefreshNowAsync();
             Dispatcher.UIThread.RunJobs();
 
-            var bar = window.FindControl<Border>("TaskListPaginationBar")!;
-            var text = window.FindControl<TextBlock>("TaskListPaginationText")!;
-            var button = window.FindControl<Button>("LoadMoreTasksButton")!;
-            var error = window.FindControl<TextBlock>("TaskListLoadMoreErrorText")!;
-            Assert.True(bar.IsVisible);
-            Assert.Equal("Loaded 2 of 5", text.Text);
-            Assert.True(button.IsEnabled);
-            Assert.False(error.IsVisible);
-
-            vm.TaskListSearchQuery = "Task";
-            vm.SetTaskListGroupingCommand.Execute(
-                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
-            vm.SetTaskListSortCommand.Execute(
-                vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
-            vm.SetTaskListStatusFilterCommand.Execute(
-                vm.TaskListStatusFilterOptions.Single(option => option.Id == statusId));
+            // The macOS list has no pager footer and no "Load more" button: content that does not
+            // fill the viewport yet keeps asking for pages automatically until it does (or ends).
+            Assert.Null(window.FindControl<Border>("TaskListPaginationBar"));
+            Assert.Null(window.FindControl<TextBlock>("TaskListPaginationText"));
+            Assert.Null(window.FindControl<Button>("LoadMoreTasksButton"));
+            await WaitUntilAsync(() => vm.TaskListLoadedCount == 5);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(["Task A", "Task B"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
-
-            Assert.Same(vm.LoadMoreTasksCommand, button.Command);
-            button.Command!.Execute(button.CommandParameter);
-            var started = Environment.TickCount64;
-            while (source.LoadMoreCalls < 1 && Environment.TickCount64 - started < 2000)
-            {
-                await Task.Delay(10);
-                Dispatcher.UIThread.RunJobs();
-            }
-
-            Assert.Equal(1, source.LoadMoreCalls);
-            Assert.Equal("Loaded 4 of 5", text.Text);
-            Assert.True(button.IsEnabled);
-            Assert.Equal(
-                ["Task A", "Task B", "Task C", "Task D"],
-                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
-            Assert.Equal("Task", vm.TaskListSearchQuery);
-            Assert.Equal("Sort: Title ↑", vm.TaskListSortLabel);
-            Assert.Contains("No groups", vm.TaskListGroupLabel);
-            Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
-
-            button.Command!.Execute(button.CommandParameter);
-            started = Environment.TickCount64;
-            while (source.LoadMoreCalls < 2 && Environment.TickCount64 - started < 2000)
-            {
-                await Task.Delay(10);
-                Dispatcher.UIThread.RunJobs();
-            }
 
             Assert.Equal(2, source.LoadMoreCalls);
-            Assert.Equal("Loaded 5 of 5", text.Text);
-            Assert.False(button.IsEnabled);
-            Assert.True(bar.IsVisible);
+            Assert.Equal(5, vm.TaskListLoadedCount);
+            Assert.False(vm.CanLoadMoreTaskList);
+            Assert.Equal(5, vm.TaskListRows.Count(row => row.IsTask));
+            Assert.Equal("Loaded 5 of 5", vm.TaskListPaginationText);
             Assert.Equal(
                 ["Task A", "Task B", "Task C", "Task D", "Task E"],
-                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
-            Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
+                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title).OrderBy(title => title));
 
             window.Close();
             await vm.DisposeAsync();
@@ -2946,12 +2905,12 @@ public sealed partial class MainWindowHeadlessTests
             Assert.Equal(120, vm.TaskListLoadedCount);
             Assert.Equal(120, vm.TaskListRows.Count(row => row.IsTask));
             Assert.False(vm.CanLoadMoreTaskList);
-            Assert.False(window.FindControl<Button>("LoadMoreTasksButton")!.IsEnabled);
+            Assert.Null(window.FindControl<Button>("LoadMoreTasksButton"));
             Assert.True(viewer.Extent.Height > viewer.Viewport.Height + 100);
             // Loading more keeps the list controls and the virtualization.
             Assert.Contains("No groups", vm.TaskListGroupLabel);
             Assert.True(listBox.GetRealizedContainers().Count() < 120);
-            Assert.True(window.FindControl<Border>("TaskListPaginationBar")!.IsVisible);
+            Assert.Null(window.FindControl<Border>("TaskListPaginationBar"));
 
             // Scrolling again at the end of the complete list does not request anything.
             viewer.Offset = new Vector(0, viewer.ScrollBarMaximum.Y);
@@ -3157,7 +3116,7 @@ public sealed partial class MainWindowHeadlessTests
                 Math.Abs(viewer.Offset.Y - scrolled) <= 4,
                 $"the live patch moved the list from {scrolled} to {viewer.Offset.Y}");
             Assert.True(listBox.GetRealizedContainers().Count() < 120);
-            Assert.True(window.FindControl<Border>("TaskListPaginationBar")!.IsVisible);
+            Assert.Null(window.FindControl<Border>("TaskListPaginationBar"));
 
             window.Close();
             await vm.DisposeAsync();

@@ -1255,34 +1255,6 @@
                            FontSize="{StaticResource DesignFontSizeBase}"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
-                <Border Grid.Row="1"
-                        x:Name="TaskListPaginationBar"
-                        IsVisible="{Binding ShowTaskListPagination}"
-                        BorderBrush="{DynamicResource DesignLineBrush}"
-                        BorderThickness="0,1,0,0"
-                        Padding="20,8">
-                  <StackPanel Spacing="4">
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock x:Name="TaskListPaginationText"
-                                 Text="{Binding TaskListPaginationText}"
-                                 FontSize="{StaticResource DesignFontSizeSmall}"
-                                 Foreground="{DynamicResource DesignMutBrush}"
-                                 VerticalAlignment="Center" />
-                      <Button Grid.Column="1"
-                              x:Name="LoadMoreTasksButton"
-                              Classes="chrome list-control"
-                              Command="{Binding LoadMoreTasksCommand}"
-                              IsEnabled="{Binding CanLoadMoreTaskList}"
-                              Content="{Binding TaskListLoadMoreLabel}" />
-                    </Grid>
-                    <TextBlock x:Name="TaskListLoadMoreErrorText"
-                               IsVisible="{Binding HasTaskListLoadMoreError}"
-                               Text="{Binding TaskListLoadMoreError}"
-                               FontSize="{StaticResource DesignFontSizeSmall}"
-                               Foreground="{DynamicResource DesignRedBrush}"
-                               TextWrapping="Wrap" />
-                  </StackPanel>
-                </Border>
               </Grid>
             </Grid>
             <Grid x:Name="BoardScreen"

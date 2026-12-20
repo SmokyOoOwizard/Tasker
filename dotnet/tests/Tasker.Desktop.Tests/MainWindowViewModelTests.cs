@@ -3501,11 +3501,13 @@ public sealed partial class MainWindowViewModelTests : IDisposable
         var firstRow = vm.TaskListRows.Single(row => row.TaskId == firstId);
         Assert.True(firstRow.HasChips);
         Assert.Equal(56, firstRow.Height);
-        Assert.Equal(["Bug", "High", "Flag", "Estimate 3"], firstRow.ChipItems.Select(chip => chip.Text));
+        Assert.Equal(["High", "Flag", "Estimate 3"], firstRow.ChipItems.Select(chip => chip.Text));
         var secondRow = vm.TaskListRows.Single(row => row.TaskId == secondId);
-        Assert.Equal(["Feature", "Low"], secondRow.ChipItems.Select(chip => chip.Text));
+        Assert.True(secondRow.HasChips);
+        Assert.Equal(["Low"], secondRow.ChipItems.Select(chip => chip.Text));
         var thirdRow = vm.TaskListRows.Single(row => row.TaskId == thirdId);
-        Assert.Equal(["Feature"], thirdRow.ChipItems.Select(chip => chip.Text));
+        Assert.False(thirdRow.HasChips);
+        Assert.Equal(38, thirdRow.Height);
 
         vm.SetTaskListTypeFilterCommand.Execute(
             vm.TaskListTypeFilterOptions.Single(option => option.Id == featureTypeId));

@@ -10026,11 +10026,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IReadOnlyDictionary<Guid, TaskerFieldEnum> enums)
     {
         var chips = new List<TaskListChip>();
-        if (typeNames.TryGetValue(task.TypeId, out var typeName) && !string.IsNullOrWhiteSpace(typeName))
-        {
-            chips.Add(new TaskListChip(typeName, "#7B83F5"));
-        }
-
+        // macOS TaskListColumns has the type column off by default: rows show the status glyph,
+        // key, title and date, while field values stay as compact chips.
         if (task.Fields is not { Count: > 0 })
         {
             return chips;
