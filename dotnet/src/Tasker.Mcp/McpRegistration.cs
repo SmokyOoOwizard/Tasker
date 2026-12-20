@@ -54,6 +54,7 @@ public static class McpRegistration
                 filters.AddCallToolFilter(DefaultProject.Filter);
                 filters.AddCallToolFilter(TaskActivityAudit.Filter);
             });
+        services.AddSingleton<McpRateLimiter>();
 
         // Как WithToolsFromAssembly, но со своим ToolServices: см. там, почему нельзя отдать SDK контейнер Autofac как есть.
         var methods = typeof(McpRegistration).Assembly.GetTypes()
@@ -97,7 +98,27 @@ public static class McpRegistration
 
         // Только схема токена агента: JWT людей в MCP не принимается (и наоборот — токен агента в REST).
         if (requireAgentToken)
+        {
             mcp.RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = AgentTokenAuthenticationHandler.SchemeName });
+            if (mcp is RouteGroupBuilder group)
+                group.AddEndpointFilter(McpRateLimiting.Filter);
+        }
     }
 }
 
+internal static class McpRateLimiting
+{
+    public static async ValueTask<object?> Filter(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var http = context.HttpContext;
+        var agentId = http.User.FindFirst(AgentTokenAuthenticationHandler.UserIdClaim)?.Value;
+        if (agentId == null) return await next(context);
+
+        var limiter = http.RequestServices.GetRequiredService<McpRateLimiter>();
+        if (limiter.TryAcquire(agentId, out var retryAfter)) return await next(context);
+
+        var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+        http.Response.Headers["Retry-After"] = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Results.Json(new { error = "Too many MCP requests. Try again later.", code = "mcp.rateLimited" }, statusCode: StatusCodes.Status429TooManyRequests);
+    }
+}
