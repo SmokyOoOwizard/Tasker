@@ -1,0 +1,17 @@
+services:
+  tasker:
+    build:
+      context: .
+    image: tasker-server:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${TASKER_PORT:-5156}:5156"
+    environment:
+      TASKER_AUTH_CONFIGS_SIGNING_KEY: "${TASKER_AUTH_CONFIGS_SIGNING_KEY:?set TASKER_AUTH_CONFIGS_SIGNING_KEY (at least 32 bytes)}"
+      TASKER_DB_CONFIGS_SQLITE_FILE: /data/tasker.db
+    volumes:
+      - tasker-data:/data
+    stop_grace_period: 20s
+
+volumes:
+  tasker-data:
