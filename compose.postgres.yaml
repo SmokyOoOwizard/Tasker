@@ -1,0 +1,34 @@
+name: tasker-postgres
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tasker
+      POSTGRES_USER: tasker
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (use a URL-safe value or hex)}"
+    volumes:
+      - tasker-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tasker -d tasker"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  tasker:
+    build:
+      context: .
+    image: tasker-server:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${TASKER_PORT:-5156}:5156"
+    environment:
+      TASKER_AUTH_CONFIGS_SIGNING_KEY: "${TASKER_AUTH_CONFIGS_SIGNING_KEY:?set TASKER_AUTH_CONFIGS_SIGNING_KEY (at least 32 bytes)}"
+      TASKER_DB_CONFIGS_POSTGRES_CONNECTION_STRING: "Host=postgres;Port=5432;Database=tasker;Username=tasker;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+    stop_grace_period: 20s
+
+volumes:
+  tasker-postgres:
