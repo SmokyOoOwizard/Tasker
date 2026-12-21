@@ -57,6 +57,10 @@ internal sealed class ProjectType : ObjectType<Project>
             .Returns<PageType<FieldDefinition>>()
             .Resolve(async x => await x.Service<FieldService>().GetRange(x.Parent<Project>().Id, x.Page(), x.RequestAborted));
 
+        descriptor.Read("taskOwnFields")
+            .Type<NonNullType<ListType<NonNullType<OwnFieldType>>>>()
+            .Resolve(async x => await x.Service<TaskService>().GetOwnFields(x.Parent<Project>().Id, x.RequestAborted));
+
         descriptor.Read("field").Id()
             .Type<FieldDefinitionType>()
             .Resolve(async x => await x.Service<FieldService>().GetById(x.Parent<Project>().Id, x.Id(), x.RequestAborted));

@@ -2415,41 +2415,76 @@ public sealed partial class MainWindowHeadlessTests
             Assert.Equal("Found 3", vm.TaskListFoundText);
             var listArea = window.FindControl<Grid>("TaskListArea")!;
             var list = window.FindControl<ListBox>("TaskListBox")!;
-            var searchBox = window.FindControl<TextBox>("TaskSearchBox")!;
-            var clearSearch = window.FindControl<Button>("ClearTaskSearchButton")!;
+            var sidebarSearch = window.FindControl<Button>("SidebarSearchButton")!;
+            var sidebarSearchShortcut = window.FindControl<TextBlock>("SidebarSearchShortcutText")!;
             var sortButton = window.FindControl<Button>("TaskListSortButton")!;
-            var groupButton = window.FindControl<Button>("TaskListGroupButton")!;
             var statusFilterButton = window.FindControl<Button>("TaskListStatusFilterButton")!;
             var typeFilterButton = window.FindControl<Button>("TaskListTypeFilterButton")!;
             var foundText = window.FindControl<TextBlock>("TaskListFoundText")!;
             var emptyResult = window.FindControl<TextBlock>("TaskListEmptyResultText")!;
             var contentMessage = window.FindControl<TextBlock>("ContentMessage")!;
+            var filtersButton = window.FindControl<Button>("TaskListFiltersButton")!;
+            var filtersPopover = window.FindControl<Border>("TaskListFiltersPopover")!;
+            var modePicker = window.FindControl<Border>("TaskListModePicker")!;
+            var modeGroups = window.FindControl<Button>("TaskListModeGroupsButton")!;
+            var modeFlat = window.FindControl<Button>("TaskListModeFlatButton")!;
+            var modeTree = window.FindControl<Button>("TaskListModeTreeButton")!;
 
             Assert.True(listArea.IsVisible);
             Assert.True(list.IsVisible);
-            Assert.True(searchBox.IsVisible);
-            Assert.False(clearSearch.IsVisible);
+            Assert.True(sidebarSearch.IsVisible);
+            Assert.Same(vm.OpenPaletteCommand, sidebarSearch.Command);
+            Assert.Equal("Search and commands", AutomationProperties.GetName(sidebarSearch));
+            Assert.Equal("Ctrl+K", sidebarSearchShortcut.Text);
             Assert.True(sortButton.IsVisible);
-            Assert.True(groupButton.IsVisible);
-            Assert.True(statusFilterButton.IsVisible);
-            Assert.True(typeFilterButton.IsVisible);
+            Assert.Equal("Sort", AutomationProperties.GetName(sortButton));
+            Assert.True(modePicker.IsVisible);
+            Assert.True(modeGroups.Classes.Contains("selected"));
+            Assert.False(modeFlat.Classes.Contains("selected"));
+            Assert.True(modeTree.IsEnabled);
+        Assert.False(filtersButton.IsVisible);
+            Assert.False(filtersPopover.IsVisible);
+            Assert.False(statusFilterButton.IsEffectivelyVisible);
+            Assert.False(typeFilterButton.IsEffectivelyVisible);
+            Assert.Null(window.FindControl<Button>("TaskListGroupButton"));
+            Assert.Null(window.FindControl<Button>("ApplyTaskListQueryButton"));
+            Assert.Null(window.FindControl<Border>("TaskListFieldFilterBar"));
             Assert.Equal("Found 3", foundText.Text);
             Assert.False(emptyResult.IsVisible);
-            Assert.Equal(7, Assert.IsType<MenuFlyout>(sortButton.Flyout).Items.Count);
-            Assert.Equal(4, Assert.IsType<MenuFlyout>(groupButton.Flyout).Items.Count);
+            Assert.Null(sortButton.Flyout);
+            var sortPopover = window.FindControl<Border>("TaskListSortPopover")!;
+            Assert.False(sortPopover.IsVisible);
             Assert.Equal(3, Assert.IsType<MenuFlyout>(statusFilterButton.Flyout).Items.Count);
             Assert.Equal(3, Assert.IsType<MenuFlyout>(typeFilterButton.Flyout).Items.Count);
 
-            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
-            Assert.Contains("Bug", texts);
+            sidebarSearch.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsPaletteOpen);
+        vm.ClosePaletteCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+
+        sidebarSearch.Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var filtersEntry = Assert.Single(vm.PaletteEntries, entry => entry.Id == "task-list-filters");
+        vm.ClosePaletteCommand.Execute(null);
+        filtersEntry.Run!.Invoke();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(filtersButton.IsVisible);
+        Assert.True(filtersPopover.IsVisible);
+        vm.ToggleTaskListFiltersPopoverCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(filtersButton.IsVisible);
+        Assert.False(filtersPopover.IsVisible);
+
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("High", texts);
             Assert.Contains("Flag", texts);
             Assert.Contains("Estimate 3", texts);
-            Assert.Contains("Feature", texts);
             Assert.Contains("Low", texts);
             Assert.Equal(56, vm.TaskListRows.Single(row => row.TaskId == firstId).Height);
 
             var taskGroupButton = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.Classes.Contains("task-group-row") &&
                 button.DataContext is TaskListRow row && row.IsGroup && row.Title == "Todo");
             taskGroupButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
@@ -2463,6 +2498,7 @@ public sealed partial class MainWindowHeadlessTests
             Assert.DoesNotContain(vm.TaskListRows, row => row.TaskId == firstId || row.TaskId == thirdId);
 
             taskGroupButton = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.Classes.Contains("task-group-row") &&
                 button.DataContext is TaskListRow row && row.IsGroup && row.Title == "Todo");
             taskGroupButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
@@ -2470,8 +2506,8 @@ public sealed partial class MainWindowHeadlessTests
 
             vm.TaskListSearchQuery = "needle";
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal("needle", searchBox.Text);
-            Assert.True(clearSearch.IsVisible);
+            Assert.Equal("needle", vm.TaskListSearchQuery);
+            Assert.True(vm.HasTaskListSearchText);
             Assert.Equal("Found 1", foundText.Text);
             Assert.Equal(firstId, Assert.Single(vm.TaskListRows, row => row.IsTask).TaskId);
 
@@ -2486,7 +2522,7 @@ public sealed partial class MainWindowHeadlessTests
             vm.ClearTaskSearchCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.False(emptyResult.IsVisible);
-            Assert.False(clearSearch.IsVisible);
+            Assert.False(vm.HasTaskListSearchText);
             Assert.Equal(5, vm.TaskListRows.Count);
             Assert.Equal("Found 3", foundText.Text);
 
@@ -2495,9 +2531,17 @@ public sealed partial class MainWindowHeadlessTests
             Assert.Equal(
                 ["Beta feature", "Zeta bug", "Alpha feature"],
                 vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
-            Assert.Contains("Sort: Title ↑", texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray());
+            var sortPill = window.FindControl<Border>("TaskListSortPill")!;
+            Assert.True(sortPill.IsVisible);
+            Assert.Equal("↑ Title", vm.TaskListActiveSortLabel);
+            Assert.Contains("↑ Title", texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray());
 
             vm.SetTaskListSortCommand.Execute(vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Default));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(sortPill.IsVisible);
+            filtersButton.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(filtersPopover.IsVisible);
             vm.SetTaskListTypeFilterCommand.Execute(
                 vm.TaskListTypeFilterOptions.Single(option => option.Id == featureTypeId));
             Dispatcher.UIThread.RunJobs();
@@ -2536,8 +2580,9 @@ public sealed partial class MainWindowHeadlessTests
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(3, vm.TaskListRows.Count);
             Assert.DoesNotContain(vm.TaskListRows, row => row.IsGroup);
-            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
-            Assert.Contains(texts, text => text is not null && text.Contains("No groups", StringComparison.Ordinal));
+            Assert.True(vm.IsTaskListFlat);
+            Assert.True(modeFlat.Classes.Contains("selected"));
+            Assert.False(modeGroups.Classes.Contains("selected"));
 
             window.Close();
             await vm.DisposeAsync();
@@ -2552,7 +2597,391 @@ public sealed partial class MainWindowHeadlessTests
     }
 
     [AvaloniaFact]
-    public async Task Task_list_shows_loaded_of_total_and_load_more_preserves_controls()
+    public async Task Task_list_sort_popover_search_pills_and_popover_outside_click_esc()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-sortpopover-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var setId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var estimateId = Guid.NewGuid();
+            var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            TaskerTaskSummary Make(string title, string? estimate) => new(
+                Guid.NewGuid(),
+                title,
+                statusId,
+                typeId,
+                [],
+                updated,
+                Fields: estimate is null ? null : [new TaskerTaskFieldSummary(estimateId, [estimate])],
+                CreatedAt: updated);
+            var alpha = Make("Alpha", "3");
+            var bravo = Make("Bravo", "10");
+            var charlie = Make("Charlie", "2");
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(setId, "Default", [statusId])],
+                [],
+                [alpha, bravo, charlie],
+                3);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(3, 0, 1, 1, 1, 1, 6),
+                    []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot)
+            {
+                Vocabulary = new TaskerTaskVocabulary(
+                    [new TaskerTaskTypeSummary(typeId, "Task", setId, [])],
+                    [new TaskerFieldDefinition(estimateId, "Estimate", "int", false, null)],
+                    []),
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Tasks,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            await WaitUntilAsync(() => vm.TaskListSortFieldOptions.Any(option => option.Key == "Estimate"));
+            vm.SetTaskListGroupingCommand.Execute(
+                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
+            Dispatcher.UIThread.RunJobs();
+
+            var sortButton = window.FindControl<Button>("TaskListSortButton")!;
+            var sortPopover = window.FindControl<Border>("TaskListSortPopover")!;
+            var sortSearch = window.FindControl<TextBox>("TaskListSortSearchBox")!;
+            var sortPill = window.FindControl<Border>("TaskListSortPill")!;
+            var filtersPopover = window.FindControl<Border>("TaskListFiltersPopover")!;
+            Assert.False(sortPopover.IsVisible);
+            Assert.Equal(
+                ["status", "type", "title", "created", "updated", "series", "Estimate"],
+                vm.TaskListSortFieldOptions.Select(option => option.Key));
+
+            sortButton.Command!.Execute(null);
+            await WaitUntilAsync(() => sortPopover.IsVisible && sortSearch.IsFocused);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(sortButton.Flyout);
+
+            vm.TaskListSortSearch = "est";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Estimate"], vm.TaskListSortFieldOptions.Select(option => option.Key));
+            var fieldButtons = sortPopover.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.Classes.Contains("sort-field-row"))
+                .ToArray();
+            var estimateButton = Assert.Single(fieldButtons);
+            Assert.Equal("Estimate", AutomationProperties.GetName(estimateButton));
+            estimateButton.Command!.Execute(estimateButton.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["↑ Estimate"], vm.TaskListSortPills.Select(pill => pill.Label));
+            Assert.True(sortPopover.IsVisible);
+            Assert.True(sortPill.IsVisible);
+
+            vm.TaskListSortSearch = "zzz";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(vm.TaskListSortFieldOptions);
+            Assert.True(window.FindControl<TextBlock>("TaskListSortEmptyText")!.IsVisible);
+            vm.TaskListSortSearch = string.Empty;
+            vm.ToggleTaskListSortKeyCommand.Execute("title");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["↑ Estimate", "↑ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+            Assert.Equal(
+                ["Charlie", "Alpha", "Bravo"],
+                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+
+            vm.TaskListSortSearch = "Titl";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["title"], vm.TaskListSortFieldOptions.Select(option => option.Key));
+            vm.TaskListSortSearch = string.Empty;
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            await WaitUntilAsync(() => !sortPopover.IsVisible);
+            await WaitUntilAsync(() => sortButton.IsFocused);
+            Assert.True(sortPill.IsVisible);
+
+            var pillsControl = window.FindControl<ItemsControl>("TaskListSortPillsList")!;
+            Button PillButton(string key, bool toggle)
+            {
+                return pillsControl.GetVisualDescendants().OfType<Button>().First(button =>
+                    button.Classes.Contains("sort-pill-action") == toggle &&
+                    button.DataContext is TaskListSortPillItem pill &&
+                    pill.Key == key);
+            }
+
+            var estimateToggle = PillButton("Estimate", true);
+            Assert.Equal("↑ Estimate", AutomationProperties.GetName(estimateToggle));
+            estimateToggle.Command!.Execute(estimateToggle.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["↓ Estimate", "↑ Title"], vm.TaskListSortPills.Select(pill => pill.Label));
+            Assert.Equal(
+                ["Bravo", "Alpha", "Charlie"],
+                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
+            var titleRemove = PillButton("title", false);
+            titleRemove.Command!.Execute(titleRemove.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["↓ Estimate"], vm.TaskListSortPills.Select(pill => pill.Label));
+            var saved = store.Load().TaskListStates![projectId.ToString("D")];
+            Assert.Equal([new TaskListSortKey("Estimate", true)], saved.SortKeys);
+
+            // The filters popover closes on Esc, stays open for clicks inside and closes on an outside click.
+            vm.ToggleTaskListFiltersPopoverCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(filtersPopover.IsVisible);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(filtersPopover.IsVisible);
+            Assert.False(vm.IsTaskListFiltersPopoverOpen);
+
+            vm.ToggleTaskListFiltersPopoverCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            // A click inside the popover does not dismiss it (the outside-click handler is tunneled).
+            var insidePoint = filtersPopover.TranslatePoint(new Point(20, 14), window);
+            Assert.NotNull(insidePoint);
+            window.MouseDown(insidePoint.Value, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(insidePoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(filtersPopover.IsVisible);
+            Assert.True(vm.IsTaskListFiltersPopoverOpen);
+
+            var queryBar = window.FindControl<Border>("TaskListQueryBar")!;
+            var outsidePoint = queryBar.TranslatePoint(new Point(12, 12), window);
+            Assert.NotNull(outsidePoint);
+            window.MouseDown(outsidePoint.Value, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(outsidePoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(filtersPopover.IsVisible);
+            Assert.False(vm.IsTaskListFiltersPopoverOpen);
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Task_list_tree_mode_renders_real_hierarchy_depths_and_modes_switch()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-tree-" + Guid.NewGuid().ToString("N"));
+        var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
+        try
+        {
+            var projectId = Guid.NewGuid();
+            var statusId = Guid.NewGuid();
+            var setId = Guid.NewGuid();
+            var typeId = Guid.NewGuid();
+            var updated = new DateTimeOffset(2026, 12, 17, 4, 0, 0, TimeSpan.Zero);
+            TaskerTaskSummary Make(string title) => new(Guid.NewGuid(), title, statusId, typeId, [], updated);
+            var root = Make("Epic root");
+            var child = Make("Child task");
+            var grandchild = Make("Grandchild task");
+            var taskList = new TaskerTaskListData(
+                [new TaskerStatusSummary(statusId, "Todo", "#2684FF", "")],
+                [new TaskerStatusSetSummary(setId, "Default", [statusId])],
+                [],
+                [root, child, grandchild],
+                3);
+            var snapshot = new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                "0.1.0",
+                "e3d50752",
+                "TaskerNew",
+                @"D:\work\TaskerNew",
+                "open",
+                null,
+                [new TaskerProjectSummary(projectId, "Tasker", "v1")],
+                new TaskerProjectDetails(
+                    projectId,
+                    "Tasker",
+                    "v1",
+                    new TaskerProjectStats(3, 0, 1, 1, 1, 1, 6),
+                    []),
+                null,
+                taskList);
+            var source = new FixedWorkspaceSource(snapshot);
+            var treeCalls = new List<(int Offset, int Limit, string? Query)>();
+            source.TaskTreeHandler = (_, _, query, offset, limit) =>
+            {
+                treeCalls.Add((offset, limit, query.Query));
+                return new TaskerTaskTreePage(
+                    [
+                        new TaskerTaskTreeItem(root, 0, false, 1, []),
+                        new TaskerTaskTreeItem(child, 1, false, 1, [root.Id]),
+                        new TaskerTaskTreeItem(grandchild, 2, false, 0, [child.Id]),
+                    ],
+                    3,
+                    1,
+                    offset,
+                    limit);
+            };
+            var vm = new MainWindowViewModel(
+                new DesktopSettings
+                {
+                    Theme = AppTheme.Dark,
+                    Language = AppLanguage.En,
+                    Section = AppSection.Tasks,
+                },
+                store,
+                systemCulture: "en-US",
+                workspaceSource: source,
+                pollInterval: TimeSpan.FromHours(1),
+                taskDetailSource: source);
+            ThemeManager.Apply(vm.SelectedTheme);
+            var window = new MainWindow { DataContext = vm };
+            window.Show();
+            await vm.RefreshNowAsync();
+            Dispatcher.UIThread.RunJobs();
+            var modeGroups = window.FindControl<Button>("TaskListModeGroupsButton")!;
+            var modeFlat = window.FindControl<Button>("TaskListModeFlatButton")!;
+            var modeTree = window.FindControl<Button>("TaskListModeTreeButton")!;
+            Assert.True(modeGroups.Classes.Contains("selected"));
+            Assert.True(modeTree.IsEnabled);
+            Assert.Equal("Search and commands", vm.SidebarSearchLabel);
+
+            var list = window.FindControl<ListBox>("TaskListBox")!;
+            modeTree.Command!.Execute(modeTree.CommandParameter);
+            await WaitUntilAsync(() =>
+                vm.IsTaskListTree &&
+                vm.TaskListRows.Count(row => row.IsTask) == 1 &&
+                vm.TaskListRows[0].Depth == 0 &&
+                vm.TaskListRows[0].HasTreeChildren);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(modeTree.Classes.Contains("selected"));
+            Assert.False(modeGroups.Classes.Contains("selected"));
+            var treeRows = vm.TaskListRows;
+            Assert.DoesNotContain(treeRows, row => row.IsGroup);
+            Assert.Equal("Epic root", Assert.Single(treeRows).Title);
+            Assert.True(treeRows[0].HasTreeChildren);
+            Assert.False(treeRows[0].IsExpanded);
+            Assert.True(treeRows[0].ShowTreeCollapsed);
+            Assert.Equal("Found 3", window.FindControl<TextBlock>("TaskListFoundText")!.Text);
+            Assert.False(window.FindControl<TextBlock>("TaskListTreeLoadingText")!.IsVisible);
+            var call = Assert.Single(treeCalls);
+            Assert.Equal((0, 500, (string?)null), call);
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Epic root", texts);
+            Assert.DoesNotContain("Grandchild task", texts);
+            var rootToggle = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.Classes.Contains("tree-toggle-button") &&
+                button.DataContext is TaskListRow row && row.IsTask && row.HasTreeChildren);
+            Assert.True(rootToggle.IsEffectivelyVisible);
+            Assert.Same(vm.ToggleTaskTreeNodeCommand, rootToggle.Command);
+            Assert.Equal("Epic root", AutomationProperties.GetName(rootToggle));
+
+            vm.ToggleTaskTreeNodeCommand.Execute(vm.TaskListRows[0]);
+            Dispatcher.UIThread.RunJobs();
+            treeRows = vm.TaskListRows;
+            Assert.Equal([0, 1], treeRows.Select(row => row.Depth));
+            Assert.True(treeRows[0].IsExpanded);
+            Assert.True(treeRows[1].HasTreeChildren);
+            Assert.False(treeRows[1].IsExpanded);
+
+            vm.ToggleTaskTreeNodeCommand.Execute(vm.TaskListRows[1]);
+            Dispatcher.UIThread.RunJobs();
+            treeRows = vm.TaskListRows;
+            Assert.Equal(["Epic root", "Child task", "Grandchild task"], treeRows.Select(row => row.Title));
+            Assert.Equal([0, 1, 2], treeRows.Select(row => row.Depth));
+            Assert.Equal([20d, 38d, 56d], treeRows.Select(row => row.RowMargin.Left));
+            Assert.True(treeRows[1].HasTreeChildren);
+            Assert.False(treeRows[2].HasTreeChildren);
+            texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
+            Assert.Contains("Grandchild task", texts);
+            Assert.Single(treeCalls);
+
+            // Clicking a tree parent row toggles its children and never opens the task card.
+            list.SelectedItem = treeRows[1];
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsTaskCardOpen);
+            Assert.Null(list.SelectedItem);
+            Assert.Equal(["Epic root", "Child task"], vm.TaskListRows.Select(row => row.Title));
+            var savedState = store.Load().TaskListStates![projectId.ToString("D")];
+            Assert.Equal([root.Id], savedState.ExpandedTreeNodes);
+
+            vm.ToggleTaskTreeNodeCommand.Execute(vm.TaskListRows[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Epic root", Assert.Single(vm.TaskListRows).Title);
+            Assert.False(vm.TaskListRows[0].IsExpanded);
+            Assert.Empty(store.Load().TaskListStates![projectId.ToString("D")].ExpandedTreeNodes);
+            Assert.Single(treeCalls);
+
+            // A real pointer click on the chevron expands the node exactly once and never opens the card.
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var chevron = list.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.Classes.Contains("tree-toggle-button") &&
+                button.DataContext is TaskListRow row && row.IsTask && row.HasTreeChildren);
+            var chevronPoint = chevron.TranslatePoint(
+                new Point(chevron.Bounds.Width / 2, chevron.Bounds.Height / 2),
+                window);
+            Assert.NotNull(chevronPoint);
+            window.MouseDown(chevronPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(chevronPoint.Value, MouseButton.Left, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.IsTaskCardOpen);
+            Assert.Equal(["Epic root", "Child task"], vm.TaskListRows.Select(row => row.Title));
+
+            modeFlat.Command!.Execute(modeFlat.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsTaskListFlat);
+            Assert.True(modeFlat.Classes.Contains("selected"));
+            Assert.Equal(3, vm.TaskListRows.Count);
+            Assert.All(vm.TaskListRows, row =>
+            {
+                Assert.False(row.IsGroup);
+                Assert.Equal(0, row.Depth);
+            });
+
+            modeGroups.Command!.Execute(modeGroups.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.IsTaskListGroupedByStatus);
+            Assert.Contains(vm.TaskListRows, row => row.IsGroup && row.Title == "Todo");
+
+            window.Close();
+            await vm.DisposeAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Task_list_has_no_pager_and_auto_loads_all_rows_when_viewport_is_not_full()
     {
         var directory = Path.Combine(Path.GetTempPath(), "tasker-desktop-list-pagination-" + Guid.NewGuid().ToString("N"));
         var store = new DesktopSettingsStore(Path.Combine(directory, "desktop.json"));
@@ -2615,61 +3044,22 @@ public sealed partial class MainWindowHeadlessTests
             await vm.RefreshNowAsync();
             Dispatcher.UIThread.RunJobs();
 
-            var bar = window.FindControl<Border>("TaskListPaginationBar")!;
-            var text = window.FindControl<TextBlock>("TaskListPaginationText")!;
-            var button = window.FindControl<Button>("LoadMoreTasksButton")!;
-            var error = window.FindControl<TextBlock>("TaskListLoadMoreErrorText")!;
-            Assert.True(bar.IsVisible);
-            Assert.Equal("Loaded 2 of 5", text.Text);
-            Assert.True(button.IsEnabled);
-            Assert.False(error.IsVisible);
-
-            vm.TaskListSearchQuery = "Task";
-            vm.SetTaskListGroupingCommand.Execute(
-                vm.TaskListGroupOptions.Single(option => option.Mode == TaskListGroupMode.None));
-            vm.SetTaskListSortCommand.Execute(
-                vm.TaskListSortOptions.Single(option => option.Mode == TaskListSortMode.Title));
-            vm.SetTaskListStatusFilterCommand.Execute(
-                vm.TaskListStatusFilterOptions.Single(option => option.Id == statusId));
+            // The macOS list has no pager footer and no "Load more" button: content that does not
+            // fill the viewport yet keeps asking for pages automatically until it does (or ends).
+            Assert.Null(window.FindControl<Border>("TaskListPaginationBar"));
+            Assert.Null(window.FindControl<TextBlock>("TaskListPaginationText"));
+            Assert.Null(window.FindControl<Button>("LoadMoreTasksButton"));
+            await WaitUntilAsync(() => vm.TaskListLoadedCount == 5);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(["Task A", "Task B"], vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
-
-            Assert.Same(vm.LoadMoreTasksCommand, button.Command);
-            button.Command!.Execute(button.CommandParameter);
-            var started = Environment.TickCount64;
-            while (source.LoadMoreCalls < 1 && Environment.TickCount64 - started < 2000)
-            {
-                await Task.Delay(10);
-                Dispatcher.UIThread.RunJobs();
-            }
-
-            Assert.Equal(1, source.LoadMoreCalls);
-            Assert.Equal("Loaded 4 of 5", text.Text);
-            Assert.True(button.IsEnabled);
-            Assert.Equal(
-                ["Task A", "Task B", "Task C", "Task D"],
-                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
-            Assert.Equal("Task", vm.TaskListSearchQuery);
-            Assert.Equal("Sort: Title ↑", vm.TaskListSortLabel);
-            Assert.Contains("No groups", vm.TaskListGroupLabel);
-            Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
-
-            button.Command!.Execute(button.CommandParameter);
-            started = Environment.TickCount64;
-            while (source.LoadMoreCalls < 2 && Environment.TickCount64 - started < 2000)
-            {
-                await Task.Delay(10);
-                Dispatcher.UIThread.RunJobs();
-            }
 
             Assert.Equal(2, source.LoadMoreCalls);
-            Assert.Equal("Loaded 5 of 5", text.Text);
-            Assert.False(button.IsEnabled);
-            Assert.True(bar.IsVisible);
+            Assert.Equal(5, vm.TaskListLoadedCount);
+            Assert.False(vm.CanLoadMoreTaskList);
+            Assert.Equal(5, vm.TaskListRows.Count(row => row.IsTask));
+            Assert.Equal("Loaded 5 of 5", vm.TaskListPaginationText);
             Assert.Equal(
                 ["Task A", "Task B", "Task C", "Task D", "Task E"],
-                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title));
-            Assert.Equal("Status: Todo", vm.TaskListStatusFilterLabel);
+                vm.TaskListRows.Where(row => row.IsTask).Select(row => row.Title).OrderBy(title => title));
 
             window.Close();
             await vm.DisposeAsync();
@@ -2770,12 +3160,12 @@ public sealed partial class MainWindowHeadlessTests
             Assert.Equal(120, vm.TaskListLoadedCount);
             Assert.Equal(120, vm.TaskListRows.Count(row => row.IsTask));
             Assert.False(vm.CanLoadMoreTaskList);
-            Assert.False(window.FindControl<Button>("LoadMoreTasksButton")!.IsEnabled);
+            Assert.Null(window.FindControl<Button>("LoadMoreTasksButton"));
             Assert.True(viewer.Extent.Height > viewer.Viewport.Height + 100);
             // Loading more keeps the list controls and the virtualization.
             Assert.Contains("No groups", vm.TaskListGroupLabel);
             Assert.True(listBox.GetRealizedContainers().Count() < 120);
-            Assert.True(window.FindControl<Border>("TaskListPaginationBar")!.IsVisible);
+            Assert.Null(window.FindControl<Border>("TaskListPaginationBar"));
 
             // Scrolling again at the end of the complete list does not request anything.
             viewer.Offset = new Vector(0, viewer.ScrollBarMaximum.Y);
@@ -2981,7 +3371,7 @@ public sealed partial class MainWindowHeadlessTests
                 Math.Abs(viewer.Offset.Y - scrolled) <= 4,
                 $"the live patch moved the list from {scrolled} to {viewer.Offset.Y}");
             Assert.True(listBox.GetRealizedContainers().Count() < 120);
-            Assert.True(window.FindControl<Border>("TaskListPaginationBar")!.IsVisible);
+            Assert.Null(window.FindControl<Border>("TaskListPaginationBar"));
 
             window.Close();
             await vm.DisposeAsync();
@@ -4942,6 +5332,7 @@ public sealed partial class MainWindowHeadlessTests
         ITaskerTaskDetailSource,
         ITaskerBoardSource,
         ITaskerTaskListPager,
+        ITaskerTaskTreeSource,
         ITaskerLiveSource
     {
         public Channel<TaskerLiveEvent> LiveChannel { get; } = Channel.CreateUnbounded<TaskerLiveEvent>();
@@ -5030,6 +5421,8 @@ public sealed partial class MainWindowHeadlessTests
         public Func<Guid, string, Task>? OnDeleteTask { get; set; }
 
         public Func<string, Guid, CancellationToken, Task<TaskerTaskListData?>>? OnLoadMoreTasks { get; set; }
+
+        public Func<string, Guid, TaskerTaskListQuery, int, int, TaskerTaskTreePage?>? TaskTreeHandler { get; set; }
 
         public int LoadMoreCalls { get; private set; }
 
@@ -5399,5 +5792,15 @@ public sealed partial class MainWindowHeadlessTests
             return OnLoadMoreTasks?.Invoke(workspaceKey, projectId, cancellationToken) ??
                 Task.FromResult<TaskerTaskListData?>(null);
         }
+
+        public Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerTaskListQuery query,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(TaskTreeHandler?.Invoke(workspaceKey, projectId, query, offset, limit)
+                ?? new TaskerTaskTreePage([], 0, 0, offset, limit));
     }
 }

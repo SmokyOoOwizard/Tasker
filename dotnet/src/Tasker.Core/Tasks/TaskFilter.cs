@@ -3,6 +3,16 @@ using Tasker.Core.Fields;
 
 namespace Tasker.Core.Tasks;
 
+/// <summary>
+/// Дешёвый индексный prefilter широкого поиска: хранилище возвращает только задачи-кандидаты,
+/// а точное совпадение (регистр/Unicode, ссылки, подписи enum) довершает TaskFilter.MatchesSearch.
+/// </summary>
+public sealed record TaskSearchPrefilter(
+    string Folded,
+    Guid[]? TypeIds = null,
+    Guid[]? FieldIds = null,
+    string[]? EnumValueIds = null);
+
 /// <summary>Что проверяет условие по полю каталога (<see cref="FieldCondition"/>).</summary>
 public enum FieldOperator
 {
@@ -119,16 +129,29 @@ public class TaskFilter
     /// Фильтр по значениям из параметров интерфейсов (REST, MCP): значения одного параметра — «ИЛИ», разные параметры — «И».
     /// Не заданный или пустой параметр не ограничивает (в отличие от пустого массива в самом фильтре); повторы убираются; ничего не задано — null.
     /// </summary>
-    public static TaskFilter? Of(IEnumerable<Guid>? typeIds, IEnumerable<Guid>? statusIds, IEnumerable<Guid>? seriesIds, string? titleContains = null)
+    public static TaskFilter? Of(
+        IEnumerable<Guid>? typeIds,
+        IEnumerable<Guid>? statusIds,
+        IEnumerable<Guid>? seriesIds,
+        string? titleContains = null,
+        string? searchContains = null)
     {
         static Guid[]? Distinct(IEnumerable<Guid>? ids) => ids?.Distinct().ToArray() is { Length: > 0 } found ? found : null;
         var types = Distinct(typeIds);
         var statuses = Distinct(statusIds);
         var series = Distinct(seriesIds);
         var title = titleContains?.Trim() is { Length: > 0 } text ? TaskSortNames.Fold(text) : null;
-        return types == null && statuses == null && series == null && title == null
+        var search = searchContains?.Trim() is { Length: > 0 } searchText ? TaskSortNames.Fold(searchText) : null;
+        return types == null && statuses == null && series == null && title == null && search == null
             ? null
-            : new TaskFilter { TypeIds = types, StatusIds = statuses, SeriesIds = series, TitleContains = title };
+            : new TaskFilter
+            {
+                TypeIds = types,
+                StatusIds = statuses,
+                SeriesIds = series,
+                TitleContains = title,
+                SearchContains = search,
+            };
     }
 
     /// <summary>Задачи, у которых есть номер хотя бы в одной из этих серий.</summary>
@@ -136,6 +159,17 @@ public class TaskFilter
 
     /// <summary>Часть заголовка без учёта регистра по Unicode (<see cref="TaskSortNames.Fold"/>, уже приведённая); null — без условия.</summary>
     public string? TitleContains { get; init; }
+
+    /// <summary>
+    /// Серверный общий поиск: часть названия, описания, ссылки <c>PREFIX-N</c>/<c>#id</c>, имени типа,
+    /// имени поля или его значения (включая подпись enum), уже приведённая <see cref="TaskSortNames.Fold"/>.
+    /// Хранилища не обязаны фильтровать по этому полю сами: <see cref="TaskService.ListFilter"/> находит
+    /// подходящие id среди задач, уже отобранных остальными условиями, и заменяет поиск пересечением <see cref="Ids"/>.
+    /// </summary>
+    public string? SearchContains { get; init; }
+
+    /// <summary>Prefilter для хранилища; не участвует в точном совпадении и сбрасывается после отбора id.</summary>
+    public TaskSearchPrefilter? SearchPrefilter { get; init; }
 
     /// <summary>
     /// Только задачи с этими id (пересечение с остальными условиями): догрузить показанные задачи иерархии (<see cref="TaskService.ListTree"/>)
@@ -170,6 +204,144 @@ public class TaskFilter
 
     public Query.TaskPredicate? Predicate { get; init; }
 
+    public TaskFilter WithoutSearch() => new()
+    {
+        Ids = Ids,
+        TypeIds = TypeIds,
+        StatusIds = StatusIds,
+        SeriesIds = SeriesIds,
+        TitleContains = TitleContains,
+        LinkTypeIds = LinkTypeIds,
+        FieldIds = FieldIds,
+        EnumIds = EnumIds,
+        FieldValues = FieldValues,
+        Sort = Sort,
+        Predicate = Predicate,
+    };
+
+    public TaskFilter WithSearchPrefilter(TaskSearchPrefilter prefilter) => new()
+    {
+        Ids = Ids,
+        TypeIds = TypeIds,
+        StatusIds = StatusIds,
+        SeriesIds = SeriesIds,
+        TitleContains = TitleContains,
+        SearchContains = SearchContains,
+        SearchPrefilter = prefilter,
+        LinkTypeIds = LinkTypeIds,
+        FieldIds = FieldIds,
+        EnumIds = EnumIds,
+        FieldValues = FieldValues,
+        Sort = Sort,
+        Predicate = Predicate,
+    };
+
+    public TaskFilter WithSearchMatches(IEnumerable<Guid> matchedIds)
+    {
+        var matches = matchedIds.ToHashSet();
+        var ids = Ids is null
+            ? matches.ToArray()
+            : Ids.Where(matches.Contains).Distinct().ToArray();
+        return new TaskFilter
+        {
+            Ids = ids,
+            TypeIds = TypeIds,
+            StatusIds = StatusIds,
+            SeriesIds = SeriesIds,
+            TitleContains = TitleContains,
+            LinkTypeIds = LinkTypeIds,
+            FieldIds = FieldIds,
+            EnumIds = EnumIds,
+            FieldValues = FieldValues,
+            Sort = Sort,
+            Predicate = Predicate,
+        };
+    }
+
+    public static bool MatchesSearch(
+        TaskItem task,
+        string folded,
+        IReadOnlyDictionary<Guid, string>? seriesPrefixes = null,
+        IReadOnlyDictionary<Guid, string>? typeNames = null,
+        IReadOnlyDictionary<Guid, FieldDefinition>? fields = null,
+        IReadOnlyDictionary<Guid, FieldEnum>? enums = null)
+    {
+        static bool Has(string? value, string folded) =>
+            !string.IsNullOrEmpty(value) &&
+            TaskSortNames.Fold(value).Contains(folded, StringComparison.Ordinal);
+
+        if (Has(task.Title, folded) || Has(task.Description, folded))
+            return true;
+
+        var hasReference = false;
+        foreach (var number in task.SeriesNumbers)
+        {
+            if (seriesPrefixes is null)
+            {
+                if (Has(number.Number.ToString(CultureInfo.InvariantCulture), folded))
+                    return true;
+                hasReference = true;
+            }
+            else if (seriesPrefixes.TryGetValue(number.SeriesId, out var prefix) &&
+                     Has($"{prefix}-{number.Number}", folded))
+            {
+                return true;
+            }
+            else if (seriesPrefixes.ContainsKey(number.SeriesId))
+            {
+                hasReference = true;
+            }
+        }
+
+        if (!hasReference && Has("#" + task.Id.ToString("N")[..8], folded))
+            return true;
+
+        if (typeNames is not null &&
+            typeNames.TryGetValue(task.TypeId, out var typeName) &&
+            Has(typeName, folded))
+        {
+            return true;
+        }
+
+        foreach (var field in task.Fields)
+        {
+            FieldDefinition? definition = null;
+            FieldEnum? enumeration = null;
+            var isEnum = false;
+            if (field.Own is { } own)
+            {
+                if (Has(own.Name, folded))
+                    return true;
+                isEnum = own.Type == FieldType.Enum;
+                if (own.EnumId is Guid ownEnumId && enums is not null)
+                    enums.TryGetValue(ownEnumId, out enumeration);
+            }
+            else if (fields is not null && fields.TryGetValue(field.FieldId, out definition))
+            {
+                if (Has(definition.Name, folded))
+                    return true;
+                isEnum = definition.Type == FieldType.Enum;
+                if (definition.EnumId is Guid enumId && enums is not null)
+                    enums.TryGetValue(enumId, out enumeration);
+            }
+
+            foreach (var value in field.Values)
+            {
+                if (!isEnum && Has(value, folded))
+                    return true;
+                if (enumeration is not null &&
+                    Guid.TryParse(value, out var valueId) &&
+                    enumeration.Values.FirstOrDefault(item => item.Id == valueId) is { } item &&
+                    Has(item.Name, folded))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public bool Matches(TaskItem task) =>
         (Ids == null || Ids.Contains(task.Id)) &&
         (TypeIds == null || TypeIds.Contains(task.TypeId)) &&
@@ -180,5 +352,6 @@ public class TaskFilter
         (FieldIds == null || task.Fields.Any(x => FieldIds.Contains(x.FieldId))) &&
         (EnumIds == null || task.Fields.Any(x => x.Own?.EnumId is { } enumId && EnumIds.Contains(enumId))) &&
         (FieldValues == null || FieldValues.All(c => c.Matches(task))) &&
+        (SearchContains == null || MatchesSearch(task, SearchContains)) &&
         (Predicate == null || Predicate.Matches(task));
 }

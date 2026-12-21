@@ -53,6 +53,14 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         int? cursor = null,
         CancellationToken cancellationToken = default);
 
+    Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+
     IAsyncEnumerable<TaskerLiveEvent> WatchWorkspaceChangesAsync(
         string workspaceKey,
         CancellationToken cancellationToken = default);

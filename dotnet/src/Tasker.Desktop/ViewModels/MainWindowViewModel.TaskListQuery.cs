@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Tasker.Desktop.Localization;
 using Tasker.Desktop.Models;
@@ -26,6 +27,17 @@ public partial class MainWindowViewModel
     private bool _isTaskListServerQueryLoading;
     private CancellationTokenSource? _taskListServerQueryCts;
     private CancellationTokenSource? _taskListQueryAnalysisCts;
+    private CancellationTokenSource? _taskListQueryDebounceCts;
+    private int _taskListQueryLiveGeneration;
+    private int _taskListQueryCursor;
+    private TimeSpan _taskListQueryDebounce;
+    private IReadOnlyList<TaskListQuerySuggestionItem> _taskListQuerySuggestions = [];
+    private int? _selectedTaskListQuerySuggestionIndex;
+    private bool _isTaskListQuerySuggestionOpen;
+    private IReadOnlyList<TaskerTaskQueryError> _taskListQueryErrors = [];
+    private IReadOnlyList<TaskListFieldFilterValueOption> _taskListFieldFilterValueOptions = [];
+    private TaskListFieldFilterValueOption? _selectedTaskListFieldFilterValueOption;
+    private DateTimeOffset? _taskListFieldFilterDateValue;
     private TaskerTaskListData? _serverTaskListData;
     private TaskerTaskListData? _taskListUnfilteredData;
     private bool _taskListServerResultApplied;
@@ -38,7 +50,7 @@ public partial class MainWindowViewModel
         _appliedTaskListSearchQuery.Length > 0 ||
         _taskListFieldFilters.Count > 0 ||
         _appliedTaskListTaskQuery.Length > 0 ||
-        _taskListSortMode != TaskListSortMode.Default;
+        _taskListSortKeys.Count > 0;
 
     public bool CanUseTaskListServerQuery => _taskListQuerySource is not null;
 
@@ -55,14 +67,50 @@ public partial class MainWindowViewModel
         get => _taskListTaskQuery;
         set
         {
-            if (SetProperty(ref _taskListTaskQuery, value ?? string.Empty))
+            var text = value ?? string.Empty;
+            if (string.Equals(_taskListTaskQuery, text, StringComparison.Ordinal))
             {
-                OnPropertyChanged(nameof(HasTaskListQueryDraft));
-                OnPropertyChanged(nameof(CanApplyTaskListQuery));
-                OnPropertyChanged(nameof(HasTaskListQueryClearable));
+                return;
             }
+
+            _taskListTaskQuery = text;
+            _taskListQueryCursor = text.Length;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TaskListQueryCursor));
+            OnPropertyChanged(nameof(HasTaskListQueryDraft));
+            OnPropertyChanged(nameof(CanApplyTaskListQuery));
+            OnPropertyChanged(nameof(HasTaskListQueryClearable));
+            ResetTaskListQuerySuggestionsForEdit();
+            ScheduleTaskListQueryAnalysis();
         }
     }
+
+    public int TaskListQueryCursor => _taskListQueryCursor;
+
+    public void SetTaskListQueryCursor(int cursor)
+    {
+        var clamped = Math.Clamp(cursor, 0, _taskListTaskQuery.Length);
+        if (clamped == _taskListQueryCursor)
+        {
+            return;
+        }
+
+        _taskListQueryCursor = clamped;
+        OnPropertyChanged(nameof(TaskListQueryCursor));
+        ResetTaskListQuerySuggestionsForEdit();
+        ScheduleTaskListQueryAnalysis();
+    }
+
+    public IReadOnlyList<TaskListQuerySuggestionItem> TaskListQuerySuggestions => _taskListQuerySuggestions;
+
+    public bool IsTaskListQuerySuggestionOpen =>
+        _isTaskListQuerySuggestionOpen && _taskListQuerySuggestions.Count > 0;
+
+    public int? SelectedTaskListQuerySuggestionIndex => _selectedTaskListQuerySuggestionIndex;
+
+    public string TaskListQueryHintText => T(L10nKeys.QueryHint);
+
+    public IReadOnlyList<TaskerTaskQueryError> TaskListQueryErrors => _taskListQueryErrors;
 
     public bool HasTaskListQueryDraft => _taskListTaskQuery.Trim().Length > 0;
 
@@ -106,7 +154,10 @@ public partial class MainWindowViewModel
 
     public string TaskListFieldFilterValueLabel => T(L10nKeys.TaskListFilterValue);
 
-    public string TaskListFieldFilterValuePlaceholder => T(L10nKeys.TaskListFilterFieldValuePlaceholder);
+    public string TaskListFieldFilterValuePlaceholder =>
+        _selectedTaskListFieldFilterField?.Type.Equals("date", StringComparison.OrdinalIgnoreCase) == true
+            ? "yyyy-MM-dd"
+            : T(L10nKeys.TaskListFilterFieldValuePlaceholder);
 
     public string TaskListFieldFilterAddLabel => T(L10nKeys.TaskListFilterFieldAdd);
 
@@ -130,7 +181,7 @@ public partial class MainWindowViewModel
             }
 
             if (ReferenceEquals(_selectedTaskListFieldFilterField, value) ||
-                _selectedTaskListFieldFilterField?.Id == value.Id)
+                _selectedTaskListFieldFilterField?.Key == value.Key)
             {
                 _selectedTaskListFieldFilterField = value;
                 return;
@@ -138,6 +189,7 @@ public partial class MainWindowViewModel
 
             _selectedTaskListFieldFilterField = value;
             RebuildTaskListFieldFilterOperatorOptions();
+            RebuildTaskListFieldFilterValueOptions();
             ClearTaskListFieldFilterError();
             OnPropertyChanged();
             NotifyTaskListQueryChanged();
@@ -168,6 +220,9 @@ public partial class MainWindowViewModel
             ClearTaskListFieldFilterError();
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsTaskListFieldFilterValueVisible));
+            OnPropertyChanged(nameof(IsTaskListFieldFilterChoiceVisible));
+            OnPropertyChanged(nameof(IsTaskListFieldFilterDateVisible));
+            OnPropertyChanged(nameof(IsTaskListFieldFilterTextValueVisible));
             OnPropertyChanged(nameof(CanAddTaskListFieldFilter));
         }
     }
@@ -184,6 +239,50 @@ public partial class MainWindowViewModel
         }
     }
 
+    public IReadOnlyList<TaskListFieldFilterValueOption> TaskListFieldFilterValueOptions =>
+        _taskListFieldFilterValueOptions;
+
+    public TaskListFieldFilterValueOption? SelectedTaskListFieldFilterValueOption
+    {
+        get => _selectedTaskListFieldFilterValueOption;
+        set
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            if (ReferenceEquals(_selectedTaskListFieldFilterValueOption, value) ||
+                _selectedTaskListFieldFilterValueOption?.Value == value.Value)
+            {
+                _selectedTaskListFieldFilterValueOption = value;
+                return;
+            }
+
+            _selectedTaskListFieldFilterValueOption = value;
+            ClearTaskListFieldFilterError();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanAddTaskListFieldFilter));
+        }
+    }
+
+    public DateTimeOffset? TaskListFieldFilterDateValue
+    {
+        get => _taskListFieldFilterDateValue;
+        set
+        {
+            if (_taskListFieldFilterDateValue == value)
+            {
+                return;
+            }
+
+            _taskListFieldFilterDateValue = value;
+            ClearTaskListFieldFilterError();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanAddTaskListFieldFilter));
+        }
+    }
+
     public string TaskListFieldFilterError => _taskListFieldFilterError;
 
     public bool HasTaskListFieldFilterError => _taskListFieldFilterError.Length > 0;
@@ -192,10 +291,35 @@ public partial class MainWindowViewModel
         _selectedTaskListFieldFilterOperator is null ||
         !_selectedTaskListFieldFilterOperator.Value.StartsWith(':');
 
+    public bool IsTaskListFieldFilterChoiceField =>
+        _selectedTaskListFieldFilterField is { } fieldOption &&
+        (fieldOption.Type.Equals("enum", StringComparison.OrdinalIgnoreCase) ||
+         fieldOption.Type.Equals("bool", StringComparison.OrdinalIgnoreCase));
+
+    public bool IsTaskListFieldFilterChoiceVisible =>
+        IsTaskListFieldFilterValueVisible && IsTaskListFieldFilterChoiceField;
+
+    public bool IsTaskListFieldFilterDateField =>
+        _selectedTaskListFieldFilterField?.Type.Equals("date", StringComparison.OrdinalIgnoreCase) == true;
+
+    public bool IsTaskListFieldFilterDateVisible =>
+        IsTaskListFieldFilterValueVisible && IsTaskListFieldFilterDateField;
+
+    public bool IsTaskListFieldFilterTextValueVisible =>
+        IsTaskListFieldFilterValueVisible &&
+        !IsTaskListFieldFilterChoiceField &&
+        !IsTaskListFieldFilterDateField;
+
     public bool CanAddTaskListFieldFilter =>
         _taskListQuerySource is not null &&
         _selectedTaskListFieldFilterField is not null &&
-        _selectedTaskListFieldFilterOperator is not null;
+        _selectedTaskListFieldFilterOperator is not null &&
+        (!IsTaskListFieldFilterValueVisible ||
+         !IsTaskListFieldFilterChoiceField ||
+         _selectedTaskListFieldFilterValueOption is not null) &&
+        (!IsTaskListFieldFilterValueVisible ||
+         !IsTaskListFieldFilterDateField ||
+         _taskListFieldFilterDateValue is not null);
 
     public bool CanFilterTaskListByField =>
         _taskListQuerySource is not null && _taskListFieldFilterFieldOptions.Count > 0;
@@ -234,6 +358,13 @@ public partial class MainWindowViewModel
         nameof(CanAddTaskListFieldFilter), nameof(CanFilterTaskListByField),
         nameof(IsTaskListFieldFilterEditorOpen),
         nameof(CanLoadMoreTaskList),
+        nameof(TaskListQueryCursor), nameof(TaskListQuerySuggestions), nameof(IsTaskListQuerySuggestionOpen),
+        nameof(SelectedTaskListQuerySuggestionIndex), nameof(TaskListQueryHintText), nameof(TaskListQueryErrors),
+        nameof(TaskListFieldFilterValueOptions), nameof(SelectedTaskListFieldFilterValueOption),
+        nameof(IsTaskListFieldFilterChoiceField), nameof(IsTaskListFieldFilterChoiceVisible),
+        nameof(IsTaskListFieldFilterDateField), nameof(IsTaskListFieldFilterDateVisible),
+        nameof(TaskListFieldFilterDateValue),
+        nameof(IsTaskListFieldFilterTextValueVisible),
     ];
 
     private void NotifyTaskListQueryChanged()
@@ -266,10 +397,270 @@ public partial class MainWindowViewModel
         }
     }
 
+    private void CancelTaskListQueryDebounce()
+    {
+        _taskListQueryLiveGeneration++;
+        var cts = _taskListQueryDebounceCts;
+        _taskListQueryDebounceCts = null;
+        if (cts is not null)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+    }
+
+    private void ResetTaskListQuerySuggestionsForEdit()
+    {
+        _taskListQuerySuggestions = [];
+        _selectedTaskListQuerySuggestionIndex = null;
+        _isTaskListQuerySuggestionOpen = false;
+        OnPropertyChanged(nameof(TaskListQuerySuggestions));
+        OnPropertyChanged(nameof(IsTaskListQuerySuggestionOpen));
+        OnPropertyChanged(nameof(SelectedTaskListQuerySuggestionIndex));
+    }
+
+    private void ScheduleTaskListQueryAnalysis()
+    {
+        CancelTaskListQueryDebounce();
+        if (_taskListQuerySource is null || _taskListTaskQuery.Length == 0)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _taskListQueryDebounceCts = cts;
+        var generation = _taskListQueryLiveGeneration;
+        _ = DebounceTaskListQueryAnalysisAsync(
+            _taskListTaskQuery,
+            _taskListQueryCursor,
+            generation,
+            _taskListQueryDebounce,
+            cts);
+    }
+
+    private async Task DebounceTaskListQueryAnalysisAsync(
+        string text,
+        int cursor,
+        int generation,
+        TimeSpan delay,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, cts.Token);
+            }
+
+            if (cts.IsCancellationRequested ||
+                generation != _taskListQueryLiveGeneration ||
+                !ReferenceEquals(_taskListQueryDebounceCts, cts))
+            {
+                return;
+            }
+
+            if (_taskListQuerySource is not { } source ||
+                _snapshot?.WorkspaceKey is not { } workspaceKey ||
+                _snapshot.SelectedProject?.Id is not Guid projectId)
+            {
+                return;
+            }
+
+            TaskerTaskQueryAnalysis? analysis;
+            try
+            {
+                analysis = await source.AnalyzeTaskQueryAsync(
+                    workspaceKey,
+                    projectId,
+                    text,
+                    cursor,
+                    cts.Token);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                if (ReferenceEquals(_taskListQueryDebounceCts, cts) &&
+                    generation == _taskListQueryLiveGeneration &&
+                    _snapshot?.WorkspaceKey == workspaceKey &&
+                    _snapshot.SelectedProject?.Id == projectId &&
+                    string.Equals(_taskListTaskQuery, text, StringComparison.Ordinal) &&
+                    _taskListQueryCursor == cursor)
+                {
+                    ResetTaskListQuerySuggestionsForEdit();
+                }
+
+                return;
+            }
+
+            if (cts.IsCancellationRequested ||
+                !ReferenceEquals(_taskListQueryDebounceCts, cts) ||
+                generation != _taskListQueryLiveGeneration ||
+                _snapshot?.WorkspaceKey != workspaceKey ||
+                _snapshot.SelectedProject?.Id != projectId ||
+                !string.Equals(_taskListTaskQuery, text, StringComparison.Ordinal) ||
+                _taskListQueryCursor != cursor)
+            {
+                return;
+            }
+
+            ApplyTaskListQueryLiveAnalysis(analysis);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_taskListQueryDebounceCts, cts))
+            {
+                _taskListQueryDebounceCts = null;
+                cts.Dispose();
+            }
+        }
+    }
+
+    private void ApplyTaskListQueryLiveAnalysis(TaskerTaskQueryAnalysis? analysis)
+    {
+        if (analysis is null)
+        {
+            ResetTaskListQuerySuggestionsForEdit();
+            return;
+        }
+
+        _taskListQueryErrors = analysis.Errors;
+        _taskListQuerySuggestions = analysis.Suggestions.Select(MapTaskListQuerySuggestion).ToArray();
+        _selectedTaskListQuerySuggestionIndex = null;
+        _isTaskListQuerySuggestionOpen = _taskListQuerySuggestions.Count > 0;
+        if (analysis.Valid)
+        {
+            _taskListQueryError = string.Empty;
+        }
+        else
+        {
+            _taskListQueryError = string.Format(
+                T(L10nKeys.TaskListQueryError),
+                FormatTaskQueryError(analysis));
+        }
+
+        NotifyTaskListQueryChanged();
+    }
+
+    private TaskListQuerySuggestionItem MapTaskListQuerySuggestion(TaskerTaskQuerySuggestion suggestion) =>
+        new(
+            suggestion.Kind,
+            suggestion.Label,
+            suggestion.Insert,
+            suggestion.Start,
+            suggestion.End,
+            suggestion.Caret,
+            string.IsNullOrWhiteSpace(suggestion.Detail)
+                ? TaskListQueryKindLabel(suggestion.Kind)
+                : suggestion.Detail);
+
+    private string TaskListQueryKindLabel(string kind) => kind switch
+    {
+        "property" => T(L10nKeys.QueryKindProperty),
+        "field" => T(L10nKeys.QueryKindField),
+        "link" => T(L10nKeys.QueryKindLink),
+        "function" => T(L10nKeys.QueryKindFunction),
+        "operator" => T(L10nKeys.QueryKindOperator),
+        "value" => T(L10nKeys.QueryKindValue),
+        "keyword" => T(L10nKeys.QueryKindKeyword),
+        _ => kind,
+    };
+
+    public void MoveTaskListQuerySuggestion(int delta)
+    {
+        if (_taskListQuerySuggestions.Count == 0)
+        {
+            return;
+        }
+
+        if (!_isTaskListQuerySuggestionOpen)
+        {
+            _isTaskListQuerySuggestionOpen = true;
+            _selectedTaskListQuerySuggestionIndex = delta > 0 ? 0 : _taskListQuerySuggestions.Count - 1;
+        }
+        else if (_selectedTaskListQuerySuggestionIndex is not { } selected)
+        {
+            _selectedTaskListQuerySuggestionIndex = delta > 0 ? 0 : _taskListQuerySuggestions.Count - 1;
+        }
+        else
+        {
+            _selectedTaskListQuerySuggestionIndex =
+                (selected + delta + _taskListQuerySuggestions.Count) % _taskListQuerySuggestions.Count;
+        }
+
+        OnPropertyChanged(nameof(IsTaskListQuerySuggestionOpen));
+        OnPropertyChanged(nameof(SelectedTaskListQuerySuggestionIndex));
+    }
+
+    public void CloseTaskListQuerySuggestions()
+    {
+        if (!_isTaskListQuerySuggestionOpen && _selectedTaskListQuerySuggestionIndex is null)
+        {
+            return;
+        }
+
+        _isTaskListQuerySuggestionOpen = false;
+        _selectedTaskListQuerySuggestionIndex = null;
+        OnPropertyChanged(nameof(IsTaskListQuerySuggestionOpen));
+        OnPropertyChanged(nameof(SelectedTaskListQuerySuggestionIndex));
+    }
+
+    public bool AcceptTaskListQuerySuggestion(int? index = null)
+    {
+        if (!IsTaskListQuerySuggestionOpen)
+        {
+            return false;
+        }
+
+        var selected = index ?? _selectedTaskListQuerySuggestionIndex ?? 0;
+        if (selected < 0 || selected >= _taskListQuerySuggestions.Count)
+        {
+            return false;
+        }
+
+        var suggestion = _taskListQuerySuggestions[selected];
+        var text = _taskListTaskQuery;
+        var start = Math.Clamp(suggestion.Start, 0, text.Length);
+        var end = Math.Clamp(suggestion.End, start, text.Length);
+        var updated = string.Concat(text.AsSpan(0, start), suggestion.Insert, text.AsSpan(end));
+        var cursor = Math.Clamp(start + suggestion.Caret, 0, updated.Length);
+        CancelTaskListQueryDebounce();
+        _taskListTaskQuery = updated;
+        _taskListQueryCursor = cursor;
+        _taskListQuerySuggestions = [];
+        _selectedTaskListQuerySuggestionIndex = null;
+        _isTaskListQuerySuggestionOpen = false;
+        OnPropertyChanged(nameof(TaskListQueryText));
+        OnPropertyChanged(nameof(TaskListQueryCursor));
+        OnPropertyChanged(nameof(HasTaskListQueryDraft));
+        OnPropertyChanged(nameof(CanApplyTaskListQuery));
+        OnPropertyChanged(nameof(HasTaskListQueryClearable));
+        NotifyTaskListQueryChanged();
+        ScheduleTaskListQueryAnalysis();
+        return true;
+    }
+
+    private void SetTaskListQueryError(
+        string message,
+        IReadOnlyList<TaskerTaskQueryError>? details = null)
+    {
+        _taskListQueryError = message;
+        _taskListQueryErrors = details ?? [];
+        OnPropertyChanged(nameof(HasTaskListQueryError));
+        OnPropertyChanged(nameof(TaskListQueryError));
+        OnPropertyChanged(nameof(TaskListQueryErrors));
+    }
+
     private void ResetTaskListQueryContext()
     {
         CancelTaskListServerQueryRequest();
         CancelTaskListQueryAnalysisRequest();
+        CancelTaskListQueryDebounce();
         CancelTaskListLoadMoreRequest();
         _isLoadingMoreTasks = false;
         _taskListLoadMoreError = string.Empty;
@@ -280,6 +671,10 @@ public partial class MainWindowViewModel
         _appliedServerTaskListQueryKey = null;
         _isTaskListServerQueryLoading = false;
         _taskListQueryError = string.Empty;
+        _taskListQueryErrors = [];
+        _taskListQuerySuggestions = [];
+        _selectedTaskListQuerySuggestionIndex = null;
+        _isTaskListQuerySuggestionOpen = false;
     }
 
     private void ResetTaskListServerQueryResultState()
@@ -296,6 +691,7 @@ public partial class MainWindowViewModel
     {
         CancelTaskListServerQueryRequest();
         CancelTaskListQueryAnalysisRequest();
+        CancelTaskListQueryDebounce();
         _serverTaskListData = null;
         _taskListUnfilteredData = null;
         _taskListServerResultApplied = false;
@@ -306,6 +702,11 @@ public partial class MainWindowViewModel
         _appliedTaskListTaskQuery = _taskListTaskQuery.Trim();
         _taskListQueryHasSort = false;
         _taskListQueryError = string.Empty;
+        _taskListQueryErrors = [];
+        _taskListQuerySuggestions = [];
+        _selectedTaskListQuerySuggestionIndex = null;
+        _isTaskListQuerySuggestionOpen = false;
+        _taskListQueryCursor = _taskListTaskQuery.Length;
         _taskListQueryValid = true;
         _taskListQueryAnalysisRequired = _appliedTaskListTaskQuery.Length > 0;
         _taskListFieldFilters = (state.FieldFilters ?? [])
@@ -318,6 +719,9 @@ public partial class MainWindowViewModel
         _selectedTaskListFieldFilterField = null;
         _taskListFieldFilterOperatorOptions = [];
         _selectedTaskListFieldFilterOperator = null;
+        _taskListFieldFilterValueOptions = [];
+        _selectedTaskListFieldFilterValueOption = null;
+        _taskListFieldFilterDateValue = null;
         _taskListFieldFilterValueDraft = string.Empty;
         _taskListFieldFilterError = string.Empty;
     }
@@ -331,14 +735,34 @@ public partial class MainWindowViewModel
 
     private void RebuildTaskListQueryControlOptions()
     {
-        _taskListFieldFilterFieldOptions = _listVocabulary?.Fields
-            .Select(definition => new TaskListFieldFilterFieldOption(definition.Id, definition.Name, definition.Type))
+        var catalog = _listVocabulary?.Fields
+            .Select(definition => new TaskListFieldFilterFieldOption(
+                definition.Id,
+                definition.Name,
+                definition.Type,
+                definition.EnumId))
             .ToArray() ?? [];
-        var selectedId = _selectedTaskListFieldFilterField?.Id;
+        var catalogNames = catalog
+            .Select(option => option.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ownMark = T(L10nKeys.TaskListFilterOwnFieldMark);
+        var own = _listVocabulary?.AllOwnFields
+            .Where(definition => !catalogNames.Contains(definition.Name))
+            .Select(definition => new TaskListFieldFilterFieldOption(
+                Guid.Empty,
+                definition.Name,
+                definition.Type,
+                definition.EnumId,
+                true,
+                $"{definition.Name} · {ownMark}"))
+            .ToArray() ?? [];
+        _taskListFieldFilterFieldOptions = [.. catalog, .. own];
+        var selectedKey = _selectedTaskListFieldFilterField?.Key;
         _selectedTaskListFieldFilterField = _taskListFieldFilterFieldOptions
-            .FirstOrDefault(option => option.Id == selectedId)
+            .FirstOrDefault(option => option.Key == selectedKey)
             ?? _taskListFieldFilterFieldOptions.FirstOrDefault();
         RebuildTaskListFieldFilterOperatorOptions();
+        RebuildTaskListFieldFilterValueOptions();
     }
 
     private void RebuildTaskListFieldFilterOperatorOptions()
@@ -372,6 +796,34 @@ public partial class MainWindowViewModel
             ?? options.FirstOrDefault();
     }
 
+    private void RebuildTaskListFieldFilterValueOptions()
+    {
+        var options = new List<TaskListFieldFilterValueOption>();
+        var fieldOption = _selectedTaskListFieldFilterField;
+        if (fieldOption is not null && fieldOption.Type.Equals("enum", StringComparison.OrdinalIgnoreCase))
+        {
+            var enumeration = fieldOption.EnumId is Guid enumId
+                ? _listVocabulary?.Enums.FirstOrDefault(item => item.Id == enumId)
+                : null;
+            if (enumeration is not null)
+            {
+                options.AddRange(enumeration.Values.Select(value =>
+                    new TaskListFieldFilterValueOption(value.Name, value.Name)));
+            }
+        }
+        else if (fieldOption is not null && fieldOption.Type.Equals("bool", StringComparison.OrdinalIgnoreCase))
+        {
+            options.Add(new("true", "true"));
+            options.Add(new("false", "false"));
+        }
+
+        var selectedValue = _selectedTaskListFieldFilterValueOption?.Value;
+        _taskListFieldFilterValueOptions = options;
+        _selectedTaskListFieldFilterValueOption = options
+            .FirstOrDefault(option => option.Value == selectedValue)
+            ?? options.FirstOrDefault();
+    }
+
     private void ClearTaskListFieldFilterError()
     {
         if (_taskListFieldFilterError.Length == 0)
@@ -401,7 +853,11 @@ public partial class MainWindowViewModel
             return;
         }
 
-        var value = _taskListFieldFilterValueDraft.Trim();
+        var value = IsTaskListFieldFilterChoiceField
+            ? _selectedTaskListFieldFilterValueOption?.Value ?? string.Empty
+            : IsTaskListFieldFilterDateField
+                ? _taskListFieldFilterDateValue?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty
+                : _taskListFieldFilterValueDraft.Trim();
         if (!operatorOption.Value.StartsWith(':') && value.Length == 0)
         {
             FailTaskListFieldFilter(T(L10nKeys.TaskListFilterFieldValueRequired));
@@ -418,7 +874,7 @@ public partial class MainWindowViewModel
 
         RebuildTaskListFieldFilterItems();
         ClearTaskListFieldFilterError();
-        _taskListQueryError = string.Empty;
+        SetTaskListQueryError(string.Empty);
         NotifyTaskListChanged();
         ApplyTaskListControlChange();
     }
@@ -435,7 +891,7 @@ public partial class MainWindowViewModel
             .Where(expression => !string.Equals(expression, item.Expression, StringComparison.Ordinal))
             .ToArray();
         RebuildTaskListFieldFilterItems();
-        _taskListQueryError = string.Empty;
+        SetTaskListQueryError(string.Empty);
         NotifyTaskListChanged();
         ApplyTaskListControlChange();
     }
@@ -447,22 +903,12 @@ public partial class MainWindowViewModel
             return null;
         }
 
-        var key = _taskListSortMode switch
-        {
-            TaskListSortMode.Title => "title",
-            TaskListSortMode.Created => "created",
-            TaskListSortMode.Updated => "updated",
-            TaskListSortMode.Status => "status",
-            TaskListSortMode.Type => "type",
-            TaskListSortMode.Reference => "series",
-            _ => null,
-        };
-        if (key is null)
+        if (_taskListSortKeys.Count == 0)
         {
             return null;
         }
 
-        return _taskListSortDescending ? "-" + key : key;
+        return string.Join(",", _taskListSortKeys.Select(key => key.Term));
     }
 
     private TaskerTaskListQuery BuildCurrentServerTaskListQuery() => new(
@@ -519,6 +965,8 @@ public partial class MainWindowViewModel
 
         var text = _taskListTaskQuery.Trim();
         CancelTaskListQueryAnalysisRequest();
+        CancelTaskListQueryDebounce();
+        ResetTaskListQuerySuggestionsForEdit();
         var cts = new CancellationTokenSource();
         _taskListQueryAnalysisCts = cts;
         try
@@ -543,7 +991,8 @@ public partial class MainWindowViewModel
                     _snapshot?.WorkspaceKey == workspaceKey &&
                     _snapshot.SelectedProject?.Id == projectId)
                 {
-                    _taskListQueryError = string.Format(T(L10nKeys.TaskListQueryError), exception.Message);
+                    SetTaskListQueryError(
+                        string.Format(T(L10nKeys.TaskListQueryError), exception.Message));
                     NotifyTaskListQueryChanged();
                     SaveTaskListState();
                 }
@@ -562,9 +1011,11 @@ public partial class MainWindowViewModel
 
             if (analysis is null || !analysis.Valid)
             {
-                _taskListQueryError = string.Format(
-                    T(L10nKeys.TaskListQueryError),
-                    FormatTaskQueryError(analysis));
+                SetTaskListQueryError(
+                    string.Format(
+                        T(L10nKeys.TaskListQueryError),
+                        FormatTaskQueryError(analysis)),
+                    analysis?.Errors);
                 NotifyTaskListQueryChanged();
                 SaveTaskListState();
                 return;
@@ -580,7 +1031,8 @@ public partial class MainWindowViewModel
             _taskListQueryHasSort = analysis.HasSort;
             _taskListQueryAnalysisRequired = false;
             _taskListQueryValid = true;
-            _taskListQueryError = string.Empty;
+            SetTaskListQueryError(string.Empty);
+            ResetTaskListQuerySuggestionsForEdit();
             NotifyTaskListQueryChanged();
             SaveTaskListState();
             await RunServerTaskListQueryAsync(preserveLoadedPages: false);
@@ -599,13 +1051,17 @@ public partial class MainWindowViewModel
     private async Task ClearTaskListQueryAsync()
     {
         CancelTaskListQueryAnalysisRequest();
+        CancelTaskListQueryDebounce();
         _taskListTaskQuery = string.Empty;
         _appliedTaskListTaskQuery = string.Empty;
-        _taskListQueryError = string.Empty;
+        SetTaskListQueryError(string.Empty);
+        _taskListQueryCursor = 0;
+        ResetTaskListQuerySuggestionsForEdit();
         _taskListQueryHasSort = false;
         _taskListQueryAnalysisRequired = false;
         _taskListQueryValid = true;
         OnPropertyChanged(nameof(TaskListQueryText));
+        OnPropertyChanged(nameof(TaskListQueryCursor));
         NotifyTaskListQueryChanged();
         SaveTaskListState();
         if (_taskListQuerySource is null)
@@ -708,9 +1164,11 @@ public partial class MainWindowViewModel
 
                 if (analysis is null || !analysis.Valid)
                 {
-                    _taskListQueryError = string.Format(
-                        T(L10nKeys.TaskListQueryError),
-                        FormatTaskQueryError(analysis));
+                    SetTaskListQueryError(
+                        string.Format(
+                            T(L10nKeys.TaskListQueryError),
+                            FormatTaskQueryError(analysis)),
+                        analysis?.Errors);
                     _taskListQueryValid = false;
                     _taskListQueryAnalysisRequired = false;
                     _taskListQueryHasSort = false;
@@ -722,7 +1180,7 @@ public partial class MainWindowViewModel
                 _taskListQueryHasSort = analysis.HasSort;
                 _taskListQueryAnalysisRequired = false;
                 _taskListQueryValid = true;
-                _taskListQueryError = string.Empty;
+                SetTaskListQueryError(string.Empty);
             }
 
             var query = BuildCurrentServerTaskListQuery();
@@ -779,9 +1237,10 @@ public partial class MainWindowViewModel
 
             if (data is null)
             {
-                _taskListQueryError = string.Format(
-                    T(L10nKeys.TaskListQueryError),
-                    string.Format(T(L10nKeys.TaskListLoadFailed), string.Empty).TrimEnd(' ', ':'));
+                SetTaskListQueryError(
+                    string.Format(
+                        T(L10nKeys.TaskListQueryError),
+                        string.Format(T(L10nKeys.TaskListLoadFailed), string.Empty).TrimEnd(' ', ':')));
                 NotifyTaskListQueryChanged();
                 return false;
             }
@@ -797,9 +1256,10 @@ public partial class MainWindowViewModel
                     _appliedTaskListTaskQuery,
                     StringComparison.Ordinal))
             {
-                _taskListQueryError = string.Empty;
+                SetTaskListQueryError(string.Empty);
             }
             _snapshot = current with { TaskList = data };
+            SyncTaskListEntities(data.Tasks);
             RebuildTaskListControlOptions();
             RebuildTaskListRows(force: true);
             NotifyTaskListChanged();
@@ -819,7 +1279,8 @@ public partial class MainWindowViewModel
         {
             if (ReferenceEquals(_taskListServerQueryCts, cts))
             {
-                _taskListQueryError = string.Format(T(L10nKeys.TaskListQueryError), exception.Message);
+                SetTaskListQueryError(
+                    string.Format(T(L10nKeys.TaskListQueryError), exception.Message));
                 NotifyTaskListQueryChanged();
             }
 
@@ -906,6 +1367,7 @@ public partial class MainWindowViewModel
             };
             _serverTaskListData = updated;
             _snapshot = _snapshot with { TaskList = updated };
+            SyncTaskListEntities(updated.Tasks);
             RebuildTaskListControlOptions();
             RebuildTaskListRows(force: true);
             NotifyTaskListChanged();
@@ -937,5 +1399,6 @@ public partial class MainWindowViewModel
     {
         CancelTaskListServerQueryRequest();
         CancelTaskListQueryAnalysisRequest();
+        CancelTaskListQueryDebounce();
     }
 }

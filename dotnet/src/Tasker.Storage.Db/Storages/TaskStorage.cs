@@ -210,6 +210,27 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
             query = query.Where(x => context.TaskSeriesNumbers.Any(n => n.TaskId == x.Id && seriesIds.Contains(n.SeriesId)));
         if (filter?.TitleContains is { } titleContains)
             query = query.Where(x => x.Title.ToLower().Contains(titleContains));
+        if (filter?.SearchPrefilter is { } search)
+        {
+            var folded = search.Folded;
+            var searchTypeIds = search.TypeIds ?? [];
+            var searchFieldIds = search.FieldIds ?? [];
+            var searchEnumValueIds = search.EnumValueIds ?? [];
+            var idSearch = folded.TrimStart('#');
+            query = query.Where(x =>
+                x.Title.ToLower().Contains(folded) ||
+                (x.Description != null && x.Description.ToLower().Contains(folded)) ||
+                context.TaskFieldValues.Any(v => v.TaskId == x.Id && v.Value.ToLower().Contains(folded)) ||
+                (searchTypeIds.Length > 0 && searchTypeIds.Contains(x.TypeId)) ||
+                (searchFieldIds.Length > 0 && context.TaskFields.Any(f => f.TaskId == x.Id && searchFieldIds.Contains(f.FieldId))) ||
+                context.TaskFields.Any(f => f.TaskId == x.Id && f.OwnKey != null && f.OwnKey.Contains(folded)) ||
+                (searchEnumValueIds.Length > 0 &&
+                    context.TaskFieldValues.Any(v => v.TaskId == x.Id && searchEnumValueIds.Contains(v.Value))) ||
+                context.TaskSeriesNumbers.Any(n => n.TaskId == x.Id &&
+                    context.Series.Any(s => s.Id == n.SeriesId &&
+                        (s.Prefix + "-" + n.Number.ToString()).ToLower().Contains(folded))) ||
+                (idSearch.Length > 0 && x.Id.ToString().ToLower().Contains(idSearch)));
+        }
         if (filter?.LinkTypeIds is { } linkTypeIds)
             query = query.Where(x => context.TaskLinks.Any(l => l.TaskId == x.Id && linkTypeIds.Contains(l.TypeId)));
         if (filter?.FieldIds is { } fieldIds)
@@ -343,6 +364,24 @@ internal class TaskStorage(AppDbContext context) : ITaskStorage
             .Distinct()
             .ToArrayAsync(ct);
         return kinds.Select(x => new OwnFieldKind((Core.Fields.FieldType)x.OwnType!.Value, x.OwnEnumId)).ToArray();
+    }
+
+    public async Task<OwnField[]> GetOwnFields(Guid projectId, CancellationToken ct = default)
+    {
+        var fields = await context.TaskFields
+            .AsNoTracking()
+            .Where(f => f.OwnKey != null && context.Tasks.Any(t => t.Id == f.TaskId && t.ProjectId == projectId))
+            .Select(f => new { f.OwnName, f.OwnKey, f.OwnType, f.OwnRequired, f.OwnMultiple, f.OwnEnumId })
+            .Distinct()
+            .ToArrayAsync(ct);
+        return fields
+            .Select(field => new OwnField(
+                field.OwnName ?? field.OwnKey!,
+                (Core.Fields.FieldType)field.OwnType!.Value,
+                field.OwnRequired,
+                field.OwnMultiple,
+                field.OwnEnumId))
+            .ToArray();
     }
 
     public async Task<string> Add(TaskItem task, CancellationToken ct = default) =>

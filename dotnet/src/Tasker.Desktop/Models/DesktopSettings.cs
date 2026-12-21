@@ -29,6 +29,9 @@ public sealed record TaskListState
 
     public bool SortDescending { get; init; }
 
+    /// <summary>Multi-key sort (macOS TaskSortKey[]); empty means default order.</summary>
+    public IReadOnlyList<TaskListSortKey> SortKeys { get; init; } = [];
+
     public Guid? StatusFilterId { get; init; }
 
     public Guid? TypeFilterId { get; init; }
@@ -40,4 +43,7 @@ public sealed record TaskListState
     public IReadOnlyList<string> FieldFilters { get; init; } = [];
 
     public IReadOnlyList<string> CollapsedGroups { get; init; } = [];
+
+    /// <summary>Task ids explicitly expanded in the Tree view (macOS TaskListPreferences.expanded).</summary>
+    public IReadOnlyList<Guid> ExpandedTreeNodes { get; init; } = [];
 }

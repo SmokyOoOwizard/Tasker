@@ -1120,6 +1120,9 @@ public sealed class TaskerWorkspaceConnectionTests
         public Func<string, Guid, TaskerTaskListQuery, int, int, TaskerTaskListPage> TaskListQueryPage { get; init; } =
             (_, _, _, _, _) => new TaskerTaskListPage([], 0, 0, 100);
 
+        public Func<string, Guid, TaskerTaskListQuery, int, int, TaskerTaskTreePage?> TaskTree { get; init; } =
+            (_, _, _, _, _) => null;
+
         public Func<string, Guid, string, int?, TaskerTaskQueryAnalysis?> TaskQueryAnalysis { get; init; } =
             (_, _, _, _) => null;
 
@@ -1334,6 +1337,15 @@ public sealed class TaskerWorkspaceConnectionTests
             int limit,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(TaskListQueryPage(workspaceKey, projectId, query, offset, limit));
+
+        public Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+            string workspaceKey,
+            Guid projectId,
+            TaskerTaskListQuery query,
+            int offset,
+            int limit,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(TaskTree(workspaceKey, projectId, query, offset, limit));
 
         public Task<TaskerTaskQueryAnalysis?> AnalyzeTaskQueryAsync(
             string workspaceKey,

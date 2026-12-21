@@ -96,5 +96,6 @@ claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tas
 
 - `update_*` и `delete_*` требуют `version`: сначала `get_*`, затем правка. `[modified]` — перечитать и повторить.
 - Одиночным правкам блокировка не нужна. Для серии связанных вызовов: `lock_entity` (сущности `project`, `task`, `taskType`, `linkType`, `field`, `enum`, `status`, `statusSet`, `board`, `series`), повторный вызов продлевает; блокировка сама истекает через 2 минуты; `unlock_entity` снимает.
+- На сервере HTTP-запросы к `/mcp` ограничены по id агента: по умолчанию 300 запросов за минуту (`TASKER_MCP_CONFIGS_RATE_LIMIT`, `TASKER_MCP_CONFIGS_RATE_WINDOW`). Сверх лимита — `429` с `Retry-After` и кодом `mcp.rateLimited`; другие агенты и окно после сброса не затронуты. Счётчик хранится в памяти экземпляра сервера.
 
 Ограничения: агент не входит в REST-API; MCP без токена доступен только с этой машины.

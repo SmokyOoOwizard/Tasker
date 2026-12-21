@@ -33,7 +33,7 @@ internal static class MigrateCommands
                 if (ctx.GetOptional<IFileMigration>() is not { } migration)
                 {
                     ctx.Print(new { applicable = false },
-                        "This workspace is a database: there are no files to migrate (the database schema is not versioned yet)");
+                        "This workspace is a database: there are no files to migrate (the server applies database migrations on startup)");
                     return;
                 }
 

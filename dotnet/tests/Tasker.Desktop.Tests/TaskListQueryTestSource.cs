@@ -22,6 +22,10 @@ internal sealed class TaskListQueryTestSource : ITaskerTaskListQuerySource, ITas
 
     public TaskerTaskVocabulary? Vocabulary { get; set; } = TaskerTaskVocabulary.Empty;
 
+    public Func<string, Guid, Guid, CancellationToken, Task<TaskerTaskDetails?>>? OnGetTask { get; set; }
+
+    public List<Guid> TaskDetailIds { get; } = [];
+
     public List<(string WorkspaceKey, Guid ProjectId, TaskerTaskListQuery Query, int Limit)> FirstPageRequests { get; } = [];
 
     public List<(string WorkspaceKey, Guid ProjectId, TaskerTaskListQuery Query, int Offset, int Limit)>
@@ -73,8 +77,13 @@ internal sealed class TaskListQueryTestSource : ITaskerTaskListQuerySource, ITas
         string workspaceKey,
         Guid projectId,
         Guid taskId,
-        CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        TaskDetailIds.Add(taskId);
+        return OnGetTask is { } handler
+            ? handler(workspaceKey, projectId, taskId, cancellationToken)
+            : Task.FromResult<TaskerTaskDetails?>(null);
+    }
 
     public Task<TaskerTaskDetails> CreateTaskAsync(
         string workspaceKey,

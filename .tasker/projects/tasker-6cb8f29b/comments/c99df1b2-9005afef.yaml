@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 9005afef-4030-4cfd-afa9-a973510359be
+taskId: c99df1b2-3cf7-48d0-94da-23be031e0a7b
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T02:33:03.9757338+00:00
+body: |-
+  TSK-314 готова к проверке. Commit `822da185`; merge `50558eb9` (после TSK-315/317); финальный эпик — **709/709 Desktop-тестов**, **55/55 серверных** (TaskQueryApiTests + TaskSearchTests + ApiSchemaTests), **1351 ключ**.
+
+  Сделано: Core `TaskSearchPrefilter`; DB (EF predicate по title/description/fields/series/id/типам/полям/enum) и Files SQLite index сужают кандидатов до чтения в managed-память (без N+1); точное Unicode-совпадение остаётся в Core по суженным кандидатам. `TaskSearchTests.Broad_task_search_prefilter_returns_only_matching_candidates` (Files+SQLite) — 84 задачи → 3/1 кандидата. Палитра Avalonia переведена с узкого `project.taskSearch` на широкий `project.tasks(search: …, limit: 30)` с debounce/отменой и description snippets. Добавлен GraphQL `project.taskOwnFields` (`TaskerOwnField`): field-фильтр показывает собственные поля (пометка custom), enum/bool — ComboBox, date — `CalendarDatePicker`, int/float/string — текст. Ошибки TaskQuery с start/end подчёркиваются красной линией `TaskListQueryErrorLayer` поверх поля без перехвата ввода/autocomplete. +5 Desktop-тестов, +2 prefilter, schema tests 5, README.
+
+  Ограничения: SQLный prefilter + точная проверка в Core (не Lucene для списка); Postgres локально не запускался (SQLite DB+Files); underline не учитывает горизонтальный скролл длинной строки; `project.taskSearch` для macOS не расширялся. Живой скриншот/прогон общего экрана: приложение на изолированном новом daemon запущено, новые контролы работают; отдельный живой поиск в палитре не повторял. Задача — Review.

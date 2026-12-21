@@ -1,0 +1,15 @@
+formatVersion: 13
+id: ad1ea114-2900-4a9a-8812-e9086bc997da
+taskId: 007b46e1-0fc9-45b9-9827-dd98607fa887
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T01:19:33.3808372+00:00
+body: |-
+  TSK-312 готова к проверке. Commit `1a8b26af` (fast-forward в эпик); после merge TSK-311 финальный эпик — **687/687 Desktop-тестов**, **18/18 TaskQueryApiTests**, 1349 ключей.
+
+  Реализовано: `TryApplyTargetedLiveChangesAsync` классифицирует батч и покрывает: comment — список не перечитывается (0 list/Refresh/страниц), открытая карточка обновляется только через GetTask/GetTaskComments; field/enum/taskType/linkType — 1 GetTaskVocabularyAsync + rebuild, без Refresh/страниц; status/statusSet/series — 1 query(limit 1) и merge только метаданных, tasks/total не заменяются; board видимой открытой доски — RefreshBoardIncrementallyAsync без RefreshAsync; task по уже загруженным — 1 GetTaskAsync/уникальный id (TSK-310), новая задача при полностью загруженном списке вставляется локально, при частичном окне/вне окна — 1 GetTaskAsync + 1 count-probe; серверный query-режим — перезапуск только активного запроса с сохранением loaded (≤200 — 1 запрос). Добавлен `SyncLoadedTaskList`/`SyncTaskListEntities`, `_liveFullRefreshRequired` для reconnect. Fallback сохранён для project/unknown/user, Id=null/чужой проект, ошибок, board не текущей открытой доски. +6 тестов (всего 682 до TSK-311), адаптированы 4 старых. README.
+
+  Живой прогон на изолированном новом daemon: добавил временный comment к TSK-1 через CLI — список остался 100/317, введённый `.Status` и ошибка не сброшены, live-индикатор активен; comment удалён. Скриншот `live-tsk312-comment-event.png`.
+
+  Ограничения: серверный query-режим делает ceil(loaded/200) запросов, не локальный патч; часть событий/ошибок остаётся на полном Refresh; enum/linkType/statusSet идут общими путями, но отдельных тестов не имеют. Follow-up TSK-315. Задача — Review.

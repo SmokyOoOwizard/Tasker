@@ -20,6 +20,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private readonly ITaskerSettingsCatalogEditor? _settingsEditorSource;
     private readonly ITaskerLiveSource? _liveSource;
     private readonly ITaskerTaskListPager? _taskListPager;
+    private readonly ITaskerTaskTreeSource? _taskTreeSource;
+    private readonly ITaskerProjectMetadataSource? _projectMetadataSource;
     private readonly IExternalLinkOpener _externalLinkOpener;
     private readonly TimeSpan _taskSearchDebounce;
     private readonly TimeSpan _liveRefreshDebounce;
@@ -39,7 +41,20 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private string _appliedTaskListSearchQuery = string.Empty;
     private TaskListSortMode _taskListSortMode = TaskListSortMode.Default;
     private bool _taskListSortDescending;
+    private List<TaskListSortKey> _taskListSortKeys = [];
+    private IReadOnlyList<TaskListSortPillItem> _taskListSortPills = [];
+    private IReadOnlyList<TaskListSortFieldOption> _taskListSortFieldOptions = [];
+    private IReadOnlyList<TaskListSortFieldOption> _filteredTaskListSortFieldOptions = [];
+    private string _taskListSortSearch = string.Empty;
+    private bool _isTaskListSortPopoverOpen;
     private TaskListGroupMode _taskListGroupMode = TaskListGroupMode.Status;
+    private IReadOnlyList<TaskerTaskTreeItem>? _taskListTreeItems;
+    private string? _taskListTreeKey;
+    private int _taskListTreeGeneration;
+    private int _taskListTreeTotal;
+    private bool _taskListTreeLoading;
+    private bool _isTaskListFiltersPopoverOpen;
+    private readonly HashSet<Guid> _expandedTreeNodes = [];
     private Guid? _taskListStatusFilterId;
     private Guid? _taskListTypeFilterId;
     private readonly HashSet<string> _collapsedTaskGroups = new(StringComparer.Ordinal);
@@ -301,6 +316,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _isLiveConnected;
     private bool _liveStreamFailed;
     private bool _liveVocabularyInvalidated;
+    private bool _liveFullRefreshRequired;
+    private bool _liveTaskListStale;
+    private int _livePatchRetryAttempts;
+    private const int LivePatchMaxRetryAttempts = 2;
     private readonly Dictionary<Guid, TaskerTaskSummary> _taskListEntities = [];
     private readonly List<TaskerWorkspaceChange> _pendingLiveChanges = [];
     private bool _isLoadingMoreTasks;
@@ -569,6 +588,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(BoardEditButtonLabel),
         nameof(BoardEditButtonTooltip),
         nameof(BoardNewButtonLabel),
+        nameof(SidebarNewBoardLabel),
         nameof(HasBoardQueryDraft),
         nameof(HasBoardQuery),
         nameof(CanApplyBoardQuery),
@@ -941,7 +961,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         ILocalProfileStore? localProfile = null,
         PlatformServices? platform = null,
         IWorkspaceRegistrar? workspaceRegistrar = null,
-        ITaskerTaskSearchSource? taskSearchSource = null)
+        ITaskerTaskSearchSource? taskSearchSource = null,
+        TimeSpan? taskQueryDebounce = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -962,6 +983,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskListPager = taskListPager ?? workspaceSource as ITaskerTaskListPager;
         _taskListQuerySource = workspaceSource as ITaskerTaskListQuerySource ??
             taskDetailSource as ITaskerTaskListQuerySource;
+        _taskTreeSource = workspaceSource as ITaskerTaskTreeSource ??
+            taskDetailSource as ITaskerTaskTreeSource ??
+            _taskListQuerySource as ITaskerTaskTreeSource;
+        _projectMetadataSource = workspaceSource as ITaskerProjectMetadataSource ??
+            taskDetailSource as ITaskerProjectMetadataSource;
         _externalLinkOpener = externalLinkOpener ?? SystemExternalLinkOpener.Instance;
         _fixedRequestedWorkspacePath = string.IsNullOrWhiteSpace(requestedWorkspacePath)
             ? null
@@ -970,6 +996,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _preferredProjectId = settings.ProjectId;
         _pollInterval = pollInterval ?? TimeSpan.FromSeconds(2);
         _taskSearchDebounce = taskSearchDebounce ?? TimeSpan.FromMilliseconds(250);
+        _taskListQueryDebounce = taskQueryDebounce ?? TimeSpan.FromMilliseconds(250);
         _liveRefreshDebounce = liveRefreshDebounce ?? TimeSpan.FromMilliseconds(300);
         _localProfile = localProfile ?? new LocalProfileStore();
         _platform = platform ?? PlatformServices.Stubs;
@@ -1062,6 +1089,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string BoardEditButtonTooltip => T(L10nKeys.BoardEditHelp);
 
     public string BoardNewButtonLabel => T(L10nKeys.PaletteNewBoard);
+
+    public string SidebarNewBoardLabel => T(L10nKeys.BoardTitleNew);
 
     public string BoardQueryDraft
     {
@@ -1282,10 +1311,108 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string TaskListSearchClearHelp => T(L10nKeys.TaskListSearchClear);
 
+    public string SidebarSearchLabel => T(L10nKeys.SidebarSearch);
+
+    public string SidebarSearchShortcutText =>
+        OperatingSystem.IsMacOS() ? T(L10nKeys.SidebarSearchShortcut) : "Ctrl+K";
+
+    public string TaskListSortButtonLabel => T(L10nKeys.TaskListSort);
+
+    public bool HasActiveTaskListSort => _taskListSortKeys.Count > 0;
+
+    public bool ShowTaskListSortPill => HasActiveTaskListSort && !_taskListQueryHasSort;
+
+    public string TaskListActiveSortLabel
+    {
+        get
+        {
+            if (_taskListSortKeys.Count == 0)
+            {
+                return T(L10nKeys.TaskListSortDefault);
+            }
+
+            var first = _taskListSortKeys[0];
+            return (first.Descending ? "↓ " : "↑ ") + TaskListSortKeyName(first.Key);
+        }
+    }
+
+    public string TaskListSortToggleHelp => T(L10nKeys.TaskListSortToggle);
+
+    public string TaskListSortRemoveHelp => T(L10nKeys.TaskListSortRemove);
+
+    public IReadOnlyList<TaskListSortPillItem> TaskListSortPills => _taskListSortPills;
+
+    public bool IsTaskListSortPopoverOpen => _isTaskListSortPopoverOpen;
+
+    public string TaskListSortSearch
+    {
+        get => _taskListSortSearch;
+        set
+        {
+            var text = value ?? string.Empty;
+            if (string.Equals(_taskListSortSearch, text, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _taskListSortSearch = text;
+            OnPropertyChanged();
+            RebuildFilteredTaskListSortFields();
+        }
+    }
+
+    public IReadOnlyList<TaskListSortFieldOption> TaskListSortFieldOptions => _filteredTaskListSortFieldOptions;
+
+    public bool HasTaskListSortFieldOptions => _filteredTaskListSortFieldOptions.Count > 0;
+
+    public string TaskListSortHintText => T(L10nKeys.TaskListSortHint);
+
+    public string TaskListSortSearchPlaceholder => T(L10nKeys.TaskListSortSearch);
+
+    public string TaskListSortResetLabel => T(L10nKeys.TaskListSortReset);
+
+    public string TaskListSortEmptyText => T(L10nKeys.TaskListSortEmpty);
+
+    public string TaskListViewTitle => T(L10nKeys.TaskListView);
+
+    public string TaskListViewGroupsLabel => T(L10nKeys.TaskListViewGroups);
+
+    public string TaskListViewFlatLabel => T(L10nKeys.TaskListViewFlat);
+
+    public string TaskListViewTreeLabel => T(L10nKeys.TaskListViewTree);
+
+    public bool IsTaskListGroupedByStatus => _taskListGroupMode == TaskListGroupMode.Status;
+
+    public bool IsTaskListFlat => _taskListGroupMode == TaskListGroupMode.None;
+
+    public bool IsTaskListTree => _taskListGroupMode == TaskListGroupMode.Tree;
+
+    public bool CanUseTaskListTree => _taskTreeSource is not null;
+
+    public bool IsTaskListTreeLoading => _taskListTreeLoading;
+
+    public bool IsTaskListFiltersPopoverOpen => _isTaskListFiltersPopoverOpen;
+
+    public string TaskListFiltersButtonLabel =>
+        HasActiveTaskListFilters
+            ? string.Format(
+                T(L10nKeys.TaskListFilterActive),
+                (_taskListStatusFilterId is null ? 0 : 1) +
+                (_taskListTypeFilterId is null ? 0 : 1) +
+                _taskListFieldFilters.Count)
+            : T(L10nKeys.TaskListFilter);
+
+    public string TaskListFiltersTitle => T(L10nKeys.TaskListFilter);
+
+    public string TaskListFiltersCloseLabel => T(L10nKeys.BoardClose);
+
     public bool HasActiveTaskListFilters =>
         _taskListStatusFilterId is not null ||
         _taskListTypeFilterId is not null ||
         _taskListFieldFilters.Count > 0;
+
+    public bool ShowTaskListFiltersButton =>
+        HasActiveTaskListFilters || IsTaskListFiltersPopoverOpen;
 
     public bool HasActiveTaskListControls =>
         _appliedTaskListSearchQuery.Length > 0 ||
@@ -1297,6 +1424,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _snapshot?.TaskList is not null && HasActiveTaskListControls;
 
     public string TaskListEmptyResultText => T(L10nKeys.TaskListEmpty);
+
+    public string TaskListLoadingLabel => T(L10nKeys.TaskListLoading);
 
     public string TaskListFoundText =>
         string.Format(T(L10nKeys.TaskListFound), _taskListMatchedTaskCount);
@@ -1315,12 +1444,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     {
         get
         {
-            var current = _taskListSortOptions.FirstOrDefault(option => option.IsCurrent)?.Name
-                          ?? T(L10nKeys.TaskListSort);
-            var arrow = _taskListSortMode == TaskListSortMode.Default
-                ? string.Empty
-                : _taskListSortDescending ? " ↓" : " ↑";
-            return $"{T(L10nKeys.TaskListSort)}: {current}{arrow}";
+            if (_taskListSortKeys.Count == 0)
+            {
+                return $"{T(L10nKeys.TaskListSort)}: {T(L10nKeys.TaskListSortDefault)}";
+            }
+
+            var first = _taskListSortKeys[0];
+            return $"{T(L10nKeys.TaskListSort)}: {TaskListSortKeyName(first.Key)}{(first.Descending ? " ↓" : " ↑")}";
         }
     }
 
@@ -1398,6 +1528,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public bool HasTaskListLoadMoreError => _taskListLoadMoreError.Length > 0;
 
     public bool IsLiveConnected => _isLiveConnected;
+
+    /// <summary>The last pointwise live patch failed and its changes are queued for a retry.</summary>
+    public bool HasStaleTaskList => _liveTaskListStale;
 
     /// <summary>
     /// SSE is not connected while the daemon is reachable: polling is the active fallback
@@ -3401,12 +3534,784 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
     }
 
+    /// <summary>Outcome of a targeted live patch; null means the snapshot-refresh fallback is needed.</summary>
+    private sealed record LivePatchOutcome(
+        Dictionary<Guid, TaskerTaskDetails?>? TaskDetails,
+        bool RefreshBoard,
+        bool RefreshAdministration);
+
+    /// <summary>A live patch request failed; the caller keeps the loaded rows and retries the batch.</summary>
+    private sealed class LivePatchTransientException(string layer, Exception? inner = null)
+        : Exception("Live patch request failed: " + layer, inner);
+
+    private void SetLiveTaskListStale(bool value)
+    {
+        if (_liveTaskListStale == value)
+        {
+            return;
+        }
+
+        _liveTaskListStale = value;
+        OnPropertyChanged(nameof(HasStaleTaskList));
+    }
+
+    private static readonly string[] TaskListTaskVocabularyEntities = ["field", "enum", "tasktype", "linktype"];
+    private static readonly string[] TaskListMetadataEntities = ["status", "statusset", "series"];
+
+    /// <summary>
+    /// Applies a batch of live changes without reloading the snapshot or every loaded list page:
+    /// `task` events are patched pointwise (one GetTaskAsync per task; in server-query mode only
+    /// when membership and sort order stay the same); `comment` events do not change list rows;
+    /// vocabulary events re-read only the affected vocabulary/metadata; `project` and `board`
+    /// events refresh the project list/details (which include the board choices) without the
+    /// task list, and the visible board is refreshed incrementally; `user` events only touch the
+    /// administration screens. Anything that cannot be applied pointwise (unknown, changed
+    /// membership/order in a server query, missing sources) returns null → the caller does the
+    /// existing snapshot refresh. Request errors throw <see cref="LivePatchTransientException"/>.
+    /// </summary>
+    private async Task<LivePatchOutcome?> TryApplyTargetedLiveChangesAsync(
+        IReadOnlyList<TaskerWorkspaceChange> changes,
+        bool vocabularyWasInvalidated,
+        CancellationToken cancellationToken)
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } workspaceKey,
+                SelectedProject: { } project,
+            })
+        {
+            return null;
+        }
+
+        if (_taskListProjectId != project.Id ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var projectId = project.Id;
+        var taskChanges = new List<TaskerWorkspaceChange>();
+        var taskWithoutIdChanges = new List<TaskerWorkspaceChange>();
+        var vocabulary = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var boardChanges = new List<TaskerWorkspaceChange>();
+        var hasComment = false;
+        var hasProject = false;
+        var hasUser = false;
+        foreach (var change in changes)
+        {
+            var entity = change.Entity.ToLowerInvariant();
+            if (entity == "task")
+            {
+                if (change.ProjectId is Guid changedProjectId && changedProjectId != projectId)
+                {
+                    return null;
+                }
+
+                if (change.Id is Guid)
+                {
+                    taskChanges.Add(change);
+                }
+                else
+                {
+                    taskWithoutIdChanges.Add(change);
+                }
+            }
+            else if (entity == "comment")
+            {
+                // A comment lives in its own file and does not change the task file, the task
+                // list rows or board cards; only the open card's comment thread is affected.
+                if (change.ProjectId != projectId)
+                {
+                    return null;
+                }
+
+                hasComment = true;
+            }
+            else if (entity == "board")
+            {
+                if (change.ProjectId != projectId)
+                {
+                    return null;
+                }
+
+                boardChanges.Add(change);
+            }
+            else if (entity == "project")
+            {
+                // The project file holds the name/version only; the projects list and the
+                // selected project's details can be re-read without the task list.
+                if (change.ProjectId is not Guid)
+                {
+                    return null;
+                }
+
+                hasProject = true;
+            }
+            else if (entity == "user")
+            {
+                // Users do not change tasks, boards, the list vocabulary or the project file.
+                hasUser = true;
+            }
+            else if (IsLiveVocabularyChange(entity) && change.ProjectId == projectId)
+            {
+                vocabulary.Add(entity);
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        var hasTasks = taskChanges.Count > 0 || taskWithoutIdChanges.Count > 0;
+        var hasVocabulary = vocabulary.Count > 0 || vocabularyWasInvalidated;
+        var hasBoard = boardChanges.Count > 0;
+        if (!hasTasks && !hasComment && !hasBoard && !hasVocabulary && !hasProject && !hasUser)
+        {
+            return null;
+        }
+
+        // Project/board metadata changes come first: they replace the snapshot's project list
+        // and selected-project details (including the board choices), keeping the loaded list.
+        if (hasProject || hasBoard)
+        {
+            if (!await RefreshProjectMetadataForLiveChangeAsync(workspaceKey, projectId, cancellationToken))
+            {
+                return null;
+            }
+        }
+
+        Dictionary<Guid, TaskerTaskDetails?>? patchedDetails = null;
+        if (taskWithoutIdChanges.Count > 0)
+        {
+            // tasks/ folder-level change: the task id is unknown, so refresh only the loaded
+            // window (chunks of up to 200 tasks) instead of the snapshot and every 100-row page.
+            if (_taskListQuerySource is not null && HasActiveServerTaskListCriteria)
+            {
+                if (!_taskListQueryValid || !_taskListServerResultApplied)
+                {
+                    return null;
+                }
+
+                if (!await RunServerTaskListQueryAsync(preserveLoadedPages: true, cancellationToken))
+                {
+                    throw new LivePatchTransientException("query");
+                }
+            }
+            else if (!await ReloadTaskListWindowFromServerAsync(workspaceKey, projectId, cancellationToken))
+            {
+                return null;
+            }
+        }
+        else if (taskChanges.Count > 0)
+        {
+            if (_taskListQuerySource is not null && HasActiveServerTaskListCriteria)
+            {
+                if (!_taskListQueryValid || !_taskListServerResultApplied)
+                {
+                    return null;
+                }
+
+                patchedDetails = await TryPatchServerQueryTaskListLocalAsync(
+                    taskChanges, workspaceKey, projectId, cancellationToken);
+                if (patchedDetails is null)
+                {
+                    // The change can alter the server-side membership or sort order: re-run
+                    // only the active server query for the already loaded count.
+                    if (!await RunServerTaskListQueryAsync(preserveLoadedPages: true, cancellationToken))
+                    {
+                        throw new LivePatchTransientException("query");
+                    }
+                }
+            }
+            else
+            {
+                patchedDetails = await TryPatchTaskListEntitiesAsync(taskChanges, cancellationToken);
+                if (patchedDetails is null)
+                {
+                    return null;
+                }
+            }
+        }
+
+        if (hasVocabulary &&
+            !await RefreshTaskListVocabularyForLiveChangesAsync(vocabulary, workspaceKey, projectId, cancellationToken))
+        {
+            return null;
+        }
+
+        // The visible board is refreshed incrementally when it is ready; a board event for
+        // another board (or while the board is not loaded yet) only needs the project metadata
+        // (board choices) above — a not-ready visible board is loaded as a whole as before.
+        var boardEventTargetsVisibleBoard = hasBoard &&
+            SelectedSection == AppSection.Boards &&
+            (_boardPhase != BoardPhase.Ready ||
+             _boardData is not { } visibleBoard ||
+             boardChanges.All(change => change.Id is not Guid boardId || boardId == visibleBoard.Id));
+        var boardRefresh = hasTasks || hasVocabulary || boardEventTargetsVisibleBoard;
+        return new LivePatchOutcome(
+            patchedDetails,
+            boardRefresh,
+            boardRefresh || hasProject || hasUser || hasBoard);
+    }
+
+    /// <summary>
+    /// Re-reads only the vocabulary affected by a live event: the task-type/field/enum/link-type
+    /// contract via taskVocabulary (one request), plus for status/statusSet/series events the
+    /// list metadata (statuses, status sets, series) via a limit-1 list query. Task summaries
+    /// and loaded pages stay as they are; rows and filter options are rebuilt.
+    /// </summary>
+    private async Task<bool> RefreshTaskListVocabularyForLiveChangesAsync(
+        IReadOnlySet<string> entities,
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal) ||
+            snapshot.TaskList is not { } taskList)
+        {
+            return false;
+        }
+
+        var refreshTaskVocabulary = entities.Count == 0 || entities.Overlaps(TaskListTaskVocabularyEntities);
+        var refreshMetadata = entities.Count == 0 || entities.Overlaps(TaskListMetadataEntities);
+        if (!refreshTaskVocabulary && !refreshMetadata)
+        {
+            return false;
+        }
+
+        if (refreshTaskVocabulary)
+        {
+            if (_taskDetailSource is not { } detailSource)
+            {
+                return false;
+            }
+
+            TaskerTaskVocabulary? vocabulary;
+            try
+            {
+                vocabulary = await detailSource.GetTaskVocabularyAsync(workspaceKey, projectId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                throw new LivePatchTransientException("vocabulary", exception);
+            }
+
+            if (vocabulary is null)
+            {
+                throw new LivePatchTransientException("vocabulary");
+            }
+
+            if (!ReferenceEquals(_snapshot, snapshot) ||
+                _taskListProjectId != projectId ||
+                !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            CancelListVocabularyRequest();
+            _listVocabulary = vocabulary;
+            _listVocabularyKey = workspaceKey + ":" + projectId.ToString("N");
+            _boardVocabulary = null;
+            _boardVocabularyKey = null;
+        }
+
+        if (refreshMetadata)
+        {
+            if (_taskListQuerySource is not { } querySource)
+            {
+                return false;
+            }
+
+            TaskerTaskListData? metadata;
+            try
+            {
+                var query = HasActiveServerTaskListCriteria && _taskListQueryValid
+                    ? BuildCurrentServerTaskListQuery()
+                    : new TaskerTaskListQuery();
+                metadata = await querySource.QueryTaskListAsync(workspaceKey, projectId, query, 1, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                throw new LivePatchTransientException("vocabulary", exception);
+            }
+
+            if (metadata is null)
+            {
+                throw new LivePatchTransientException("vocabulary");
+            }
+
+            if (!ReferenceEquals(_snapshot, snapshot) ||
+                _taskListProjectId != projectId ||
+                !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var merged = MergeTaskListMetadata(taskList, metadata);
+            _snapshot = snapshot with { TaskList = merged };
+            if (ReferenceEquals(_taskListUnfilteredData, taskList))
+            {
+                _taskListUnfilteredData = merged;
+            }
+            else if (_taskListUnfilteredData is { } unfiltered)
+            {
+                _taskListUnfilteredData = MergeTaskListMetadata(unfiltered, metadata);
+            }
+
+            if (_serverTaskListData is { } serverData)
+            {
+                _serverTaskListData = MergeTaskListMetadata(serverData, metadata);
+            }
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot) && !refreshMetadata)
+        {
+            return false;
+        }
+
+        RebuildTaskListControlOptions();
+        RebuildTaskListRows(force: true);
+        NotifyTaskListChanged();
+        OnPropertyChanged(nameof(IsTaskListVisible));
+        return true;
+    }
+
+    /// <summary>
+    /// Pointwise `project`/`board` metadata refresh: the project list and the selected project's
+    /// details (name, version, stats, board choices) are re-read in two requests; the task list,
+    /// its pages and the list vocabulary stay untouched. Returns false when a snapshot refresh is
+    /// still required (no metadata source, project disappeared, board selection changed).
+    /// </summary>
+    private async Task<bool> RefreshProjectMetadataForLiveChangeAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        if (_projectMetadataSource is not { } metadataSource)
+        {
+            return false;
+        }
+
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        TaskerProjectMetadata? metadata;
+        try
+        {
+            metadata = await metadataSource.GetProjectMetadataAsync(workspaceKey, projectId, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new LivePatchTransientException("project", exception);
+        }
+
+        if (metadata is null || metadata.Details.Id != projectId)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot) ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _snapshot = snapshot with
+        {
+            Projects = metadata.Projects,
+            SelectedProject = metadata.Details,
+        };
+        var boardSelectionChanged = RebuildBoardChoices();
+        OnPropertyChanged(nameof(Projects));
+        OnPropertyChanged(nameof(Boards));
+        OnPropertyChanged(nameof(HasBoards));
+        OnPropertyChanged(nameof(HasProjects));
+        OnPropertyChanged(nameof(ProjectName));
+        OnPropertyChanged(nameof(LogoLetter));
+        OnPropertyChanged(nameof(TaskCountText));
+        OnPropertyChanged(nameof(TaskCardSeriesPrefixes));
+        NotifyBoardChanged();
+        NotifyCreateTaskChanged();
+        NotifyAdministrationChanged();
+        return !boardSelectionChanged;
+    }
+
+    /// <summary>
+    /// A tasks/ folder-level live change has no task id. Instead of re-reading the snapshot and
+    /// every 100-row page, reload only the currently loaded window through the list query in
+    /// chunks of up to 200 tasks (the server returns TotalCount and metadata with it) and apply
+    /// it in place: controls, local search/sort/grouping and the loaded count survive.
+    /// </summary>
+    private async Task<bool> ReloadTaskListWindowFromServerAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        if (_taskListQuerySource is not { } querySource ||
+            _snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            snapshot.TaskList is not { } taskList ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var target = Math.Max(1, taskList.Tasks.Count);
+        var query = new TaskerTaskListQuery();
+        TaskerTaskListData? data;
+        try
+        {
+            data = await querySource.QueryTaskListAsync(
+                workspaceKey, projectId, query, Math.Min(200, target), cancellationToken);
+            while (data is not null && data.Tasks.Count < target && data.HasMoreTasks)
+            {
+                var remaining = target - data.Tasks.Count;
+                var page = await querySource.QueryTaskListPageAsync(
+                    workspaceKey,
+                    projectId,
+                    query,
+                    data.Tasks.Count,
+                    Math.Clamp(remaining, 1, 200),
+                    cancellationToken);
+                if (page is null || page.Tasks.Count == 0)
+                {
+                    break;
+                }
+
+                var known = data.Tasks.Select(task => task.Id).ToHashSet();
+                data = data with
+                {
+                    Tasks = data.Tasks.Concat(page.Tasks.Where(task => known.Add(task.Id))).ToArray(),
+                    TotalCount = Math.Max(data.TotalTasks, page.TotalCount),
+                };
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new LivePatchTransientException("task-window", exception);
+        }
+
+        if (data is null)
+        {
+            throw new LivePatchTransientException("task-window");
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot) ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _snapshot = snapshot with
+        {
+            TaskList = data,
+            SelectedProject = snapshotProject with
+            {
+                Stats = snapshotProject.Stats with { Tasks = data.TotalTasks },
+            },
+        };
+        if (ReferenceEquals(_taskListUnfilteredData, taskList))
+        {
+            _taskListUnfilteredData = data;
+        }
+        else if (_taskListUnfilteredData is { } unfiltered)
+        {
+            _taskListUnfilteredData = MergeTaskListMetadata(unfiltered, data);
+        }
+
+        if (_serverTaskListData is { } serverData)
+        {
+            _serverTaskListData = MergeTaskListMetadata(serverData, data);
+        }
+
+        SyncTaskListEntities(data.Tasks);
+        RebuildTaskListControlOptions();
+        RebuildTaskListRows(force: true);
+        NotifyTaskListChanged();
+        OnPropertyChanged(nameof(IsTaskListVisible));
+        OnPropertyChanged(nameof(TaskCountText));
+        _taskListPager?.SyncLoadedTaskList(workspaceKey, projectId, data);
+        return true;
+    }
+
+    /// <summary>
+    /// Local patch of a server-query result when the change cannot alter the query membership
+    /// or the sort position of the changed tasks. Supported exactly: status/type/series filters
+    /// and the title/created/updated/status/type/series/server-default sort keys. Search, field
+    /// filters, TaskQuery text, new/deleted tasks and any change that flips membership or the
+    /// sort key return null → the caller re-runs only the active server query.
+    /// </summary>
+    private async Task<Dictionary<Guid, TaskerTaskDetails?>?> TryPatchServerQueryTaskListLocalAsync(
+        IReadOnlyList<TaskerWorkspaceChange> changes,
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        if (_snapshot is not
+            {
+                State: TaskerDaemonState.Running,
+                WorkspaceKey: { } snapshotWorkspace,
+                SelectedProject: { } snapshotProject,
+            } snapshot ||
+            snapshot.TaskList is not { } taskList ||
+            _taskDetailSource is not { } detailSource ||
+            _appliedServerTaskListQuery is not { } query ||
+            !string.Equals(snapshotWorkspace, workspaceKey, StringComparison.Ordinal) ||
+            snapshotProject.Id != projectId ||
+            _taskListProjectId != projectId ||
+            !string.Equals(_taskListWorkspaceKey, workspaceKey, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        // Search, field filters and TaskQuery text need the server evaluator: re-run the query.
+        if (query.Search is { Length: > 0 } ||
+            query.FieldFilters is { Count: > 0 } ||
+            query.Query is { Length: > 0 } ||
+            _taskListQueryHasSort)
+        {
+            return null;
+        }
+
+        var sortKey = NormalizeServerSortKey(query.Sort);
+        if (sortKey is null)
+        {
+            // Unknown sort syntax: let the server decide.
+            return null;
+        }
+
+        var changedIds = new HashSet<Guid>();
+        foreach (var change in changes)
+        {
+            if (!string.Equals(change.Entity, "task", StringComparison.OrdinalIgnoreCase) ||
+                change.Id is not Guid changedId ||
+                (change.ProjectId is Guid changedProjectId && changedProjectId != projectId))
+            {
+                return null;
+            }
+
+            changedIds.Add(changedId);
+        }
+
+        var loadedIds = taskList.Tasks.Select(task => task.Id).ToHashSet();
+        var detailsById = new Dictionary<Guid, TaskerTaskDetails?>();
+        foreach (var id in changedIds)
+        {
+            // Only loaded rows can be patched in place; new or not-loaded tasks may enter the
+            // query result at any position → re-run the query.
+            if (!loadedIds.Contains(id))
+            {
+                return null;
+            }
+
+            TaskerTaskDetails? details;
+            try
+            {
+                details = await detailSource.GetTaskAsync(workspaceKey, projectId, id, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                throw new LivePatchTransientException("task", exception);
+            }
+
+            // A deleted task leaves a hole in a server-query page: the server must refill it.
+            if (details is null || details.ProjectId != projectId)
+            {
+                return null;
+            }
+
+            detailsById[id] = details;
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot))
+        {
+            return null;
+        }
+
+        var entities = new Dictionary<Guid, TaskerTaskSummary>();
+        foreach (var (id, details) in detailsById)
+        {
+            var old = taskList.Tasks.First(task => task.Id == id);
+            var updated = ToTaskListSummary(details);
+            if (!ServerQueryMembershipUnchanged(query, old, updated) ||
+                !ServerQuerySortKeyUnchanged(sortKey, old, updated))
+            {
+                return null;
+            }
+
+            entities[id] = updated;
+        }
+
+        foreach (var (id, entity) in entities)
+        {
+            _taskListEntities[id] = entity;
+        }
+
+        var updatedTasks = taskList.Tasks
+            .Select(task => _taskListEntities.TryGetValue(task.Id, out var entity) ? entity : task)
+            .ToArray();
+        var updatedList = taskList with { Tasks = updatedTasks };
+        _snapshot = snapshot with { TaskList = updatedList };
+        _serverTaskListData = updatedList;
+        RebuildTaskListControlOptions();
+        RebuildTaskListRows(force: true);
+        NotifyTaskListChanged();
+        OnPropertyChanged(nameof(IsTaskListVisible));
+        return detailsById;
+    }
+
+    private static string? NormalizeServerSortKey(string? sort)
+    {
+        if (string.IsNullOrWhiteSpace(sort))
+        {
+            return string.Empty;
+        }
+
+        var descending = sort[0] == '-';
+        var key = (descending ? sort[1..] : sort).Trim().ToLowerInvariant();
+        return key is "title" or "created" or "updated" or "status" or "type" or "series"
+            ? (descending ? "-" : string.Empty) + key
+            : null;
+    }
+
+    private static bool ServerQueryMembershipUnchanged(
+        TaskerTaskListQuery query,
+        TaskerTaskSummary before,
+        TaskerTaskSummary after)
+    {
+        if (query.StatusIds is { Count: > 0 } statusIds &&
+            statusIds.Contains(before.StatusId) != statusIds.Contains(after.StatusId))
+        {
+            return false;
+        }
+
+        if (query.TypeIds is { Count: > 0 } typeIds &&
+            typeIds.Contains(before.TypeId) != typeIds.Contains(after.TypeId))
+        {
+            return false;
+        }
+
+        if (query.SeriesIds is { Count: > 0 } seriesIds)
+        {
+            var beforeIn = before.SeriesNumbers.Any(number => seriesIds.Contains(number.SeriesId));
+            var afterIn = after.SeriesNumbers.Any(number => seriesIds.Contains(number.SeriesId));
+            if (beforeIn != afterIn)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ServerQuerySortKeyUnchanged(
+        string sortKey,
+        TaskerTaskSummary before,
+        TaskerTaskSummary after)
+    {
+        return sortKey switch
+        {
+            "" or "created" or "-created" => TaskListCreatedAt(before) == TaskListCreatedAt(after),
+            "updated" or "-updated" => before.UpdatedAt == after.UpdatedAt,
+            "title" or "-title" => string.Equals(before.Title, after.Title, StringComparison.Ordinal),
+            "status" or "-status" => before.StatusId == after.StatusId && before.TypeId == after.TypeId,
+            "type" or "-type" => before.TypeId == after.TypeId,
+            "series" or "-series" => SeriesNumberOf(before) == SeriesNumberOf(after),
+            _ => false,
+        };
+    }
+
+    private static string SeriesNumberOf(TaskerTaskSummary task) =>
+        string.Join("\u001f", task.SeriesNumbers
+            .OrderBy(number => number.SeriesId)
+            .ThenBy(number => number.Number)
+            .Select(number => number.SeriesId.ToString("N") + ":" + number.Number.ToString(CultureInfo.InvariantCulture)));
+
+    private static TaskerTaskListData MergeTaskListMetadata(TaskerTaskListData target, TaskerTaskListData metadata) =>
+        target with
+        {
+            Statuses = metadata.Statuses,
+            StatusSets = metadata.StatusSets,
+            Series = metadata.Series,
+        };
+
+    private static TaskerTaskSummary ToTaskListSummary(TaskerTaskDetails details) => new(
+        details.Id,
+        details.Title,
+        details.StatusId,
+        details.TypeId,
+        details.SeriesNumbers,
+        details.UpdatedAt,
+        details.Description,
+        details.FieldViews
+            .Where(view => view.Values.Length > 0)
+            .Select(view => new TaskerTaskFieldSummary(view.FieldId, view.Values))
+            .ToArray(),
+        details.Version,
+        details.CreatedAt);
+
+    private static int CompareTaskListDefaultOrder(TaskerTaskSummary left, TaskerTaskSummary right)
+    {
+        var byTime = TaskListCreatedAt(left).CompareTo(TaskListCreatedAt(right));
+        return byTime != 0 ? byTime : left.Id.CompareTo(right.Id);
+    }
+
     /// <summary>
     /// Applies a batch of live `task` changes to the loaded task list without reloading its pages:
     /// one GetTaskAsync per changed task updates the normalized entity cache, deleted tasks are
-    /// removed and the counters adjusted. Returns null when a full snapshot refresh is needed
-    /// instead (a new task or a task outside the loaded window, another project, another entity
-    /// or an unknown id, a failed request); that refresh still preserves the loaded pages.
+    /// removed and the counters adjusted. A new task is appended when all pages are loaded; with
+    /// a partially loaded list one limit-1 probe supplies the authoritative totalCount. Returns
+    /// null when a full snapshot refresh is needed instead; that refresh still preserves pages.
     /// </summary>
     private async Task<Dictionary<Guid, TaskerTaskDetails?>?> TryPatchTaskListEntitiesAsync(
         IReadOnlyList<TaskerWorkspaceChange> changes,
@@ -3432,7 +4337,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             if (!string.Equals(change.Entity, "task", StringComparison.OrdinalIgnoreCase) ||
                 change.Id is not Guid changedId ||
-                change.ProjectId != projectId)
+                (change.ProjectId is Guid changedProjectId && changedProjectId != projectId))
             {
                 return null;
             }
@@ -3458,9 +4363,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception exception)
             {
-                return null;
+                throw new LivePatchTransientException("task", exception);
             }
 
             if (details is not null && details.ProjectId != projectId)
@@ -3468,60 +4373,129 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 return null;
             }
 
-            // Not in the loaded window: either a new task or one that lives on a page which is
-            // not loaded. Its position and the total count cannot be derived safely → refresh.
-            if (details is not null && !loadedIds.Contains(id))
-            {
-                return null;
-            }
-
             detailsById[id] = details;
         }
 
-        var removed = new HashSet<Guid>();
+        if (!ReferenceEquals(_snapshot, snapshot))
+        {
+            return null;
+        }
+
+        var removedIds = new HashSet<Guid>();
+        var newDetails = new List<TaskerTaskDetails>();
+        var hasUnknownDeleted = false;
         foreach (var (id, details) in detailsById)
         {
             if (details is null)
             {
                 if (loadedIds.Contains(id))
                 {
-                    removed.Add(id);
+                    removedIds.Add(id);
+                }
+                else
+                {
+                    hasUnknownDeleted = true;
                 }
 
                 continue;
             }
 
-            _taskListEntities[id] = new TaskerTaskSummary(
-                details.Id,
-                details.Title,
-                details.StatusId,
-                details.TypeId,
-                details.SeriesNumbers,
-                details.UpdatedAt,
-                details.Description,
-                details.FieldViews
-                    .Where(view => view.Values.Length > 0)
-                    .Select(view => new TaskerTaskFieldSummary(view.FieldId, view.Values))
-                    .ToArray(),
-                details.Version,
-                details.CreatedAt);
+            if (!loadedIds.Contains(id))
+            {
+                newDetails.Add(details);
+                continue;
+            }
+
+            _taskListEntities[id] = ToTaskListSummary(details);
         }
 
-        foreach (var id in removed)
+        foreach (var id in removedIds)
         {
             _taskListEntities.Remove(id);
         }
 
         var updatedTasks = taskList.Tasks
-            .Where(task => !removed.Contains(task.Id))
+            .Where(task => !removedIds.Contains(task.Id))
             .Select(task => _taskListEntities.TryGetValue(task.Id, out var entity) ? entity : task)
-            .ToArray();
-        var removedCount = taskList.Tasks.Count - updatedTasks.Length;
+            .ToList();
+        var removedCount = taskList.Tasks.Count - updatedTasks.Count;
+        TaskerTaskListData? metadata = null;
+        if (newDetails.Count > 0 || hasUnknownDeleted)
+        {
+            if (taskList.Tasks.Count == taskList.TotalTasks)
+            {
+                // Every task is loaded: an unknown id with details is a newly created task
+                // (server default order is CreatedAt ascending, then id, so new ones go last);
+                // an unknown id without details is an already deleted/never seen id → no-op.
+                foreach (var summary in newDetails
+                             .Select(ToTaskListSummary)
+                             .OrderBy(TaskListCreatedAt)
+                             .ThenBy(task => task.Id))
+                {
+                    _taskListEntities[summary.Id] = summary;
+                    var index = updatedTasks.Count;
+                    while (index > 0 && CompareTaskListDefaultOrder(updatedTasks[index - 1], summary) > 0)
+                    {
+                        index--;
+                    }
+
+                    updatedTasks.Insert(index, summary);
+                }
+            }
+            else
+            {
+                // Only a prefix is loaded: an id outside the window can be a new task or one
+                // that simply lives on a page that is not loaded. The loaded prefix stays
+                // untouched; one limit-1 first-page probe gives the authoritative totalCount
+                // (and fresh statuses/status sets/series), so creations and deletions outside
+                // the window still update the counter without reloading every page.
+                if (_taskListQuerySource is not { } querySource)
+                {
+                    return null;
+                }
+
+                TaskerTaskListData? probe;
+                try
+                {
+                    probe = await querySource.QueryTaskListAsync(
+                        workspaceKey, projectId, new TaskerTaskListQuery(), 1, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    throw new LivePatchTransientException("task-count", exception);
+                }
+
+                if (probe is null)
+                {
+                    throw new LivePatchTransientException("task-count");
+                }
+
+                if (!ReferenceEquals(_snapshot, snapshot))
+                {
+                    return null;
+                }
+
+                metadata = probe;
+            }
+        }
+
+        var total = metadata is null
+            ? Math.Max(updatedTasks.Count, taskList.TotalTasks - removedCount)
+            : Math.Max(updatedTasks.Count, metadata.TotalTasks);
         var updatedList = taskList with
         {
-            Tasks = updatedTasks,
-            TotalCount = Math.Max(updatedTasks.Length, taskList.TotalTasks - removedCount),
+            Tasks = updatedTasks.ToArray(),
+            TotalCount = total,
         };
+        if (metadata is not null)
+        {
+            updatedList = MergeTaskListMetadata(updatedList, metadata);
+        }
+
         _snapshot = snapshot with
         {
             TaskList = updatedList,
@@ -3530,6 +4504,15 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 Stats = project.Stats with { Tasks = updatedList.TotalTasks },
             },
         };
+        if (ReferenceEquals(_taskListUnfilteredData, taskList))
+        {
+            _taskListUnfilteredData = updatedList;
+        }
+        else if (metadata is not null && _taskListUnfilteredData is { } unfiltered)
+        {
+            _taskListUnfilteredData = MergeTaskListMetadata(unfiltered, metadata);
+        }
+
         RebuildTaskListControlOptions();
         RebuildTaskListRows(force: true);
         NotifyTaskListChanged();
@@ -7157,22 +8140,65 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             return;
         }
 
-        if (option.Mode == TaskListSortMode.Default)
+        var key = TaskListSortKeyForMode(option.Mode);
+        if (key is null)
         {
-            _taskListSortMode = TaskListSortMode.Default;
-            _taskListSortDescending = false;
+            _taskListSortKeys.Clear();
         }
-        else if (_taskListSortMode == option.Mode)
+        else if (_taskListSortKeys.Count == 1 &&
+                 string.Equals(_taskListSortKeys[0].Key, key, StringComparison.OrdinalIgnoreCase))
         {
-            _taskListSortDescending = !_taskListSortDescending;
+            _taskListSortKeys[0] = _taskListSortKeys[0] with { Descending = !_taskListSortKeys[0].Descending };
         }
         else
         {
-            _taskListSortMode = option.Mode;
-            _taskListSortDescending = false;
+            _taskListSortKeys = [new TaskListSortKey(key, false)];
         }
 
+        SyncLegacyTaskListSort();
         ApplyTaskListControlChange();
+    }
+
+    private static string? TaskListSortKeyForMode(TaskListSortMode mode) => mode switch
+    {
+        TaskListSortMode.Title => "title",
+        TaskListSortMode.Created => "created",
+        TaskListSortMode.Updated => "updated",
+        TaskListSortMode.Status => "status",
+        TaskListSortMode.Type => "type",
+        TaskListSortMode.Reference => "series",
+        _ => null,
+    };
+
+    private static TaskListSortMode TaskListLegacySortModeFor(string key) => key.ToLowerInvariant() switch
+    {
+        "title" => TaskListSortMode.Title,
+        "created" => TaskListSortMode.Created,
+        "updated" => TaskListSortMode.Updated,
+        "status" => TaskListSortMode.Status,
+        "type" => TaskListSortMode.Type,
+        "series" => TaskListSortMode.Reference,
+        _ => TaskListSortMode.Default,
+    };
+
+    private string TaskListSortKeyName(string key) => key.ToLowerInvariant() switch
+    {
+        "status" => T(L10nKeys.TaskListSortStatus),
+        "type" => T(L10nKeys.TaskListSortType),
+        "title" => T(L10nKeys.TaskListSortTitle),
+        "created" => T(L10nKeys.TaskListSortCreated),
+        "updated" => T(L10nKeys.TaskListSortUpdated),
+        "series" => T(L10nKeys.TaskListColumnKey),
+        _ => _listVocabulary?.Fields
+                 .FirstOrDefault(field => string.Equals(field.Name, key, StringComparison.OrdinalIgnoreCase))?.Name
+             ?? key,
+    };
+
+    private void SyncLegacyTaskListSort()
+    {
+        var first = _taskListSortKeys.Count > 0 ? _taskListSortKeys[0] : null;
+        _taskListSortMode = first is null ? TaskListSortMode.Default : TaskListLegacySortModeFor(first.Key);
+        _taskListSortDescending = first?.Descending ?? false;
     }
 
     [RelayCommand]
@@ -7218,8 +8244,224 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _taskListTypeFilterId = null;
         _taskListFieldFilters = [];
         RebuildTaskListFieldFilterItems();
-        _taskListQueryError = string.Empty;
+        SetTaskListQueryError(string.Empty);
         ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void ToggleTaskListSortDirection()
+    {
+        if (_taskListSortKeys.Count == 0)
+        {
+            return;
+        }
+
+        ToggleTaskListSortKeyDirection(_taskListSortKeys[0].Key);
+    }
+
+    [RelayCommand]
+    private void ClearTaskListSort()
+    {
+        if (_taskListSortKeys.Count == 0)
+        {
+            return;
+        }
+
+        _taskListSortKeys.Clear();
+        SyncLegacyTaskListSort();
+        ApplyTaskListControlChange();
+    }
+
+    /// <summary>macOS TaskSort.cycled: a new key appends ascending, an active key goes ↑ → ↓ → removed.</summary>
+    [RelayCommand]
+    private void ToggleTaskListSortKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || !CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        var index = _taskListSortKeys.FindIndex(item =>
+            string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+        {
+            if (_taskListSortKeys[index].Descending)
+            {
+                _taskListSortKeys.RemoveAt(index);
+            }
+            else
+            {
+                _taskListSortKeys[index] = _taskListSortKeys[index] with { Descending = true };
+            }
+        }
+        else
+        {
+            _taskListSortKeys.Add(new TaskListSortKey(key, false));
+        }
+
+        SyncLegacyTaskListSort();
+        ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void ToggleTaskListSortKeyDirection(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || !CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        var index = _taskListSortKeys.FindIndex(item =>
+            string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            return;
+        }
+
+        _taskListSortKeys[index] = _taskListSortKeys[index] with
+        {
+            Descending = !_taskListSortKeys[index].Descending,
+        };
+        SyncLegacyTaskListSort();
+        ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void RemoveTaskListSortKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key) || !CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        if (_taskListSortKeys.RemoveAll(item =>
+                string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase)) == 0)
+        {
+            return;
+        }
+
+        SyncLegacyTaskListSort();
+        ApplyTaskListControlChange();
+    }
+
+    [RelayCommand]
+    private void ToggleTaskListSortPopover()
+    {
+        if (_isTaskListSortPopoverOpen)
+        {
+            CloseTaskListSortPopover();
+            return;
+        }
+
+        if (!CanChangeTaskListSort)
+        {
+            return;
+        }
+
+        _isTaskListSortPopoverOpen = true;
+        _taskListSortSearch = string.Empty;
+        OnPropertyChanged(nameof(TaskListSortSearch));
+        RebuildFilteredTaskListSortFields();
+        if (_isTaskListFiltersPopoverOpen)
+        {
+            _isTaskListFiltersPopoverOpen = false;
+            OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
+            OnPropertyChanged(nameof(ShowTaskListFiltersButton));
+        }
+
+        OnPropertyChanged(nameof(IsTaskListSortPopoverOpen));
+    }
+
+    [RelayCommand]
+    private void CloseTaskListSortPopover()
+    {
+        if (!_isTaskListSortPopoverOpen)
+        {
+            return;
+        }
+
+        _isTaskListSortPopoverOpen = false;
+        OnPropertyChanged(nameof(IsTaskListSortPopoverOpen));
+    }
+
+    [RelayCommand]
+    private void SetTaskListViewMode(string? mode)
+    {
+        var target = (mode ?? string.Empty).ToLowerInvariant() switch
+        {
+            "groups" or "status" => TaskListGroupMode.Status,
+            "flat" or "none" => TaskListGroupMode.None,
+            "tree" => TaskListGroupMode.Tree,
+            _ => (TaskListGroupMode?)null,
+        };
+        if (target is not { } groupMode ||
+            groupMode == _taskListGroupMode ||
+            (groupMode == TaskListGroupMode.Tree && _taskTreeSource is null))
+        {
+            return;
+        }
+
+        _taskListGroupMode = groupMode;
+        ApplyTaskListViewChange();
+    }
+
+    /// <summary>Toggles a Tree-mode parent node; its descendants are hidden/shown locally.</summary>
+    [RelayCommand]
+    private void ToggleTaskTreeNode(TaskListRow? row)
+    {
+        if (row is null ||
+            _taskListGroupMode != TaskListGroupMode.Tree ||
+            row.TaskId is not Guid taskId ||
+            !row.HasTreeChildren)
+        {
+            return;
+        }
+
+        if (!_expandedTreeNodes.Remove(taskId))
+        {
+            _expandedTreeNodes.Add(taskId);
+            if (_expandedTreeNodes.Count > 500)
+            {
+                _expandedTreeNodes.Remove(_expandedTreeNodes.First());
+            }
+        }
+
+        RebuildTaskListRows(force: true, keepTreeCache: true);
+        NotifyTaskListChanged();
+        SaveTaskListState();
+    }
+
+    [RelayCommand]
+    private void ToggleTaskListFiltersPopover()
+    {
+        if (_isTaskListFiltersPopoverOpen)
+        {
+            CloseTaskListFiltersPopover();
+            return;
+        }
+
+        _isTaskListFiltersPopoverOpen = true;
+        if (_isTaskListSortPopoverOpen)
+        {
+            _isTaskListSortPopoverOpen = false;
+            OnPropertyChanged(nameof(IsTaskListSortPopoverOpen));
+        }
+
+        OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
+        OnPropertyChanged(nameof(ShowTaskListFiltersButton));
+    }
+
+    [RelayCommand]
+    private void CloseTaskListFiltersPopover()
+    {
+        if (!_isTaskListFiltersPopoverOpen)
+        {
+            return;
+        }
+
+        _isTaskListFiltersPopoverOpen = false;
+        OnPropertyChanged(nameof(IsTaskListFiltersPopoverOpen));
+        OnPropertyChanged(nameof(ShowTaskListFiltersButton));
     }
 
     [RelayCommand]
@@ -7462,6 +8704,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _liveTask = null;
         _liveWorkspaceKey = null;
         _liveStreamFailed = false;
+        _liveFullRefreshRequired = false;
+        _liveTaskListStale = false;
+        _livePatchRetryAttempts = 0;
         _pendingLiveChanges.Clear();
         if (cts is not null)
         {
@@ -7495,6 +8740,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                         if (liveEvent.Reconnected)
                         {
                             _liveVocabularyInvalidated = true;
+                            _liveFullRefreshRequired = true;
                             _boardPendingScanAll = true;
                         }
 
@@ -7515,7 +8761,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                         {
                             NotifyLiveChange(change);
                             _pendingLiveChanges.Add(change);
-                            if (IsLiveVocabularyChange(change.Entity))
+                            _livePatchRetryAttempts = 0;
+                            if (IsLiveVocabularyChange(change.Entity) &&
+                                !string.Equals(change.Entity, "project", StringComparison.OrdinalIgnoreCase))
                             {
                                 _liveVocabularyInvalidated = true;
                                 _boardVocabulary = null;
@@ -7527,8 +8775,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                             {
                                 _boardDirtyTaskIds.Add(changedTaskId);
                             }
-                            else
+                            else if (!string.Equals(change.Entity, "comment", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(change.Entity, "project", StringComparison.OrdinalIgnoreCase) &&
+                                     !string.Equals(change.Entity, "user", StringComparison.OrdinalIgnoreCase))
                             {
+                                // Comments, project metadata and users do not change board cards.
                                 _boardPendingScanAll = true;
                             }
 
@@ -7617,14 +8868,10 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 return;
             }
 
+            var fullRefreshRequired = _liveFullRefreshRequired;
+            _liveFullRefreshRequired = false;
             var vocabularyWasInvalidated = _liveVocabularyInvalidated;
-            if (_liveVocabularyInvalidated)
-            {
-                _liveVocabularyInvalidated = false;
-                CancelListVocabularyRequest();
-                _listVocabulary = null;
-                _listVocabularyKey = null;
-            }
+            _liveVocabularyInvalidated = false;
 
             _liveRefreshInProgress = true;
             try
@@ -7632,38 +8879,83 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 var cardTaskId = IsTaskCardOpen ? _selectedTaskId : null;
                 var pendingChanges = _pendingLiveChanges.ToArray();
                 _pendingLiveChanges.Clear();
-                var patchedDetails = vocabularyWasInvalidated || pendingChanges.Length == 0
-                    ? null
-                    : await TryPatchTaskListEntitiesAsync(pendingChanges, cts.Token);
-                if (patchedDetails is not null)
+                LivePatchOutcome? patch = null;
+                var transientFailure = false;
+                if (!fullRefreshRequired && pendingChanges.Length > 0)
                 {
-                    // Targeted patch: one GetTaskAsync per changed task, loaded pages untouched.
-                    await RefreshBoardAfterLiveTaskPatchAsync(cts.Token);
-                    await RefreshAdministrationIfNeededAsync(cts.Token);
+                    try
+                    {
+                        patch = await TryApplyTargetedLiveChangesAsync(pendingChanges, vocabularyWasInvalidated, cts.Token);
+                    }
+                    catch (LivePatchTransientException)
+                    {
+                        transientFailure = true;
+                    }
+                }
+
+                if (transientFailure)
+                {
+                    // Do not wipe the loaded rows with a full snapshot refresh on a failed
+                    // pointwise request: keep them, mark the list stale and queue the same
+                    // batch for a bounded retry (the next live event also retries it).
+                    SetLiveTaskListStale(true);
+                    _livePatchRetryAttempts++;
+                    _pendingLiveChanges.InsertRange(0, pendingChanges);
+                    if (_livePatchRetryAttempts <= LivePatchMaxRetryAttempts)
+                    {
+                        _liveRefreshPending = true;
+                    }
                 }
                 else
                 {
-                    await RefreshNowAsync(
-                        refreshBoard: SelectedSection == AppSection.Boards,
-                        boardIncremental: true);
-                }
+                    if (patch is not null)
+                    {
+                        SetLiveTaskListStale(false);
+                        _livePatchRetryAttempts = 0;
+                        if (patch.RefreshBoard)
+                        {
+                            await RefreshBoardAfterLiveTaskPatchAsync(cts.Token);
+                        }
 
-                if (cardTaskId is Guid taskId &&
-                    _selectedTaskId == taskId &&
-                    IsTaskCardOpen)
-                {
-                    if (HasLocalTaskCardDraft())
-                    {
-                        TaskerTaskDetails? prefetched = null;
-                        var hasPrefetched = patchedDetails is not null &&
-                                            patchedDetails.TryGetValue(taskId, out prefetched);
-                        await FetchExternalTaskCardUpdateAsync(taskId, hasPrefetched, prefetched);
+                        if (patch.RefreshAdministration)
+                        {
+                            await RefreshAdministrationIfNeededAsync(cts.Token);
+                        }
                     }
-                    else if (CanLiveReloadTaskCard())
+                    else
                     {
-                        ResetTaskCardExternalChangeState(cancelProbe: true);
-                        NotifyTaskCardExternalChangeChanged();
-                        await LoadTaskCardAsync(taskId);
+                        SetLiveTaskListStale(false);
+                        _livePatchRetryAttempts = 0;
+                        if (vocabularyWasInvalidated)
+                        {
+                            CancelListVocabularyRequest();
+                            _listVocabulary = null;
+                            _listVocabularyKey = null;
+                        }
+
+                        await RefreshNowAsync(
+                            refreshBoard: SelectedSection == AppSection.Boards,
+                            boardIncremental: true);
+                    }
+
+                    var patchedDetails = patch?.TaskDetails;
+                    if (cardTaskId is Guid taskId &&
+                        _selectedTaskId == taskId &&
+                        IsTaskCardOpen)
+                    {
+                        if (HasLocalTaskCardDraft())
+                        {
+                            TaskerTaskDetails? prefetched = null;
+                            var hasPrefetched = patchedDetails is not null &&
+                                                patchedDetails.TryGetValue(taskId, out prefetched);
+                            await FetchExternalTaskCardUpdateAsync(taskId, hasPrefetched, prefetched);
+                        }
+                        else if (CanLiveReloadTaskCard())
+                        {
+                            ResetTaskCardExternalChangeState(cancelProbe: true);
+                            NotifyTaskCardExternalChangeChanged();
+                            await LoadTaskCardAsync(taskId);
+                        }
                     }
                 }
             }
@@ -7749,6 +9041,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         _snapshot = snapshot;
         SyncTaskListEntities(snapshot.TaskList?.Tasks ?? []);
+        if (snapshot.State == TaskerDaemonState.Running && _liveTaskListStale)
+        {
+            // A successful full snapshot refresh makes the list fresh again.
+            SetLiveTaskListStale(false);
+            _livePatchRetryAttempts = 0;
+        }
+
         UpdateLiveSubscription(snapshot);
         if (IsTaskCardOpen &&
             (_taskCardProjectId != snapshot.SelectedProject?.Id ||
@@ -9046,7 +10345,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private static string WorkspaceNameFromPath(string path) =>
         DesktopLaunchOptions.NameFromPath(path) ?? path.TrimEnd('/', '\\');
 
-    private bool RebuildTaskListRows(bool force = false)
+    private bool RebuildTaskListRows(bool force = false, bool keepTreeCache = false)
     {
         var data = _snapshot?.TaskList;
         var language = CurrentLanguage;
@@ -9057,6 +10356,19 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         _rowsSource = data;
         _rowsLanguage = language;
+        if (_taskListGroupMode == TaskListGroupMode.Tree)
+        {
+            if (!keepTreeCache)
+            {
+                InvalidateTaskListTree();
+            }
+
+            if (_taskListTreeItems is null)
+            {
+                _ = EnsureTaskListTreeAsync();
+            }
+        }
+
         var rows = BuildTaskListRows(data, language, out var matchedTasks);
         _taskListMatchedTaskCount = matchedTasks;
         if (rows.Count == _taskListRows.Count && rows.SequenceEqual(_taskListRows))
@@ -9066,6 +10378,104 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
         _taskListRows = rows;
         return true;
+    }
+
+    private void InvalidateTaskListTree()
+    {
+        _taskListTreeItems = null;
+        _taskListTreeKey = null;
+        _taskListTreeTotal = 0;
+        _taskListTreeLoading = false;
+        _taskListTreeGeneration++;
+    }
+
+    private async Task EnsureTaskListTreeAsync()
+    {
+        if (_taskListGroupMode != TaskListGroupMode.Tree ||
+            _taskListTreeLoading ||
+            _taskTreeSource is not { } source ||
+            _snapshot is not
+            {
+                WorkspaceKey: { } workspaceKey,
+                SelectedProject: { } project,
+            })
+        {
+            return;
+        }
+
+        var query = BuildCurrentServerTaskListQuery();
+        var key = workspaceKey + "|" + project.Id.ToString("N") + "|" + ServerTaskListQueryKey(query);
+        if (_taskListTreeKey == key && _taskListTreeItems is not null)
+        {
+            return;
+        }
+
+        var generation = _taskListTreeGeneration;
+        _taskListTreeKey = key;
+        _taskListTreeLoading = true;
+        OnPropertyChanged(nameof(IsTaskListTreeLoading));
+        try
+        {
+            const int pageSize = 500;
+            var items = new List<TaskerTaskTreeItem>();
+            var offset = 0;
+            var total = 0;
+            while (true)
+            {
+                var page = await source.GetTaskTreeAsync(
+                    workspaceKey,
+                    project.Id,
+                    query,
+                    offset,
+                    pageSize,
+                    CancellationToken.None);
+                if (generation != _taskListTreeGeneration)
+                {
+                    return;
+                }
+
+                if (page is null)
+                {
+                    items = [];
+                    total = 0;
+                    break;
+                }
+
+                total = page.TotalCount;
+                items.AddRange(page.Items);
+                offset += pageSize;
+                if (page.Items.Count == 0 || offset >= page.TopLevelCount)
+                {
+                    break;
+                }
+            }
+
+            if (generation != _taskListTreeGeneration)
+            {
+                return;
+            }
+
+            _taskListTreeItems = items;
+            _taskListTreeTotal = total;
+            _taskListTreeKey = key;
+        }
+        catch (Exception)
+        {
+            if (generation == _taskListTreeGeneration)
+            {
+                _taskListTreeItems = [];
+                _taskListTreeTotal = 0;
+            }
+        }
+        finally
+        {
+            if (generation == _taskListTreeGeneration)
+            {
+                _taskListTreeLoading = false;
+                RebuildTaskListRows(force: true, keepTreeCache: true);
+                NotifyTaskListChanged();
+            }
+        }
     }
 
     private IReadOnlyList<TaskListRow> BuildTaskListRows(
@@ -9115,16 +10525,80 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
         }
 
+        var rows = new List<TaskListRow>();
+        if (_taskListGroupMode == TaskListGroupMode.Tree)
+        {
+            if (_taskListTreeItems is not { } treeItems)
+            {
+                return [];
+            }
+
+            matchedTasks = _taskListTreeTotal;
+            var ancestors = new List<(int Depth, Guid TaskId)>();
+            int? hiddenAboveDepth = null;
+            foreach (var item in treeItems)
+            {
+                if (hiddenAboveDepth is int hiddenDepth && item.Depth > hiddenDepth)
+                {
+                    continue;
+                }
+
+                hiddenAboveDepth = null;
+                while (ancestors.Count > 0 && ancestors[^1].Depth >= item.Depth)
+                {
+                    ancestors.RemoveAt(ancestors.Count - 1);
+                }
+
+                var hasChildren = item.TreeChildCount > 0;
+                var repeatsAncestor = hasChildren &&
+                    ancestors.Any(ancestor => ancestor.TaskId == item.Task.Id);
+                var expanded = hasChildren &&
+                    _expandedTreeNodes.Contains(item.Task.Id) &&
+                    !repeatsAncestor;
+                var row = BuildTaskListTaskRow(
+                    item.Task,
+                    statusById,
+                    statusIndex,
+                    orderedStatuses.Length,
+                    language,
+                    prefixes,
+                    typeNames,
+                    fieldDefinitions,
+                    enumerations);
+                rows.Add(row with
+                {
+                    Depth = item.Depth,
+                    HasTreeChildren = hasChildren,
+                    IsRepeated = item.Repeated,
+                    IsExpanded = expanded,
+                });
+                if (hasChildren)
+                {
+                    if (expanded)
+                    {
+                        ancestors.Add((item.Depth, item.Task.Id));
+                    }
+                    else
+                    {
+                        hiddenAboveDepth = item.Depth;
+                    }
+                }
+            }
+
+            return rows;
+        }
+
         var filtered = data.Tasks
             .Where(task => MatchesTaskListFilters(task, prefixes, typeNames, fieldDefinitions, enumerations))
             .ToList();
-        matchedTasks = _taskListServerResultApplied ? data.TotalTasks : filtered.Count;
+        matchedTasks = _taskListServerResultApplied || !HasActiveTaskListControls
+            ? data.TotalTasks
+            : filtered.Count;
         if (filtered.Count == 0)
         {
             return [];
         }
 
-        var rows = new List<TaskListRow>();
         if (_taskListGroupMode == TaskListGroupMode.None)
         {
             foreach (var task in SortTaskListTasks(filtered, statusIndex, prefixes, typeNames))
@@ -9374,11 +10848,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IReadOnlyDictionary<Guid, TaskerFieldEnum> enums)
     {
         var chips = new List<TaskListChip>();
-        if (typeNames.TryGetValue(task.TypeId, out var typeName) && !string.IsNullOrWhiteSpace(typeName))
-        {
-            chips.Add(new TaskListChip(typeName, "#7B83F5"));
-        }
-
+        // macOS TaskListColumns has the type column off by default: rows show the status glyph,
+        // key, title and date, while field values stay as compact chips.
         if (task.Fields is not { Count: > 0 })
         {
             return chips;
@@ -9567,66 +11038,191 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IReadOnlyDictionary<Guid, string> prefixes,
         IReadOnlyDictionary<Guid, string> typeNames)
     {
-        if (_taskListServerResultApplied)
-        {
-            return tasks;
-        }
-
-        if (_taskListSortMode == TaskListSortMode.Default)
+        if (_taskListServerResultApplied || _taskListSortKeys.Count == 0)
         {
             return tasks;
         }
 
         var sorted = tasks.ToList();
-        var mode = _taskListSortMode;
-        var descending = _taskListSortDescending;
+        var keys = _taskListSortKeys.ToArray();
+        var fields = _listVocabulary?.Fields ?? [];
+        var enums = _listVocabulary?.Enums ?? [];
         sorted.Sort((left, right) =>
         {
-            int primary;
-            switch (mode)
+            foreach (var sortKey in keys)
             {
-                case TaskListSortMode.Title:
-                    primary = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
-                    break;
-                case TaskListSortMode.Created:
-                    primary = TaskListCreatedAt(left).CompareTo(TaskListCreatedAt(right));
-                    break;
-                case TaskListSortMode.Updated:
-                    primary = left.UpdatedAt.CompareTo(right.UpdatedAt);
-                    break;
-                case TaskListSortMode.Status:
-                    primary = (statusIndex.TryGetValue(left.StatusId, out var leftIndex) ? leftIndex : int.MaxValue)
-                        .CompareTo(statusIndex.TryGetValue(right.StatusId, out var rightIndex) ? rightIndex : int.MaxValue);
-                    break;
-                case TaskListSortMode.Type:
-                    primary = string.Compare(
-                        typeNames.GetValueOrDefault(left.TypeId) ?? string.Empty,
-                        typeNames.GetValueOrDefault(right.TypeId) ?? string.Empty,
-                        StringComparison.OrdinalIgnoreCase);
-                    break;
-                case TaskListSortMode.Reference:
-                    primary = CompareTaskListReferences(
-                        FormatReference(left, prefixes),
-                        FormatReference(right, prefixes));
-                    break;
-                default:
-                    primary = 0;
-                    break;
+                var key = sortKey.Key;
+                if (IsBuiltInTaskListSortKey(key))
+                {
+                    var primary = CompareBuiltInTaskListSort(
+                        left,
+                        right,
+                        key.ToLowerInvariant(),
+                        statusIndex,
+                        prefixes,
+                        typeNames);
+                    if (primary != 0)
+                    {
+                        return sortKey.Descending ? -primary : primary;
+                    }
+
+                    continue;
+                }
+
+                var leftHasValue = TryGetTaskListSortField(
+                    left, key, fields, enums, out var leftValue, out var leftType, out var leftEnum);
+                var rightHasValue = TryGetTaskListSortField(
+                    right, key, fields, enums, out var rightValue, out var rightType, out var rightEnum);
+                if (leftHasValue != rightHasValue)
+                {
+                    // A task without a value stays at the end regardless of the direction.
+                    return leftHasValue ? -1 : 1;
+                }
+
+                if (!leftHasValue)
+                {
+                    continue;
+                }
+
+                var fieldComparison = CompareTaskListSortFieldValues(
+                    leftValue!,
+                    rightValue!,
+                    leftType!,
+                    leftEnum);
+                if (fieldComparison != 0)
+                {
+                    return sortKey.Descending ? -fieldComparison : fieldComparison;
+                }
             }
 
-            if (primary == 0)
-            {
-                primary = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
-            }
-
-            if (primary == 0)
-            {
-                primary = left.Id.CompareTo(right.Id);
-            }
-
-            return descending ? -primary : primary;
+            var fallback = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
+            return fallback != 0 ? fallback : left.Id.CompareTo(right.Id);
         });
         return sorted;
+    }
+
+    private static bool IsBuiltInTaskListSortKey(string key) =>
+        key.ToLowerInvariant() is "status" or "type" or "title" or "created" or "updated" or "series";
+
+    private static int CompareBuiltInTaskListSort(
+        TaskerTaskSummary left,
+        TaskerTaskSummary right,
+        string key,
+        IReadOnlyDictionary<Guid, int> statusIndex,
+        IReadOnlyDictionary<Guid, string> prefixes,
+        IReadOnlyDictionary<Guid, string> typeNames) => key switch
+        {
+            "title" => string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase),
+            "created" => TaskListCreatedAt(left).CompareTo(TaskListCreatedAt(right)),
+            "updated" => left.UpdatedAt.CompareTo(right.UpdatedAt),
+            "status" => (statusIndex.TryGetValue(left.StatusId, out var leftIndex) ? leftIndex : int.MaxValue)
+                .CompareTo(statusIndex.TryGetValue(right.StatusId, out var rightIndex) ? rightIndex : int.MaxValue),
+            "type" => string.Compare(
+                typeNames.GetValueOrDefault(left.TypeId) ?? string.Empty,
+                typeNames.GetValueOrDefault(right.TypeId) ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase),
+            "series" => CompareTaskListReferences(
+                FormatReference(left, prefixes),
+                FormatReference(right, prefixes)),
+            _ => 0,
+        };
+
+    private static bool TryGetTaskListSortField(
+        TaskerTaskSummary task,
+        string fieldName,
+        IReadOnlyList<TaskerFieldDefinition> fields,
+        IReadOnlyList<TaskerFieldEnum> enums,
+        out string? value,
+        out TaskerFieldDefinition? definition,
+        out TaskerFieldEnum? enumeration)
+    {
+        definition = fields.FirstOrDefault(field =>
+            string.Equals(field.Name, fieldName, StringComparison.OrdinalIgnoreCase));
+        enumeration = definition?.EnumId is Guid enumId
+            ? enums.FirstOrDefault(item => item.Id == enumId)
+            : null;
+        value = null;
+        if (definition is null)
+        {
+            return false;
+        }
+
+        var resolvedDefinition = definition;
+        var stored = task.Fields?.FirstOrDefault(field => field.FieldId == resolvedDefinition.Id);
+        if (stored is null || stored.Values.Count == 0)
+        {
+            return false;
+        }
+
+        value = stored.Values[0];
+        return true;
+    }
+
+    private static int CompareTaskListSortFieldValues(
+        string left,
+        string right,
+        TaskerFieldDefinition definition,
+        TaskerFieldEnum? enumeration)
+    {
+        var type = definition.Type.ToLowerInvariant();
+        switch (type)
+        {
+            case "int":
+                if (long.TryParse(left, NumberStyles.Integer, CultureInfo.InvariantCulture, out var leftInt) &&
+                    long.TryParse(right, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rightInt))
+                {
+                    return leftInt.CompareTo(rightInt);
+                }
+
+                break;
+            case "float":
+                if (double.TryParse(left, NumberStyles.Float, CultureInfo.InvariantCulture, out var leftFloat) &&
+                    double.TryParse(right, NumberStyles.Float, CultureInfo.InvariantCulture, out var rightFloat))
+                {
+                    return leftFloat.CompareTo(rightFloat);
+                }
+
+                break;
+            case "date":
+                if (DateTimeOffset.TryParse(left, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var leftDate) &&
+                    DateTimeOffset.TryParse(right, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var rightDate))
+                {
+                    return leftDate.CompareTo(rightDate);
+                }
+
+                break;
+            case "bool":
+                if (bool.TryParse(left, out var leftBool) && bool.TryParse(right, out var rightBool))
+                {
+                    return leftBool.CompareTo(rightBool);
+                }
+
+                break;
+            case "enum":
+                if (enumeration is not null)
+                {
+                    int Index(string raw)
+                    {
+                        for (var i = 0; i < enumeration.Values.Count; i++)
+                        {
+                            var candidate = enumeration.Values[i];
+                            if (string.Equals(candidate.Name, raw, StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(candidate.Id.ToString("D"), raw, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return i;
+                            }
+                        }
+
+                        return int.MaxValue;
+                    }
+
+                    return Index(left).CompareTo(Index(right));
+                }
+
+                break;
+        }
+
+        return string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int CompareTaskListReferences(string left, string right)
@@ -9695,9 +11291,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(TaskListSearchQuery),
         nameof(HasTaskListSearchText),
         nameof(HasActiveTaskListFilters),
+        nameof(ShowTaskListFiltersButton),
         nameof(HasActiveTaskListControls),
         nameof(ShowTaskListEmptyResult),
         nameof(TaskListEmptyResultText),
+        nameof(TaskListLoadingLabel),
         nameof(TaskListFoundText),
         nameof(HasTaskListFoundText),
         nameof(TaskListSortOptions),
@@ -9734,6 +11332,36 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(HasTaskListQueryError),
         nameof(TaskListQueryError),
         nameof(HasTaskListQuerySort),
+        nameof(HasActiveTaskListSort),
+        nameof(ShowTaskListSortPill),
+        nameof(TaskListActiveSortLabel),
+        nameof(TaskListSortButtonLabel),
+        nameof(TaskListSortToggleHelp),
+        nameof(TaskListSortRemoveHelp),
+        nameof(TaskListSortPills),
+        nameof(IsTaskListSortPopoverOpen),
+        nameof(TaskListSortSearch),
+        nameof(TaskListSortFieldOptions),
+        nameof(HasTaskListSortFieldOptions),
+        nameof(TaskListSortHintText),
+        nameof(TaskListSortSearchPlaceholder),
+        nameof(TaskListSortResetLabel),
+        nameof(TaskListSortEmptyText),
+        nameof(TaskListViewTitle),
+        nameof(TaskListViewGroupsLabel),
+        nameof(TaskListViewFlatLabel),
+        nameof(TaskListViewTreeLabel),
+        nameof(IsTaskListGroupedByStatus),
+        nameof(IsTaskListFlat),
+        nameof(IsTaskListTree),
+        nameof(CanUseTaskListTree),
+        nameof(IsTaskListTreeLoading),
+        nameof(IsTaskListFiltersPopoverOpen),
+        nameof(TaskListFiltersButtonLabel),
+        nameof(TaskListFiltersTitle),
+        nameof(TaskListFiltersCloseLabel),
+        nameof(SidebarSearchLabel),
+        nameof(SidebarSearchShortcutText),
         nameof(CanChangeTaskListSort),
         nameof(TaskListSortLockedHint),
         nameof(CanApplyTaskListQuery),
@@ -9762,6 +11390,20 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(CanAddTaskListFieldFilter),
         nameof(CanFilterTaskListByField),
         nameof(IsTaskListFieldFilterEditorOpen),
+        nameof(TaskListQueryCursor),
+        nameof(TaskListQuerySuggestions),
+        nameof(IsTaskListQuerySuggestionOpen),
+        nameof(SelectedTaskListQuerySuggestionIndex),
+        nameof(TaskListQueryHintText),
+        nameof(TaskListQueryErrors),
+        nameof(TaskListFieldFilterValueOptions),
+        nameof(SelectedTaskListFieldFilterValueOption),
+        nameof(IsTaskListFieldFilterChoiceField),
+        nameof(IsTaskListFieldFilterChoiceVisible),
+        nameof(IsTaskListFieldFilterDateField),
+        nameof(IsTaskListFieldFilterDateVisible),
+        nameof(TaskListFieldFilterDateValue),
+        nameof(IsTaskListFieldFilterTextValueVisible),
     ];
 
     private void ApplyTaskListControlChange()
@@ -9885,15 +11527,22 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     private void RebuildTaskListControlOptions()
     {
+        bool ActiveSort(TaskListSortMode mode)
+        {
+            var key = TaskListSortKeyForMode(mode);
+            return key is not null &&
+                   _taskListSortKeys.Any(item => string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+        }
+
         _taskListSortOptions =
         [
-            new(TaskListSortMode.Default, T(L10nKeys.TaskListSortDefault), _taskListSortMode == TaskListSortMode.Default),
-            new(TaskListSortMode.Title, T(L10nKeys.TaskListSortTitle), _taskListSortMode == TaskListSortMode.Title),
-            new(TaskListSortMode.Created, T(L10nKeys.TaskListSortCreated), _taskListSortMode == TaskListSortMode.Created),
-            new(TaskListSortMode.Updated, T(L10nKeys.TaskListSortUpdated), _taskListSortMode == TaskListSortMode.Updated),
-            new(TaskListSortMode.Status, T(L10nKeys.TaskListSortStatus), _taskListSortMode == TaskListSortMode.Status),
-            new(TaskListSortMode.Type, T(L10nKeys.TaskListSortType), _taskListSortMode == TaskListSortMode.Type),
-            new(TaskListSortMode.Reference, T(L10nKeys.TaskListColumnKey), _taskListSortMode == TaskListSortMode.Reference),
+            new(TaskListSortMode.Default, T(L10nKeys.TaskListSortDefault), _taskListSortKeys.Count == 0),
+            new(TaskListSortMode.Title, T(L10nKeys.TaskListSortTitle), ActiveSort(TaskListSortMode.Title)),
+            new(TaskListSortMode.Created, T(L10nKeys.TaskListSortCreated), ActiveSort(TaskListSortMode.Created)),
+            new(TaskListSortMode.Updated, T(L10nKeys.TaskListSortUpdated), ActiveSort(TaskListSortMode.Updated)),
+            new(TaskListSortMode.Status, T(L10nKeys.TaskListSortStatus), ActiveSort(TaskListSortMode.Status)),
+            new(TaskListSortMode.Type, T(L10nKeys.TaskListSortType), ActiveSort(TaskListSortMode.Type)),
+            new(TaskListSortMode.Reference, T(L10nKeys.TaskListColumnKey), ActiveSort(TaskListSortMode.Reference)),
         ];
         _taskListGroupOptions =
         [
@@ -9923,7 +11572,81 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         _taskTypeFilterOptions = typeOptions;
+        RebuildTaskListSortPills();
+        RebuildTaskListSortFieldOptions();
         RebuildTaskListQueryControlOptions();
+    }
+
+    private void RebuildTaskListSortPills()
+    {
+        _taskListSortPills = _taskListSortKeys
+            .Select(key => new TaskListSortPillItem(key.Key, TaskListSortKeyName(key.Key), key.Descending))
+            .ToArray();
+    }
+
+    private void RebuildTaskListSortFieldOptions()
+    {
+        var builtIns = new (string Key, string Name)[]
+        {
+            ("status", T(L10nKeys.TaskListSortStatus)),
+            ("type", T(L10nKeys.TaskListSortType)),
+            ("title", T(L10nKeys.TaskListSortTitle)),
+            ("created", T(L10nKeys.TaskListSortCreated)),
+            ("updated", T(L10nKeys.TaskListSortUpdated)),
+            ("series", T(L10nKeys.TaskListSortSeries)),
+        };
+        var options = new List<TaskListSortFieldOption>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void AddOption(string key, string name)
+        {
+            if (!seen.Add(key))
+            {
+                return;
+            }
+
+            var index = _taskListSortKeys.FindIndex(item =>
+                string.Equals(item.Key, key, StringComparison.OrdinalIgnoreCase));
+            options.Add(new TaskListSortFieldOption(
+                key,
+                name,
+                index >= 0,
+                index >= 0 && _taskListSortKeys[index].Descending,
+                index >= 0 && _taskListSortKeys.Count > 1 ? index + 1 : 0));
+        }
+
+        foreach (var builtIn in builtIns)
+        {
+            AddOption(builtIn.Key, builtIn.Name);
+        }
+
+        if (_listVocabulary is { } vocabulary)
+        {
+            foreach (var field in vocabulary.Fields)
+            {
+                if (!string.IsNullOrEmpty(field.Name) &&
+                    field.Name.All(char.IsLetterOrDigit))
+                {
+                    AddOption(field.Name, field.Name);
+                }
+            }
+        }
+
+        _taskListSortFieldOptions = options;
+        RebuildFilteredTaskListSortFields();
+    }
+
+    private void RebuildFilteredTaskListSortFields()
+    {
+        var text = _taskListSortSearch.Trim();
+        _filteredTaskListSortFieldOptions = text.Length == 0
+            ? _taskListSortFieldOptions
+            : _taskListSortFieldOptions
+                .Where(option =>
+                    option.Name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                    option.Key.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+        OnPropertyChanged(nameof(TaskListSortFieldOptions));
+        OnPropertyChanged(nameof(HasTaskListSortFieldOptions));
     }
 
     private static string TaskListStateKey(Guid projectId) => projectId.ToString("D");
@@ -9933,12 +11656,14 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         GroupMode = _taskListGroupMode,
         SortMode = _taskListSortMode,
         SortDescending = _taskListSortDescending,
+        SortKeys = _taskListSortKeys.ToArray(),
         StatusFilterId = _taskListStatusFilterId,
         TypeFilterId = _taskListTypeFilterId,
         SearchQuery = _taskListSearchQuery,
         TaskQuery = _taskListTaskQuery,
         FieldFilters = _taskListFieldFilters.ToArray(),
         CollapsedGroups = _collapsedTaskGroups.OrderBy(key => key, StringComparer.Ordinal).ToArray(),
+        ExpandedTreeNodes = _expandedTreeNodes.OrderBy(id => id).ToArray(),
     };
 
     /// <summary>Persists the list controls (search, sort, grouping, filters, collapsed groups) per project.</summary>
@@ -9964,6 +11689,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _listVocabulary = null;
         _listVocabularyKey = null;
         _liveVocabularyInvalidated = false;
+        _liveFullRefreshRequired = false;
+        _liveTaskListStale = false;
+        _livePatchRetryAttempts = 0;
         _taskListMatchedTaskCount = 0;
 
         var state = _taskListStates.TryGetValue(TaskListStateKey(projectId), out var saved)
@@ -9971,8 +11699,26 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             : new TaskListState();
         _taskListSearchQuery = state.SearchQuery ?? string.Empty;
         _appliedTaskListSearchQuery = _taskListSearchQuery.Trim();
-        _taskListSortMode = state.SortMode;
-        _taskListSortDescending = state.SortDescending;
+        _taskListSortKeys = [];
+        if (state.SortKeys is { Count: > 0 })
+        {
+            var seenSortKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var key in state.SortKeys)
+            {
+                if (!string.IsNullOrWhiteSpace(key.Key) && seenSortKeys.Add(key.Key))
+                {
+                    _taskListSortKeys.Add(key);
+                }
+            }
+        }
+        else if (state.SortMode != TaskListSortMode.Default &&
+                 TaskListSortKeyForMode(state.SortMode) is { } legacySortKey)
+        {
+            // Migration from the pre-TSK-317 single-key state.
+            _taskListSortKeys.Add(new TaskListSortKey(legacySortKey, state.SortDescending));
+        }
+
+        SyncLegacyTaskListSort();
         _taskListGroupMode = state.GroupMode;
         _taskListStatusFilterId = state.StatusFilterId;
         _taskListTypeFilterId = state.TypeFilterId;
@@ -9980,6 +11726,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         foreach (var groupKey in state.CollapsedGroups ?? [])
         {
             _collapsedTaskGroups.Add(groupKey);
+        }
+
+        _expandedTreeNodes.Clear();
+        foreach (var taskId in (state.ExpandedTreeNodes ?? []).Distinct().TakeLast(500))
+        {
+            _expandedTreeNodes.Add(taskId);
         }
 
         RestoreTaskListQueryControls(state);

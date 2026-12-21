@@ -416,6 +416,7 @@ public static class L10nKeys
     public const string TaskListSort = "taskList.sort";
     public const string TaskListSortHint = "taskList.sort.hint";
     public const string TaskListSortSearch = "taskList.sort.search";
+    public const string TaskListSortEmpty = "taskList.sort.empty";
     public const string TaskListSortReset = "taskList.sort.reset";
     public const string TaskListSortToggle = "taskList.sort.toggle";
     public const string TaskListSortRemove = "taskList.sort.remove";
@@ -449,6 +450,7 @@ public static class L10nKeys
     public const string TaskListFilterFieldsActive = "taskList.filter.fieldsActive";
     public const string TaskListFilterFieldAdd = "taskList.filter.fieldAdd";
     public const string TaskListFilterFieldRemove = "taskList.filter.fieldRemove";
+    public const string TaskListFilterOwnFieldMark = "taskList.filter.ownFieldMark";
     public const string TaskListFilterFieldValuePlaceholder = "taskList.filter.fieldValuePlaceholder";
     public const string TaskListFilterFieldValueRequired = "taskList.filter.fieldValueRequired";
     public const string TaskListFilterFieldNoFields = "taskList.filter.fieldNoFields";
@@ -1214,6 +1216,7 @@ public static class L10nKeys
     public const string ErrorAgentRightsAgentOnly = "error.agent.rightsAgentOnly";
     public const string ErrorAgentRightsOnMembership = "error.agent.rightsOnMembership";
     public const string ErrorAuthInvalidCredentials = "error.auth.invalidCredentials";
+    public const string ErrorAuthTooManyAttempts = "error.auth.tooManyAttempts";
     public const string ErrorAuthLocalOnly = "error.auth.localOnly";
     public const string ErrorAuthRequired = "error.auth.required";
     public const string ErrorAuthSessionExpired = "error.auth.sessionExpired";
@@ -1771,6 +1774,7 @@ internal static class L10nData
         [L10nKeys.TaskListSort] = "Сортировка",
         [L10nKeys.TaskListSortHint] = "Сортировка: клик добавляет ↑, затем ↓, затем убирает",
         [L10nKeys.TaskListSortSearch] = "Начните вводить…",
+        [L10nKeys.TaskListSortEmpty] = "Поля не найдены",
         [L10nKeys.TaskListSortReset] = "Сбросить сортировку",
         [L10nKeys.TaskListSortToggle] = "Сменить направление",
         [L10nKeys.TaskListSortRemove] = "Убрать из сортировки",
@@ -1804,7 +1808,8 @@ internal static class L10nData
         [L10nKeys.TaskListFilterFieldsActive] = "Поля: {0}",
         [L10nKeys.TaskListFilterFieldAdd] = "Добавить условие",
         [L10nKeys.TaskListFilterFieldRemove] = "Убрать фильтр по полю",
-        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Значение (enum — по названию)",
+        [L10nKeys.TaskListFilterOwnFieldMark] = "своё",
+        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Значение поля",
         [L10nKeys.TaskListFilterFieldValueRequired] = "Введите значение для условия",
         [L10nKeys.TaskListFilterFieldNoFields] = "В проекте пока нет полей каталога",
         [L10nKeys.TaskListFilterFieldPresenceHint] = "Для :set, :unset, :attached и :detached значение не нужно",
@@ -2569,6 +2574,7 @@ internal static class L10nData
         [L10nKeys.ErrorAgentRightsAgentOnly] = "«{0}» — человек: права задаются только агентам.",
         [L10nKeys.ErrorAgentRightsOnMembership] = "На сервере права агента задаются в участниках проекта.",
         [L10nKeys.ErrorAuthInvalidCredentials] = "Неверное имя для входа, адрес почты или пароль.",
+        [L10nKeys.ErrorAuthTooManyAttempts] = "Слишком много попыток входа. Повторите позже.",
         [L10nKeys.ErrorAuthLocalOnly] = "Разрешены только локальные запросы.",
         [L10nKeys.ErrorAuthRequired] = "Войдите в учётную запись.",
         [L10nKeys.ErrorAuthSessionExpired] = "Сессия истекла. Войдите снова.",
@@ -3124,6 +3130,7 @@ internal static class L10nData
         [L10nKeys.TaskListSort] = "Sort",
         [L10nKeys.TaskListSortHint] = "Sorting: a click adds ↑, then ↓, then removes",
         [L10nKeys.TaskListSortSearch] = "Start typing…",
+        [L10nKeys.TaskListSortEmpty] = "No fields match",
         [L10nKeys.TaskListSortReset] = "Reset sorting",
         [L10nKeys.TaskListSortToggle] = "Change direction",
         [L10nKeys.TaskListSortRemove] = "Remove from sorting",
@@ -3157,7 +3164,8 @@ internal static class L10nData
         [L10nKeys.TaskListFilterFieldsActive] = "Fields: {0}",
         [L10nKeys.TaskListFilterFieldAdd] = "Add filter",
         [L10nKeys.TaskListFilterFieldRemove] = "Remove field filter",
-        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Value (enum by name)",
+        [L10nKeys.TaskListFilterOwnFieldMark] = "custom",
+        [L10nKeys.TaskListFilterFieldValuePlaceholder] = "Field value",
         [L10nKeys.TaskListFilterFieldValueRequired] = "Enter a value for the filter",
         [L10nKeys.TaskListFilterFieldNoFields] = "No catalog fields in the project yet",
         [L10nKeys.TaskListFilterFieldPresenceHint] = "No value is needed for :set, :unset, :attached, :detached",
@@ -3922,6 +3930,7 @@ internal static class L10nData
         [L10nKeys.ErrorAgentRightsAgentOnly] = "“{0}” is a person: rights are set only for agents.",
         [L10nKeys.ErrorAgentRightsOnMembership] = "On the server agent rights are set in the project members.",
         [L10nKeys.ErrorAuthInvalidCredentials] = "Invalid username, email or password.",
+        [L10nKeys.ErrorAuthTooManyAttempts] = "Too many sign-in attempts. Try again later.",
         [L10nKeys.ErrorAuthLocalOnly] = "Only local requests are allowed.",
         [L10nKeys.ErrorAuthRequired] = "Sign in to continue.",
         [L10nKeys.ErrorAuthSessionExpired] = "The session has expired. Sign in again.",

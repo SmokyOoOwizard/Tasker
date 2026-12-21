@@ -61,6 +61,18 @@ public interface ITaskerWorkspaceSource
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Pointwise project metadata for live `project`/`board` events: the project list and the
+/// selected project's details (name, version, stats, board choices) without the task list.
+/// </summary>
+public interface ITaskerProjectMetadataSource
+{
+    Task<TaskerProjectMetadata?> GetProjectMetadataAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+}
+
 public interface ITaskerTaskDetailSource
 {
     Task<TaskerTaskDetails?> GetTaskAsync(
@@ -464,6 +476,18 @@ public interface ITaskerTaskListQuerySource
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Hierarchy rows (project.taskTree) for the task list's Tree view mode.</summary>
+public interface ITaskerTaskTreeSource
+{
+    Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Owns the local daemon connection. Every refresh re-reads daemon.json so a restarted daemon
 /// (new port/token/pid) is picked up without restarting the Avalonia app.
@@ -479,6 +503,8 @@ public sealed class TaskerWorkspaceConnection :
     ITaskerTaskSearchSource,
     ITaskerTaskListPager,
     ITaskerTaskListQuerySource,
+    ITaskerTaskTreeSource,
+    ITaskerProjectMetadataSource,
     IAsyncDisposable
 {
     private static readonly TimeSpan TaskListCacheTtl = TimeSpan.FromSeconds(10);
@@ -673,6 +699,22 @@ public sealed class TaskerWorkspaceConnection :
                 null,
                 exception.Message);
         }
+    }
+
+    public async Task<TaskerProjectMetadata?> GetProjectMetadataAsync(
+        string workspaceKey,
+        Guid projectId,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        var projects = await client.GetProjectsAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
+        var details = await client.GetProjectAsync(workspaceKey, projectId, cancellationToken).ConfigureAwait(false);
+        return details is null ? null : new TaskerProjectMetadata(projects, details);
     }
 
     public async ValueTask DisposeAsync()
@@ -1459,6 +1501,29 @@ public sealed class TaskerWorkspaceConnection :
                 text,
                 cursor,
                 cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerTaskTreePage?> GetTaskTreeAsync(
+        string workspaceKey,
+        Guid projectId,
+        TaskerTaskListQuery query,
+        int offset,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return null;
+        }
+
+        return await client.GetTaskTreeAsync(
+            workspaceKey,
+            projectId,
+            query,
+            Math.Max(0, offset),
+            Math.Clamp(limit, 1, 1000),
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskerTaskListData?> LoadMoreTasksAsync(

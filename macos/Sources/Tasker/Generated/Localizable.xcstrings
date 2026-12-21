@@ -4745,6 +4745,23 @@
         }
       }
     },
+    "error.auth.tooManyAttempts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many sign-in attempts. Try again later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком много попыток входа. Повторите позже."
+          }
+        }
+      }
+    },
     "error.board.columnOverlap" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18035,13 +18052,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Value (enum by name)"
+            "value" : "Field value"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Значение (enum — по названию)"
+            "value" : "Значение поля"
           }
         }
       }
@@ -18093,6 +18110,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Условие"
+          }
+        }
+      }
+    },
+    "taskList.filter.ownFieldMark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "custom"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "своё"
           }
         }
       }
@@ -18501,6 +18535,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "По умолчанию"
+          }
+        }
+      }
+    },
+    "taskList.sort.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fields match"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поля не найдены"
           }
         }
       }

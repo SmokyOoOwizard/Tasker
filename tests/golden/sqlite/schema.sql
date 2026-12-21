@@ -1,3 +1,11 @@
+CREATE TABLE IF NOT EXISTS "__EFMigrationsLock" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK___EFMigrationsLock" PRIMARY KEY,
+    "Timestamp" TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+    "MigrationId" TEXT NOT NULL CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY,
+    "ProductVersion" TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS "edit_locks" (
     "Entity" TEXT NOT NULL,
     "Id" TEXT NOT NULL,
@@ -303,3 +311,14 @@ CREATE INDEX "IX_tasks_TypeId" ON "tasks" ("TypeId");
 CREATE UNIQUE INDEX "IX_users_NormalizedEmail" ON "users" ("NormalizedEmail");
 CREATE UNIQUE INDEX "IX_users_NormalizedUsername" ON "users" ("NormalizedUsername");
 CREATE INDEX "IX_users_OwnerId" ON "users" ("OwnerId");
+CREATE TABLE IF NOT EXISTS task_activity (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent TEXT NOT NULL, project TEXT, task TEXT,
+    operation INTEGER NOT NULL, outcome INTEGER NOT NULL, at_ticks BIGINT NOT NULL,
+    before_snapshot TEXT NULL, after_snapshot TEXT NULL, tool TEXT NULL,
+    entity_kind TEXT NULL, entity_id TEXT NULL, comment_before TEXT NULL,
+    comment_after TEXT NULL, entity_before TEXT NULL, entity_after TEXT NULL
+);
+CREATE TABLE IF NOT EXISTS sqlite_sequence(name,seq);
+CREATE INDEX task_activity_agent_seq ON task_activity(agent, seq DESC);
+CREATE TABLE IF NOT EXISTS task_activity_lock (id INTEGER PRIMARY KEY);

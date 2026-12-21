@@ -8,7 +8,7 @@ namespace Tasker.Core.Auth;
 /// <summary>Выдача access-токенов (JWT) — реализует веб-слой.</summary>
 public interface IAccessTokenIssuer
 {
-    (string Token, DateTimeOffset ExpiresAt) Issue(User user, UserCredentials credentials);
+    (string Token, DateTimeOffset ExpiresAt) Issue(User user, UserCredentials credentials, Guid familyId);
 }
 
 public record AuthSessionOptions(TimeSpan RefreshTokenLifetime);
@@ -102,8 +102,8 @@ public class AuthService(
     }
 
     /// <summary>
-    /// Завершает сессию: её refresh-токены больше не обмениваются. Уже выданный access-токен
-    /// действует до своего (короткого) срока.
+    /// Завершает сессию: её refresh-токены больше не обмениваются, а access-токены
+    /// перестают приниматься сразу, потому что JWT привязан к id сессии.
     /// </summary>
     public async Task SignOut(RefreshSession command, CancellationToken ct = default)
     {
@@ -143,7 +143,7 @@ public class AuthService(
             ExpiresAt = refreshExpiresAt
         }, ct);
 
-        var (accessToken, accessExpiresAt) = accessTokens.Issue(user, credentials);
+        var (accessToken, accessExpiresAt) = accessTokens.Issue(user, credentials, familyId);
         return new AuthSession(accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, user);
     }
 

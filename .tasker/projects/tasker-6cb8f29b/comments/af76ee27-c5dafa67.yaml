@@ -1,0 +1,13 @@
+formatVersion: 13
+id: c5dafa67-2c17-474d-b23c-74e2e6dd5faa
+taskId: af76ee27-e57c-4379-a687-56eed4bb6804
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T02:33:04.4587337+00:00
+body: |-
+  TSK-315 готова к проверке. Commit `5f8bc0ef`; merge `bf6730c5`; после merge TSK-314 финальный эпик — **709/709 Desktop-тестов**, **55/55 серверных**, 1351 ключ.
+
+  Сделано: project-событие обновляет только metadata (`GetProjectsAsync` + `GetProjectAsync`, 2 запроса) без списка/страниц; board не текущей/вне досок — только metadata/board choices; `user` — list-neutral no-op; visible board — по-прежнему инкрементально; task с `ProjectId=null` патчится как обычный; task с `Id=null` — перезагрузка только загруженного окна порциями ≤200; ошибки GetTask/probe/vocabulary/metadata/query — transient: строки не трогаются, `HasStaleTaskList=true`, до 2 ретраев через debounce, новый live-событие/успешный Running-снимок снимает stale. Серверный query-режим: `TryPatchServerQueryTaskListLocalAsync` — 1 GetTask на задачу и локальный патч при неизменных membership/primary sort key (проверяются status/type/series filters и default/created/title/updated/status/type/series sort); fallback только при изменении membership/ключа или search/fieldFilters/TaskQuery-тексте — перезапуск активного query с сохранением loaded count/скролла. +11 тестов (enum/linkType/field, statusSet, project/user/no-id, 4 server query сценария), адаптированы старые. README; 1349→1351 ключей после merge 314.
+
+  Остаточные fallback: `unknown` (полный resync), отсутствие metadata-source у тестовых источников, удалённый проект/metadata null, невалидный query, неизвестные сущности; при постоянной ошибке stale до следующего события. Живой GUI-прогон не делал (тесты 700 ветки + merge 709). Задача — Review.
