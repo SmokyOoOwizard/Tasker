@@ -89,6 +89,7 @@ public class PostgresMigrationTests
                 Assert.Contains(applied, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(applied, x => x.EndsWith("_AddJobs"));
                 Assert.Contains(applied, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
+                Assert.Contains(applied, x => x.EndsWith("_AddRegistrationClaim"));
                 db.Projects.Add(new ProjectDbModel { Id = Guid.NewGuid(), Name = "PG", CreatedAt = DateTime.UtcNow, Version = 1 });
                 await db.SaveChangesAsync();
             }
@@ -199,6 +200,7 @@ public class PostgresMigrationTests
                 Assert.Contains(history, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(history, x => x.EndsWith("_AddJobs"));
                 Assert.Contains(history, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
+                Assert.Contains(history, x => x.EndsWith("_AddRegistrationClaim"));
             }
             Assert.True(await TableExistsAsync(connectionString, "edit_locks"));
             Assert.True(await TableExistsAsync(connectionString, "jobs"));

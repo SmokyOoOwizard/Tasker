@@ -336,3 +336,6 @@ CREATE TABLE IF NOT EXISTS "jobs" (
 );
 CREATE INDEX "IX_jobs_Type_FaultedAt_NextAttemptAt" ON "jobs" ("Type", "FaultedAt", "NextAttemptAt");
 CREATE INDEX "IX_refresh_tokens_ExpiresAt" ON "refresh_tokens" ("ExpiresAt");
+CREATE TABLE IF NOT EXISTS "registration_claims" (
+    "Name" TEXT NOT NULL CONSTRAINT "PK_registration_claims" PRIMARY KEY
+);

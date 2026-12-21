@@ -45,6 +45,9 @@ internal class UserStorage(TaskerDirectory directory, WorkspaceIndex index) : IU
         });
     }
 
+    public Task<string?> TryAddFirstAdmin(User user, UserCredentials credentials, CancellationToken ct = default) =>
+        throw new NotSupportedException("First-admin registration is available only with database storage");
+
     public Task<string?> Update(User user, string expectedVersion, CancellationToken ct = default)
     {
         if (user.Email != null)
