@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 00f9c2f8-d8e3-4876-a824-373f703bc5ad
+taskId: a7f9cdad-9de8-4f49-9c25-d1f81fc690b2
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T18:11:07.5783140+00:00
+body: |-
+  PR #131: https://github.com/SmokyOoOwizard/Tasker/pull/131 (ветка `task/TSK-322-job-queue`, коммит `3f3900e8`).
+
+  Реализована очередь `jobs` (SQLite/Postgres, миграции `AddJobs`), `IJobStorage` с Enqueue/Claim/Complete/Retry/Release/Fail, lease+LockToken, `JobWorker` BackgroundService, `IJobHandler` и `JobPermanentException`, регистрация воркера в `ServerModule`, документация и golden-схема. Заодно исправлено принятие старых БД: после ремонта помечаются все миграции. Тесты: SQLite/worker 12 passed, Postgres storage+migration 5 passed, SQLite migrations+golden 4 passed, smoke Tasker.Server с воркером — OK. Полный suite ещё идёт, CI запущен.

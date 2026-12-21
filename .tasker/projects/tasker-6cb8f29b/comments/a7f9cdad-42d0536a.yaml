@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 42d0536a-1f6a-4590-b4fc-c64623e293c7
+taskId: a7f9cdad-9de8-4f49-9c25-d1f81fc690b2
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T18:20:28.0354550+00:00
+body: 'Дополнение: полный локальный `dotnet test` — **2159 passed, 6 skipped**. В CI на PR #131 уже зелёные release build, check, pr-dependencies и postgres integration; матрица `.NET tests` ещё выполняется.'
