@@ -25,6 +25,7 @@ internal class AppDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<RefreshTokenDbModel> RefreshTokens { get; set; }
     public DbSet<AgentTokenDbModel> AgentTokens { get; set; }
     public DbSet<EditLockDbModel> EditLocks { get; set; }
+    public DbSet<JobDbModel> Jobs { get; set; }
 
     // Удаление:
     // - сущности проекта удаляются каскадом вместе с проектом;
@@ -166,6 +167,15 @@ internal class AppDbContext(DbContextOptions options) : DbContext(options)
                 .WithMany()
                 .HasForeignKey(t => t.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<JobDbModel>(x =>
+        {
+            x.ToTable("jobs");
+            x.HasKey(j => j.Id);
+            x.Property(j => j.Type).HasMaxLength(100);
+            x.Property(j => j.Payload).IsRequired();
+            x.HasIndex(j => new { j.Type, j.FaultedAt, j.NextAttemptAt });
         });
     }
 

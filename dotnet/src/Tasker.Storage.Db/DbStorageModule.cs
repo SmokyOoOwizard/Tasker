@@ -105,6 +105,7 @@ public class DbStorageModule(DbConfigs configs) : Module
         builder.RegisterType<ProjectMemberStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
         builder.RegisterType<RefreshTokenStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
         builder.RegisterType<AgentTokenStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
+        builder.RegisterType<JobStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
     }
 }
 

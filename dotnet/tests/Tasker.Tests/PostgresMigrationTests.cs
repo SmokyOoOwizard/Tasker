@@ -1,5 +1,7 @@
 using Autofac;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Tasker.Core;
 using Tasker.Core.Links;
@@ -84,7 +86,8 @@ public class PostgresMigrationTests
                 await using var scope = container.BeginLifetimeScope();
                 var db = scope.Resolve<AppDbContext>();
                 var applied = await db.Database.GetAppliedMigrationsAsync();
-                Assert.EndsWith("_InitialCreate", Assert.Single(applied));
+                Assert.Contains(applied, x => x.EndsWith("_InitialCreate"));
+                Assert.Contains(applied, x => x.EndsWith("_AddJobs"));
                 db.Projects.Add(new ProjectDbModel { Id = Guid.NewGuid(), Name = "PG", CreatedAt = DateTime.UtcNow, Version = 1 });
                 await db.SaveChangesAsync();
             }
@@ -99,6 +102,40 @@ public class PostgresMigrationTests
             }
             Assert.True(await TableExistsAsync(connectionString, "task_activity"));
             Assert.True(await TableExistsAsync(connectionString, "task_activity_lock"));
+            Assert.True(await TableExistsAsync(connectionString, "jobs"));
+        }
+        finally
+        {
+            await DropDatabaseAsync(connectionString);
+        }
+    }
+
+    [Fact]
+    public async Task An_existing_initial_schema_upgrades_to_the_jobs_migration()
+    {
+        var connectionString = await CreateEmptyDatabaseAsync();
+        if (connectionString == null) return;
+        try
+        {
+            await using (var container = Open(connectionString))
+            {
+                await using var scope = container.BeginLifetimeScope();
+                var db = scope.Resolve<AppDbContext>();
+                var first = db.GetService<IMigrationsAssembly>().Migrations.Keys.Order().First();
+                await db.GetService<IMigrator>().MigrateAsync(first);
+                var applied = await db.Database.GetAppliedMigrationsAsync();
+                Assert.EndsWith("_InitialCreate", Assert.Single(applied));
+            }
+            Assert.False(await TableExistsAsync(connectionString, "jobs"));
+
+            await using (var container = Open(connectionString))
+                await container.Resolve<IStorageLifecycle>().Start(default);
+            Assert.True(await TableExistsAsync(connectionString, "jobs"));
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" LIKE '%_AddJobs'";
+            Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
         }
         finally
         {
@@ -156,9 +193,11 @@ public class PostgresMigrationTests
                 Assert.False(blocks.AllowCycles);
                 Assert.False(blocks.Hierarchical);
                 var history = await db.Database.GetAppliedMigrationsAsync();
-                Assert.EndsWith("_InitialCreate", Assert.Single(history));
+                Assert.Contains(history, x => x.EndsWith("_InitialCreate"));
+                Assert.Contains(history, x => x.EndsWith("_AddJobs"));
             }
             Assert.True(await TableExistsAsync(connectionString, "edit_locks"));
+            Assert.True(await TableExistsAsync(connectionString, "jobs"));
             Assert.True(await TableExistsAsync(connectionString, "task_activity_lock"));
         }
         finally
