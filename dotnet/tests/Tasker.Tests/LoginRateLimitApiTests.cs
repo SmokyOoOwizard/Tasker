@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Tasker.Web;
 using Xunit;
 
@@ -16,6 +17,13 @@ namespace Tasker.Tests;
 public class LoginRateLimitApiTests
 {
     private sealed class EmptyModule : Module;
+
+    private sealed class FrozenTime(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan by) => _now += by;
+    }
 
     private sealed class Host : IAsyncDisposable
     {
@@ -30,10 +38,12 @@ public class LoginRateLimitApiTests
 
         public HttpClient Http => _http;
 
-        public static async Task<Host> Start(string[] args)
+        public static async Task<Host> Start(string[] args, TimeProvider? time = null)
         {
             var builder = TaskerWebApp.CreateBuilder<EmptyModule>(
                 ["--jwtkey=test-signing-key-012345678901234567890123456789", .. args], TaskerMode.Server);
+            if (time != null)
+                builder.Host.ConfigureContainer<ContainerBuilder>((_, container) => container.RegisterInstance(time).As<TimeProvider>());
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             var app = builder.Build();
             app.MapTasker();
@@ -96,8 +106,9 @@ public class LoginRateLimitApiTests
     [Fact]
     public async Task Login_locks_one_account_then_allows_it_and_other_users_after_the_window()
     {
+        var time = new FrozenTime(DateTimeOffset.UtcNow);
         await using var host = await Host.Start(
-            ["--loginattempts=3", "--loginipattempts=50", "--loginwindow=00:00:01"]);
+            ["--loginattempts=3", "--loginipattempts=50", "--loginwindow=00:00:01"], time);
         var owner = await Register(host, "owner", "owner@example.com");
         var ownerToken = owner["accessToken"]!.GetValue<string>();
         await CreateUser(host, ownerToken, "guest", "guest@example.com");
@@ -117,7 +128,7 @@ public class LoginRateLimitApiTests
         using var other = await Login(host, "guest", "Passw0rd!123");
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
 
-        await Task.Delay(1300);
+        time.Advance(TimeSpan.FromSeconds(1.1));
         using var afterWindow = await Login(host, "owner", "Passw0rd!123");
         Assert.Equal(HttpStatusCode.OK, afterWindow.StatusCode);
     }
@@ -125,8 +136,9 @@ public class LoginRateLimitApiTests
     [Fact]
     public async Task Login_locks_a_noisy_ip_and_honours_the_forwarded_client_address()
     {
+        var time = new FrozenTime(DateTimeOffset.UtcNow);
         await using var host = await Host.Start(
-            ["--loginattempts=100", "--loginipattempts=2", "--loginwindow=00:00:01"]);
+            ["--loginattempts=100", "--loginipattempts=2", "--loginwindow=00:00:01"], time);
         await Register(host, "owner", "owner@example.com");
 
         for (var i = 0; i < 2; i++)
@@ -143,7 +155,7 @@ public class LoginRateLimitApiTests
         using var proxied = await Login(host, "owner", "Passw0rd!123", "203.0.113.17");
         Assert.Equal(HttpStatusCode.OK, proxied.StatusCode);
 
-        await Task.Delay(1300);
+        time.Advance(TimeSpan.FromSeconds(1.1));
         using var afterWindow = await Login(host, "owner", "Passw0rd!123");
         Assert.Equal(HttpStatusCode.OK, afterWindow.StatusCode);
     }
@@ -151,8 +163,9 @@ public class LoginRateLimitApiTests
     [Fact]
     public async Task Changing_the_password_locks_wrong_current_password_checks()
     {
+        var time = new FrozenTime(DateTimeOffset.UtcNow);
         await using var host = await Host.Start(
-            ["--loginattempts=3", "--loginipattempts=50", "--loginwindow=00:00:01"]);
+            ["--loginattempts=3", "--loginipattempts=50", "--loginwindow=00:00:01"], time);
         var owner = await Register(host, "owner", "owner@example.com");
         var token = owner["accessToken"]!.GetValue<string>();
         var id = owner["user"]!["id"]!.GetValue<string>();
@@ -169,7 +182,7 @@ public class LoginRateLimitApiTests
         Assert.Equal("auth.tooManyAttempts", JsonNode.Parse(await blocked.Content.ReadAsStringAsync())!["code"]!.GetValue<string>());
         Assert.InRange(RetryAfterSeconds(blocked), 1, 2);
 
-        await Task.Delay(1300);
+        time.Advance(TimeSpan.FromSeconds(1.1));
         using var changed = await ChangePassword(host, token, id, "Passw0rd!123", "NewPassw0rd!123");
         Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
         using var login = await Login(host, "owner", "NewPassw0rd!123");
