@@ -1,0 +1,19 @@
+formatVersion: 13
+id: 1aada70a-734a-4992-adb8-131726ff35fe
+taskId: fcb3d6f1-29d1-4614-9b7b-1bd4e64d7d52
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T00:53:08.6090260+00:00
+editedAt: 2026-12-20T01:04:36.5249150+00:00
+body: |-
+  Сделано в отдельном worktree `Projects/.dsh-worktrees/TSK-12`, ветка `task/TSK-12-login-rate-limit`, коммит `84d85624` (не запушен).
+
+  Что изменено:
+  - `LoginAttemptLimiter` считает неудачные попытки по субъекту (логин/e-mail или id пользователя) и по IP, с конфигурируемыми лимитами и окном;
+  - лимит применяется к `POST /api/auth/login` и проверке текущего пароля в `POST /api/users/{id}/password`; при превышении — `429 auth.tooManyAttempts` и `Retry-After`; текст одинаков для существующих и несуществующих пользователей;
+  - добавлены настройки `LoginAttemptLimit` (5), `LoginAttemptWindow` (15 мин), `LoginIpAttemptLimit` (50), алиасы и вики;
+  - для IP клиента подключён стандартный `ForwardedHeaders` для серверного режима (loopback-прокси доверяется по умолчанию);
+  - новый код ошибки проведён через каталог ошибок, OpenAPI и сгенерированные локализации.
+
+  Тесты `LoginRateLimitApiTests` (3): блокировка аккаунта после N ошибок, разблокировка после окна, успешный вход другого пользователя, IP-лимит и X-Forwarded-For, блокировка проверки текущего пароля. Вместе с error catalog/config/server regression: 180 passed. `gen-strings.py --check` прошёл.

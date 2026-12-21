@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 743702b2-5e65-435b-9de5-7958feceede3
+taskId: fcb3d6f1-29d1-4614-9b7b-1bd4e64d7d52
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T02:41:18.0321340+00:00
+body: 'CI по PR #125 полностью зелёный: 22/22 checks success, включая macOS API client, .NET tests на Ubuntu/macOS/Windows, Avalonia desktop, release build. PR mergeable, mergeStateStatus=CLEAN.'

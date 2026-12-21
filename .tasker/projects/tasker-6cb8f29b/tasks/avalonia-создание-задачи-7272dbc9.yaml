@@ -2,9 +2,9 @@ formatVersion: 13
 id: 7272dbc9-da1c-4c38-a19e-04e1d47d263f
 title: 'Avalonia: создание задачи'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-17T05:04:52.4437891+00:00
-updatedAt: 2026-12-17T06:21:54.1295770+00:00
+updatedAt: 2026-12-20T01:17:01.7673310+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 275

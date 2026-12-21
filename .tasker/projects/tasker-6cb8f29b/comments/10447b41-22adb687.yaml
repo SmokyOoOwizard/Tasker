@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 22adb687-1471-4576-bbbe-318c20e1f7ed
+taskId: 10447b41-e4d2-46ce-9ae8-37714f786457
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T01:09:04.4610050+00:00
+body: |-
+  Открыт PR #123: https://github.com/SmokyOoOwizard/Tasker/pull/123
+
+  Ветка `task/TSK-1-db-migrations` перебазирована на актуальный `origin/main` (без постороннего локального коммита), запушена; итоговый коммит `75f27446` (предыдущий `48d49063` устарел после rebase). PR открыт в `main`, содержит только файлы TSK-1 (18 files); CI пока в pending.

@@ -1,0 +1,22 @@
+formatVersion: 13
+id: 0d438dc2-f62c-471e-92a8-99296ff48fc1
+taskId: 10447b41-e4d2-46ce-9ae8-37714f786457
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T00:47:38.8007790+00:00
+body: |-
+  Сделано в отдельном worktree `Projects/.dsh-worktrees/TSK-1`, ветка `task/TSK-1-db-migrations`, коммит `48d49063` (не запушен).
+
+  Что изменено:
+  - добавлены EF Core-миграции `InitialCreate` для SQLite и Postgres (отдельные контексты, истории и snapshots в `Tasker.Storage.Db/Migrations`);
+  - `DbInitializer` теперь применяет миграции, распознаёт старые базы без `__EFMigrationsHistory` и принимает их после идемпотентного ремонта; старые колонки и таблицы восстанавливаются, данные сохраняются;
+  - таблицы `task_activity`/`task_activity_lock` включены в начальную миграцию и ремонт;
+  - golden SQLite-схемы обновлён под реальный путь миграций; вики обновлена, убрано «схема не мигрирует».
+
+  Проверка:
+  - полный `dotnet test ...Tasker.Tests.csproj -p:EmbedFrontend=false`: 2127 passed, 6 skipped, 0 failed;
+  - новые `DatabaseMigrationTests` (3) и `PostgresMigrationTests` (2) прошли, Postgres-тесты запускались на временном PostgreSQL 17 в Docker;
+  - существующие тесты старых SQLite-схем (колонки `AllowCycles`/`Hierarchical`/`Icon`/`AgentRights`/`CreatedBy`, таблицы `task_comments`, `task_activity`, ручное удаление `edit_locks`) проходят.
+
+  Остаётся за рамками TSK-1: полноценный прогон остальных серверных сценариев на Postgres (TSK-4/39) и общий CI с Postgres.

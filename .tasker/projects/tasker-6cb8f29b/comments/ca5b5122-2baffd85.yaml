@@ -1,0 +1,17 @@
+formatVersion: 13
+id: 2baffd85-9c16-4b7b-b9dd-27b4e077885a
+taskId: ca5b5122-917d-4195-8199-3cd11f7417fe
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T00:54:28.3143020+00:00
+editedAt: 2026-12-20T00:55:10.6742110+00:00
+body: |-
+  Сделано в отдельном worktree `Projects/.dsh-worktrees/TSK-17`, ветка `task/TSK-17-mcp-rate-limit`, коммит `b3e40815` (не запушен).
+
+  Изменения:
+  - `McpRateLimiter` — in-memory fixed-window лимит по id агента из токена, 300 запросов за 1 минуту по умолчанию; настройки `RateLimit` и `RateWindow` в `McpConfigs` (`--mcpratelimit`, `--mcpratewindow`, env-аналоги);
+  - endpoint-фильтр на `/mcp` (только серверный режим с токеном агента): сверх лимита `429` с `Retry-After` и JSON `code=mcp.rateLimited`; до авторизации/неизвестного агента фильтр не пропускает;
+  - вики по настройке сервера и MCP обновлена, указано, что счётчики в памяти экземпляра.
+
+  Тест `McpRateLimitApiTests`: 2 запроса агента проходят, третий получает 429 + Retry-After, второй агент в том же окне работает, после окна первый снова проходит. Вместе с MCP/daemon/server regression — 47 passed.

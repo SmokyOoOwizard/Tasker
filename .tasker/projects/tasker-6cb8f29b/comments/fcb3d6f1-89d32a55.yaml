@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 89d32a55-2813-4b63-9e63-18bcde7b24f3
+taskId: fcb3d6f1-29d1-4614-9b7b-1bd4e64d7d52
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T01:22:51.6432780+00:00
+body: 'Исправлена упавшая CI-проверка `macOS API client`: новый код `auth.tooManyAttempts` попал в OpenAPI, но сгенерированный Swift REST-клиент не был обновлён. Запустил `scripts/gen-openapi-client.sh`, добавил case в `macos/TaskerAPI/Sources/TaskerAPI/Generated/REST/Types+Components+Schemas.swift`; `scripts/gen-openapi-client.sh --check` проходит. Коммит `181b56fc` отправлен в ветку `task/TSK-12-login-rate-limit` (PR #125), CI перезапущен.'

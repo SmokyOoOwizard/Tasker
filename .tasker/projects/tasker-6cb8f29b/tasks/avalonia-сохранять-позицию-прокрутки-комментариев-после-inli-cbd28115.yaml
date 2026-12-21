@@ -2,9 +2,9 @@ formatVersion: 13
 id: cbd28115-58ed-4f23-97e6-1a91f9d3975e
 title: 'Avalonia: сохранять позицию прокрутки комментариев после inline-ответа/правки'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-17T07:32:02.0039387+00:00
-updatedAt: 2026-12-17T08:32:41.6634261+00:00
+updatedAt: 2026-12-20T01:17:02.4127950+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 304

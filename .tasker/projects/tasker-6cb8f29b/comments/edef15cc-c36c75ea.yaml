@@ -1,0 +1,16 @@
+formatVersion: 13
+id: c36c75ea-169f-42a4-b2b7-21ca36f5ce0b
+taskId: edef15cc-464e-4207-8fc6-8a083aabf971
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T00:50:27.4423030+00:00
+body: |-
+  Сделано в отдельном worktree `Projects/.dsh-worktrees/TSK-21`, ветка `task/TSK-21-revoke-access-after-logout`, коммит `435e6778` (не запушен).
+
+  Изменения:
+  - `IAccessTokenIssuer.Issue` принимает `familyId` сессии; JWT получил claim `sid` с id сессии (FamilyId refresh-токенов);
+  - `TokenService.EnsureNotRevoked` отклоняет токены без `sid` и токены закрытой сессии через `IRefreshTokenStorage.IsFamilyRevoked`;
+  - комментарий `AuthService.SignOut` и вики обновлены.
+
+  Тест `AuthSessionApiTests.Logout_revokes_the_current_session_access_token_only`: после logout access-токен сессии получает 401, refresh этой сессии — 401, access-токен второй сессии того же пользователя остаётся 200. Целевой прогон (AuthSession + серверные API-тесты): 15 passed.

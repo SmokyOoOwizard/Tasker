@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 19a0c442-60d6-41b9-bed2-b8ed556d5422
+taskId: ca5b5122-917d-4195-8199-3cd11f7417fe
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T01:11:48.1101710+00:00
+body: |-
+  Открыт PR #126: https://github.com/SmokyOoOwizard/Tasker/pull/126
+
+  Ветка `task/TSK-17-mcp-rate-limit` перебазирована на актуальный `origin/main` без постороннего локального коммита, запушена. Итоговый коммит `77c00a77` (предыдущий `b3e40815` устарел после rebase). PR открыт в `main`, mergeable; CI-проверки в процессе.

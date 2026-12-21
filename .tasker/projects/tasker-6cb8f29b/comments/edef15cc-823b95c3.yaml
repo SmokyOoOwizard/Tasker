@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 823b95c3-4024-41f1-b256-7f913b4acde4
+taskId: edef15cc-464e-4207-8fc6-8a083aabf971
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T01:11:48.0672410+00:00
+body: |-
+  Открыт PR #124: https://github.com/SmokyOoOwizard/Tasker/pull/124
+
+  Ветка `task/TSK-21-revoke-access-after-logout` перебазирована на актуальный `origin/main` без постороннего локального коммита, запушена. Итоговый коммит `5927523d` (предыдущий `435e6778` устарел после rebase). PR открыт в `main`, mergeable; CI-проверки в процессе.

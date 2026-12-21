@@ -2,9 +2,9 @@ formatVersion: 13
 id: d1127ca6-fbb5-4928-a9e6-0a4502c0b463
 title: 'Avalonia: переключатели в стиле macOS в форме создания и полях'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-17T08:32:46.6609443+00:00
-updatedAt: 2026-12-17T11:32:51.9846284+00:00
+updatedAt: 2026-12-20T01:17:02.4558470+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 307

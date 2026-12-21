@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 9e88df19-27bd-419b-aa45-b53500903a92
+taskId: fcb3d6f1-29d1-4614-9b7b-1bd4e64d7d52
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-20T01:11:48.0931570+00:00
+body: |-
+  Открыт PR #125: https://github.com/SmokyOoOwizard/Tasker/pull/125
+
+  Ветка `task/TSK-12-login-rate-limit` перебазирована на актуальный `origin/main` без постороннего локального коммита, запушена. Итоговый коммит `c6a55b90` (предыдущий `84d85624` устарел после rebase). PR открыт в `main`, mergeable; CI-проверки в процессе.

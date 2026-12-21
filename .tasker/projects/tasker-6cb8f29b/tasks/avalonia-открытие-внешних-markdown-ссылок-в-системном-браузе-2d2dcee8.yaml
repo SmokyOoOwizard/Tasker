@@ -2,9 +2,9 @@ formatVersion: 13
 id: 2d2dcee8-fbaa-42a8-8f7b-154ad27b4340
 title: 'Avalonia: открытие внешних Markdown-ссылок в системном браузере'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-17T05:10:40.8373633+00:00
-updatedAt: 2026-12-17T05:20:34.2975438+00:00
+updatedAt: 2026-12-20T01:17:01.8628740+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 279

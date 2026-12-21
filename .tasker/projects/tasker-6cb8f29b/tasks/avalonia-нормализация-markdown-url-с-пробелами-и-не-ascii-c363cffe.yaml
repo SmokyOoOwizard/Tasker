@@ -2,9 +2,9 @@ formatVersion: 13
 id: c363cffe-0735-4dfc-b2c9-16ba3d84c550
 title: 'Avalonia: нормализация Markdown-URL с пробелами и не-ASCII'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-17T05:29:29.8653775+00:00
-updatedAt: 2026-12-17T05:33:45.9865549+00:00
+updatedAt: 2026-12-20T01:17:01.9369870+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 282

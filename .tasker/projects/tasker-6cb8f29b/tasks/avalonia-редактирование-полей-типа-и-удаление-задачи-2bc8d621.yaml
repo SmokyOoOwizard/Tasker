@@ -2,9 +2,9 @@ formatVersion: 13
 id: 2bc8d621-3b57-40ff-b9b1-da7e6669dea2
 title: 'Avalonia: редактирование полей, типа и удаление задачи'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-17T05:04:50.7948384+00:00
-updatedAt: 2026-12-17T05:47:22.8475253+00:00
+updatedAt: 2026-12-20T01:17:01.6383050+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 271
