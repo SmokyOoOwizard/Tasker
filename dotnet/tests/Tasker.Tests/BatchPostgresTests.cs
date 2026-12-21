@@ -16,10 +16,10 @@ public class BatchPostgresTests
     [Fact]
     public async Task Concurrent_batch_writes_serialize_external_id_lookup()
     {
-        var connection = Environment.GetEnvironmentVariable("TASKER_TEST_POSTGRES");
-        if (string.IsNullOrWhiteSpace(connection)) return;
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (database is null) return;
         var builder = new ContainerBuilder();
-        builder.RegisterModule(new DbStorageModule(new DbConfigs { PostgresConnectionString = connection }));
+        builder.RegisterModule(new DbStorageModule(new DbConfigs { PostgresConnectionString = database.ConnectionString }));
         await using var container = builder.Build();
         await container.Resolve<IStorageLifecycle>().Start(default);
         var project = Guid.NewGuid(); var status = Guid.NewGuid(); var set = Guid.NewGuid(); var type = Guid.NewGuid();

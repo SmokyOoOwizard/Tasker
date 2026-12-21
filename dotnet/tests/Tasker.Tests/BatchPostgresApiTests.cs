@@ -20,10 +20,10 @@ public class BatchPostgresApiTests
     [Fact]
     public async Task Concurrent_http_imports_reuse_external_id()
     {
-        var connection = Environment.GetEnvironmentVariable("TASKER_TEST_POSTGRES");
-        if (string.IsNullOrWhiteSpace(connection)) return;
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (database is null) return;
         var builder = TaskerWebApp.CreateBuilder<EmptyModule>([], TaskerMode.Server,
-            configs => configs.OfType<DbConfigs>().Single().PostgresConnectionString = connection);
+            configs => configs.OfType<DbConfigs>().Single().PostgresConnectionString = database.ConnectionString);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var app = builder.Build();
         app.MapTasker();

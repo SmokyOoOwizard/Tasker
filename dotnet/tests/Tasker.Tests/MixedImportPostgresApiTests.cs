@@ -20,10 +20,10 @@ public class MixedImportPostgresApiTests
     [Fact]
     public async Task Mixed_http_import_persists_links_in_both_declaration_directions()
     {
-        var connection = Environment.GetEnvironmentVariable("TASKER_TEST_POSTGRES");
-        if (string.IsNullOrWhiteSpace(connection)) return;
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        if (database is null) return;
         var builder = TaskerWebApp.CreateBuilder<EmptyModule>([], TaskerMode.Server,
-            configs => configs.OfType<DbConfigs>().Single().PostgresConnectionString = connection);
+            configs => configs.OfType<DbConfigs>().Single().PostgresConnectionString = database.ConnectionString);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var app = builder.Build();
         app.MapTasker();
