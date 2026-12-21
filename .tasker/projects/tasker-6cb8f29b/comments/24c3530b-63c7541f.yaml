@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 63c7541f-cee5-469f-a93d-1686ad612298
+taskId: 24c3530b-45b5-4c16-bcb6-f15e2f536028
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T17:44:22.2693890+00:00
+body: |-
+  PR #129: https://github.com/SmokyOoOwizard/Tasker/pull/129 (ветка `task/TSK-313-docker-image`, коммит `092b2457`).
+
+  Реализовано: multi-stage `Dockerfile` (Node-сборка фронтенда → встроенный `frontend/dist` → non-root `aspnet:10.0` runtime), `.dockerignore`, entrypoint с SQLite `/data/tasker.db` по умолчанию без конфликта с Postgres env/аргументами, `compose.yaml` для SQLite и `compose.postgres.yaml` с Postgres 17, healthcheck `/api/health`, SIGTERM, `scripts/docker-smoke.sh`, workflow `.github/workflows/docker.yml` (push main + pull_request main), документация в README и вики.
+
+  Проверено локально: Docker smoke (non-root, UI, healthcheck, пересоздание контейнера с тем же volume и сохранение пользователя/проекта, exit 0 после SIGTERM); сборка и smoke из чистого `git archive`; оба compose-файла: SQLite health+UI, Postgres регистрация/проект/перезапуск. CI ещё выполняется.

@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 480274e5-3bbc-498e-a380-1b6b23cdc50d
+taskId: fdd8011e-d31f-41b8-9a84-d1ad5a281bda
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T01:49:52.2903450+00:00
+body: 'CI по PR #128 зелёный на коммите `94a92247`: Postgres integration и вся матрица Ubuntu/macOS/Windows success. Workflow теперь запускается на push только для `main` и на pull request в `main`; дублирующие запуски для feature-ветки убраны. PR готов к мержу (`mergeStateStatus=CLEAN`).'

@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 1a7bc820-04b5-4479-9aa0-3bf143109172
+taskId: 5d5cf6bf-ad75-457e-828b-8b4fbce1782b
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T00:57:41.5022350+00:00
+body: |-
+  PR #128: https://github.com/SmokyOoOwizard/Tasker/pull/128 (ветка `task/TSK-4-39-postgres-validation`, коммит `941e6038`).
+
+  Сделано: отдельная временная БД на каждый Postgres-тест; серверный сценарий на реальном Postgres (регистрация/вход, проекты, задачи, серии, поля, связи, доски, блокировки, токены агентов + MCP, перезапуск на той же БД); параллельное создание задач в серии, повторы `40001`/`40P01`, cleanup `GetWithSeriesNotIn`; job `postgres integration` с `postgres:17-alpine`; документация обновлена. Проверка: Postgres-filter 45 passed, полный suite 2142 passed / 6 skipped, реальный `Tasker.Server.dll --postgres` smoke — health ok, регистрация 201.

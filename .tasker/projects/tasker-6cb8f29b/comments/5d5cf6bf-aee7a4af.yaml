@@ -1,0 +1,8 @@
+formatVersion: 13
+id: aee7a4af-b56b-42a0-bab9-d699e564fd85
+taskId: 5d5cf6bf-ad75-457e-828b-8b4fbce1782b
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T01:49:52.2536270+00:00
+body: 'CI по PR #128 зелёный на коммите `94a92247`: `.NET tests` на Ubuntu/macOS/Windows, `postgres integration`, `check` и `pr-dependencies` — success. Workflow теперь запускается на push только для `main` и на pull request в `main`; дублирующие запуски для feature-ветки убраны. PR готов к мержу (`mergeStateStatus=CLEAN`).'

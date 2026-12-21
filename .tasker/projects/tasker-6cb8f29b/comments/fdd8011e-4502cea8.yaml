@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 4502cea8-d9d3-48a7-8b9a-8789c35e6054
+taskId: fdd8011e-d31f-41b8-9a84-d1ad5a281bda
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T00:57:41.5228670+00:00
+body: |-
+  PR #128: https://github.com/SmokyOoOwizard/Tasker/pull/128 (ветка `task/TSK-4-39-postgres-validation`, коммит `941e6038`).
+
+  Добавлены `PostgresSeriesTests`: параллельное создание 8 задач в одной серии даёт номера 1..8 без падений; подтверждены повтор действия после `40001` (Serializable) и `40P01` (deadlock); `cleanup` удаляет недействительную ссылку через `GetWithSeriesNotIn`, тесты повторены 3 раза подряд. В CI добавлена job `postgres integration` с `postgres:17-alpine`, фильтр включает эти тесты. Локально Postgres-filter 45 passed.
