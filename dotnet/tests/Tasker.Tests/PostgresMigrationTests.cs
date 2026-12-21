@@ -88,6 +88,7 @@ public class PostgresMigrationTests
                 var applied = await db.Database.GetAppliedMigrationsAsync();
                 Assert.Contains(applied, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(applied, x => x.EndsWith("_AddJobs"));
+                Assert.Contains(applied, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
                 db.Projects.Add(new ProjectDbModel { Id = Guid.NewGuid(), Name = "PG", CreatedAt = DateTime.UtcNow, Version = 1 });
                 await db.SaveChangesAsync();
             }
@@ -135,6 +136,8 @@ public class PostgresMigrationTests
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" LIKE '%_AddJobs'";
+            Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
+            command.CommandText = "SELECT COUNT(*) FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" LIKE '%_AddRefreshTokenExpiresAtIndex'";
             Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
         }
         finally
@@ -195,6 +198,7 @@ public class PostgresMigrationTests
                 var history = await db.Database.GetAppliedMigrationsAsync();
                 Assert.Contains(history, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(history, x => x.EndsWith("_AddJobs"));
+                Assert.Contains(history, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
             }
             Assert.True(await TableExistsAsync(connectionString, "edit_locks"));
             Assert.True(await TableExistsAsync(connectionString, "jobs"));

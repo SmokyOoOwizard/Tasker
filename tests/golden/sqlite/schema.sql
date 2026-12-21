@@ -335,3 +335,4 @@ CREATE TABLE IF NOT EXISTS "jobs" (
     "FaultedAt" TEXT NULL
 );
 CREATE INDEX "IX_jobs_Type_FaultedAt_NextAttemptAt" ON "jobs" ("Type", "FaultedAt", "NextAttemptAt");
+CREATE INDEX "IX_refresh_tokens_ExpiresAt" ON "refresh_tokens" ("ExpiresAt");

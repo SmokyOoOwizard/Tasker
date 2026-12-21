@@ -36,6 +36,12 @@ internal class RefreshTokenStorage(AppDbContext context) : IRefreshTokenStorage
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, revokedAt), ct) > 0;
     }
 
+    public Task<int> DeleteExpired(DateTimeOffset now, CancellationToken ct = default)
+    {
+        var nowDb = DbTime.ToDb(now);
+        return context.RefreshTokens.Where(x => x.ExpiresAt <= nowDb).ExecuteDeleteAsync(ct);
+    }
+
     public Task RevokeFamily(Guid familyId, DateTimeOffset now, CancellationToken ct = default) =>
         CloseSessions(context.RefreshTokens.Where(x => x.FamilyId == familyId), now, ct);
 
