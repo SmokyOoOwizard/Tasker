@@ -322,3 +322,16 @@ CREATE TABLE IF NOT EXISTS task_activity (
 CREATE TABLE IF NOT EXISTS sqlite_sequence(name,seq);
 CREATE INDEX task_activity_agent_seq ON task_activity(agent, seq DESC);
 CREATE TABLE IF NOT EXISTS task_activity_lock (id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS "jobs" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_jobs" PRIMARY KEY AUTOINCREMENT,
+    "Type" TEXT NOT NULL,
+    "Payload" TEXT NOT NULL,
+    "CreatedAt" TEXT NOT NULL,
+    "NextAttemptAt" TEXT NOT NULL,
+    "LockedUntil" TEXT NULL,
+    "LockToken" TEXT NULL,
+    "Attempts" INTEGER NOT NULL,
+    "LastError" TEXT NULL,
+    "FaultedAt" TEXT NULL
+);
+CREATE INDEX "IX_jobs_Type_FaultedAt_NextAttemptAt" ON "jobs" ("Type", "FaultedAt", "NextAttemptAt");

@@ -13,7 +13,8 @@ namespace Tasker.Storage.Db;
 /// <summary>
 /// Приводит схему базы к текущей версии: применяет EF-миграции, а базу,
 /// созданную старой версией через EnsureCreated (без истории миграций),
-/// сначала догоняет idempotent-ремонтом и помечает начальную миграцию применённой.
+/// сначала догоняет idempotent-ремонтом и помечает все известные миграции применёнными:
+/// ремонт уже довёл схему до текущей модели.
 /// </summary>
 internal class DbInitializer(ILifetimeScope scope) : IHostedService, IStorageLifecycle
 {
@@ -48,8 +49,9 @@ internal static class DbSchemaMigrator
     {
         var history = context.GetService<IHistoryRepository>();
         var migrations = context.GetService<IMigrationsAssembly>();
-        var baseline = migrations.Migrations.Keys.Order(StringComparer.Ordinal).FirstOrDefault()
-            ?? throw new InvalidOperationException("Tasker.Storage.Db has no EF Core migrations");
+        var migrationIds = migrations.Migrations.Keys.Order(StringComparer.Ordinal).ToArray();
+        if (migrationIds.Length == 0)
+            throw new InvalidOperationException("Tasker.Storage.Db has no EF Core migrations");
 
         var historyExists = await history.ExistsAsync(ct);
         var hasApplicationTables = await HasApplicationTablesAsync(context, ct);
@@ -57,13 +59,17 @@ internal static class DbSchemaMigrator
 
         // До появления миграций Tasker создавал схему через EnsureCreated и не вёл историю.
         // Такую базу можно принять только после приведения её схемы к текущей: иначе
-        // начальная миграция попытается создать уже существующие таблицы и упадёт.
+        // миграция попытается создать уже существующие таблицы или столбцы и упадёт.
         if (hasApplicationTables && applied.Count == 0)
         {
             await LegacySchemaRepair.EnsureAsync(context, ct);
             await history.CreateIfNotExistsAsync(ct);
-            await context.Database.ExecuteSqlRawAsync(
-                history.GetInsertScript(new HistoryRow(baseline, ProductInfo.GetVersion())), ct);
+            // Ремонт строит все таблицы, столбцы и индексы по текущей модели, поэтому после него
+            // миграции уже нечего выполнять: отмечаем их все, иначе следующая добавленная миграция
+            // попытается создать таблицу, которую ремонт уже создал.
+            foreach (var migrationId in migrationIds)
+                await context.Database.ExecuteSqlRawAsync(
+                    history.GetInsertScript(new HistoryRow(migrationId, ProductInfo.GetVersion())), ct);
         }
 
         await context.Database.MigrateAsync(ct);
