@@ -44,6 +44,17 @@ tasker task list
 
 Данные появятся в `./.tasker`. Дальше: доски, эпики, поля, фильтры — в [быстром старте](https://github.com/SmokyOoOwizard/Tasker/wiki/Быстрый-старт) и в `tasker manual`.
 
+## Сервер в Docker
+
+Для общего доступа `Tasker.Server` можно поднять в Docker. Образ собирается из репозитория вместе с веб-интерфейсом:
+
+```bash
+export TASKER_AUTH_CONFIGS_SIGNING_KEY="$(openssl rand -hex 32)"   # сохраните ключ
+docker compose up -d --build
+```
+
+Интерфейс — `http://localhost:5156`, данные SQLite — в именованном volume. Для PostgreSQL есть `compose.postgres.yaml`. Подробнее: [Docker](https://github.com/SmokyOoOwizard/Tasker/wiki/Docker).
+
 ### Пакет задач
 
 `tasker task import tasks.json --dry-run` проверяет JSON-массив без записи; затем запустите без `--dry-run`. Поддерживаются также JSON Lines, CSV и `-` для stdin; формат можно задать через `--format`. `--continue` сохраняет допустимые строки и сообщает ошибки, `--json` выдаёт машинный отчёт. Ограничение — 500 строк. Внешний ключ `externalId` позволяет повторить импорт: найденная в проекте задача возвращается без изменения. Ключи внутри одного запроса должны быть уникальны.

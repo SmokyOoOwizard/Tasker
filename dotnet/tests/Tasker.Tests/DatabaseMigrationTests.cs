@@ -1,6 +1,8 @@
 using Autofac;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Tasker.Core;
 using Tasker.Core.Links;
 using Tasker.Storage.Db;
@@ -64,10 +66,12 @@ public class DatabaseMigrationTests
                 await container.Resolve<IStorageLifecycle>().Start(default);
                 await using var scope = container.BeginLifetimeScope();
                 var applied = await scope.Resolve<AppDbContext>().Database.GetAppliedMigrationsAsync();
-                Assert.EndsWith("_InitialCreate", Assert.Single(applied));
+                Assert.Contains(applied, x => x.EndsWith("_InitialCreate"));
+                Assert.Contains(applied, x => x.EndsWith("_AddJobs"));
             }
             SqliteConnection.ClearAllPools();
             Assert.True(await TableExistsAsync(file, "task_activity"));
+            Assert.True(await TableExistsAsync(file, "jobs"));
             Assert.Contains("CreatedBy", await ColumnsAsync(file, "tasks"));
 
             // A repeated startup does not re-apply the baseline or lose data.
@@ -82,6 +86,40 @@ public class DatabaseMigrationTests
                 command.CommandText = "SELECT COUNT(*) FROM projects";
                 Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
             }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task An_existing_initial_schema_upgrades_to_the_jobs_migration()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"tasker-upgrade-{Guid.NewGuid():N}.db");
+        try
+        {
+            await using (var container = Open(file))
+            {
+                await using var scope = container.BeginLifetimeScope();
+                var db = scope.Resolve<AppDbContext>();
+                var first = db.GetService<IMigrationsAssembly>().Migrations.Keys.Order().First();
+                await db.GetService<IMigrator>().MigrateAsync(first);
+                var applied = await db.Database.GetAppliedMigrationsAsync();
+                Assert.EndsWith("_InitialCreate", Assert.Single(applied));
+            }
+            SqliteConnection.ClearAllPools();
+            Assert.False(await TableExistsAsync(file, "jobs"));
+
+            await using (var container = Open(file))
+                await container.Resolve<IStorageLifecycle>().Start(default);
+            Assert.True(await TableExistsAsync(file, "jobs"));
+            await using var connection = new SqliteConnection($"Data Source={file}");
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId LIKE '%_AddJobs'";
+            Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
         }
         finally
         {
@@ -147,8 +185,10 @@ public class DatabaseMigrationTests
                 Assert.Contains("CreatedBy", await ColumnsAsync(file, "tasks"));
                 Assert.Contains("after_snapshot", await ColumnsAsync(file, "task_activity"));
                 Assert.True(await TableExistsAsync(file, "edit_locks"));
+                Assert.True(await TableExistsAsync(file, "jobs"));
                 var history = await db.Database.GetAppliedMigrationsAsync();
-                Assert.EndsWith("_InitialCreate", Assert.Single(history));
+                Assert.Contains(history, x => x.EndsWith("_InitialCreate"));
+                Assert.Contains(history, x => x.EndsWith("_AddJobs"));
             }
         }
         finally
