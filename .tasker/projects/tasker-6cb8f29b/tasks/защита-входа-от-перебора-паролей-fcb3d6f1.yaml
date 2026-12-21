@@ -2,9 +2,9 @@ formatVersion: 13
 id: fcb3d6f1-29d1-4614-9b7b-1bd4e64d7d52
 title: Защита входа от перебора паролей
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-10-01T15:51:15.5624990+00:00
-updatedAt: 2026-12-20T00:53:10.5918030+00:00
+updatedAt: 2026-12-21T00:28:44.7142420+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 12
