@@ -68,6 +68,7 @@ public class DatabaseMigrationTests
                 var applied = await scope.Resolve<AppDbContext>().Database.GetAppliedMigrationsAsync();
                 Assert.Contains(applied, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(applied, x => x.EndsWith("_AddJobs"));
+                Assert.Contains(applied, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
             }
             SqliteConnection.ClearAllPools();
             Assert.True(await TableExistsAsync(file, "task_activity"));
@@ -119,6 +120,8 @@ public class DatabaseMigrationTests
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId LIKE '%_AddJobs'";
+            Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
+            command.CommandText = "SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId LIKE '%_AddRefreshTokenExpiresAtIndex'";
             Assert.Equal(1L, (long)(await command.ExecuteScalarAsync())!);
         }
         finally
@@ -189,6 +192,7 @@ public class DatabaseMigrationTests
                 var history = await db.Database.GetAppliedMigrationsAsync();
                 Assert.Contains(history, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(history, x => x.EndsWith("_AddJobs"));
+                Assert.Contains(history, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
             }
         }
         finally

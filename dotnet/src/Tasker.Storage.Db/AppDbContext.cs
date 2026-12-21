@@ -161,6 +161,7 @@ internal class AppDbContext(DbContextOptions options) : DbContext(options)
             x.HasIndex(t => t.TokenHash).IsUnique();
             x.HasIndex(t => t.FamilyId);
             x.HasIndex(t => t.UserId);
+            x.HasIndex(t => t.ExpiresAt);
 
             // Сессии удаляются вместе с пользователем.
             x.HasOne<UserDbModel>()
