@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 5c305ff1-948f-427a-bc57-194680cb862f
+taskId: 436c5f0c-5a8e-49bb-b630-a501f7c1bd34
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:29:14.9578710+00:00
+body: |-
+  PR #146: https://github.com/SmokyOoOwizard/Tasker/pull/146 (ветка `task/TSK-341-web-agent-activity`, коммит `ad23b5d1`).
+
+  Сделано: AgentActivity compact/full по main-design: full header с Back, title и mono agent name; плотные строки событий; мета с code-ссылками, историческим title, проектом и tool; diff before/after с mono идентификаторами/UUID/сериями и переносами; responsive summary ≤800 и таблица в wrapper. Loading/error/empty, retry и load-more сохранены. CSS переписан на токены, только AgentActivity.tsx и agent-activity.css.
+
+  Проверка: lint 0/0, build, gen-strings --check; Playwright smoke: compact closed/open, expanded, full, load-more, light/dark, retry, load-more error, loading, empty, error; 1280×800 и 720 без overflow.

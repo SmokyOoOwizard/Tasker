@@ -1,0 +1,13 @@
+formatVersion: 14
+id: cc99e7da-243b-4d28-b7fa-52632d4a9b9c
+taskId: f5fcb657-a47d-492f-8ed2-fa17ddd88e43
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:07:05.7944610+00:00
+body: |-
+  PR #143: https://github.com/SmokyOoOwizard/Tasker/pull/143 (ветка `task/TSK-330-web-new-project`, коммит `f9f33f80`).
+
+  Сделано: NewProjectPage в общем каркасе — компактный центрированный блок 520px, заголовок 22px, пояснение для первого проекта, панель формы на токенах, primary-кнопка. Busy блокирует поле/кнопку + aria-busy + спиннер; ошибка role=alert + aria-describedby и сбрасывается при вводе; пустое/пробельное имя не отправляется. Маршрут /new-project, Topbar crumb, ProjectSwitcher и редирект в настройки сохранены.
+
+  Проверка: lint 0/0, build, gen-strings --check 1357; Chrome CDP 1280×800: pageWidth 520, panel 480, dark/light, RU/EN, фокус project-name; ошибка сервера на >100 символах; busy; создание первого проекта и второго через ProjectSwitcher (в списке Alpha Project, Beta Project); скриншоты сняты.

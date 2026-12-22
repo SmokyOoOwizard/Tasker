@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 68d209bc-6206-4129-8753-a9b148ac5a43
+taskId: 89976f53-be84-44b5-94d6-3375840d269e
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T04:24:07.1302370+00:00
+body: |-
+  PR #141: https://github.com/SmokyOoOwizard/Tasker/pull/141 (ветка `task/daemon-local-web-ui`, коммит `21c5d87b`).
+
+  Сделано: `MapTaskerMcpHost` раздаёт embedded frontend (DefaultFiles/StaticFiles/SPA fallback). `/` показывает список открытых workspace (одна — редирект), `/w/{key}/` отдаёт UI. `Tasker.app`, `install.sh --from-source` и `release.sh` теперь собирают фронтенд и встраивают его в демон. Тест `LocalDaemonUiHostTests` — passed.
+
+  Локально: Docker-сервер и volume удалены; `.env` убран. `scripts/macos-build.sh release` — успешно, `Tasker.app` установлен в `/Applications` (daemon build `bc17aa8e`), демон healthy на 5719. `/` — 200 со списком 6 workspace, `/w/Tasker/` — 200 index, SPA-маршрут и ассет — 200; Chrome прошёл из `/` в список задач Tasker (344 задачи), ошибок нет.

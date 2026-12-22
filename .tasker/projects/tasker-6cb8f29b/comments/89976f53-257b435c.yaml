@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 257b435c-0843-4fa1-abd3-2e11bf34fb4a
+taskId: 89976f53-be84-44b5-94d6-3375840d269e
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T04:35:54.5915010+00:00
+body: |-
+  Добавлена настройка раздачи локального веб-интерфейса (коммит 55003af9 в PR #141).
+
+  В админ-разделе «Демон» macOS-приложения теперь есть переключатель «Раздавать локальный веб-интерфейс» с подсказкой-адресом. В settings.json — mcp.serveWeb (default true), CLI — tasker mcp web on|off / --json. Демон применяет переключение на ходу через watcher: при off `/` и `/w/...` → 404, при этом /api/health и /mcp продолжают работать.
+
+  Проверено: Tasker.app пересобран и установлен, daemon build 48d1a4b1 работает на 5719; live-переключение off→404 и on→200; Swift DaemonAdminModelTests 4/4, dotnet targeted 30/30 (SettingsTests, McpSettingsCommandTests, LocalDaemonUiHostTests, GoldenCliTests с GOLDEN_FILTER); npm/strings не затронуты — changes/.NET/Swift. CI PR #141 перезапущен.

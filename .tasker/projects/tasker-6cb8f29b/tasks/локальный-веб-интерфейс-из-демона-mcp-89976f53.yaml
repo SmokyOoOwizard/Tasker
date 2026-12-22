@@ -1,0 +1,20 @@
+formatVersion: 14
+id: 89976f53-be84-44b5-94d6-3375840d269e
+title: Локальный веб-интерфейс из демона MCP
+typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
+createdAt: 2026-12-22T04:17:48.8018420+00:00
+updatedAt: 2026-12-22T05:49:54.0406970+00:00
+description: |-
+  Демон MCP — это локальный сервер: он должен сам отдавать встроенный веб-интерфейс Tasker.Web без отдельного Tasker.Server и без Docker.
+
+  Сейчас:
+  - MapTaskerMcpHost не подключает статику/SPA-fallback, поэтому / и /w/{key}/ возвращают 404.
+  - daemon при публикации собирается с -p:EmbedFrontend=false (macos-build.sh, install.sh --from-source, release.sh), поэтому frontend/dist в него не попадает.
+  - В локальном режиме нужен адрес /w/{key}/ (workspaceBase), а / должен показывать выбор открытых областей (или редирект, если область одна).
+
+  Нужно:
+  - подключить embedded frontend (DefaultFiles/StaticFiles/SPA fallback) в MapTaskerMcpHost;
+  - для / отдавать простой список ссылок на открытые области /w/{key}/ (или редирект при одной);
+  - собирать и встраивать frontend при сборке демона для macOS .app, release.sh и install.sh --from-source;
+  - проверить в собранном Tasker.app: даём UI на http://127.0.0.1:5719/w/{key}/, ассеты 200, SPA-пути работают.

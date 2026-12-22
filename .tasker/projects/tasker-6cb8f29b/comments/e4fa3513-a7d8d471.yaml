@@ -1,0 +1,8 @@
+formatVersion: 13
+id: a7d8d471-0b3f-4b70-89c3-18ec753d3701
+taskId: e4fa3513-6f95-4842-9d96-beaf69b6c7b8
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T04:10:20.0198590+00:00
+body: 'CI по PR #140 зелёный (Docker build/smoke и оба Design check, pr-dependencies). mergeStateStatus CLEAN. Path filters сработали: .NET и desktop workflows на frontend-only PR не запускались.'

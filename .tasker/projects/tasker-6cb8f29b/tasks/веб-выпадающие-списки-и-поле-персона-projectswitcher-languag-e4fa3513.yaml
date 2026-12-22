@@ -1,10 +1,10 @@
-formatVersion: 13
+formatVersion: 14
 id: e4fa3513-6f95-4842-9d96-beaf69b6c7b8
 title: 'Веб: выпадающие списки и поле «Персона» — ProjectSwitcher, LanguageSelect, PersonCombobox'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-22T02:31:10.9206090+00:00
-updatedAt: 2026-12-22T04:01:05.3758760+00:00
+updatedAt: 2026-12-22T05:49:54.0070680+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 328

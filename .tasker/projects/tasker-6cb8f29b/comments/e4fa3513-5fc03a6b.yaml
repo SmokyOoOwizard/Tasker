@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 5fc03a6b-4d1d-4806-9fa5-5975092a278e
+taskId: e4fa3513-6f95-4842-9d96-beaf69b6c7b8
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T04:08:57.6479800+00:00
+body: |-
+  PR #140: https://github.com/SmokyOoOwizard/Tasker/pull/140 (ветка `task/TSK-328-web-dropdowns`, коммит `5ea601c9`).
+
+  Сделано: ProjectSwitcher — menu-роли, стрелки/Home/End, Escape с возвратом фокуса, клик вне, плотный поповер без обрезки сайдбаром. LanguageSelect — компактный SelectMenu вместо системного select, listbox + клавиатура, переворот вверх у края экрана. PersonCombobox — стрелки/Home/End/Enter, Escape/clear с возвратом фокуса, мультивыбор возвращает в поиск, иконки, горизонтальный clamp и переворот меню. Общий фокус у StatusSelect и select-контролов.
+
+  Проверка: npm lint 0/0, npm build, gen-strings --check; Chrome CDP 1440×900 light/dark и 390px: меню языка, проекта и персоны работают с клавиатуры; Person меню в границах viewport. CI запустил только Docker + Design strings (без .NET/desktop) — path filters из PR #139 работают.

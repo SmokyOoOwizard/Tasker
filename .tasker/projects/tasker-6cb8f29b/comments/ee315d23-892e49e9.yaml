@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 892e49e9-ddb7-4189-9ee0-8456716818c5
+taskId: ee315d23-693d-4709-b1dd-589afde01355
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:27:53.4920700+00:00
+body: |-
+  PR #145: https://github.com/SmokyOoOwizard/Tasker/pull/145 (ветка `task/TSK-333-web-boards`, коммит `ac6c48d0`).
+
+  Сделано: BoardsPage — заголовок/счётчик, сетка 3→2→1, карточки panel/radius 8 с clamp названия, LockBadge, колонки-чипы с tooltip, наборы статусов, hover/focus и keyboard focus. Loading/Error/Empty общие, данные/API не менялись. `boards.css` новый.
+
+  Проверка: lint 0/0, build, gen-strings --check; headless Chrome mocked GraphQL: 0/1/4 досок, 1280×800 dark/light, long names, loading/error, 1024→2 col, 760→1 col; без горизонтального скролла.

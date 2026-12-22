@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 0e463129-e699-4d17-9a8b-62a5b0fe3a2a
+taskId: 7217eda6-1304-49e5-bf83-f17446c6068b
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T05:54:29.4364830+00:00
+body: |-
+  PR #142: https://github.com/SmokyOoOwizard/Tasker/pull/142 (ветка `task/TSK-329-web-login`, коммит `fad84862`).
+
+  Сделано: LoginPage/auth.css — компактный центрированный блок 360px, бренд Tasker, активная вкладка доступного режима, заголовок/подсказка, поля и primary-кнопка без glass/градиентов. Сохранены регистрация первого админа и обычный вход, autocomplete, autoFocus первого поля. Busy: disabled полей/кнопки + aria-busy + спиннер. Ошибки role=alert. Загрузка registrationOpen через LoadingState; сетевая ошибка — ErrorState с Retry (не молчаливый переход в login). LanguageSelect остаётся во всех состояниях. Добавлен ключ web.login.firstRunTab.
+
+  Проверка: frontend lint 0/0, build, gen-strings --check 1357; Chrome CDP 1280×800 dark/light RU/EN: оба состояния, busy при регистрации, неверный пароль, сетевая ошибка+Retry, узкая ширина 390 без горизонтального скролла; скриншоты сняты.

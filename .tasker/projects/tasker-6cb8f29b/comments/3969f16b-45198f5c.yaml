@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 45198f5c-fa68-42ea-acfd-ba3945a79234
+taskId: 3969f16b-3341-4f99-aee4-2a31ee1675eb
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:23:01.0395260+00:00
+body: |-
+  PR #144: https://github.com/SmokyOoOwizard/Tasker/pull/144 (ветка `task/TSK-331-web-task-list`, коммит `5843b9e8`).
+
+  Сделано: TasksPage в плотном main-design — заголовок/счётчик, компактный тулбар создания с полями «Персона», фильтр в одну строку, таблица-панель со строками 38px, hover/focus, обрезка длинных названий, компактный статус, LockBadge и приглушённая дата. Добавлен `styles/tasks.css`. Loading/error/empty, создание, смена статуса, фильтр, show more/лимит 50 и подсказка без типов сохранены.
+
+  Проверка: lint 0/0, build, gen-strings --check 1357; Chrome CDP 1280×800/1440×900 dark/light RU/EN: 53→показать ещё→53, длинный заголовок ellipsis (client 453 / scroll 1043), фильтр 1/0 строк, создание → 54, смена статуса, Beta без типов, сетевой error.
