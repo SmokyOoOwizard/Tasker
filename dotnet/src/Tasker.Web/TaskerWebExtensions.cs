@@ -76,6 +76,7 @@ public static class TaskerWebExtensions
     /// <param name="mapExtra">Дополнительные маршруты хоста (управление демоном) — они не привязаны к рабочей области.</param>
     public static WebApplication MapTaskerMcpHost(this WebApplication app, Action<IEndpointRouteBuilder>? mapExtra = null)
     {
+        var webUi = app.Services.GetRequiredService<LocalWebUiState>();
         app.UseLoopbackOnly();
         app.UseWorkspaces();
         app.UseLocalHuman();
@@ -85,7 +86,7 @@ public static class TaskerWebExtensions
         var frontend = CreateFrontendProvider();
         app.Use(async (context, next) =>
         {
-            if (context.Request.PathBase == PathString.Empty && context.Request.Path == "/" && HttpMethods.IsGet(context.Request.Method))
+            if (webUi.Enabled && context.Request.PathBase == PathString.Empty && context.Request.Path == "/" && HttpMethods.IsGet(context.Request.Method))
             {
                 var registry = context.RequestServices.GetRequiredService<WorkspaceRegistry>();
                 var opened = registry.OpenedWithKeys.Select(x => (x.Key, x.Location.Name, x.Location.Path)).ToArray();
@@ -100,8 +101,11 @@ public static class TaskerWebExtensions
             }
             await next();
         });
-        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontend });
-        app.UseStaticFiles(new StaticFileOptions { FileProvider = frontend });
+        app.UseWhen(context => webUi.Enabled, web =>
+        {
+            web.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontend });
+            web.UseStaticFiles(new StaticFileOptions { FileProvider = frontend });
+        });
         app.UseRouting();
 
         app.MapGet("/api/health", () => Results.Ok(new { status = "ok", mode = "McpDaemon" }));
@@ -111,7 +115,19 @@ public static class TaskerWebExtensions
         api.Map("{*path}", () => Results.Json(ApiError.From(TaskerErrors.EntityNotFound()), statusCode: StatusCodes.Status404NotFound)).ExcludeFromDescription();
         mapExtra?.Invoke(app);
         app.MapTaskerMcp(requireAgentToken: false);
-        app.MapFallbackToFile("index.html", new StaticFileOptions { FileProvider = frontend });
+        app.MapFallback(async context =>
+        {
+            var index = webUi.Enabled && context.Request.PathBase != PathString.Empty
+                ? frontend.GetFileInfo("index.html")
+                : null;
+            if (index is not { Exists: true })
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            context.Response.ContentType = "text/html; charset=utf-8";
+            await context.Response.SendFileAsync(index);
+        });
 
         return app;
     }

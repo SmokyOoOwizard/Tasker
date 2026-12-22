@@ -38,6 +38,9 @@ public sealed record McpSettings
     /// <summary>Рабочие области, доступные через MCP демона.</summary>
     public IReadOnlyList<WorkspaceEntry> Workspaces { get; init; } = [];
 
+    /// <summary>Раздавать встроенный веб-интерфейс на 127.0.0.1 вместе с MCP и API.</summary>
+    public bool ServeWeb { get; init; } = true;
+
     /// <summary>
     /// Через сколько секунд демон полностью сверяет файловый кэш с диском. Ноль отключает страховочную
     /// сверку — это полезно для медленных сетевых томов, где надёжность watcher-а гарантирует оператор.

@@ -263,6 +263,10 @@ public static class L10nKeys
     public const string AdminDaemonAutostart = "admin.daemon.autostart";
     public const string AdminDaemonAutostartOn = "admin.daemon.autostartOn";
     public const string AdminDaemonAutostartOff = "admin.daemon.autostartOff";
+    public const string AdminDaemonWeb = "admin.daemon.web";
+    public const string AdminDaemonWebHint = "admin.daemon.webHint";
+    public const string AdminDaemonWebOn = "admin.daemon.webOn";
+    public const string AdminDaemonWebOff = "admin.daemon.webOff";
     public const string AdminDaemonManualStopNote = "admin.daemon.manualStopNote";
     public const string AdminDaemonPortTitle = "admin.daemon.portTitle";
     public const string AdminDaemonApplyPort = "admin.daemon.applyPort";
@@ -1621,6 +1625,10 @@ internal static class L10nData
         [L10nKeys.AdminDaemonAutostart] = "Автозапуск при входе в систему",
         [L10nKeys.AdminDaemonAutostartOn] = "Автозапуск включён",
         [L10nKeys.AdminDaemonAutostartOff] = "Автозапуск выключен",
+        [L10nKeys.AdminDaemonWeb] = "Раздавать локальный веб-интерфейс",
+        [L10nKeys.AdminDaemonWebHint] = "Встроенный интерфейс на этом компьютере: {0}. Если выключено, демон отдаёт только MCP и API. Изменение применяется сразу.",
+        [L10nKeys.AdminDaemonWebOn] = "Локальный веб-интерфейс включён",
+        [L10nKeys.AdminDaemonWebOff] = "Локальный веб-интерфейс выключен",
         [L10nKeys.AdminDaemonManualStopNote] = "После ручной остановки приложение не включает демон обратно само — запустите его кнопкой «Запустить» или через автозапуск при следующем входе.",
         [L10nKeys.AdminDaemonPortTitle] = "Порт",
         [L10nKeys.AdminDaemonApplyPort] = "Применить и перезапустить",
@@ -2977,6 +2985,10 @@ internal static class L10nData
         [L10nKeys.AdminDaemonAutostart] = "Autostart at login",
         [L10nKeys.AdminDaemonAutostartOn] = "Autostart enabled",
         [L10nKeys.AdminDaemonAutostartOff] = "Autostart disabled",
+        [L10nKeys.AdminDaemonWeb] = "Serve the local web interface",
+        [L10nKeys.AdminDaemonWebHint] = "The built-in interface on this computer: {0}. When off, the daemon serves only MCP and API. The change applies immediately.",
+        [L10nKeys.AdminDaemonWebOn] = "Local web interface enabled",
+        [L10nKeys.AdminDaemonWebOff] = "Local web interface disabled",
         [L10nKeys.AdminDaemonManualStopNote] = "After a manual stop the app does not start the daemon back on its own — start it with “Start” or let autostart do it at the next login.",
         [L10nKeys.AdminDaemonPortTitle] = "Port",
         [L10nKeys.AdminDaemonApplyPort] = "Apply and restart",

@@ -82,6 +82,7 @@ public static class McpDaemon
             var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
             var app = builder.Build();
+            app.Services.GetRequiredService<LocalWebUiState>().Enabled = settings.Mcp.ServeWeb;
             ConfigureCatalog(app, state);
             await using var sync = new WorkspaceSync(app.Services.GetRequiredService<WorkspaceRegistry>(), state, port);
             app.MapTaskerMcpHost(routes => MapControl(routes, state, store, token, sync));
@@ -103,6 +104,7 @@ public static class McpDaemon
             using var watch = store.Watch(changed =>
             {
                 Log.Information("Settings changed: {Count} workspaces", changed.Mcp.Workspaces.Count);
+                app.Services.GetRequiredService<LocalWebUiState>().Enabled = changed.Mcp.ServeWeb;
                 _ = sync.Apply(changed.Mcp.Workspaces);
                 ScheduleCacheReconcile(cacheReconcile, changed.Mcp.CacheReconcileIntervalSeconds);
             });

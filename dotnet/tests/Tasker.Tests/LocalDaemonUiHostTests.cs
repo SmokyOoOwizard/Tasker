@@ -42,6 +42,17 @@ public class LocalDaemonUiHostTests : IAsyncLifetime
 
             Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
             Assert.Equal($"{lease.BasePath}/", root.Headers.Location!.ToString());
+
+            var webUi = app.Services.GetRequiredService<LocalWebUiState>();
+            webUi.Enabled = false;
+            using var disabledRoot = await http.GetAsync($"{address}/");
+            using var disabledWorkspace = await http.GetAsync($"{address}{lease.BasePath}/");
+            Assert.Equal(HttpStatusCode.NotFound, disabledRoot.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, disabledWorkspace.StatusCode);
+
+            webUi.Enabled = true;
+            using var enabledRoot = await http.GetAsync($"{address}/");
+            Assert.Equal(HttpStatusCode.Redirect, enabledRoot.StatusCode);
         }
         finally
         {

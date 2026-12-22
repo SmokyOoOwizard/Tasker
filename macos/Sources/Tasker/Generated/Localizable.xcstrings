@@ -834,6 +834,74 @@
         }
       }
     },
+    "admin.daemon.web" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve the local web interface"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раздавать локальный веб-интерфейс"
+          }
+        }
+      }
+    },
+    "admin.daemon.webHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The built-in interface on this computer: %@. When off, the daemon serves only MCP and API. The change applies immediately."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Встроенный интерфейс на этом компьютере: %@. Если выключено, демон отдаёт только MCP и API. Изменение применяется сразу."
+          }
+        }
+      }
+    },
+    "admin.daemon.webOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local web interface disabled"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальный веб-интерфейс выключен"
+          }
+        }
+      }
+    },
+    "admin.daemon.webOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local web interface enabled"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальный веб-интерфейс включён"
+          }
+        }
+      }
+    },
     "admin.daemon.workspaceAdd" : {
       "extractionState" : "manual",
       "localizations" : {

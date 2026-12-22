@@ -111,6 +111,9 @@ public sealed class SettingsStore(string? directory = null)
         await Update(settings => settings with { Mcp = settings.Mcp with { Port = port } }, ct);
     }
 
+    public async Task SetServeWeb(bool enabled, CancellationToken ct = default) =>
+        await Update(settings => settings with { Mcp = settings.Mcp with { ServeWeb = enabled } }, ct);
+
     /// <param name="name">Пустое имя или null — сбросить на имя пользователя операционной системы.</param>
     public async Task SetUserName(string? name, CancellationToken ct = default)
     {

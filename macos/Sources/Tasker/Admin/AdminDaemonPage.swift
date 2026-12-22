@@ -15,6 +15,7 @@ struct DaemonWorkspaceEntry: Equatable, Sendable, Identifiable {
 final class DaemonAdminModel {
     private(set) var settingsPort: Int?
     private(set) var autostartEnabled: Bool?
+    private(set) var serveWeb: Bool?
     private(set) var workspaces: [DaemonWorkspaceEntry] = []
     private(set) var busy = false
     private(set) var error: String?
@@ -34,10 +35,12 @@ final class DaemonAdminModel {
     func refresh() async {
         async let port = readPort()
         async let autostart = readAutostart()
+        async let web = readWeb()
         async let list = readWorkspaces()
-        let (newPort, newAutostart, newWorkspaces) = await (port, autostart, list)
+        let (newPort, newAutostart, newWeb, newWorkspaces) = await (port, autostart, web, list)
         settingsPort = newPort
         autostartEnabled = newAutostart
+        serveWeb = newWeb
         if let newWorkspaces { workspaces = newWorkspaces }
     }
 
@@ -55,6 +58,10 @@ final class DaemonAdminModel {
 
     func setAutostart(_ enabled: Bool) async -> String? {
         await run(["mcp", "autostart", enabled ? "enable" : "disable"])
+    }
+
+    func setServeWeb(_ enabled: Bool) async -> String? {
+        await run(["mcp", "web", enabled ? "on" : "off"])
     }
 
     func setPort(_ port: Int) async -> String? {
@@ -81,6 +88,13 @@ final class DaemonAdminModel {
         let result = await runner.run(console, ["mcp", "autostart", "status", "--json"])
         guard result.succeeded, let data = result.output.data(using: .utf8),
               let value = try? JSONDecoder().decode(AutostartPayload.self, from: data) else { return nil }
+        return value.enabled
+    }
+
+    private func readWeb() async -> Bool? {
+        let result = await runner.run(console, ["mcp", "web", "--json"])
+        guard result.succeeded, let data = result.output.data(using: .utf8),
+              let value = try? JSONDecoder().decode(WebPayload.self, from: data) else { return nil }
         return value.enabled
     }
 
@@ -117,6 +131,10 @@ private struct AutostartPayload: Decodable {
     var loaded: Bool
 }
 
+private struct WebPayload: Decodable {
+    var enabled: Bool
+}
+
 private struct WorkspacePayload: Decodable {
     var kind: String
     var path: String
@@ -139,6 +157,7 @@ struct AdminDaemonPage: View {
                 VStack(alignment: .leading, spacing: DesignSpacing.gap10) {
                     statusCard(model)
                     portCard(model)
+                    webCard(model)
                     workspacesCard(model)
                 }
                 .task { await model.refresh() }
@@ -289,6 +308,21 @@ struct AdminDaemonPage: View {
         }
     }
 
+    private func webCard(_ model: DaemonAdminModel) -> some View {
+        SettingsCard {
+            Toggle(l.string(.adminDaemonWeb), isOn: webBinding(model))
+                .toggleStyle(.switch)
+                .disabled(model.busy)
+            Text(l.string(
+                .adminDaemonWebHint,
+                "http://127.0.0.1:\(runningStatus?.port ?? model.settingsPort ?? 0)/w/<workspace>/"
+            ))
+            .font(.design(DesignTypography.captionSize))
+            .foregroundStyle(DesignColor.dim.color)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func workspaceState(_ path: String) -> String? {
         runningStatus?.workspaces.first { $0.path == path }?.state
     }
@@ -315,6 +349,22 @@ struct AdminDaemonPage: View {
                         session.failure(l.string(.adminDaemonCommandFailed, failure))
                     } else {
                         session.notice(l.string(enabled ? .adminDaemonAutostartOn : .adminDaemonAutostartOff))
+                    }
+                }
+            }
+        )
+    }
+
+    private func webBinding(_ model: DaemonAdminModel) -> Binding<Bool> {
+        Binding(
+            get: { model.serveWeb ?? true },
+            set: { enabled in
+                Task {
+                    let failure = await model.setServeWeb(enabled)
+                    if let failure {
+                        session.failure(l.string(.adminDaemonCommandFailed, failure))
+                    } else {
+                        session.notice(l.string(enabled ? .adminDaemonWebOn : .adminDaemonWebOff))
                     }
                 }
             }
