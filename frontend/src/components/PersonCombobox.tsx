@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import type { User } from '../auth'
 import { useT } from '../i18n'
 import Avatar from './Avatar'
+import { IconCheck, IconChevronDown, IconSearch, IconX } from './Icons'
 
 type Person = Pick<User, 'id' | 'username' | 'kind'>
 
@@ -43,9 +44,14 @@ export default function PersonCombobox({
   const t = useT()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [menuUp, setMenuUp] = useState(false)
+  const [menuLeft, setMenuLeft] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
+  const singleControlRef = useRef<HTMLDivElement>(null)
   const singleSearchRef = useRef<HTMLInputElement>(null)
   const multipleInputRef = useRef<HTMLInputElement>(null)
+  const suppressFocusOpen = useRef(false)
+  const focusInputAfterPick = useRef(false)
   const menuId = useId()
 
   const chosen = useMemo(
@@ -63,14 +69,27 @@ export default function PersonCombobox({
     [options, needle],
   )
 
+  const close = useCallback((restoreFocus = false) => {
+    setOpen(false)
+    setQuery('')
+    setMenuUp(false)
+    setMenuLeft(0)
+    if (restoreFocus) {
+      const target = multiple ? multipleInputRef.current : singleControlRef.current
+      if (multiple) suppressFocusOpen.current = true
+      target?.focus()
+      if (multiple) window.setTimeout(() => { suppressFocusOpen.current = false }, 0)
+    }
+  }, [multiple])
+
   useEffect(() => {
     if (!open) return
     const handlePointer = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) close()
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) close(false)
     }
     document.addEventListener('mousedown', handlePointer)
     return () => document.removeEventListener('mousedown', handlePointer)
-  }, [open])
+  }, [open, close])
 
   useEffect(() => {
     if (!open) return
@@ -78,13 +97,34 @@ export default function PersonCombobox({
     else singleSearchRef.current?.focus()
   }, [open, multiple])
 
-  function close() {
-    setOpen(false)
-    setQuery('')
-  }
+  useEffect(() => {
+    if (!focusInputAfterPick.current) return
+    focusInputAfterPick.current = false
+    if (multiple && open) multipleInputRef.current?.focus()
+  }, [values, open, multiple])
+
+  useEffect(() => {
+    if (!open) return
+    const updatePlacement = () => {
+      const root = rootRef.current
+      const menu = root?.querySelector<HTMLElement>('.person-menu')
+      if (!root || !menu) return
+      const rootRect = root.getBoundingClientRect()
+      const menuHeight = menu.offsetHeight
+      const spaceBelow = window.innerHeight - rootRect.bottom
+      setMenuUp(menuHeight + 8 > spaceBelow && rootRect.top > spaceBelow)
+      const left = Math.min(Math.max(rootRect.left, 12), window.innerWidth - 12 - menu.offsetWidth)
+      setMenuLeft(left - rootRect.left)
+    }
+    updatePlacement()
+    window.addEventListener('resize', updatePlacement)
+    return () => window.removeEventListener('resize', updatePlacement)
+  }, [open, shown.length, query.length])
 
   function openMenu() {
     if (disabled) return
+    setMenuUp(false)
+    setMenuLeft(0)
     setOpen(true)
   }
 
@@ -93,28 +133,54 @@ export default function PersonCombobox({
       const next = chosenIds.has(id) ? values.filter((value) => value !== id) : [...values, id]
       onChange(next)
       setQuery('')
-      multipleInputRef.current?.focus()
+      focusInputAfterPick.current = true
       return
     }
     onChange([id])
-    close()
+    close(true)
   }
 
   function clear() {
     onChange([])
-    close()
+    close(true)
   }
 
   function onRootKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'Escape' && open) {
+    if (!open) return
+    if (event.key === 'Escape') {
       event.stopPropagation()
-      close()
+      close(true)
+      return
     }
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && query.trim() !== '' && shown.length > 0) {
+      event.preventDefault()
+      pick(shown[0].id)
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    const items = Array.from(rootRef.current?.querySelectorAll<HTMLButtonElement>('.person-menu .person-option') ?? [])
+    if (items.length === 0) return
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
+    let next = 0
+    if (event.key === 'End') next = items.length - 1
+    else if (event.key === 'ArrowUp') next = currentIndex <= 0 ? items.length - 1 : currentIndex - 1
+    else if (event.key === 'ArrowDown') next = currentIndex < 0 || currentIndex === items.length - 1 ? 0 : currentIndex + 1
+    event.preventDefault()
+    items[next]?.focus()
+  }
+
+  function onMultipleFocus() {
+    if (!suppressFocusOpen.current) openMenu()
+  }
+
+  function onMultipleClick(event: ReactMouseEvent<HTMLDivElement>) {
+    if (event.target === event.currentTarget) multipleInputRef.current?.focus()
+    openMenu()
   }
 
   function onSingleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget) return
-    if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       openMenu()
     }
@@ -138,12 +204,13 @@ export default function PersonCombobox({
         role="option"
         aria-selected={selected}
         className={`person-option${selected ? ' is-selected' : ''}`}
+        tabIndex={-1}
         onClick={() => pick(option.id)}
       >
         <Avatar name={option.username} className="person-avatar" />
         <span className="person-option-name">{option.username}</span>
         {metaFor(option.id, option.kind)}
-        {selected && <span className="person-option-check" aria-hidden>✓</span>}
+        {selected && <span className="person-option-check" aria-hidden><IconCheck /></span>}
       </button>
     )
   }
@@ -157,10 +224,7 @@ export default function PersonCombobox({
       {multiple ? (
         <div
           className={`person-control person-multiple${disabled ? ' is-disabled' : ''}`}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) multipleInputRef.current?.focus()
-            openMenu()
-          }}
+          onClick={onMultipleClick}
         >
           {chosen.map((item) => (
             <span className="person-token" key={item.id}>
@@ -178,10 +242,11 @@ export default function PersonCombobox({
                   onChange(values.filter((value) => value !== item.id))
                 }}
               >
-                ×
+                <IconX />
               </button>
             </span>
           ))}
+          <span className="person-search-glyph" aria-hidden><IconSearch /></span>
           <input
             ref={multipleInputRef}
             className="person-search"
@@ -194,19 +259,21 @@ export default function PersonCombobox({
             aria-invalid={invalid || undefined}
             aria-required={required || undefined}
             aria-describedby={describedBy}
+            aria-autocomplete="list"
             id={controlId}
             placeholder={values.length === 0 ? t('web.person.searchPlaceholder') : t('web.person.addMore')}
-            onFocus={openMenu}
+            onFocus={onMultipleFocus}
             onClick={openMenu}
             onChange={(event) => {
               setQuery(event.target.value)
               openMenu()
             }}
           />
-          <span className="person-chevron" aria-hidden>▾</span>
+          <span className="person-chevron" aria-hidden><IconChevronDown /></span>
         </div>
       ) : (
         <div
+          ref={singleControlRef}
           className={`person-control person-single${disabled ? ' is-disabled' : ''}${chosen.length === 0 ? ' is-empty' : ''}`}
           role="combobox"
           tabIndex={disabled ? -1 : 0}
@@ -235,30 +302,37 @@ export default function PersonCombobox({
                     clear()
                   }}
                 >
-                  ×
+                  <IconX />
                 </button>
             </>
           ) : (
             <>
-              <span className="person-search-glyph" aria-hidden>⌕</span>
+              <span className="person-search-glyph" aria-hidden><IconSearch /></span>
               <span className="person-placeholder">{t('web.person.searchPlaceholder')}</span>
             </>
           )}
-          <span className="person-chevron" aria-hidden>▾</span>
+          <span className="person-chevron" aria-hidden><IconChevronDown /></span>
         </div>
       )}
 
       {open && (
-        <div className="person-menu" id={menuId} role="listbox" aria-label={fieldName}>
+        <div
+          className={menuUp ? 'person-menu is-up' : 'person-menu'}
+          style={{ left: menuLeft }}
+          id={menuId}
+          role="listbox"
+          aria-label={fieldName}
+        >
           {!multiple && (
             <div className="person-menu-search">
-              <span aria-hidden>⌕</span>
+              <span className="person-search-glyph" aria-hidden><IconSearch /></span>
               <input
                 ref={singleSearchRef}
                 value={query}
                 autoComplete="off"
                 aria-label={t('web.person.searchPlaceholder')}
                 placeholder={t('web.person.searchPlaceholder')}
+                aria-autocomplete="list"
                 onChange={(event) => setQuery(event.target.value)}
               />
               <span className="person-menu-escape" aria-hidden>Esc</span>
@@ -269,6 +343,9 @@ export default function PersonCombobox({
             <button
               type="button"
               className="person-option person-option-clear"
+              role="option"
+              aria-selected={false}
+              tabIndex={-1}
               onClick={clear}
             >
               <span className="person-avatar person-avatar-none" aria-hidden>–</span>

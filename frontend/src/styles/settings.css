@@ -276,7 +276,13 @@
 .status-select {
   position: relative;
   display: inline-flex;
+  border-radius: var(--radius-pill);
   cursor: pointer;
+}
+
+.status-select:focus-within .chip {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 2px var(--accbg);
 }
 
 .status-select select {

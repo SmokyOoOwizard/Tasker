@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useT } from '../i18n'
 import { useCurrentProjectId, useProjects } from '../projects'
@@ -15,6 +15,9 @@ function ProjectSwitcher() {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const closeTimer = useRef<number | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
 
   const cancelClose = () => {
     if (closeTimer.current !== null) {
@@ -38,6 +41,15 @@ function ProjectSwitcher() {
 
   useEffect(() => cancelClose, [])
 
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [open])
+
   if (!projects) return null
 
   const current = projects.find((p) => p.id === projectId)
@@ -54,21 +66,57 @@ function ProjectSwitcher() {
     navigate('/new-project')
   }
 
+  const menuItems = () =>
+    Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-project-menu-item]') ?? [])
+
+  const focusEdgeItem = (edge: 'first' | 'last') => {
+    window.setTimeout(() => {
+      const items = menuItems()
+      ;(edge === 'first' ? items[0] : items[items.length - 1])?.focus()
+    }, 0)
+  }
+
   return (
     <div
+      ref={rootRef}
       className="project-switcher"
       onMouseEnter={openNow}
       onMouseLeave={scheduleClose}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') setOpen(false)
+        if (e.key === 'Escape') {
+          if (open) {
+            e.stopPropagation()
+            setOpen(false)
+            triggerRef.current?.focus()
+          }
+          return
+        }
+        if (!open && e.target === triggerRef.current && projects.length > 0 && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          e.preventDefault()
+          openNow()
+          focusEdgeItem(e.key === 'ArrowUp' ? 'last' : 'first')
+          return
+        }
+        if (!open || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+        const items = menuItems()
+        if (items.length === 0) return
+        const currentIndex = items.indexOf(document.activeElement as HTMLElement)
+        let next = 0
+        if (e.key === 'End') next = items.length - 1
+        else if (e.key === 'ArrowUp') next = currentIndex <= 0 ? items.length - 1 : currentIndex - 1
+        else if (e.key === 'ArrowDown') next = currentIndex < 0 || currentIndex === items.length - 1 ? 0 : currentIndex + 1
+        e.preventDefault()
+        items[next]?.focus()
       }}
     >
       <button
+        ref={triggerRef}
         type="button"
         className="project-switcher-trigger"
+        aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         title={current?.name ?? t('web.projects.noneSelected')}
-        onFocus={openNow}
         onBlur={scheduleClose}
         onClick={projects.length === 0 ? create : openNow}
       >
@@ -84,13 +132,16 @@ function ProjectSwitcher() {
       </button>
 
       {open && (
-        <div className="project-switcher-flyout">
+        <div id={menuId} className="project-switcher-flyout" role="menu" aria-label={t('web.projects.title')}>
           <div className="project-switcher-flyout-title">{t('web.projects.title')}</div>
-          <ul className="project-switcher-list">
+          <ul className="project-switcher-list" role="none">
             {projects.map((project) => (
-              <li key={project.id}>
+              <li key={project.id} role="none">
                 <button
                   type="button"
+                  role="menuitemradio"
+                  aria-checked={project.id === projectId}
+                  data-project-menu-item
                   className={project.id === projectId ? 'project-switcher-option active' : 'project-switcher-option'}
                   onClick={() => select(project.id)}
                   onFocus={openNow}
@@ -106,7 +157,7 @@ function ProjectSwitcher() {
               </li>
             ))}
           </ul>
-          <button type="button" className="project-switcher-create" onClick={create} onFocus={openNow} onBlur={scheduleClose}>
+          <button type="button" role="menuitem" data-project-menu-item className="project-switcher-create" onClick={create} onFocus={openNow} onBlur={scheduleClose}>
             <IconPlus />
             {t('web.projects.new')}
           </button>
