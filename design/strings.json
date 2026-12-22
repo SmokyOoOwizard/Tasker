@@ -1028,6 +1028,7 @@
     "web.projects.empty": {"ru": "Проектов пока нет — создайте первый.", "en": "No projects yet — create the first one."},
     "web.login.welcome": {"ru": "Добро пожаловать", "en": "Welcome"},
     "web.login.title": {"ru": "Вход", "en": "Log in"},
+    "web.login.firstRunTab": {"ru": "Первый запуск: админ", "en": "First run: admin"},
     "web.login.firstUserHint": {"ru": "Создайте первого пользователя — он станет администратором", "en": "Create the first user — they will become the administrator"},
     "web.login.hint": {"ru": "Войдите в Tasker", "en": "Log in to Tasker"},
     "web.login.loginLabel": {"ru": "Имя или почта", "en": "Username or email"},

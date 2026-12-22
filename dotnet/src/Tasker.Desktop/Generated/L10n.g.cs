@@ -1033,6 +1033,7 @@ public static class L10nKeys
     public const string WebProjectsEmpty = "web.projects.empty";
     public const string WebLoginWelcome = "web.login.welcome";
     public const string WebLoginTitle = "web.login.title";
+    public const string WebLoginFirstRunTab = "web.login.firstRunTab";
     public const string WebLoginFirstUserHint = "web.login.firstUserHint";
     public const string WebLoginHint = "web.login.hint";
     public const string WebLoginLoginLabel = "web.login.loginLabel";
@@ -2395,6 +2396,7 @@ internal static class L10nData
         [L10nKeys.WebProjectsEmpty] = "Проектов пока нет — создайте первый.",
         [L10nKeys.WebLoginWelcome] = "Добро пожаловать",
         [L10nKeys.WebLoginTitle] = "Вход",
+        [L10nKeys.WebLoginFirstRunTab] = "Первый запуск: админ",
         [L10nKeys.WebLoginFirstUserHint] = "Создайте первого пользователя — он станет администратором",
         [L10nKeys.WebLoginHint] = "Войдите в Tasker",
         [L10nKeys.WebLoginLoginLabel] = "Имя или почта",
@@ -3755,6 +3757,7 @@ internal static class L10nData
         [L10nKeys.WebProjectsEmpty] = "No projects yet — create the first one.",
         [L10nKeys.WebLoginWelcome] = "Welcome",
         [L10nKeys.WebLoginTitle] = "Log in",
+        [L10nKeys.WebLoginFirstRunTab] = "First run: admin",
         [L10nKeys.WebLoginFirstUserHint] = "Create the first user — they will become the administrator",
         [L10nKeys.WebLoginHint] = "Log in to Tasker",
         [L10nKeys.WebLoginLoginLabel] = "Username or email",
