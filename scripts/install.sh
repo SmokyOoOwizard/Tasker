@@ -559,9 +559,13 @@ else
 
   if [ "$WITH_DAEMON" = true ]; then
     echo "Building the MCP server (tasker-mcpd)..."
-    # Демон — отдельная программа с ASP.NET Core; EmbedFrontend=false: ему фронтенд не нужен.
+    command -v npm >/dev/null 2>&1 || fail "Node.js and npm are required to build the embedded web interface"
+    if [ ! -d "$REPO/frontend/node_modules" ]; then
+      (cd "$REPO/frontend" && npm ci) || fail "the frontend dependencies could not be installed"
+    fi
+    (cd "$REPO/frontend" && npm run build) || fail "the frontend build failed"
     dotnet publish "$REPO/dotnet/src/Tasker.Daemon.Host" -c Release -r "$RID" --self-contained true -p:PublishSingleFile=true \
-      -p:IncludeNativeLibrariesForSelfExtract=true -p:EmbedFrontend=false -p:InformationalVersion="$VERSION" \
+      -p:IncludeNativeLibrariesForSelfExtract=true -p:InformationalVersion="$VERSION" \
       -o "$TEMP_DIR/daemon" --nologo -v quiet --disable-build-servers \
       || fail "the MCP server build failed (see the output above)"
     [ -x "$TEMP_DIR/daemon/tasker-mcpd" ] || fail "the build did not produce the tasker-mcpd executable"

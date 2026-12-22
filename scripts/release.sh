@@ -292,7 +292,7 @@ publish() {
   dotnet publish "$cli" -c Release -r "$rid" -p:PublishAot=true -p:TaskerVersion="$VERSION" \
     -o "$work/cli" --nologo -v quiet || fail "$rid: the build of tasker failed (see the output above)"
   dotnet publish "$daemon" -c Release -r "$rid" --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
-    -p:EmbedFrontend=false -p:TaskerVersion="$VERSION" -o "$work/daemon" --nologo -v quiet \
+    -p:TaskerVersion="$VERSION" -o "$work/daemon" --nologo -v quiet \
     || fail "$rid: the build of tasker-mcpd failed (see the output above)"
   copy_programs "$work/cli" "$dest"
   copy_programs "$work/daemon" "$dest"
@@ -315,7 +315,7 @@ publish_docker() {
       cp -r /src /work
       dotnet publish /work/dotnet/src/Tasker.Cli -c Release -r "$RID" -p:PublishAot=true -p:TaskerVersion="$TASKER_VERSION" -o /tmp/cli --nologo -v quiet
       dotnet publish /work/dotnet/src/Tasker.Daemon.Host -c Release -r "$RID" --self-contained true -p:PublishSingleFile=true \
-        -p:IncludeNativeLibrariesForSelfExtract=true -p:EmbedFrontend=false -p:TaskerVersion="$TASKER_VERSION" -o /tmp/daemon --nologo -v quiet
+        -p:IncludeNativeLibrariesForSelfExtract=true -p:TaskerVersion="$TASKER_VERSION" -o /tmp/daemon --nologo -v quiet
       for f in /tmp/cli/* /tmp/daemon/*; do case "$f" in *.pdb|*.dbg) ;; *) [ -f "$f" ] && cp "$f" /out/ ;; esac; done
       chown -R '"$(id -u):$(id -g)"' /out' \
     || fail "$rid: the build in Docker failed (see the output above)"
@@ -335,6 +335,14 @@ SUMS="$OUT/SHA256SUMS"
 echo "Tasker release $VERSION ($COMMIT), platforms: ${PLAN_RIDS[*]}"
 for line in "${SKIPPED[@]+"${SKIPPED[@]}"}"; do echo "  skipped $line"; done
 echo "Output: $OUT"
+
+if [ "${#PLAN_RIDS[@]}" -gt 0 ]; then
+  command -v npm >/dev/null 2>&1 || fail "Node.js and npm are required to build the embedded web interface"
+  if [ ! -d "$REPO/frontend/node_modules" ]; then
+    (cd "$REPO/frontend" && npm ci) || fail "the frontend dependencies could not be installed"
+  fi
+  (cd "$REPO/frontend" && npm run build) || fail "the frontend build failed"
+fi
 
 BUILT=()
 SIZES=()
