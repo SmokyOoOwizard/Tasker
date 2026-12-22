@@ -93,6 +93,12 @@
   color: var(--acc);
 }
 
+@media (max-width: 1100px) {
+  :root {
+    --sidebar-width: 64px;
+  }
+}
+
 @media (max-width: 768px) {
   .theme-badge {
     right: 8px;

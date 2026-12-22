@@ -6,43 +6,6 @@
  */
 :root {
   color-scheme: dark;
-
-  /*
-   * Временные алиасы для экранов, которые ещё не переведены на новые имена токенов.
-   * Удалять по мере выполнения экранных задач эпика TSK-323.
-   */
-  --font-body: var(--font-sans);
-  --font-display: var(--font-sans);
-  --text-primary: var(--tx);
-  --text-secondary: var(--mut);
-  --text-muted: var(--mut);
-  --text-on-accent: var(--on-acc);
-  --surface-solid: var(--panel);
-  --surface-glass-strong: var(--panel);
-  --surface-glass: var(--side);
-  --surface-tint: var(--accbg);
-  --surface-tint-strong: var(--accbg);
-  --border-glass: var(--line);
-  --border-subtle: var(--line);
-  --border-strong: var(--line2);
-  --accent-400: var(--acc);
-  --accent-500: var(--acc);
-  --accent-600: var(--acc);
-  --accent-gradient: var(--acc);
-  --accent-teal: var(--green);
-  --accent-teal-tint: color-mix(in srgb, var(--green) 14%, transparent);
-  --accent-rose: var(--red);
-  --accent-rose-tint: color-mix(in srgb, var(--red) 13%, transparent);
-  --shadow-sm: none;
-  --shadow-md: none;
-  --shadow-lg: var(--shadow-popup);
-  --shadow-glow: none;
-  --radius-sm: var(--radius-control);
-  --radius-md: var(--radius-panel);
-  --radius-lg: var(--radius-card);
-  --radius-xl: var(--radius-dialog);
-  --bg-hover: var(--hov);
-
   --sidebar-width: var(--layout-sidebar-width);
 }
 

@@ -116,6 +116,7 @@ function ProjectSwitcher() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        aria-label={current?.name ?? (projects.length ? t('web.settings.project') : t('web.projects.none'))}
         title={current?.name ?? t('web.projects.noneSelected')}
         onBlur={scheduleClose}
         onClick={projects.length === 0 ? create : openNow}

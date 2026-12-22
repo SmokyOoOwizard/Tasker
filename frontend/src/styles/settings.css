@@ -27,19 +27,6 @@
   border-bottom-color: var(--acc);
 }
 
-.card-hint {
-  margin: -0.5rem 0 1rem;
-  font-size: 0.875rem;
-}
-
-.card > p.muted {
-  margin-bottom: 1rem;
-}
-
-.card > .error-message {
-  margin-bottom: 1rem;
-}
-
 .item-list {
   list-style: none;
   display: flex;
@@ -222,7 +209,7 @@
   width: 1.25rem;
   text-align: right;
   font-size: 0.8rem;
-  color: var(--text-muted);
+  color: var(--mut);
 }
 
 .set-editor-add {
@@ -256,13 +243,13 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--mut);
   padding: 0.6rem 1rem;
 }
 
 .table td {
   padding: 0.6rem 1rem;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--line);
   white-space: nowrap;
 }
 
@@ -312,7 +299,7 @@
 .board-card-column {
   padding: 0.3rem 0.6rem;
   border-radius: 8px;
-  background: var(--surface-tint);
+  background: var(--accbg);
   font-size: 0.8rem;
   font-weight: 500;
 }
@@ -382,7 +369,7 @@
 }
 
 .tokens {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--line);
   padding-top: 1rem;
 }
 
@@ -391,7 +378,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--mut);
   margin-bottom: 0.5rem;
 }
 
@@ -419,13 +406,13 @@
   gap: 0.6rem;
   margin-bottom: 1rem;
   padding: 1rem 1.1rem;
-  border-radius: var(--radius-md);
-  background: var(--accent-teal-tint);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--green) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--green) 35%, var(--line));
 }
 
 .issued-token p {
-  color: var(--text-primary);
+  color: var(--tx);
   font-size: 0.9rem;
 }
 
@@ -439,8 +426,8 @@
   flex: 1;
   min-width: 0;
   padding: 0.55rem 0.75rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface-solid);
+  border-radius: var(--radius-control);
+  background: var(--panel);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.8rem;
   overflow-wrap: anywhere;
@@ -464,7 +451,7 @@
 }
 
 .item-description {
-  color: var(--text-secondary);
+  color: var(--mut);
   font-size: 0.85rem;
   white-space: pre-line;
   display: -webkit-box;

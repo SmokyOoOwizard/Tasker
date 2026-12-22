@@ -189,3 +189,43 @@
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
 }
+
+@media (max-width: 1100px) {
+  .sidebar {
+    padding-inline: 8px;
+  }
+
+  .sidebar-item {
+    justify-content: center;
+    padding: 6px 0;
+  }
+
+  .sidebar-label {
+    display: none;
+  }
+
+  .sidebar-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .sidebar-user-link {
+    justify-content: center;
+    padding: 5px 0;
+  }
+
+  .sidebar-user-name {
+    display: none;
+  }
+
+  .project-switcher-trigger {
+    justify-content: center;
+    gap: 0;
+    padding: 6px 0;
+  }
+
+  .project-switcher-name,
+  .project-switcher-chevron {
+    display: none;
+  }
+}
