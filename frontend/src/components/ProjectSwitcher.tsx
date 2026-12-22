@@ -72,8 +72,10 @@ function ProjectSwitcher() {
         onBlur={scheduleClose}
         onClick={projects.length === 0 ? create : openNow}
       >
-        <span className="project-switcher-icon">
-          <IconFolder />
+        <span className="project-switcher-icon" aria-hidden="true">
+          {current
+            ? <span className="project-switcher-logo">{(current.name.trim()[0] ?? 'T').toUpperCase()}</span>
+            : <IconFolder />}
         </span>
         <span className="project-switcher-name">{current?.name ?? (projects.length ? t('web.settings.project') : t('web.projects.none'))}</span>
         <span className="project-switcher-chevron">

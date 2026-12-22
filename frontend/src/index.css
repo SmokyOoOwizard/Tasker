@@ -43,8 +43,7 @@
   --radius-xl: var(--radius-dialog);
   --bg-hover: var(--hov);
 
-  /* Каркас 112px ещё не переведён на main-design; поменяется в задаче про каркас приложения. */
-  --sidebar-width: 112px;
+  --sidebar-width: var(--layout-sidebar-width);
 }
 
 [data-theme="light"] {

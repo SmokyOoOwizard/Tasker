@@ -1,7 +1,13 @@
 .app-content {
-  margin-left: var(--sidebar-width);
-  min-height: 100vh;
-  padding: 2.5rem 3rem;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 0;
+}
+
+.app-main .app-content > .page {
+  padding: 22px var(--space-page-pad-x) 48px;
 }
 
 .page {
@@ -105,8 +111,8 @@
 }
 
 @media (max-width: 768px) {
-  .app-content {
-    padding: 1.5rem 1rem;
+  .app-main .app-content > .page {
+    padding: 16px 14px 44px;
   }
 
   .card {

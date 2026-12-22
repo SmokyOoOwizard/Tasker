@@ -60,9 +60,6 @@ function Sidebar() {
 
   return (
     <aside className="sidebar">
-      <div className="sidebar-header">
-        <div className="sidebar-logo-mark">T</div>
-      </div>
       <ProjectSwitcher />
       <nav className="sidebar-nav">
         {items.map((item) => (
