@@ -217,6 +217,20 @@
   line-height: 1.35;
 }
 
+.task-page .person-value,
+.task-page .person-token-name,
+.task-page .person-option-name {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.task-page .person-token-name {
+  max-width: 100%;
+}
+
 .task-page .task-fields > .state-block {
   margin: 0;
   padding: 12px;
