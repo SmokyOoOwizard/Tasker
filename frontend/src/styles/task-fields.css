@@ -124,28 +124,28 @@
 
 .task-field-label {
   display: block;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  font-weight: 600;
-  margin-bottom: 0.32rem;
+  font-size: var(--font-size-small);
+  color: var(--mut);
+  font-weight: var(--font-weight-medium);
+  margin-bottom: 5px;
 }
 
 .task-field-required {
-  color: var(--accent-rose);
+  color: var(--red);
 }
 
 .task-field-value {
-  font-size: 0.92rem;
-  padding: 0.35rem 0;
-  color: var(--text-primary);
+  font-size: var(--font-size-base);
+  padding: 4px 0;
+  color: var(--tx);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .task-field-error {
-  color: #be123c;
-  font-size: 0.8rem;
-  margin-top: 0.3rem;
+  color: var(--red);
+  font-size: var(--font-size-small);
+  margin-top: 4px;
 }
 
 /* Новый вид поля «Персона» — вариант 03, комбобокс-поиск. */
@@ -158,30 +158,30 @@
 .person-control {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  min-height: 2.1rem;
-  padding: 0.22rem 0.55rem;
-  border: 1.5px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.7);
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-control);
+  background: var(--bg);
   cursor: text;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
 .person-control:hover {
-  border-color: var(--border-strong);
+  border-color: var(--dim);
 }
 
 .person-field.is-open .person-control,
 .person-control:focus-visible {
   outline: none;
-  border-color: var(--accent-500);
-  background: var(--surface-solid);
-  box-shadow: 0 0 0 3px var(--surface-tint-strong);
+  border-color: var(--acc);
+  background: var(--bg);
+  box-shadow: 0 0 0 2px var(--accbg);
 }
 
 .person-field.is-invalid .person-control {
-  border-color: var(--accent-rose);
+  border-color: var(--red);
 }
 
 .person-control.is-disabled {
@@ -201,12 +201,12 @@
 
 .person-placeholder {
   flex: 1;
-  color: var(--text-muted);
-  font-size: 0.9rem;
+  color: var(--dim);
+  font-size: var(--font-size-base);
 }
 
 .person-search-glyph {
-  color: var(--text-muted);
+  color: var(--mut);
   line-height: 1;
 }
 
@@ -217,13 +217,13 @@
   outline: 0;
   background: transparent;
   font: inherit;
-  font-size: 0.9rem;
-  color: var(--text-primary);
-  padding: 0.15rem 0.1rem;
+  font-size: var(--font-size-base);
+  color: var(--tx);
+  padding: 1px 2px;
 }
 
 .person-search::placeholder {
-  color: var(--text-muted);
+  color: var(--dim);
 }
 
 .person-search:disabled {
@@ -232,8 +232,8 @@
 
 .person-chevron {
   margin-left: auto;
-  color: var(--text-muted);
-  font-size: 0.72rem;
+  color: var(--mut);
+  font-size: var(--font-size-caption);
   line-height: 1;
   flex: none;
 }
@@ -243,20 +243,20 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.9rem;
+  font-size: var(--font-size-base);
 }
 
 .person-avatar {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: var(--accent-gradient);
-  color: var(--text-on-accent);
+  background: var(--accbg);
+  color: var(--acc);
   display: grid;
   place-items: center;
   flex: none;
-  font-size: 0.68rem;
-  font-weight: 700;
+  font-size: 10.5px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .person-avatar span {
@@ -265,20 +265,20 @@
 
 .person-avatar-none {
   background: transparent;
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
+  border: 1px solid var(--line);
+  color: var(--mut);
 }
 
 .person-token {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.08rem 0.25rem 0.08rem 0.1rem;
-  background: var(--surface-tint);
-  border: 1px solid var(--border-strong);
+  padding: 1px 4px 1px 2px;
+  background: var(--accbg);
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   max-width: 100%;
-  font-size: 0.82rem;
+  font-size: var(--font-size-small);
 }
 
 .person-token-name {
@@ -286,7 +286,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-primary);
+  color: var(--tx);
 }
 
 .person-token-x,
@@ -295,20 +295,20 @@
   place-items: center;
   border: 0;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--mut);
   cursor: pointer;
   width: 1.15rem;
   height: 1.15rem;
   border-radius: 50%;
-  font-size: 0.9rem;
+  font-size: var(--font-size-base);
   line-height: 1;
   flex: none;
 }
 
 .person-token-x:hover,
 .person-clear:hover {
-  background: var(--surface-tint-strong);
-  color: var(--text-primary);
+  background: var(--hov);
+  color: var(--tx);
 }
 
 .person-meta-slot {
@@ -318,17 +318,17 @@
 }
 
 .person-meta {
-  font-size: 0.7rem;
-  color: var(--text-muted);
-  background: var(--surface-tint);
+  font-size: var(--font-size-caption);
+  color: var(--mut);
+  background: var(--hov);
   border-radius: var(--radius-pill);
   padding: 0 0.32rem;
   line-height: 1.45;
 }
 
 .person-meta-you {
-  color: var(--accent-600);
-  background: var(--surface-tint-strong);
+  color: var(--acc);
+  background: var(--accbg);
 }
 
 .person-menu {
@@ -336,29 +336,29 @@
   z-index: 50;
   left: 0;
   right: 0;
-  top: calc(100% + 0.35rem);
+  top: calc(100% + 5px);
   min-width: 17rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-solid);
-  box-shadow: var(--shadow-lg);
-  padding: 0.4rem;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  box-shadow: var(--shadow-popup);
+  padding: 4px;
 }
 
 .person-menu-search {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  border: 1.5px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0.35rem 0.6rem;
-  background: white;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-control);
+  padding: 3px 6px;
+  background: var(--bg);
   margin-bottom: 0.35rem;
 }
 
 .person-menu-search:focus-within {
-  border-color: var(--accent-500);
-  box-shadow: 0 0 0 3px var(--surface-tint-strong);
+  border-color: var(--acc);
+  box-shadow: 0 0 0 2px var(--accbg);
 }
 
 .person-menu-search input {
@@ -366,24 +366,24 @@
   border: 0;
   outline: 0;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: var(--font-size-base);
   background: transparent;
-  color: var(--text-primary);
+  color: var(--tx);
 }
 
 .person-menu-escape {
-  font-size: 0.65rem;
-  color: var(--text-muted);
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  font-size: var(--font-size-caption);
+  color: var(--mut);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-kbd);
   padding: 0 0.2rem;
 }
 
 .person-menu-label {
-  font-size: 0.7rem;
+  font-size: var(--font-size-caption);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: var(--mut);
   padding: 0.28rem 0.45rem 0.15rem;
 }
 
@@ -395,26 +395,26 @@
 .person-option {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 6px;
   width: 100%;
-  min-height: 2rem;
-  padding: 0.25rem 0.45rem;
+  min-height: 28px;
+  padding: 2px 6px;
   border: 0;
   background: transparent;
-  color: var(--text-primary);
+  color: var(--tx);
   font: inherit;
-  font-size: 0.9rem;
-  border-radius: 8px;
+  font-size: var(--font-size-base);
+  border-radius: var(--radius-control);
   text-align: left;
   cursor: pointer;
 }
 
 .person-option:hover {
-  background: var(--surface-tint);
+  background: var(--hov);
 }
 
 .person-option.is-selected {
-  background: var(--surface-tint-strong);
+  background: var(--sel);
 }
 
 .person-option-name {
@@ -426,14 +426,14 @@
 }
 
 .person-option-check {
-  color: var(--accent-600);
+  color: var(--acc);
   font-weight: 700;
 }
 
 .person-nothing {
-  padding: 0.7rem 0.45rem;
-  font-size: 0.85rem;
-  color: var(--text-muted);
+  padding: 6px;
+  font-size: var(--font-size-small);
+  color: var(--mut);
 }
 
 /* Форма создания задачи: поля «Персона» типа задачи. */
