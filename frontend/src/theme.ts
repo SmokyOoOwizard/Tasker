@@ -13,7 +13,7 @@ function storedPreference(): ThemePreference {
     const value = localStorage.getItem(storageKey)
     if (value === 'light' || value === 'dark') return value
   } catch {
-    // Хранилище может быть недоступно в приватном режиме/встроенном WebView.
+    // Storage may be unavailable in private mode or an embedded WebView.
   }
   return 'system'
 }
@@ -45,7 +45,7 @@ function onSystemThemeChange(): void {
   notify()
 }
 
-/** Вызывается до первого рендера React; data-theme уже выставлен inline-скриптом в index.html. */
+/** Called before the first React render; data-theme is already set by the inline script in index.html. */
 export function initTheme(): void {
   if (typeof window === 'undefined' || media !== null) return
   media = window.matchMedia(darkQuery)
@@ -67,7 +67,7 @@ export function setThemePreference(next: ThemePreference): void {
     if (next === 'system') localStorage.removeItem(storageKey)
     else localStorage.setItem(storageKey, next)
   } catch {
-    // Тема всё равно применится на время сессии.
+    // The theme still applies for the current session.
   }
   applyTheme()
   notify()
