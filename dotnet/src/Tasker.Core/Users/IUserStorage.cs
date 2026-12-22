@@ -45,6 +45,13 @@ public interface IUserStorage
     /// <exception cref="TaskerConflictException">Имя или почта уже заняты.</exception>
     Task<string> Add(User user, UserCredentials? credentials, CancellationToken ct = default);
 
+    /// <summary>
+    /// Атомарно создаёт первого администратора, только пока в хранилище нет пользователей.
+    /// Конкурентные вызовы на разных экземплярах сервера сериализуются на уровне БД:
+    /// успешен ровно один, остальные получают null.
+    /// </summary>
+    Task<string?> TryAddFirstAdmin(User user, UserCredentials credentials, CancellationToken ct = default);
+
     /// <exception cref="TaskerConflictException">Имя или почта уже заняты.</exception>
     Task<string?> Update(User user, string expectedVersion, CancellationToken ct = default);
 

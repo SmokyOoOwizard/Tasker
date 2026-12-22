@@ -8,6 +8,8 @@ namespace Tasker.Storage.Db.Storages;
 
 internal class UserStorage(AppDbContext context) : IUserStorage
 {
+    private const string FirstAdminClaim = "first-admin";
+
     public async Task<User?> GetById(Guid id, CancellationToken ct = default)
     {
         var model = await context.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -60,21 +62,7 @@ internal class UserStorage(AppDbContext context) : IUserStorage
 
     public async Task<string> Add(User user, UserCredentials? credentials, CancellationToken ct = default)
     {
-        context.Users.Add(new UserDbModel
-        {
-            Id = user.Id,
-            Username = user.Username,
-            NormalizedUsername = Normalize(user.Username),
-            Email = user.Email,
-            NormalizedEmail = user.Email == null ? null : Normalize(user.Email),
-            PasswordHash = credentials?.PasswordHash,
-            SecurityStamp = credentials?.SecurityStamp ?? Guid.NewGuid(),
-            IsAdmin = user.IsAdmin,
-            Kind = user.Kind,
-            OwnerId = user.OwnerId,
-            CreatedAt = DbTime.ToDb(user.CreatedAt),
-            Version = DbVersion.Initial
-        });
+        context.Users.Add(ToModel(user, credentials));
 
         try
         {
@@ -86,6 +74,72 @@ internal class UserStorage(AppDbContext context) : IUserStorage
         }
         return DbVersion.ToText(DbVersion.Initial);
     }
+
+    public async Task<string?> TryAddFirstAdmin(User user, UserCredentials credentials, CancellationToken ct = default)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        try
+        {
+            // Строка-заявка имеет первичный ключ. Два экземпляра сервера не могут вставить её
+            // одновременно: проигравший получит уникальный конфликт и уйдёт как RegistrationClosed.
+            context.RegistrationClaims.Add(new RegistrationClaimDbModel { Name = FirstAdminClaim });
+            try
+            {
+                await context.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
+            {
+                await transaction.RollbackAsync(ct);
+                context.ChangeTracker.Clear();
+                return null;
+            }
+
+            if (await context.Users.CountAsync(ct) > 0)
+            {
+                await transaction.RollbackAsync(ct);
+                context.ChangeTracker.Clear();
+                return null;
+            }
+
+            context.Users.Add(ToModel(user, credentials));
+            try
+            {
+                await context.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
+            {
+                await transaction.RollbackAsync(ct);
+                context.ChangeTracker.Clear();
+                if (await context.Users.CountAsync(ct) > 0)
+                    return null;
+                throw Taken();
+            }
+
+            await transaction.CommitAsync(ct);
+            return DbVersion.ToText(DbVersion.Initial);
+        }
+        catch
+        {
+            context.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private static UserDbModel ToModel(User user, UserCredentials? credentials) => new()
+    {
+        Id = user.Id,
+        Username = user.Username,
+        NormalizedUsername = Normalize(user.Username),
+        Email = user.Email,
+        NormalizedEmail = user.Email == null ? null : Normalize(user.Email),
+        PasswordHash = credentials?.PasswordHash,
+        SecurityStamp = credentials?.SecurityStamp ?? Guid.NewGuid(),
+        IsAdmin = user.IsAdmin,
+        Kind = user.Kind,
+        OwnerId = user.OwnerId,
+        CreatedAt = DbTime.ToDb(user.CreatedAt),
+        Version = DbVersion.Initial
+    };
 
     public async Task<string?> Update(User user, string expectedVersion, CancellationToken ct = default)
     {

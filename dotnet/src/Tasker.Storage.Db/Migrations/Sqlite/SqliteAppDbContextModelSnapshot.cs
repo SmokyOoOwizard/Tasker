@@ -451,6 +451,17 @@ namespace Tasker.Storage.Db.Migrations.Sqlite
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("Tasker.Storage.Db.Models.RegistrationClaimDbModel", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("registration_claims", (string)null);
+                });
+
             modelBuilder.Entity("Tasker.Storage.Db.Models.SeriesDbModel", b =>
                 {
                     b.Property<Guid>("Id")

@@ -69,6 +69,7 @@ public class DatabaseMigrationTests
                 Assert.Contains(applied, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(applied, x => x.EndsWith("_AddJobs"));
                 Assert.Contains(applied, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
+                Assert.Contains(applied, x => x.EndsWith("_AddRegistrationClaim"));
             }
             SqliteConnection.ClearAllPools();
             Assert.True(await TableExistsAsync(file, "task_activity"));
@@ -193,6 +194,7 @@ public class DatabaseMigrationTests
                 Assert.Contains(history, x => x.EndsWith("_InitialCreate"));
                 Assert.Contains(history, x => x.EndsWith("_AddJobs"));
                 Assert.Contains(history, x => x.EndsWith("_AddRefreshTokenExpiresAtIndex"));
+                Assert.Contains(history, x => x.EndsWith("_AddRegistrationClaim"));
             }
         }
         finally
