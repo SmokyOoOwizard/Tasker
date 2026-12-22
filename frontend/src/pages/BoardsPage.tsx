@@ -71,11 +71,7 @@ function BoardsPage() {
                       <li
                         key={column.id}
                         className="boards-card-column"
-                        title={
-                          column.fieldConditions.length > 0
-                            ? `${column.name} · ${t('web.boards.conditions', column.fieldConditions.length)}`
-                            : column.name
-                        }
+                        title={column.query ? `${column.name} · ${column.query}` : column.name}
                       >
                         {column.name}
                       </li>
