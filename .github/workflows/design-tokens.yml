@@ -3,7 +3,7 @@ name: Design tokens
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - 'design/**'
       - 'macos/Sources/Tasker/Generated/**'

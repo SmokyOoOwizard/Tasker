@@ -3,16 +3,11 @@ name: Avalonia desktop
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - 'dotnet/src/Tasker.Desktop/**'
       - 'dotnet/tests/Tasker.Desktop.Tests/**'
       - 'dotnet/Tasker.slnx'
-      - 'design/tokens.json'
-      - 'design/strings.json'
-      - 'docs/mockups/web/main-design.html'
-      - 'scripts/gen-design-tokens.py'
-      - 'scripts/gen-strings.py'
       - '.github/workflows/dotnet-desktop.yml'
   pull_request:
     branches: [main]
@@ -20,11 +15,6 @@ on:
       - 'dotnet/src/Tasker.Desktop/**'
       - 'dotnet/tests/Tasker.Desktop.Tests/**'
       - 'dotnet/Tasker.slnx'
-      - 'design/tokens.json'
-      - 'design/strings.json'
-      - 'docs/mockups/web/main-design.html'
-      - 'scripts/gen-design-tokens.py'
-      - 'scripts/gen-strings.py'
       - '.github/workflows/dotnet-desktop.yml'
   workflow_dispatch:
 
