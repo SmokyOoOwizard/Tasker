@@ -2,7 +2,7 @@ name: macOS API client
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - 'graphql/**'
       - 'docs/api/openapi.json'

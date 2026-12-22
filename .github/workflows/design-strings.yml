@@ -2,7 +2,7 @@ name: Design strings
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - 'design/strings.json'
       - 'docs/mockups/web/main-design.html'
