@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { apiGet } from '../../api'
 import { errorText } from '../../errors'
@@ -13,11 +13,25 @@ type Field = { fieldId: string; values: string[]; own?: { name: string; type: st
 type Snapshot = { seriesReferences?: SeriesReference[] | null; title: string; description: string | null; fields: Field[]; typeId?: string | null; statusId?: string | null; typeName?: string | null; statusName?: string | null; seriesNumbers?: { seriesId: string; number: number }[] | null; links?: { typeId: string; targetId: string }[] | null; linkReferences?: LinkReference[] | null; fieldReferences?: FieldReference[] | null }
 type Event = { sequence: number; projectName?: string | null; taskTitle?: string | null; entry: { projectId: string | null; taskId: string | null; operation: string; outcome: string; at: string; tool?: string | null; entityKind?: string | null; entityId?: string | null; commentBefore?: string | null; commentAfter?: string | null; entityBefore?: Record<string, unknown> | null; entityAfter?: Record<string, unknown> | null; before?: Snapshot | null; after?: Snapshot | null } }
 
-type Row = { key: string; label: string; before: string | null; after: string | null }
+type Row = { key: string; label: string; before: string | null; after: string | null; mono?: boolean }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SERIES_REF_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*-\d+$/
+
+function isIdentifier(value: string) {
+  return UUID_RE.test(value) || SERIES_REF_RE.test(value)
+}
+
+function cellValue(value: string | null, mono = false): ReactNode {
+  if (value == null) return '—'
+  if (value === '') return '""'
+  return mono || isIdentifier(value) ? <code>{value}</code> : value
+}
+
 function snapshotRows(before: Snapshot | null | undefined, after: Snapshot | null | undefined, t: Translate): Row[] {
   const rows: Row[] = []
-  const add = (key: string, label: string, a: string | null | undefined, b: string | null | undefined) => {
-    if (a != null || b != null) rows.push({ key, label, before: a ?? null, after: b ?? null })
+  const add = (key: string, label: string, a: string | null | undefined, b: string | null | undefined, mono = false) => {
+    if (a != null || b != null) rows.push({ key, label, before: a ?? null, after: b ?? null, mono })
   }
   const none = t('web.activity.none')
   const nameOrID = (name?: string | null, id?: string | null) => name && name.length ? name : id ?? null
@@ -40,8 +54,8 @@ function snapshotRows(before: Snapshot | null | undefined, after: Snapshot | nul
     if (s?.links) return s.links.length ? s.links.map(x => `${x.typeId} → ${x.targetId}`).join('\n') : none
     return null
   }
-  add('series', t('web.activity.series'), series(before), series(after))
-  add('links', t('web.activity.links'), links(before), links(after))
+  add('series', t('web.activity.series'), series(before), series(after), true)
+  add('links', t('web.activity.links'), links(before), links(after), true)
   const ids = new Set([...(before?.fields ?? []), ...(after?.fields ?? [])].map(f => f.fieldId))
   const fieldValue = (f?: Field, reference?: FieldReference) => f ? (reference?.texts ?? f.values).join('\n') : null
   for (const id of ids) {
@@ -74,10 +88,13 @@ export default function AgentActivity({ agent, agentName, full, onFull, onBack }
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
   return <div className={full ? 'activity-full' : 'activity-section'}>
-    {full && <><nav className="activity-crumb"><button onClick={onBack}>{t('web.profile.tabAgents')}</button> / {t('web.activity.title')}</nav><button className="button button-secondary button-small" onClick={onBack}>{t('web.activity.back')}</button><div className="activity-full-title"><h2>{t('web.activity.title')}</h2>{agentName && <span className="activity-agent-name">{agentName}</span>}</div></>}
+    {full && <header className="activity-full-header">
+      <button type="button" className="activity-back" onClick={onBack}>{t('web.activity.back')}</button>
+      <div className="activity-full-title"><h1>{t('web.activity.title')}</h1>{agentName && <span className="activity-agent-name">{agentName}</span>}</div>
+    </header>}
     <p className="activity-lead">{t('web.activity.lead')}</p>
     {!items && !error && <LoadingState />}
-    {error && <ErrorState message={error}><button className="button button-secondary button-small" onClick={() => items ? void loadMore() : (setError(null), setGeneration(g => g + 1))}>{t('web.activity.retry')}</button></ErrorState>}
+    {error && <ErrorState message={error}><button type="button" className="button button-secondary button-small" onClick={() => items ? void loadMore() : (setError(null), setGeneration(g => g + 1))}>{t('web.activity.retry')}</button></ErrorState>}
     {items?.length === 0 && <EmptyState>{t('web.activity.empty')}</EmptyState>}
     {items?.map(({ sequence, projectName, taskTitle, entry: e }) => {
       const snapshot = e.after ?? e.before
@@ -87,15 +104,21 @@ export default function AgentActivity({ agent, agentName, full, onFull, onBack }
       const rows = snapshotRows(e.before, e.after, t)
       const entityKeys = new Set([...Object.keys(e.entityBefore ?? {}), ...Object.keys(e.entityAfter ?? {})])
       const entityValue = (entity: Record<string, unknown> | null | undefined, key: string): string | null => entity && Object.hasOwn(entity, key) ? JSON.stringify(entity[key], null, 2) ?? null : null
-      for (const key of entityKeys) rows.push({ key: `entity:${key}`, label: key, before: entityValue(e.entityBefore, key), after: entityValue(e.entityAfter, key) })
+      for (const key of entityKeys) rows.push({ key: `entity:${key}`, label: key, before: entityValue(e.entityBefore, key), after: entityValue(e.entityAfter, key), mono: true })
       if (e.commentBefore != null || e.commentAfter != null) rows.push({ key: 'comment', label: t('web.activity.comment'), before: e.commentBefore ?? null, after: e.commentAfter ?? null })
+      const meta: ReactNode[] = []
+      if (references.length > 0) meta.push(<code key="references">{references.join(' · ')}</code>)
+      if (historicalTitle) meta.push(historicalTitle)
+      if (projectName) meta.push(projectName)
+      meta.push(<code key="tool">{e.tool ?? e.operation}</code>)
+      const operation = e.operation === 'create' ? t('web.activity.created') : e.operation === 'update' ? t('web.activity.updated') : e.operation === 'delete' ? t('web.activity.deleted') : (e.tool ?? e.operation)
       return <details className="activity-event" key={sequence}>
-        <summary><span className="activity-event-text"><strong>{e.operation === 'create' ? t('web.activity.created') : e.operation === 'update' ? t('web.activity.updated') : e.operation === 'delete' ? t('web.activity.deleted') : (e.tool ?? e.operation)}</strong><span className={`activity-outcome ${e.outcome === 'success' ? 'activity-success' : 'activity-error'}`}>{e.outcome === 'success' ? t('web.activity.success') : t('web.activity.error')}</span><span className="activity-meta">{[taskLabel, projectName, e.tool ?? e.operation].filter(Boolean).map((value, i, all) => <span key={i}>{i > 0 && ' · '}{i === all.length - 1 ? <code>{value}</code> : value}</span>)}</span></span><time dateTime={e.at}>{new Date(e.at).toLocaleString(locale)}</time></summary>
+        <summary><span className="activity-event-text"><strong>{operation}</strong><span className={`activity-outcome ${e.outcome === 'success' ? 'activity-success' : 'activity-error'}`}>{e.outcome === 'success' ? t('web.activity.success') : t('web.activity.error')}</span><span className="activity-meta">{meta.map((value, i) => <span className="activity-meta-item" key={i}>{value}</span>)}</span></span><time dateTime={e.at}>{new Date(e.at).toLocaleString(locale)}</time></summary>
         <div className="activity-details">{e.projectId && e.taskId && e.operation !== 'delete' && <p><Link to={`/projects/${e.projectId}/tasks/${e.taskId}`}>{taskLabel ? `${taskLabel} ↗` : t('web.activity.openTask')}</Link></p>}
-          {rows.length ? <div className="activity-table-wrap"><table className="activity-table"><thead><tr><th scope="col">{t('web.activity.field')}</th><th scope="col">{t('web.activity.before')}</th><th scope="col">{t('web.activity.after')}</th></tr></thead><tbody>{rows.map(row => <tr key={row.key}><th scope="row">{row.label}</th><td>{row.before == null ? '—' : row.before === '' ? '""' : row.before}</td><td>{row.after == null ? '—' : row.after === '' ? '""' : row.after}</td></tr>)}</tbody></table></div> : t('web.activity.noSnapshot')}
+          {rows.length ? <div className="activity-table-wrap"><table className="activity-table"><thead><tr><th scope="col">{t('web.activity.field')}</th><th scope="col">{t('web.activity.before')}</th><th scope="col">{t('web.activity.after')}</th></tr></thead><tbody>{rows.map(row => <tr key={row.key}><th scope="row">{isIdentifier(row.label) ? <code>{row.label}</code> : row.label}</th><td>{cellValue(row.before, row.mono)}</td><td>{cellValue(row.after, row.mono)}</td></tr>)}</tbody></table></div> : t('web.activity.noSnapshot')}
         </div>
       </details>
     })}
-    {full ? items && more && <button className="button button-secondary button-small" disabled={busy} onClick={() => void loadMore()}>{t('web.activity.more')}</button> : items && items.length > 0 && <button className="button button-secondary button-small" onClick={onFull}>{t('web.activity.more')}</button>}
+    {full ? items && more && <button type="button" className="button button-secondary button-small activity-more" disabled={busy} aria-busy={busy || undefined} onClick={() => void loadMore()}>{t('web.activity.more')}</button> : items && items.length > 0 && <button type="button" className="button button-secondary button-small activity-more" onClick={onFull}>{t('web.activity.more')}</button>}
   </div>
 }
