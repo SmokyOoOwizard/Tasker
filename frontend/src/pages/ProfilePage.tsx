@@ -34,7 +34,7 @@ function ProfilePage() {
         </nav>
       </header>
       {tab === 'agents' ? (
-        <div className="profile-agents agents-content">
+        <div className="profile-agents">
           <AgentsSection />
         </div>
       ) : (

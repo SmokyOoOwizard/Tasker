@@ -187,11 +187,6 @@
   min-width: 0;
 }
 
-.profile-page .profile-agents.agents-content {
-  max-width: none;
-  padding: 0;
-}
-
 @media (max-width: 640px) {
   .profile-page .profile-card {
     padding: 12px;
