@@ -19,6 +19,7 @@ WEB_EXTRA_KEYS = {
     "admin.agent.created",
     "admin.agent.deleted",
     "admin.agent.renamed",
+    "admin.agents.empty",
     "admin.token.revokedMessage",
     "settings.memberAdded",
     "settings.memberRemoved",

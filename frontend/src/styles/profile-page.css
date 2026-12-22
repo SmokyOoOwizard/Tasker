@@ -1,0 +1,211 @@
+/* TSK-339: profile screen and its Profile/Agents tabs, aligned with main-design. */
+
+.page.profile-page {
+  width: 100%;
+  max-width: 900px;
+  gap: 12px;
+}
+
+.app-main .app-content > .page.profile-page {
+  padding-top: 18px;
+  padding-bottom: 28px;
+}
+
+.profile-page .profile-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.profile-page .profile-title {
+  margin: 0;
+  font-size: var(--font-size-page-title);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+.profile-page .profile-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.profile-page .profile-tab {
+  margin-bottom: -1px;
+  padding: 6px 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--mut);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.profile-page .profile-tab:hover {
+  color: var(--tx);
+}
+
+.profile-page .profile-tab.active {
+  color: var(--tx);
+  border-bottom-color: var(--acc);
+}
+
+.profile-page .profile-tab:focus-visible {
+  border-radius: var(--radius-xs);
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.profile-page .profile-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.profile-page .profile-card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.profile-page .profile-card-title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+}
+
+.profile-page .profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-page .profile-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-page .profile-user .profile-avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.profile-page .profile-user .profile-avatar span {
+  font-size: 1.25rem;
+}
+
+.profile-page .profile-user .profile-avatar svg {
+  width: 24px;
+  height: 24px;
+}
+
+.profile-page .profile-user-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-page .profile-user .profile-name {
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.profile-page .profile-username {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-page .profile-badge {
+  flex: none;
+}
+
+.profile-page .profile-user .profile-meta {
+  margin-top: 0;
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.profile-page .profile-local-note p {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.profile-page .profile-form .form-group {
+  gap: 5px;
+}
+
+.profile-page .profile-field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.profile-page .profile-form .form-hint {
+  line-height: 1.4;
+}
+
+.profile-page .profile-form .error-message,
+.profile-page .profile-form .success-message {
+  margin: 0;
+}
+
+.profile-page .profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-page .profile-actions .button {
+  align-self: flex-start;
+}
+
+.profile-page .profile-language .select-menu {
+  max-width: 280px;
+}
+
+/* The agents tab keeps its existing content styles; the shared page only supplies the frame. */
+.profile-page .profile-agents {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .profile-page .profile-card {
+    padding: 12px;
+  }
+
+  .profile-page .profile-field-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-page .profile-user {
+    align-items: flex-start;
+  }
+
+  .profile-page .profile-user .profile-avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .profile-page .profile-user .profile-avatar span {
+    font-size: 1.05rem;
+  }
+}

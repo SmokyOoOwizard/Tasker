@@ -55,11 +55,6 @@
   flex: 1;
 }
 
-/* The agents screen already owns its compact top strip; do not add a second bar. */
-.agents-main .app-content {
-  overflow: hidden;
-}
-
 .theme-badge {
   position: fixed;
   right: 12px;
