@@ -4,6 +4,8 @@ import { updateSessionUser, useSession } from './auth'
 import { useT } from './i18n'
 import ProjectsProvider from './components/ProjectsProvider'
 import Sidebar from './components/Sidebar'
+import ThemeBadge from './components/ThemeBadge'
+import Topbar from './components/Topbar'
 import BoardsPage from './pages/BoardsPage'
 import LoginPage from './pages/LoginPage'
 import NewProjectPage from './pages/NewProjectPage'
@@ -15,16 +17,21 @@ import { lastProject, rememberProject, useProjects } from './projects'
 import { loadMe } from './reads'
 import { isDesktop, workspaceBase } from './workspace'
 import './styles/pages.css'
+import './styles/shell.css'
 
 function Layout() {
   const agentsRoute = useLocation().pathname === '/profile/agents'
   return (
     <ProjectsProvider>
-      <div className={agentsRoute ? "app-layout agents-layout" : "app-layout"}>
-      <Sidebar />
-      <main className="app-content">
-        <Outlet />
-      </main>
+      <div className="app-layout">
+        <Sidebar />
+        <div className={agentsRoute ? 'app-main agents-main' : 'app-main'}>
+          {!agentsRoute && <Topbar />}
+          <main className="app-content">
+            <Outlet />
+          </main>
+        </div>
+        <ThemeBadge />
       </div>
     </ProjectsProvider>
   )
