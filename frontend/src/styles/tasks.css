@@ -1,0 +1,248 @@
+.page.tasks-page {
+  gap: 14px;
+  max-width: 1060px;
+}
+
+.tasks-page .page-header {
+  align-items: baseline;
+  gap: 8px;
+}
+
+.tasks-page .tasks-title {
+  margin: 0;
+  font-size: var(--font-size-page-title);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+.tasks-count {
+  color: var(--dim);
+  font-size: var(--font-size-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks-setup {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  color: var(--mut);
+  font-size: var(--font-size-base);
+  line-height: 1.45;
+}
+
+.tasks-setup p {
+  margin: 0;
+}
+
+.tasks-setup a {
+  color: var(--acc);
+  text-decoration: none;
+}
+
+.tasks-setup a:hover {
+  text-decoration: underline;
+}
+
+.tasks-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.tasks-page .tasks-create-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tasks-page .tasks-create-row .tasks-create-title {
+  flex: 1 1 260px;
+  min-width: 160px;
+}
+
+.tasks-page .tasks-create-row .tasks-create-type {
+  flex: 0 1 200px;
+  width: auto;
+  min-width: 130px;
+}
+
+.tasks-page .tasks-create-row .tasks-create-submit {
+  min-height: 28px;
+  padding: 4px 12px;
+  align-self: center;
+}
+
+.tasks-page .task-create-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tasks-page .task-create-field {
+  flex: 1 1 220px;
+  min-width: 160px;
+  max-width: none;
+}
+
+.tasks-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tasks-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tasks-filter-row .tasks-filter-input {
+  flex: 1 1 260px;
+  min-width: 160px;
+}
+
+.tasks-filter-row .button {
+  min-height: 28px;
+  padding: 4px 10px;
+}
+
+.tasks-filter-help {
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--font-size-small);
+  line-height: 1.35;
+}
+
+.tasks-table-panel {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.tasks-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--font-size-base);
+}
+
+.tasks-table th {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tasks-table .tasks-col-title {
+  width: auto;
+}
+
+.tasks-table .tasks-col-type {
+  width: 18%;
+}
+
+.tasks-table .tasks-col-status {
+  width: 17%;
+}
+
+.tasks-table .tasks-col-updated {
+  width: 18%;
+  text-align: right;
+}
+
+.tasks-table td {
+  height: 38px;
+  padding: 0 10px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.tasks-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.tasks-table tbody tr:hover,
+.tasks-table tbody tr:focus-within {
+  background: var(--hov);
+}
+
+.tasks-table td.task-title-cell {
+  max-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.task-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.task-title-wrap .task-title-link {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  color: var(--tx);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.task-title-wrap .task-title-link:hover {
+  color: var(--acc);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tasks-table td.task-type-cell {
+  overflow: hidden;
+  color: var(--mut);
+  text-overflow: ellipsis;
+}
+
+.tasks-table td.task-status-cell {
+  overflow: visible;
+}
+
+.tasks-table td.task-updated-cell {
+  color: var(--dim);
+  font-size: var(--font-size-small);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks-page > .button {
+  align-self: flex-start;
+}
+
+@media (max-width: 900px) {
+  .tasks-table .tasks-col-type {
+    width: 16%;
+  }
+
+  .tasks-table .tasks-col-status {
+    width: 18%;
+  }
+
+  .tasks-table .tasks-col-updated {
+    width: 20%;
+  }
+}

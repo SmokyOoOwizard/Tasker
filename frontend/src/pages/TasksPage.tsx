@@ -16,6 +16,7 @@ import { isDesktop } from '../workspace'
 import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/task-fields.css'
+import '../styles/tasks.css'
 
 const pageSize = 50
 
@@ -61,8 +62,10 @@ function TasksPage() {
 
   if (!data || !tasks.data) {
     return (
-      <div className="page page-wide">
-        <h1 className="page-title">{t('web.tasks.title')}</h1>
+      <div className="page page-wide tasks-page">
+        <div className="page-header">
+          <h1 className="page-title tasks-title">{t('web.tasks.title')}</h1>
+        </div>
         {loadError ? <ErrorState message={loadError} /> : <LoadingState />}
       </div>
     )
@@ -98,14 +101,14 @@ function TasksPage() {
   }
 
   return (
-    <div className="page page-wide">
+    <div className="page page-wide tasks-page">
       <div className="page-header">
-        <h1 className="page-title">{t('web.tasks.title')}</h1>
-        <span className="muted">{tasks.data.total}</span>
+        <h1 className="page-title tasks-title">{t('web.tasks.title')}</h1>
+        <span className="tasks-count">{tasks.data.total}</span>
       </div>
 
       {data.taskTypes.length === 0 ? (
-        <div className="card">
+        <div className="tasks-setup">
           <p>
             {t('web.tasks.setupBefore')}
             <Link to={`${base}/settings`}>{t('web.tasks.setupLink')}</Link>.
@@ -124,12 +127,12 @@ function TasksPage() {
         />
       )}
 
-      {error && <div className="error-message">{error}</div>}
+      {error && <div className="error-message" role="alert">{error}</div>}
 
-      <form className="card task-filter" onSubmit={applyFilter}>
-        <div className="task-filter-row">
+      <form className="tasks-filter" onSubmit={applyFilter}>
+        <div className="tasks-filter-row">
           <input
-            className="input"
+            className="input tasks-filter-input"
             value={filterText}
             placeholder={t('web.tasks.fieldFilterPlaceholder')}
             aria-label={t('web.tasks.fieldFilterPlaceholder')}
@@ -142,30 +145,34 @@ function TasksPage() {
             </button>
           )}
         </div>
-        <p className="task-filter-help">{t('web.tasks.fieldFilterHelp')}</p>
+        <p className="tasks-filter-help">{t('web.tasks.fieldFilterHelp')}</p>
       </form>
 
       {tasks.data.items.length > 0 && (
-        <div className="card card-flush">
-          <table className="table">
+        <div className="tasks-table-panel">
+          <table className="table tasks-table">
             <thead>
               <tr>
-                <th>{t('web.tasks.colTask')}</th>
-                <th>{t('web.tasks.colType')}</th>
-                <th>{t('web.tasks.colStatus')}</th>
-                <th>{t('web.tasks.colUpdated')}</th>
+                <th className="tasks-col-title" scope="col">{t('web.tasks.colTask')}</th>
+                <th className="tasks-col-type" scope="col">{t('web.tasks.colType')}</th>
+                <th className="tasks-col-status" scope="col">{t('web.tasks.colStatus')}</th>
+                <th className="tasks-col-updated" scope="col">{t('web.tasks.colUpdated')}</th>
               </tr>
             </thead>
             <tbody>
               {tasks.data.items.map((task) => {
                 const other = locks.byOther('task', task.id)
+                const typeName = typeById.get(task.typeId)?.name ?? '—'
                 return (
                 <tr key={task.id}>
-                  <td className="table-title">
-                    <Link className="task-title-link" to={`${base}/tasks/${task.id}`}>{task.title}</Link> {other && <LockBadge lock={other} />}
+                  <td className="task-title-cell">
+                    <span className="task-title-wrap">
+                      <Link className="task-title-link" to={`${base}/tasks/${task.id}`}>{task.title}</Link>
+                      {other && <LockBadge lock={other} />}
+                    </span>
                   </td>
-                  <td>{typeById.get(task.typeId)?.name ?? '—'}</td>
-                  <td>
+                  <td className="task-type-cell" title={typeName}>{typeName}</td>
+                  <td className="task-status-cell">
                     <StatusSelect
                       value={task.statusId}
                       statuses={statusesOf(task.typeId)}
@@ -174,7 +181,7 @@ function TasksPage() {
                       onChange={(statusId) => changeStatus(task, statusId)}
                     />
                   </td>
-                  <td className="muted">{new Date(task.updatedAt).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}</td>
+                  <td className="task-updated-cell">{new Date(task.updatedAt).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}</td>
                 </tr>
                 )
               })}
@@ -239,17 +246,26 @@ function NewTaskForm({
   }
 
   return (
-    <form className="card inline-form inline-form-row task-create-form" onSubmit={submit}>
-      <div className="task-create-row">
-        <input className="input" placeholder={t('web.tasks.newPlaceholder')} value={title} onChange={(e) => setTitle(e.target.value)} />
+    <form className="tasks-toolbar task-create-form" onSubmit={submit}>
+      <div className="task-create-row tasks-create-row">
+        <input
+          className="input tasks-create-title"
+          placeholder={t('web.tasks.newPlaceholder')}
+          aria-label={t('web.tasks.newPlaceholder')}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          disabled={busy}
+        />
         <select
-          className="input select"
+          className="input select tasks-create-type"
           value={typeId}
+          aria-label={t('web.tasks.typeTitle')}
           onChange={(e) => {
             setTypeId(e.target.value)
             setValues({})
             setAttempted(false)
           }}
+          disabled={busy}
           title={t('web.tasks.typeTitle')}
         >
           {types.map((t) => (
@@ -258,7 +274,7 @@ function NewTaskForm({
             </option>
           ))}
         </select>
-        <button className="button" type="submit" disabled={busy || !title.trim()}>
+        <button className="button tasks-create-submit" type="submit" disabled={busy || !title.trim()}>
           {t('web.common.create')}
         </button>
       </div>
