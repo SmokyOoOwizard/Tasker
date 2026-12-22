@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 1aef4174-b616-4141-a222-35e9b9485ea5
+taskId: 32ec9530-c23d-4b75-a163-83986a9cfc1c
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T20:46:31.1157340+00:00
+body: |-
+  PR #133: https://github.com/SmokyOoOwizard/Tasker/pull/133 (ветка `task/TSK-8-atomic-first-admin`, коммит `06faa71d`).
+
+  Реализовано: `IUserStorage.TryAddFirstAdmin` в одной транзакции вставляет уникальную claim-строку `registration_claims(first-admin)` и создаёт первого админа; конкуренты получают `user.registrationClosed`. Добавлена миграция `AddRegistrationClaim` для SQLite/Postgres, обновлены snapshot/golden и документация. Тесты: 4 независимых хоста на общую SQLite/Postgres БД — ровно один 201, остальные 403; победитель может создать ещё админа; legacy-БД с пользователями без claim-строки остаётся закрытой. Гонка повторена 3 раза на обоих движках. Smoke двух реальных процессов Tasker.Server на общем SQLite: один 201, второй 403, в БД один админ. Целевые тесты — 21 passed. Полный suite и CI выполняются.

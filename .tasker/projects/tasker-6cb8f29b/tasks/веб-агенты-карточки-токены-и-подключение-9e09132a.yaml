@@ -1,0 +1,19 @@
+formatVersion: 13
+id: 9e09132a-215e-4044-b63c-38e5d3ad5194
+title: 'Веб: агенты — карточки, токены и подключение'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-22T02:31:11.3639200+00:00
+updatedAt: 2026-12-22T02:31:11.3639200+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 340
+description: |-
+  Экран: AgentsSection.tsx и связанные стили.
+
+  - Встроить экран агентов в общий каркас после задачи про каркас: убрать дублирующие --shell-* правила, где уже есть токены; сохранить вложенную навигацию «Профиль / Агенты».
+  - Main-design + docs/mockups/web/tsk-15-web-agent-activity.html: заголовок/пояснение, создание агента, MCP-панель (local), карточка агента (имя, владелец, id, connect/rename/delete), список токенов и форма выпуска, issued-token с командой копирования, activity-disclosure.
+  - Компактные строки/панели, badges для отозванного/истёкшего токена, ошибки/empty, ConfirmDialog для удаления/отзыва.
+  - Сохранить различия server/desktop и текущие операции.
+
+  Готово: create/rename/delete/revoke/issue/connect, 1280×800 и 1440×900, light/dark, длинные значения переносятся.

@@ -1,0 +1,79 @@
+formatVersion: 13
+id: 5c2f202f-9222-4093-a549-324158e7877d
+title: 'Эпик: вёрстка веб-интерфейса по main-design'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+createdAt: 2026-12-22T02:30:29.6910110+00:00
+updatedAt: 2026-12-22T02:36:05.0939270+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 323
+links:
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1b7571c8-23c1-47da-a9ea-569117bf0962
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: adb91be3-fa1f-4299-8521-a75958f1c0cd
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 12f9d864-12a1-4793-acbe-0c1b9c284f92
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: f5c904e4-547f-40da-86d4-87590f0ffd82
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: e4fa3513-6f95-4842-9d96-beaf69b6c7b8
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 7217eda6-1304-49e5-bf83-f17446c6068b
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: f5fcb657-a47d-492f-8ed2-fa17ddd88e43
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 3969f16b-3341-4f99-aee4-2a31ee1675eb
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 932aa117-d52e-4086-9954-7e729053b2a1
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: ee315d23-693d-4709-b1dd-589afde01355
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: e7de906d-c6b6-444e-a252-d4376eeeb527
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1d36459f-14cf-4ce6-bb57-aa1ea30a1b6c
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5ed6d5ff-1886-43b9-9bce-79fe187b2066
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 9c9112b8-ccad-43a2-b8c5-3c35ea564d50
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1d1f9fc6-13ce-40af-a0fe-e8a24382a42c
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 190031d0-88f3-4a4f-aa60-1e7de1bd821a
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 9e09132a-215e-4044-b63c-38e5d3ad5194
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 436c5f0c-5a8e-49bb-b630-a501f7c1bd34
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: cef1b495-fe60-4186-b8f0-ba462d1db6f0
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 00fbf054-d7c2-4539-8bd5-484e7538e2c0
+description: |-
+  Цель
+  Привести вёрстку React-веб-интерфейса к визуальному языку main-design: плотный desktop-first интерфейс, сайдбар 232 px, верхняя панель 44 px, строки 38 px, светлая и тёмная темы, общие токены и состояния.
+
+  Эталон
+  - docs/mockups/web/main-design.html — основной макет экранов, элементов и состояний.
+  - design/tokens.json → design/generated/tokens.css (генерируется scripts/gen-design-tokens.py; сгенерированные файлы вручную не править).
+  - docs/mockups/web/tsk-15-web-agent-activity.html — активность агента.
+  - docs/mockups/web/tsk-11-person-variants.html — поле «Персона».
+  - docs/wiki/Интерфейс.md — текущие экраны и поведение.
+
+  Границы
+  Только визуальная и структурная вёрстка существующих экранов и компонентов React: LoginPage, NewProjectPage, TasksPage, TaskPage, BoardsPage, SettingsPage (statuses, sets, task-types, members, project), ProfilePage, AgentsSection, AgentActivity.
+  Не входит: новые возможности из макета, которых нет в текущем веб-приложении (настоящие доски с drag&drop, поля/связи/серии, глобальный поиск, палитра, админ-панель, вкладки рабочей области), новые API, права, тексты и бизнес-логика.
+  Не менять: API-контракты, i18n-ключи, поведение форм, desktop/server-режимы. Экран агентов уже частично использует визуальный язык main-design — его нужно свести с общими токенами и каркасом, не переписывая заново.
+
+  Порядок
+  1. Foundation: токены и темы → каркас → UI-кит → оверлеи → выпадающие элементы.
+  2. Экраны: вход/новый проект → задачи/карточка → доски → настройки → профиль/агенты.
+  3. Переполнение/узкие окна → финальная визуальная приёмка.
+
+  Готово для эпика
+  - Все дочерние задачи закрыты.
+  - В frontend проходят `npm run lint` и `npm run build`.
+  - Проверены 1280×800 и 1440×900, light/dark, RU/EN; нет горизонтального скролла; длинные строки не ломают сетку.
+  - Для каждого экрана есть скриншоты до/после и отметка сверки с main-design; отклонения перечислены.
+
+  На ревью: подтвердить main-design как эталон, границы (только вёрстка существующих экранов) и порядок foundation → screens → приёмка. Дочерние задачи — в Бэклоге, тип «Фича», связаны Parent/Child.

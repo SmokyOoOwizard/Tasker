@@ -1,0 +1,20 @@
+formatVersion: 13
+id: e4fa3513-6f95-4842-9d96-beaf69b6c7b8
+title: 'Веб: выпадающие списки и поле «Персона» — ProjectSwitcher, LanguageSelect, PersonCombobox'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+createdAt: 2026-12-22T02:31:10.9206090+00:00
+updatedAt: 2026-12-22T04:01:05.3758760+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 328
+description: |-
+  Элементы: components/ProjectSwitcher.tsx, LanguageSelect.tsx, PersonCombobox.tsx, StatusSelect в TasksPage и остальные select; styles/project-switcher.css, task-fields.css, forms.css.
+
+  - Поповеры: panel, border line2, радиус 7, тень --shadow-popup, плотные строки 28–32px, hover --hov, selected --sel; без glass/blur.
+  - ProjectSwitcher: триггер в сайдбаре как в main-design, список проектов с отметкой текущего, кнопка нового проекта; сохранить hover/click/Escape и навигацию.
+  - PersonCombobox: одиночный и множественный выбор по docs/mockups/web/tsk-11-person-variants.html (выбранный вариант 03): контрол 28px, токены с аватаром, поиск, метки «вы»/«агент», placeholder, required-ошибка, очистка; меню не обрезается и не выходит за экран.
+  - LanguageSelect: компактный селект/поповер в стиле main-design, а не системный вид.
+  - Все select/меню используют одни контролы и фокус.
+
+  Готово: открытие/закрытие и клавиатура работают; длинные имена обрезаются; light/dark; build/lint.

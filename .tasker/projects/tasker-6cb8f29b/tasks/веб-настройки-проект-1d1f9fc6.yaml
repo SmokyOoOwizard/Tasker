@@ -1,0 +1,18 @@
+formatVersion: 13
+id: 1d1f9fc6-13ce-40af-a0fe-e8a24382a42c
+title: 'Веб: настройки — проект'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-22T02:31:11.2893450+00:00
+updatedAt: 2026-12-22T02:31:11.2893450+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 338
+description: |-
+  Экран: ProjectSection.tsx.
+
+  - Переименование: label, input + primary, дата создания, lock/disabled, error/success; сохранить текущую версию проекта.
+  - Опасная зона: красные токены/рамка, destructive-кнопка, поле подтверждения имени проекта, disabled пока имя не совпало, ошибки.
+  - Использовать общий UI-кит, ширину/отступы main-design, не менять логику удаления.
+
+  Готово: rename/delete, validation/error, 1280×800, light/dark.

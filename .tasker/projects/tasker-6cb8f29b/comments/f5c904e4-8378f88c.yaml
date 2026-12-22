@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 8378f88c-1d9e-4cd6-a4fd-d879bd1ce81c
+taskId: f5c904e4-547f-40da-86d4-87590f0ffd82
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T03:31:03.2683210+00:00
+body: |-
+  PR #138: https://github.com/SmokyOoOwizard/Tasker/pull/138 (ветка `task/TSK-327-web-dialogs-toasts`, коммит `ab17d1d1`).
+
+  Сделано: Dialog/ConfirmDialog с portal, ARIA, focus trap, Escape/backdrop, возвратом фокуса; ToastProvider success/error/warning с auto-dismiss и aria-live. Все 6 confirm() заменены на useConfirm; toast подключены к успешным действиям статусов, наборов, типов, участников, агентов/токенов и удаления проекта. Добавлены LoadingState/EmptyState/ErrorState и .state-block для основных страниц. Выборочные settings.*/admin.* строки добавлены в web-словарь через gen-strings.
+
+  Проверка: lint 0/0, build, gen-strings --check; Chrome CDP smoke 1440×900 — диалог открывается, Cancel получает фокус, Escape закрывает с возвратом фокуса, удаление статуса показывает toast «Status deleted»; dark/light проверены. PR открыт, CI запущен.

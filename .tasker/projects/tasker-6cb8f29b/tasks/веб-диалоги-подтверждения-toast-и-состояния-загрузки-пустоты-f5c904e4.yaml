@@ -1,0 +1,19 @@
+formatVersion: 13
+id: f5c904e4-547f-40da-86d4-87590f0ffd82
+title: 'Веб: диалоги, подтверждения, toast и состояния загрузки/пустоты/ошибки'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
+createdAt: 2026-12-22T02:31:10.8832310+00:00
+updatedAt: 2026-12-22T03:59:41.5931470+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 327
+description: |-
+  Элементы: новый Dialog/ConfirmDialog/Toast в components, стили оверлеев и состояний; все нативные confirm() в StatusesSection, StatusSetsSection, TaskTypesSection, MembersSection и AgentsSection.
+
+  - Заменить нативные confirm() на доступный ConfirmDialog в стиле main-design: overlay --ovl, панель panel, заголовок, описание, Cancel + danger/primary, Escape, клик по фону, возврат фокуса.
+  - Добавить примитив Toast (panel, border line2, success/error/warning, max-width 560, нижний угол как в макете) и провайдер; подключить к действиям настроек/агентов, не дублируя существующие inline-сообщения.
+  - Единые блоки loading / empty / error для страниц, списков и таблиц; сохранить текущие тексты i18n и логику действий.
+  - Не менять API и права; только представление и доступность подтверждений.
+
+  Готово: в коде нет window.confirm/alert; подтверждения работают мышью и с клавиатуры; состояния выглядят одинаково в light/dark и RU/EN.

@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 38e58922-5766-418d-86fb-be8a80eb5f98
+taskId: 0c294e16-f366-4847-b342-2b1f5fe6feaa
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T20:30:55.4318760+00:00
+body: 'CI по PR #132 полностью зелёный: **16/16 checks success**, включая `.NET tests` на Ubuntu/macOS/Windows, `postgres integration`, Docker image smoke и release build. PR готов к мержу: `mergeStateStatus=CLEAN`. Локально целевые тесты: 32 passed; smoke `Tasker.Server` на реальной SQLite подтвердил удаление истёкшего токена при старте.'

@@ -1,0 +1,13 @@
+formatVersion: 13
+id: e0850b30-3df5-42a3-a00b-520ff4fba59f
+taskId: adb91be3-fa1f-4299-8521-a75958f1c0cd
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T02:48:04.5495770+00:00
+body: |-
+  PR #136: https://github.com/SmokyOoOwizard/Tasker/pull/136 (ветка `task/TSK-325-web-shell`, коммит `ab4e66e5`).
+
+  Сделано: каркас `.app-main` / `.app-content` / `.app-topbar` (44px), сайдбар 232px из `--layout-sidebar-width`, компактные строки навигации и карточка профиля с logout, `ProjectSwitcher` строкой с логотипом-инициалом. Добавлен `ThemeBadge` System/Light/Dark в правом нижнем углу; строки взяты из существующих ключей `theme.*`/`menu.theme` через `gen-strings.py`. Дублирующие shell-правила `agents-layout` удалены (экран агентов использует общий каркас со своей внутренней полосой).
+
+  Проверка: `gen-strings --check`, `npm run lint`, `npm run build`; headless Chrome screenshots 1440×900 dark/light по задачам, профилю, агентам, настройкам и новому проекту — горизонтального overflow нет. CI запущен.

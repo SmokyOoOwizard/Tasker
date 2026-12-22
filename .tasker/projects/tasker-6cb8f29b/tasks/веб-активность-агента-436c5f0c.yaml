@@ -1,0 +1,18 @@
+formatVersion: 13
+id: 436c5f0c-5a8e-49bb-b630-a501f7c1bd34
+title: 'Веб: активность агента'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-22T02:31:11.4016820+00:00
+updatedAt: 2026-12-22T02:31:11.4016820+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 341
+description: |-
+  Экран: AgentActivity.tsx и agent-activity.css по docs/mockups/web/tsk-15-web-agent-activity.html.
+
+  - Compact disclosure и полноэкранный режим: заголовок/назад, имя агента, lead, строки событий (операция, outcome, мета, время), раскрываемый diff-таблица before/after, ссылка на задачу, «загрузить ещё»/retry/empty/loading.
+  - Токены и плотные строки main-design: моно для id/refs, корректные переносы длинных значений/таблиц на 1280 и узкой ширине.
+  - Не менять API и данные; сохранить текущие i18n-тексты.
+
+  Готово: compact/full, раскрытые события, loading/error/empty, 1280×800, light/dark.

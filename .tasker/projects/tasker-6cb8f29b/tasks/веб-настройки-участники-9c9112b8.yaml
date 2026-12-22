@@ -1,0 +1,18 @@
+formatVersion: 13
+id: 9c9112b8-ccad-43a2-b8c5-3c35ea564d50
+title: 'Веб: настройки — участники'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-22T02:31:11.2516950+00:00
+updatedAt: 2026-12-22T02:31:11.2516950+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 337
+description: |-
+  Экран: MembersSection.tsx.
+
+  - Список участников строками main-design: аватар/имя/email, бейджи «вы», «агент», «админ», действия; компактная форма добавления с select.
+  - Empty state, hint, loading/error; удаление — ConfirmDialog. Только серверный режим, как сейчас.
+  - Права и роли не менять: ролей внутри проекта пока нет (TSK-10 отдельно).
+
+  Готово: add/remove, badges, отказ последнему человеку стилизован, 1280×800, light/dark.

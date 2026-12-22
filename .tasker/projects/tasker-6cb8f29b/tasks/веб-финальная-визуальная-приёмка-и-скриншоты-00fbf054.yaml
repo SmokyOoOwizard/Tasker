@@ -1,0 +1,21 @@
+formatVersion: 13
+id: 00fbf054-d7c2-4539-8bd5-484e7538e2c0
+title: 'Веб: финальная визуальная приёмка и скриншоты'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdAt: 2026-12-22T02:31:11.4786290+00:00
+updatedAt: 2026-12-22T02:31:11.4786290+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 343
+description: |-
+  Финальная приёмка эпика.
+
+  - Пройти по всем экранам: login (вход и первый запуск), new-project, tasks, task, boards, settings (statuses, sets, task-types, members, project), profile, agents, activity.
+  - Снять скриншоты 1440×900 и 1280×800 в light/dark (RU; ключевые — EN); сложить в docs/screenshots/web-layout/ или приложить к PR/задаче.
+  - Сверить с docs/mockups/web/main-design.html и специализированными макетами; отклонения явно перечислить.
+  - Запустить `npm run lint` и `npm run build`; проверить отсутствие window.confirm, старых CSS-переменных/hex, горизонтального скролла, доступность фокуса.
+  - Обновить docs/wiki/Интерфейс.md: тема/навигация/внешний вид, если изменились.
+  - Отметить, какие пункты main-design не входили в границы (новые фичи), чтобы не считать их дефектами вёрстки.
+
+  Готово: чек-лист подписан, скриншоты приложены, замечания ревью закрыты.

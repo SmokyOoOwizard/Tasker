@@ -1,0 +1,13 @@
+formatVersion: 13
+id: 242349b5-9e32-40ed-99c1-837f4d059da8
+taskId: 1b7571c8-23c1-47da-a9ea-569117bf0962
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T02:37:43.1258100+00:00
+body: |-
+  PR #135: https://github.com/SmokyOoOwizard/Tasker/pull/135 (ветка `task/web-layout-main-design`, коммит `67522022`).
+
+  Сделано: подключены `design/generated/tokens.css`; базовая типографика 13px/1.45; `data-theme` light/dark с системным значением по умолчанию и `localStorage['tasker-theme']`; inline-скрипт в `index.html` без вспышки; `theme.ts` с хуками для будущего бейджа темы; убраны glass-размытия. Старые CSS-переменные оставлены временными алиасами на новые токены, чтобы экраны не сломались до экранных задач; ширина сайдбара 112px и старый каркас пока не менялись — это TSK-325.
+
+  Проверка: `npm run lint` — 0/0; `npm run build` — успешно, токены обеих тем в собранном CSS; inline theme bootstrap проверен для system/light/dark. PR открыт, ожидает ревью/CI.

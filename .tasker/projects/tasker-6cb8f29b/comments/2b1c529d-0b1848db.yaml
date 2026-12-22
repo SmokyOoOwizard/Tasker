@@ -1,0 +1,8 @@
+formatVersion: 13
+id: 0b1848db-6752-4d18-b9c7-f86046bcc279
+taskId: 2b1c529d-3e6c-42f1-8173-8dc20269bf3d
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T01:45:11.8532050+00:00
+body: 'PR #134: https://github.com/SmokyOoOwizard/Tasker/pull/134 (ветка `task/TSK-158-Link-defaults-race`, коммит `207651f0`). Старый локальный коммит TSK-158 от 17 декабря перебазирован на актуальный main и дополнен: исправлен новый call site в `TaskFieldsTests`, быстрый выход не срабатывает на коротком частичном наборе, тест покрывает и `duplicate`, и `relates`. `EnsureDefaults` читает/пишет под `IWriteScope.Exclusive` с перечитыванием; `TaskLinkService.Add` вызывает его до своей секции. Новые race/nested тесты: 6 passed (files/SQLite); link/task-fields: 240 passed. CI и полный suite проверяются.'

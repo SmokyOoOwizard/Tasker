@@ -1,0 +1,11 @@
+formatVersion: 13
+id: 4b643641-7857-4bc5-9535-e379fb6d55ac
+taskId: 0c294e16-f366-4847-b342-2b1f5fe6feaa
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-21T19:43:05.3971060+00:00
+body: |-
+  PR #132: https://github.com/SmokyOoOwizard/Tasker/pull/132 (ветка `task/TSK-20-refresh-token-cleanup`, коммит `b8be7f79`).
+
+  Реализовано: `DeleteExpired(now)` удаляет только `ExpiresAt <= now`; индекс `ExpiresAt` и миграция `AddRefreshTokenExpiresAtIndex` для SQLite/Postgres; планировщик ставит задание `auth.refresh-token-cleanup` при старте и раз в сутки через очередь jobs; обработчик удаляет истёкшие токены. Тесты: SQLite/Postgres storage, API refresh/logout после очистки, очередь и периодический планировщик. Smoke в реальном `Tasker.Server`: на старте удалён истёкший токен, живой остался. Полный suite выполняется.

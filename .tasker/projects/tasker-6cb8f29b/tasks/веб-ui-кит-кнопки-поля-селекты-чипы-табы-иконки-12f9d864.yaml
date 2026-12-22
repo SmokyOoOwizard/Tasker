@@ -1,0 +1,21 @@
+formatVersion: 13
+id: 12f9d864-12a1-4793-acbe-0c1b9c284f92
+title: 'Веб: UI-кит — кнопки, поля, селекты, чипы, табы, иконки'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
+createdAt: 2026-12-22T02:31:10.8467760+00:00
+updatedAt: 2026-12-22T03:23:58.0079320+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 326
+description: |-
+  Элементы: components/ui.tsx, components/Icons.tsx, styles/forms.css, styles/task-fields.css, styles/settings.css, общие контролы всех экранов.
+
+  - Кнопки: primary/secondary/danger/ghost/small, высота 28–30px, радиус 7px, border --line2, фон --panel/прозрачный; hover/active/disabled/focus-visible как в main-design.
+  - Поля: input/select/textarea/color input, label 12px --mut, hint/error/required-star; единая рамка фокуса и высота контролов; ошибки доступны с клавиатуры.
+  - Чипы статусов, бейджи и теги: компактная высота 18–20px, радиусы и цвета из токенов; статусный индикатор, badge «вы»/«агент»/«админ», LockBadge.
+  - Табы настроек/профиля, заголовки секций и разделители — по main-design.
+  - Иконки 16px, stroke 1.4, выровнять по базовой линии; текстовые глифы в общих контролах заменить на иконки, не меняя aria-label и тексты.
+  - Не использовать локальные цвета/радиусы вне токенов.
+
+  Готово: общие классы покрывают login/tasks/task/settings/profile/agents; состояния hover/focus/disabled/error видны в обеих темах; build/lint.

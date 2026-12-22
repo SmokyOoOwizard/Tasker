@@ -1,0 +1,11 @@
+formatVersion: 13
+id: e5981ed4-008d-4e25-b80c-7d246daceaa3
+taskId: 12f9d864-12a1-4793-acbe-0c1b9c284f92
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T03:21:02.1410040+00:00
+body: |-
+  PR #137: https://github.com/SmokyOoOwizard/Tasker/pull/137 (ветка `task/TSK-326-web-ui-kit`, коммит `37d279f1`).
+
+  Сделано: переписан общий `forms.css` (компактные кнопки 24–28px, primary/secondary/danger/ghost/small, поля/select/textarea, focus/hover/disabled/error), убраны дубли из `settings.css`, обновлены чипы/бэджи/LockBadge/табы, PersonCombobox, avatar/issued-token цвета, единый stroke иконок 1.4. Проверка: `npm run lint` 0/0, `npm run build`, `gen-strings --check`; Chrome smoke 1440×900 dark/light (tasks, settings/statuses) — контролы компактные, переполнения нет. PR открыт, CI запущен.

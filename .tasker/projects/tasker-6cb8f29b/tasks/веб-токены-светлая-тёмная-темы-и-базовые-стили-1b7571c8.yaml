@@ -1,0 +1,21 @@
+formatVersion: 13
+id: 1b7571c8-23c1-47da-a9ea-569117bf0962
+title: 'Веб: токены, светлая/тёмная темы и базовые стили'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
+createdAt: 2026-12-22T02:31:10.7558520+00:00
+updatedAt: 2026-12-22T03:12:59.8802820+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 324
+description: |-
+  Элементы: frontend/src/index.css, frontend/src/main.tsx, frontend/src/App.tsx, design/generated/tokens.css.
+
+  - Подключить сгенерированные токены из design/tokens.json (не копировать значения вручную; design/generated/tokens.css генерируется scripts/gen-design-tokens.py).
+  - Убрать старую фиолетовую glass-тему: --bg-gradient, backdrop-filter, большие радиусы/тени и прочие локальные цвета.
+  - База main-design: шрифт 13px/1.45, mono 12px, цвета/радиусы/отступы из токенов; фон --bg, текст --tx, линии --line/--line2, акцент --acc.
+  - Ввести data-theme="light"|"dark" на <html>: по умолчанию тема системы (prefers-color-scheme), выбор пользователя хранить в localStorage, без вспышки темы при загрузке.
+  - Задать focus-visible, selection, scrollbar, ссылки, ошибки/успех, color-scheme. Не оставлять hex-цвета в новых правилах.
+  - Переключатель темы размещается в нижнем бейдже каркаса (задача про каркас приложения).
+
+  Готово: переключение тем мгновенно меняет все экраны; токены — единственный источник цветов/радиусов/отступов; build и lint проходят.
