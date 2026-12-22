@@ -25,10 +25,17 @@ case "$rid" in
   osx-x64) arch=x86_64 ;;
   *) echo "неизвестная платформа: $rid (osx-arm64, osx-x64)" >&2; exit 2 ;;
 esac
+
+command -v npm >/dev/null || { echo "npm не найден: нужен Node.js, чтобы собрать фронтенд для Tasker.app" >&2; exit 1; }
+if [ ! -d "$root/frontend/node_modules" ]; then
+  (cd "$root/frontend" && npm ci) || { echo "не удалось установить зависимости фронтенда" >&2; exit 1; }
+fi
+(cd "$root/frontend" && npm run build) || { echo "не удалось собрать фронтенд" >&2; exit 1; }
+
 PATH="/usr/bin:$PATH" dotnet publish "$root/dotnet/src/Tasker.Cli" -c Release -r "$rid" -p:PublishAot=true \
   -p:TaskerVersion="$TASKER_VERSION" -o "$derived/cli" --nologo -v quiet
 PATH="/usr/bin:$PATH" dotnet publish "$root/dotnet/src/Tasker.Daemon.Host" -c Release -r "$rid" --self-contained true \
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EmbedFrontend=false \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:TaskerVersion="$TASKER_VERSION" -o "$derived/daemon" --nologo -v quiet
 chmod +x "$derived/cli/tasker" "$derived/daemon/tasker-mcpd"
 /usr/bin/codesign --force --sign - "$derived/cli/tasker" "$derived/daemon/tasker-mcpd"

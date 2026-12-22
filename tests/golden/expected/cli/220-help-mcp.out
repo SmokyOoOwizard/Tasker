@@ -25,4 +25,5 @@ Commands:
   workspace    Workspaces available through MCP
   config       Shows the global MCP settings and where they are stored
   port <port>  Shows or sets the MCP port on 127.0.0.1
+  web <mode>   Shows or sets whether the daemon serves the local web interface
 
