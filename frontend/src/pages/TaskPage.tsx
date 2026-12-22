@@ -14,6 +14,7 @@ import { isDesktop } from '../workspace'
 import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/task-fields.css'
+import '../styles/task-page.css'
 
 export default function TaskPage() {
   const t = useT()
@@ -35,7 +36,7 @@ export default function TaskPage() {
   const loadError = detail.error ?? settings.error
   if (!task) {
     return (
-      <div className="page page-wide">
+      <div className="page page-wide task-page">
         <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
         {loadError ? <ErrorState message={loadError} /> : <LoadingState />}
       </div>
@@ -72,13 +73,13 @@ export default function TaskPage() {
   }
 
   return (
-    <div className="page page-wide">
+    <div className="page page-wide task-page">
       <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
-      {error && <div className="error-message">{error}</div>}
+      {error && <div className="error-message" role="alert">{error}</div>}
 
       <div className="task-detail">
-        <section className="card task-main">
-          <h1 className="page-title">{task.title}</h1>
+        <section className="task-main">
+          <h1 className="page-title task-title">{task.title}</h1>
           {task.description ? <p className="task-description">{task.description}</p> : null}
 
           <div className="task-author">
@@ -91,8 +92,8 @@ export default function TaskPage() {
           </div>
         </section>
 
-        <aside className="card task-properties">
-          <h2 className="task-section-title">{t('web.tasks.propertiesTitle')}</h2>
+        <aside className="task-properties" aria-labelledby="task-properties-title">
+          <h2 className="task-section-title" id="task-properties-title">{t('web.tasks.propertiesTitle')}</h2>
           <div className="task-property">
             <span className="task-property-label">{t('web.tasks.colStatus')}</span>
             <span className="task-property-value"><StatusChip status={status} /></span>
@@ -137,7 +138,7 @@ export default function TaskPage() {
                         {field.texts.length > 0 ? field.texts.join(', ') : field.values.length > 0 ? field.values.join(', ') : '—'}
                       </div>
                     )}
-                    {fieldError && <div className="task-field-error" id={errorId}>{fieldError}</div>}
+                    {fieldError && <div className="task-field-error" id={errorId} role="alert">{fieldError}</div>}
                   </div>
                 )
               })
