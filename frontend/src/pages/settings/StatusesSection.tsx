@@ -63,58 +63,84 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
   }
 
   return (
-    <section className="card">
-      <h2 className="card-title">{t('web.settings.statuses')}</h2>
+    <section className="settings-section statuses-section" aria-labelledby="statuses-section-title">
+      <h2 className="settings-section-title" id="statuses-section-title">
+        {t('web.settings.statuses')}
+      </h2>
 
       {settings.statuses.length === 0 ? (
-        <EmptyState>{t('web.statuses.empty')}</EmptyState>
+        <div className="statuses-empty">
+          <EmptyState>{t('web.statuses.empty')}</EmptyState>
+        </div>
       ) : (
-        <ul className="item-list">
+        <ul className="statuses-list">
           {settings.statuses.map((status) => {
             const other = locks.byOther('status', status.id)
+            const editing = editingId === status.id
             return (
-            <li key={status.id} className="item-row">
-              <ColorInput key={status.version} value={status.color} onCommit={(next) => update(status, { color: next })} />
-              {editingId === status.id ? (
-                <StatusEditForm
-                  status={status}
-                  busy={busy}
-                  onCancel={stopEdit}
-                  onSave={async (changes) => (await update(status, changes)) && stopEdit()}
-                />
-              ) : (
-                <>
-                  <span className="item-text">
-                    <span className="item-name">{status.name}</span>
-                    <ItemDescription text={status.description} />
-                  </span>
-                  {other && <LockBadge lock={other} />}
-                  <span className="item-actions">
-                    <IconButton title={t('web.common.edit')} disabled={!!other} onClick={() => startEdit(status)}>
-                      <IconEdit />
-                    </IconButton>
-                    <IconButton title={t('web.common.delete')} danger disabled={busy || !!other} onClick={() => remove(status)}>
-                      <IconTrash />
-                    </IconButton>
-                  </span>
-                </>
-              )}
-            </li>
+              <li key={status.id} className={editing ? 'status-row status-row-editing' : 'status-row'}>
+                {editing ? (
+                  <StatusEditForm
+                    status={status}
+                    busy={busy}
+                    onCancel={stopEdit}
+                    onSave={async (changes) => (await update(status, changes)) && stopEdit()}
+                  />
+                ) : (
+                  <>
+                    <span className="status-mark" style={{ color: status.color }} aria-hidden="true">
+                      <svg className="status-icon" viewBox="0 0 14 14" width="14" height="14" focusable="false">
+                        <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                        <circle cx="7" cy="7" r="2.1" fill="currentColor" />
+                      </svg>
+                    </span>
+                    <span className="status-text">
+                      <span className="status-name">{status.name}</span>
+                      <ItemDescription text={status.description} />
+                    </span>
+                    {other && <LockBadge lock={other} />}
+                    <span className="status-actions">
+                      <ColorInput key={status.version} value={status.color} onCommit={(next) => update(status, { color: next })} />
+                      <IconButton title={t('web.common.edit')} disabled={!!other} onClick={() => startEdit(status)}>
+                        <IconEdit />
+                      </IconButton>
+                      <IconButton title={t('web.common.delete')} danger disabled={busy || !!other} onClick={() => remove(status)}>
+                        <IconTrash />
+                      </IconButton>
+                    </span>
+                  </>
+                )}
+              </li>
             )
           })}
         </ul>
       )}
 
-      {error && <div className="error-message">{error}</div>}
+      {error && <div className="error-message statuses-error" role="alert">{error}</div>}
       <UsagesList usages={usages} />
 
-      <form className="inline-form" onSubmit={add}>
-        <input type="color" className="color-input" title={t('web.statuses.color')} value={color} onChange={(e) => setColor(e.target.value)} />
-        <input className="input" placeholder={t('web.statuses.newPlaceholder')} value={name} onChange={(e) => setName(e.target.value)} />
+      <form className="statuses-add" onSubmit={add} aria-busy={busy || undefined}>
+        <div className="statuses-add-row">
+          <input
+            type="color"
+            className="color-input statuses-add-color"
+            title={t('web.statuses.color')}
+            aria-label={t('web.statuses.color')}
+            value={color}
+            onChange={(e) => setColor(e.target.value)}
+          />
+          <input
+            className="input statuses-add-name"
+            placeholder={t('web.statuses.newPlaceholder')}
+            aria-label={t('web.statuses.newPlaceholder')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button className="button" type="submit" disabled={busy || !name.trim()}>
+            {t('web.common.add')}
+          </button>
+        </div>
         <DescriptionInput value={description} onChange={setDescription} placeholder={t('web.statuses.descriptionPlaceholder')} />
-        <button className="button" type="submit" disabled={busy || !name.trim()}>
-          {t('web.common.add')}
-        </button>
       </form>
     </section>
   )
@@ -128,29 +154,49 @@ function StatusEditForm({
 }: {
   status: Status
   busy: boolean
-  onSave: (changes: { name: string; description: string }) => void
+  onSave: (changes: { name: string; description: string; color: string }) => void
   onCancel: () => void
 }) {
   const t = useT()
   const [name, setName] = useState(status.name)
   const [description, setDescription] = useState(status.description)
+  const [color, setColor] = useState(status.color)
   return (
     <form
-      className="inline-form inline-form-row"
+      className="status-edit"
       onSubmit={(e) => {
         e.preventDefault()
-        onSave({ name, description })
+        onSave({ name, description, color })
       }}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
     >
-      <input className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-      <DescriptionInput value={description} onChange={setDescription} placeholder={t('web.statuses.descriptionOptional')} />
-      <button className="button" type="submit" disabled={busy || !name.trim()}>
-        {t('web.common.save')}
-      </button>
-      <button className="button button-secondary" type="button" onClick={onCancel}>
-        {t('web.common.cancel')}
-      </button>
+      <div className="status-edit-fields">
+        <input
+          className="input"
+          value={name}
+          placeholder={t('web.statuses.newPlaceholder')}
+          aria-label={t('web.statuses.newPlaceholder')}
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+        />
+        <DescriptionInput value={description} onChange={setDescription} placeholder={t('web.statuses.descriptionOptional')} />
+      </div>
+      <div className="status-edit-actions">
+        <input
+          type="color"
+          className="color-input"
+          title={t('web.statuses.color')}
+          aria-label={t('web.statuses.color')}
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+        />
+        <button className="button button-small" type="submit" disabled={busy || !name.trim()}>
+          {t('web.common.save')}
+        </button>
+        <button className="button button-secondary button-small" type="button" onClick={onCancel}>
+          {t('web.common.cancel')}
+        </button>
+      </div>
     </form>
   )
 }
@@ -164,8 +210,9 @@ function ColorInput({ value, onCommit }: { value: string; onCommit: (color: stri
   return (
     <input
       type="color"
-      className="color-input"
+      className="color-input status-color-input"
       title={t('web.statuses.color')}
+      aria-label={t('web.statuses.color')}
       value={color}
       onChange={(e) => {
         const next = e.target.value
