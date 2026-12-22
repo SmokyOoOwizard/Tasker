@@ -1,41 +1,76 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../../api'
 import { LockBadge } from '../../components/LockBadge'
 import { useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { errorText, errorUsages, isConflict } from '../../errors'
-import { useT, type Translate } from '../../i18n'
+import { useLocale, useT, type Translate } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
 import { useLocks } from '../../hooks/useLocks'
 import { useProjects } from '../../projects'
 import { loadProjectStats } from '../../reads'
 import type { EditLock, Project, ProjectStats } from '../../types'
+import '../../styles/settings.css'
+import '../../styles/settings-project.css'
 
 function ProjectSection({ projectId }: { projectId: string }) {
+  const t = useT()
+  const locale = useLocale()
   const { data: projects } = useProjects()
   const locks = useLocks(projectId)
+  const [renamedVersion, setRenamedVersion] = useState<string | null>(null)
   const project = projects?.find((p) => p.id === projectId)
   if (!project) return null
 
+  const created = new Date(project.createdAt).toLocaleDateString(locale, { dateStyle: 'long' })
+
   return (
-    <>
-      <RenameProject key={project.version} project={project} lock={locks.byOther('project', project.id)} />
+    <section className="settings-section settings-project" aria-labelledby="settings-project-title">
+      <div className="settings-project-head">
+        <h2 className="settings-section-title" id="settings-project-title">
+          {t('web.settings.project')}
+        </h2>
+        <p className="settings-project-created">{t('web.agents.created', created)}</p>
+      </div>
+      <RenameProject
+        key={project.version}
+        project={project}
+        lock={locks.byOther('project', project.id)}
+        saved={renamedVersion === project.version}
+        onSaved={(version) => setRenamedVersion(version)}
+        onEdit={() => setRenamedVersion(null)}
+      />
       <DeleteProject project={project} />
-    </>
+    </section>
   )
 }
 
-function RenameProject({ project, lock }: { project: Project; lock: EditLock | undefined }) {
+function RenameProject({
+  project,
+  lock,
+  saved,
+  onSaved,
+  onEdit,
+}: {
+  project: Project
+  lock: EditLock | undefined
+  saved: boolean
+  onSaved: (version: string) => void
+  onEdit: () => void
+}) {
   const t = useT()
   const { mutate, reload } = useProjects()
   const editLock = useEditLock()
+  const fieldId = useId()
   const [name, setName] = useState(project.name)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const change = async (next: string) => {
     setName(next)
+    setError(null)
+    onEdit()
     if (next === project.name) return
     const problem = await editLock.lock(`/projects/${project.id}`)
     if (problem) setError(problem)
@@ -51,6 +86,8 @@ function RenameProject({ project, lock }: { project: Project; lock: EditLock | u
         body: { name, version: project.version },
       })
       mutate((list) => list.map((p) => (p.id === updated.id ? updated : p)))
+      setBusy(false)
+      onSaved(updated.version)
     } catch (err) {
       setError(errorText(err))
       if (isConflict(err)) reload()
@@ -58,18 +95,45 @@ function RenameProject({ project, lock }: { project: Project; lock: EditLock | u
     }
   }
 
+  const empty = !name.trim()
+
   return (
-    <form className="card form" onSubmit={save}>
-      <h2 className="card-title">
-        {t('web.project.nameLabel')} {lock && <LockBadge lock={lock} />}
-      </h2>
-      <div className="form-group">
-        <input value={name} onChange={(e) => change(e.target.value)} required aria-label={t('web.project.nameLabel')} disabled={!!lock} />
+    <form className="settings-project-card settings-project-rename" onSubmit={save} aria-busy={busy || undefined}>
+      <div className="form-group settings-project-rename-group">
+        <div className="settings-project-label-row">
+          <label htmlFor={fieldId}>{t('web.project.nameLabel')}</label>
+          {lock && <LockBadge lock={lock} />}
+        </div>
+        <div className="settings-project-rename-row">
+          <input
+            id={fieldId}
+            className="input settings-project-name-input"
+            value={name}
+            onChange={(e) => change(e.target.value)}
+            required
+            disabled={!!lock}
+            aria-invalid={empty || undefined}
+          />
+          <button className="button" type="submit" disabled={busy || !!lock || empty || name === project.name}>
+            {t('web.agents.rename')}
+          </button>
+        </div>
       </div>
-      {error && <div className="error-message">{error}</div>}
-      <button className="button" type="submit" disabled={busy || !!lock || !name.trim() || name === project.name}>
-        {t('web.common.save')}
-      </button>
+      {empty && name !== project.name && (
+        <div className="error-message" role="alert">
+          {t('error.validation.required', t('web.project.nameLabel'))}
+        </div>
+      )}
+      {error && (
+        <div className="error-message" role="alert">
+          {error}
+        </div>
+      )}
+      {saved && (
+        <div className="success-message" role="status">
+          {t('web.agents.done')}
+        </div>
+      )}
     </form>
   )
 }
@@ -93,6 +157,7 @@ function DeleteProject({ project }: { project: Project }) {
   const toast = useToast()
   const { mutate, reload } = useProjects()
   const navigate = useNavigate()
+  const confirmId = useId()
   const [confirmation, setConfirmation] = useState('')
   const [failure, setFailure] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -124,21 +189,40 @@ function DeleteProject({ project }: { project: Project }) {
     }
   }
 
+  const mismatch = confirmation !== '' && confirmation !== project.name
+
   return (
-    <form className="card form danger-zone" onSubmit={remove}>
-      <h2 className="card-title">{t('web.project.deleteTitle')}</h2>
-      <p>
-        {t('web.project.deleteLead', stats ? lossText(stats, t) || t('web.project.empty') : t('web.project.fallbackLoss'))}{' '}
+    <form className="settings-project-card settings-project-danger" onSubmit={remove} aria-busy={busy || undefined}>
+      <h3 className="settings-project-card-title settings-project-danger-title">{t('web.project.deleteTitle')}</h3>
+      <p className="settings-project-danger-lead">
+        {t('web.project.deleteLead', stats ? lossText(stats, t) || t('web.project.empty') : t('web.project.fallbackLoss'))}
+      </p>
+      <p className="settings-project-danger-hint">
         {t('web.project.deleteConfirm')} <strong>{project.name}</strong>
       </p>
-      <div className="form-group">
-        <input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} aria-label={t('web.project.confirmLabel')} />
+      <div className="form-group settings-project-confirm">
+        <label htmlFor={confirmId}>{t('web.project.confirmLabel')}</label>
+        <input
+          id={confirmId}
+          className="input settings-project-confirm-input"
+          value={confirmation}
+          onChange={(e) => setConfirmation(e.target.value)}
+          aria-invalid={mismatch || undefined}
+          autoComplete="off"
+          spellCheck={false}
+        />
       </div>
-      {failure !== null && <div className="error-message">{errorText(failure)}</div>}
+      {failure !== null && (
+        <div className="error-message" role="alert">
+          {errorText(failure)}
+        </div>
+      )}
       <UsagesList usages={errorUsages(failure)} />
-      <button className="button button-danger" type="submit" disabled={busy || confirmation !== project.name}>
-        {t('web.project.delete')}
-      </button>
+      <div className="settings-project-actions">
+        <button className="button button-danger" type="submit" disabled={busy || confirmation !== project.name}>
+          {t('web.project.delete')}
+        </button>
+      </div>
     </form>
   )
 }

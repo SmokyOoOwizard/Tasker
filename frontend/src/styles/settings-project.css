@@ -1,0 +1,123 @@
+/* Project settings tab. Everything here is scoped under .settings-project
+   so it cannot affect other settings sections. */
+
+.settings-project {
+  gap: 14px;
+}
+
+.settings-project .settings-project-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.settings-project .settings-project-created {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.settings-project .settings-project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--panel);
+}
+
+.settings-project .settings-project-card-title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+}
+
+.settings-project .settings-project-rename-group {
+  gap: 6px;
+}
+
+.settings-project .settings-project-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-project .settings-project-label-row label {
+  margin: 0;
+}
+
+.settings-project .settings-project-rename-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-project .settings-project-name-input {
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 0;
+  max-width: 320px;
+}
+
+.settings-project .settings-project-danger {
+  border-color: color-mix(in srgb, var(--red) 40%, var(--line));
+}
+
+.settings-project .settings-project-danger-title {
+  color: var(--red);
+}
+
+.settings-project .settings-project-danger-lead,
+.settings-project .settings-project-danger-hint {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+}
+
+.settings-project .settings-project-danger-hint strong {
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+
+.settings-project .settings-project-name-input[aria-invalid="true"],
+.settings-project .settings-project-confirm-input[aria-invalid="true"] {
+  border-color: color-mix(in srgb, var(--red) 60%, var(--line2));
+}
+
+.settings-project .settings-project-confirm {
+  gap: 5px;
+}
+
+.settings-project .settings-project-confirm-input {
+  max-width: 320px;
+}
+
+.settings-project .settings-project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-project .error-message,
+.settings-project .success-message {
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .settings-project .settings-project-name-input,
+  .settings-project .settings-project-confirm-input {
+    max-width: none;
+  }
+}
