@@ -24,7 +24,8 @@ internal static class McpCommands
             Autostart(g, daemon),
             Workspaces(g, settings),
             Config(g, settings),
-            Port(g, settings));
+            Port(g, settings),
+            Web(g, settings));
 
     private static Command Run(GlobalOptions g)
     {
@@ -208,7 +209,7 @@ internal static class McpCommands
         {
             var mcp = settings.Load().Mcp;
             ctx.Print(new { file = settings.FilePath, mcp },
-                $"file:       {settings.FilePath}\nport:       {mcp.Port}\nworkspaces: {mcp.Workspaces.Count}");
+                $"file:       {settings.FilePath}\nport:       {mcp.Port}\nweb:        {(mcp.ServeWeb ? "on" : "off")}\nworkspaces: {mcp.Workspaces.Count}");
             return Task.CompletedTask;
         });
 
@@ -226,6 +227,35 @@ internal static class McpCommands
 
             var current = settings.Load().Mcp.Port;
             ctx.Print(new { port = current }, current.ToString());
+        });
+    }
+
+    private static Command Web(GlobalOptions g, SettingsStore settings)
+    {
+        var mode = new Argument<string?>("mode")
+        {
+            Description = "on or off; without it the current state is shown",
+            Arity = ArgumentArity.ZeroOrOne
+        }.NoSuggestions();
+        return Kit.Plain(g, "web", "Shows or sets whether the daemon serves the local web interface", c => c.Arguments.Add(mode), async (parse, ctx) =>
+        {
+            if (parse.GetValue(mode) is { } raw)
+            {
+                var enabled = raw.ToLowerInvariant() switch
+                {
+                    "on" or "true" or "1" => true,
+                    "off" or "false" or "0" => false,
+                    _ => throw new CliException("Use 'on' or 'off'")
+                };
+                await settings.SetServeWeb(enabled, ctx.Ct);
+                ctx.Print(new { enabled }, enabled
+                    ? "Local web interface is on: a running daemon applies it immediately"
+                    : "Local web interface is off: a running daemon applies it immediately");
+                return;
+            }
+
+            var current = settings.Load().Mcp.ServeWeb;
+            ctx.Print(new { enabled = current }, current ? "on" : "off");
         });
     }
 

@@ -26,6 +26,7 @@ struct DaemonAdminModelTests {
         let runner = FakeCommandRunner()
         runner.set(["mcp", "port", "--json"], result: CommandResult(exitCode: 0, output: "{\"port\":6000}"))
         runner.set(["mcp", "autostart", "status", "--json"], result: CommandResult(exitCode: 0, output: "{\"manager\":\"launchd\",\"enabled\":true,\"loaded\":true}"))
+        runner.set(["mcp", "web", "--json"], result: CommandResult(exitCode: 0, output: "{\"enabled\":true}"))
         runner.set(["mcp", "workspace", "list", "--json"], result: CommandResult(exitCode: 0, output: "[{\"kind\":\"files\",\"path\":\"/p\",\"unsupported\":null}]"))
 
         let model = DaemonAdminModel(runner: runner, console: "/x/tasker")
@@ -33,6 +34,7 @@ struct DaemonAdminModelTests {
 
         #expect(model.settingsPort == 6000)
         #expect(model.autostartEnabled == true)
+        #expect(model.serveWeb == true)
         #expect(model.workspaces.map(\.path) == ["/p"])
     }
 
@@ -40,6 +42,7 @@ struct DaemonAdminModelTests {
         let runner = FakeCommandRunner()
         runner.set(["mcp", "port", "--json"], result: CommandResult(exitCode: 0, output: "{\"port\":5719}"))
         runner.set(["mcp", "autostart", "status", "--json"], result: CommandResult(exitCode: 0, output: "{\"manager\":\"launchd\",\"enabled\":false,\"loaded\":false}"))
+        runner.set(["mcp", "web", "--json"], result: CommandResult(exitCode: 0, output: "{\"enabled\":true}"))
         runner.set(["mcp", "workspace", "list", "--json"], result: CommandResult(exitCode: 0, output: "[]"))
 
         let model = DaemonAdminModel(runner: runner, console: "/x/tasker")
@@ -47,6 +50,7 @@ struct DaemonAdminModelTests {
         _ = await model.stop()
         _ = await model.restart()
         _ = await model.setAutostart(true)
+        _ = await model.setServeWeb(false)
         _ = await model.setPort(6001)
         _ = await model.addWorkspace("/w")
         _ = await model.removeWorkspace("/w")
@@ -55,6 +59,7 @@ struct DaemonAdminModelTests {
         #expect(runner.commands.contains(["mcp", "stop"]))
         #expect(runner.commands.contains(["mcp", "restart"]))
         #expect(runner.commands.contains(["mcp", "autostart", "enable"]))
+        #expect(runner.commands.contains(["mcp", "web", "off"]))
         #expect(runner.commands.contains(["mcp", "port", "6001"]))
         #expect(runner.commands.contains(["mcp", "workspace", "add", "/w"]))
         #expect(runner.commands.contains(["mcp", "workspace", "remove", "/w"]))
@@ -64,6 +69,7 @@ struct DaemonAdminModelTests {
         let runner = FakeCommandRunner()
         runner.set(["mcp", "port", "--json"], result: CommandResult(exitCode: 0, output: "{\"port\":5719}"))
         runner.set(["mcp", "autostart", "status", "--json"], result: CommandResult(exitCode: 0, output: "{\"manager\":\"launchd\",\"enabled\":false,\"loaded\":false}"))
+        runner.set(["mcp", "web", "--json"], result: CommandResult(exitCode: 0, output: "{\"enabled\":true}"))
         runner.set(["mcp", "workspace", "list", "--json"], result: CommandResult(exitCode: 0, output: "[]"))
 
         let model = DaemonAdminModel(runner: runner, console: "/x/tasker")
@@ -78,6 +84,7 @@ struct DaemonAdminModelTests {
         runner.set(["mcp", "stop"], result: CommandResult(exitCode: 1, output: "boom"))
         runner.set(["mcp", "port", "--json"], result: CommandResult(exitCode: 0, output: "{\"port\":5719}"))
         runner.set(["mcp", "autostart", "status", "--json"], result: CommandResult(exitCode: 0, output: "{\"manager\":\"launchd\",\"enabled\":false,\"loaded\":false}"))
+        runner.set(["mcp", "web", "--json"], result: CommandResult(exitCode: 0, output: "{\"enabled\":true}"))
         runner.set(["mcp", "workspace", "list", "--json"], result: CommandResult(exitCode: 0, output: "[]"))
 
         let model = DaemonAdminModel(runner: runner, console: "/x/tasker")

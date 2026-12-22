@@ -59,7 +59,10 @@ internal static class ModeRegistration
             builder.RegisterType<WorkspaceRegistry>().AsSelf().SingleInstance();
             // Демон: область MCP — аргумент вызова, какие области доступны агентам, знает реестр.
             if (localMcp)
+            {
                 builder.RegisterType<McpWorkspaceCatalog>().AsSelf().As<IMcpWorkspaces>().SingleInstance();
+                builder.RegisterType<LocalWebUiState>().AsSelf().SingleInstance();
+            }
             return;
         }
 

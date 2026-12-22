@@ -28,6 +28,7 @@ public class SettingsTests : IDisposable
 
         Assert.Equal(5719, settings.Mcp.Port);
         Assert.Equal(5 * 60, settings.Mcp.CacheReconcileIntervalSeconds);
+        Assert.True(settings.Mcp.ServeWeb);
         Assert.Empty(settings.Mcp.Workspaces);
         Assert.False(File.Exists(_home.SettingsFile));
     }
@@ -92,6 +93,21 @@ public class SettingsTests : IDisposable
     {
         var error = await Assert.ThrowsAsync<SettingsException>(() => _home.Store.SetPort(port));
         Assert.Contains("from 1 to 65535", error.Message);
+    }
+
+    [Fact]
+    public async Task Local_web_interface_can_be_disabled_and_enabled()
+    {
+        var store = _home.Store;
+        Assert.True(store.Load().Mcp.ServeWeb);
+
+        await store.SetServeWeb(false);
+        Assert.False(store.Load().Mcp.ServeWeb);
+        var json = JsonNode.Parse(await File.ReadAllTextAsync(_home.SettingsFile))!;
+        Assert.False(json["mcp"]!["serveWeb"]!.GetValue<bool>());
+
+        await store.SetServeWeb(true);
+        Assert.True(store.Load().Mcp.ServeWeb);
     }
 
     [Fact]
@@ -387,7 +403,29 @@ public class McpSettingsCommandTests : IDisposable
 
         var json = (await Cli("mcp", "config", "--json")).Json;
         Assert.Equal(6100, json["mcp"]!["port"]!.GetValue<int>());
+        Assert.True(json["mcp"]!["serveWeb"]!.GetValue<bool>());
         Assert.Single(json["mcp"]!["workspaces"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Local_web_interface_is_shown_and_changed()
+    {
+        Assert.Equal("on", (await Cli("mcp", "web")).Out.Trim());
+
+        var off = await Cli("mcp", "web", "off");
+        Assert.Equal(0, off.Code);
+        Assert.Contains("off", off.Out);
+        Assert.Equal("off", (await Cli("mcp", "web")).Out.Trim());
+
+        var offJson = (await Cli("mcp", "web", "--json")).Json;
+        Assert.False(offJson["enabled"]!.GetValue<bool>());
+
+        Assert.Equal(0, (await Cli("mcp", "web", "on")).Code);
+        Assert.Equal("on", (await Cli("mcp", "web")).Out.Trim());
+
+        var bad = await Cli("mcp", "web", "maybe");
+        Assert.Equal(1, bad.Code);
+        Assert.Contains("Use 'on' or 'off'", bad.Err);
     }
 
     [Fact]
