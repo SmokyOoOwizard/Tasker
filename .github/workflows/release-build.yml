@@ -18,6 +18,7 @@ on:
       - 'scripts/macos-build.sh'
       - 'macos/**'
       - 'design/**'
+      - 'frontend/**'
       - '.github/workflows/release-build.yml'
   workflow_dispatch:
 
@@ -56,9 +57,13 @@ jobs:
       - name: packages of the Alpine container
         if: matrix.container
         shell: sh
-        run: apk add --no-cache bash git tar python3 file clang build-base zlib-dev sqlite-dev sqlite-static
+        run: apk add --no-cache bash git tar python3 nodejs npm file clang build-base zlib-dev sqlite-dev sqlite-static
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: ${{ !matrix.container }}
+        with:
+          node-version: '22'
       - uses: actions/setup-dotnet@v4
         if: ${{ !matrix.container }}
         with:
@@ -120,6 +125,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: brew install xcodegen
       - name: scripts/macos-build.sh package
         env:
