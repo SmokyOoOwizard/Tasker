@@ -2,8 +2,6 @@
   width: var(--sidebar-width);
   height: 100vh;
   background: var(--surface-glass);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   border-right: 1px solid var(--border-glass);
   box-shadow: var(--shadow-md);
   display: flex;

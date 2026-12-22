@@ -5,6 +5,7 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+COPY design/generated/tokens.css /src/design/generated/tokens.css
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
