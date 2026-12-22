@@ -101,6 +101,11 @@
   flex: 0 1 14rem;
 }
 
+.select,
+.form-group select {
+  cursor: pointer;
+}
+
 .textarea {
   flex: 1 1 100%;
   min-height: 56px;

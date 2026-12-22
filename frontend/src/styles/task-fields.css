@@ -206,8 +206,16 @@
 }
 
 .person-search-glyph {
+  display: flex;
+  align-items: center;
+  flex: none;
   color: var(--mut);
   line-height: 1;
+}
+
+.person-search-glyph svg {
+  width: 14px;
+  height: 14px;
 }
 
 .person-search {
@@ -231,11 +239,17 @@
 }
 
 .person-chevron {
+  display: flex;
+  align-items: center;
   margin-left: auto;
   color: var(--mut);
-  font-size: var(--font-size-caption);
   line-height: 1;
   flex: none;
+}
+
+.person-chevron svg {
+  width: 13px;
+  height: 13px;
 }
 
 .person-value {
@@ -311,6 +325,12 @@
   color: var(--tx);
 }
 
+.person-token-x svg,
+.person-clear svg {
+  width: 12px;
+  height: 12px;
+}
+
 .person-meta-slot {
   display: inline-flex;
   align-items: center;
@@ -335,14 +355,19 @@
   position: absolute;
   z-index: 50;
   left: 0;
-  right: 0;
   top: calc(100% + 5px);
-  min-width: 17rem;
+  width: max(100%, 18rem);
+  max-width: calc(100vw - 24px);
   border: 1px solid var(--line2);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-control);
   background: var(--panel);
   box-shadow: var(--shadow-popup);
   padding: 4px;
+}
+
+.person-menu.is-up {
+  top: auto;
+  bottom: calc(100% + 5px);
 }
 
 .person-menu-search {
@@ -388,7 +413,7 @@
 }
 
 .person-options {
-  max-height: 15rem;
+  max-height: min(15rem, 45vh);
   overflow-y: auto;
 }
 
@@ -413,6 +438,12 @@
   background: var(--hov);
 }
 
+.person-option:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+  background: var(--hov);
+}
+
 .person-option.is-selected {
   background: var(--sel);
 }
@@ -426,8 +457,14 @@
 }
 
 .person-option-check {
+  display: flex;
+  align-items: center;
   color: var(--acc);
-  font-weight: 700;
+}
+
+.person-option-check svg {
+  width: 14px;
+  height: 14px;
 }
 
 .person-nothing {

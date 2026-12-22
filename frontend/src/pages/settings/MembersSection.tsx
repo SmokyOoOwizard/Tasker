@@ -93,7 +93,7 @@ function MembersSection({ projectId }: { projectId: string }) {
         <EmptyState>{t('web.members.nobody')}</EmptyState>
       ) : (
         <form className="inline-form" onSubmit={add}>
-          <select className="input" value={selected} onChange={(e) => setUserId(e.target.value)} aria-label={t('web.members.user')}>
+          <select className="input select" value={selected} onChange={(e) => setUserId(e.target.value)} aria-label={t('web.members.user')}>
             {candidates.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.username}
