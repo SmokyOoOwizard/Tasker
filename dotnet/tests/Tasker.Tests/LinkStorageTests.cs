@@ -161,7 +161,8 @@ public abstract class LinkStorageContract : IAsyncLifetime
     {
         var tasks = scope.Resolve<ITaskStorage>();
         var locks = new Tasker.Core.Locks.EditLockService(scope.Resolve<Tasker.Core.Locks.IEditLockStorage>(), new FakeEditor(), TimeProvider.System);
-        var types = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), tasks, locks, TestGuards.Open);
+        var types = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), tasks, locks,
+            scope.Resolve<Tasker.Core.TaskSeries.IWriteScope>(), TestGuards.Open);
         var links = new TaskLinkService(tasks, types, TimeProvider.System, locks, scope.Resolve<Tasker.Core.TaskSeries.ISeriesStorage>(),
             scope.Resolve<Tasker.Core.TaskSeries.IWriteScope>(), TestGuards.Open);
         return (links, types);
@@ -315,6 +316,61 @@ public abstract class LinkStorageContract : IAsyncLifetime
             Assert.Contains(new TaskLink(strict.Id, first.Id), stored.Links);
             Assert.Contains(new TaskLink(cyclic.Id, second.Id), stored.Links);
         }
+    }
+
+    [Theory]
+    [InlineData("duplicate")]
+    [InlineData("relates")]
+    public async Task Parallel_adds_of_a_default_type_in_a_fresh_project_never_fail_with_type_not_found(string key)
+    {
+        // TSK-158: EnsureDefaults читал набор типов вне секции записи. Запрос, увидевший часть типов, уже записанных другим
+        // запросом, считал набор сохранённым и дописывал только «позже добавленные» (Parent/Child), а его тип ещё не был
+        // записан — Add падал «TypeId: link type not found in the project». Теперь набор читается и пишется под write scope.
+        const int rounds = 8;
+        const int perRound = 12;
+
+        for (var round = 0; round < rounds; round++)
+        {
+            var s = await NewProject();
+            var type = DefaultLinkTypes.IdOf(s.Project, key);
+            var target = await AddTask(NewTask(s, "Target " + round, 1));
+            var sources = new List<TaskItem>();
+            for (var i = 0; i < perRound; i++)
+                sources.Add(await AddTask(NewTask(s, "Source " + round + "-" + i, 2 + i)));
+
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = sources.Select(source => Task.Run(async () =>
+            {
+                await start.Task;
+                await Linking((links, _) => links.Add(s.Project, source.Id, type, target.Id, null));
+            })).ToArray();
+            start.SetResult();
+            await Task.WhenAll(calls).WaitAsync(TimeSpan.FromSeconds(90));
+
+            foreach (var source in sources)
+                Assert.Contains(new TaskLink(type, target.Id), (await Get(s, source.Id))!.Links);
+            Assert.Equal(6, (await Run(x => x.Resolve<ILinkTypeStorage>().GetAll(s.Project))).Length);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureDefaults_inside_an_open_write_scope_of_the_same_project_does_not_wait_for_itself()
+    {
+        // TaskService.Create со связями вызывает Add (а тот EnsureDefaults) под уже открытой секцией записи.
+        // EnsureDefaults видит IsInside и не открывает вложенную секцию, а пишет прямо во внешней.
+        var s = await NewProject();
+        var all = await Run(async scope =>
+        {
+            var (_, types) = LinkServices(scope);
+            await scope.Resolve<Tasker.Core.TaskSeries.IWriteScope>().Exclusive(s.Project, async () =>
+            {
+                await types.EnsureDefaults(s.Project);
+                return true;
+            });
+            return await scope.Resolve<ILinkTypeStorage>().GetAll(s.Project);
+        }).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(6, all.Length);
     }
 
     // ---- типы связей ----

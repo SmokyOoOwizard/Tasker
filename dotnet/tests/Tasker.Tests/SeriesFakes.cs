@@ -679,7 +679,7 @@ public sealed class SeriesEnv
 
         // Ожидание массовых правок — ноль: заблокированная задача сразу даёт отказ, тесты не спят.
         Locks = new EditLockService(new InMemoryEditLockStorage(), Editor, Clock) { CascadeTimeout = TimeSpan.Zero };
-        LinkTypeSvc = new LinkTypeService(LinkTypes, Tasks, Locks, TestGuards.Open);
+        LinkTypeSvc = new LinkTypeService(LinkTypes, Tasks, Locks, Scope, TestGuards.Open);
         LinkSvc = new TaskLinkService(Tasks, LinkTypeSvc, Clock, Locks, Series, Scope, TestGuards.Open);
         TaskSvc = new TaskService(Tasks, types, sets, Clock, Series, Scope, Locks, new InMemoryFieldStorage(), new InMemoryFieldEnumStorage(), LinkSvc, new InMemoryStatusStorage(), TestGuards.Open);
         SeriesSvc = new SeriesService(Tasks, Series, Scope, Clock, Locks, TestGuards.Open);
