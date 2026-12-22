@@ -111,7 +111,7 @@ public class LinkTypeService(
         if (stored.Length >= DefaultLinkTypes.All.Count && Missing(projectId, stored).Length == 0)
             return;
 
-        await writes.Exclusive(projectId, async () =>
+        async Task WriteMissing()
         {
             // Перечитываем под секцией: другой запрос мог успеть записать часть или все типы, пока мы ждали.
             var current = await types.GetAll(projectId, ct);
@@ -130,9 +130,17 @@ public class LinkTypeService(
                         throw;
                 }
             }
+        }
 
-            return true;
-        }, ct);
+        // Create/CreateBatch уже держат внешнюю секцию записи: вложенную не открываем, пишем прямо в ней.
+        if (writes.IsInside)
+            await WriteMissing();
+        else
+            await writes.Exclusive(projectId, async () =>
+            {
+                await WriteMissing();
+                return true;
+            }, ct);
     }
 
     /// <summary>Тип по id или по названию (без учёта регистра). Несколько типов с одним названием (после слияния веток) — ошибка.</summary>

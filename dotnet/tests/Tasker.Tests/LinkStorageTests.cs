@@ -357,7 +357,7 @@ public abstract class LinkStorageContract : IAsyncLifetime
     public async Task EnsureDefaults_inside_an_open_write_scope_of_the_same_project_does_not_wait_for_itself()
     {
         // TaskService.Create со связями вызывает Add (а тот EnsureDefaults) под уже открытой секцией записи.
-        // Обе реализации IWriteScope (файлы — AsyncLocal, БД — CurrentTransaction) вложенный вызов пропускают.
+        // EnsureDefaults видит IsInside и не открывает вложенную секцию, а пишет прямо во внешней.
         var s = await NewProject();
         var all = await Run(async scope =>
         {
