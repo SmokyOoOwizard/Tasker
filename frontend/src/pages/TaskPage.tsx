@@ -4,7 +4,7 @@ import { useSession } from '../auth'
 import { api } from '../api'
 import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
-import { StatusChip } from '../components/ui'
+import { EmptyState, ErrorState, LoadingState, StatusChip } from '../components/ui'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useT } from '../i18n'
@@ -37,7 +37,7 @@ export default function TaskPage() {
     return (
       <div className="page page-wide">
         <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
-        {loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>}
+        {loadError ? <ErrorState message={loadError} /> : <LoadingState />}
       </div>
     )
   }
@@ -105,7 +105,7 @@ export default function TaskPage() {
           <div className="task-fields">
             <h2 className="task-section-title">{t('web.tasks.fieldsTitle')}</h2>
             {task.fieldViews.length === 0 ? (
-              <p className="muted">{t('web.tasks.noFields')}</p>
+              <EmptyState>{t('web.tasks.noFields')}</EmptyState>
             ) : (
               task.fieldViews.map((field) => {
                 const fieldError = fieldErrors[field.fieldId]

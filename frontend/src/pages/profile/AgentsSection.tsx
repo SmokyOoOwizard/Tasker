@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { useSession, type User } from '../../auth'
 import { IconEdit, IconTrash } from '../../components/Icons'
+import { useConfirm, useToast } from '../../components/feedback'
 import RichText from '../../components/RichText'
-import { IconButton, RenameForm } from '../../components/ui'
+import { EmptyState, ErrorState, IconButton, LoadingState, RenameForm } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useLocale, useT, type StringKey, type Translate } from '../../i18n'
 import { useLoad } from '../../hooks/useLoad'
@@ -30,6 +31,7 @@ function daemonState(mcp: LocalMcp, t: Translate): { text: string; error: boolea
 
 function AgentsSection() {
   const t = useT()
+  const toast = useToast()
   const me = useSession()?.user
   const { data, error: loadError, reload } = useLoad(async () => {
     const [agents, users, mcp] = await Promise.all([
@@ -44,7 +46,7 @@ function AgentsSection() {
   const [createdId, setCreatedId] = useState<string | null>(null)
   const [activityAgent, setActivityAgent] = useState<User | null>(null)
 
-  if (!data) return loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>
+  if (!data) return loadError ? <ErrorState message={loadError} /> : <LoadingState />
 
   if (activityAgent) return <section><AgentActivity agent={activityAgent.id} agentName={activityAgent.username} full onFull={() => {}} onBack={() => setActivityAgent(null)} /></section>
 
@@ -54,6 +56,7 @@ function AgentsSection() {
     e.preventDefault()
     let created: User | undefined
     if (await run(async () => (created = await api<User>('/agents', { method: 'POST', body: { username } })))) {
+      toast(t('admin.agent.created', created?.username ?? username))
       setUsername('')
       setCreatedId(created?.id ?? null)
     }
@@ -108,17 +111,28 @@ function AgentCard({
   showActivity: () => void
 }) {
   const t = useT()
+  const ask = useConfirm()
+  const toast = useToast()
   const { busy, error, run } = useAction(reload)
   const [renaming, setRenaming] = useState(false)
   const [connecting, setConnecting] = useState(connectOpen)
 
   const rename = async (username: string) => {
-    if (await run(() => api(`/agents/${agent.id}`, { method: 'PATCH', body: { username, version: agent.version } }))) setRenaming(false)
+    if (await run(() => api(`/agents/${agent.id}`, { method: 'PATCH', body: { username, version: agent.version } }))) {
+      setRenaming(false)
+      toast(t('admin.agent.renamed', username))
+    }
   }
 
-  const remove = () => {
-    if (!confirm(t('web.agents.confirmDelete', agent.username))) return
-    run(() => api(`/agents/${agent.id}?version=${encodeURIComponent(agent.version)}`, { method: 'DELETE' }))
+  const remove = async () => {
+    const ok = await ask({
+      title: t('web.agents.confirmDelete', agent.username),
+      confirmLabel: t('web.common.delete'),
+      danger: true,
+    })
+    if (!ok) return
+    if (await run(() => api(`/agents/${agent.id}?version=${encodeURIComponent(agent.version)}`, { method: 'DELETE' })))
+      toast(t('admin.agent.deleted', agent.username))
   }
 
   return (
@@ -168,6 +182,8 @@ const lifetimes: { label: StringKey; days: number | null }[] = [
 
 function Tokens({ agent }: { agent: User }) {
   const t = useT()
+  const ask = useConfirm()
+  const toast = useToast()
   const locale = useLocale()
   const { data, error: loadError, reload } = useLoad(
     async () => ({ tokens: await loadAgentTokens(agent.id), loadedAt: Date.now() }),
@@ -194,9 +210,15 @@ function Tokens({ agent }: { agent: User }) {
     }
   }
 
-  const revoke = (token: AgentToken) => {
-    if (!confirm(t('web.agents.confirmRevoke', token.name))) return
-    run(() => api(`/agents/${agent.id}/tokens/${token.id}`, { method: 'DELETE' }))
+  const revoke = async (token: AgentToken) => {
+    const ok = await ask({
+      title: t('web.agents.confirmRevoke', token.name),
+      confirmLabel: t('web.agents.revokeToken'),
+      danger: true,
+    })
+    if (!ok) return
+    if (await run(() => api(`/agents/${agent.id}/tokens/${token.id}`, { method: 'DELETE' })))
+      toast(t('admin.token.revokedMessage', token.name))
   }
 
   const state = (token: AgentToken) =>
@@ -213,7 +235,7 @@ function Tokens({ agent }: { agent: User }) {
       {issued && <IssuedToken name={issued.name} value={issued.value} onClose={() => setIssued(null)} />}
 
       {loadError && <div className="error-message">{loadError}</div>}
-      {tokens?.length === 0 && <p className="muted">{t('web.agents.tokensEmpty')}</p>}
+      {tokens?.length === 0 && <EmptyState>{t('web.agents.tokensEmpty')}</EmptyState>}
       {tokens && tokens.length > 0 && (
         <ul className="item-list">
           {tokens.map((token) => (

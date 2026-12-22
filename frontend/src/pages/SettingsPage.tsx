@@ -3,6 +3,7 @@ import { useT } from '../i18n'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
 import { loadProjectSettings } from '../reads'
+import { ErrorState, LoadingState } from '../components/ui'
 import type { StringKey } from '../i18n'
 import type { ProjectSettings } from '../types'
 import { isDesktop } from '../workspace'
@@ -51,12 +52,11 @@ function SettingsPage() {
 }
 
 function WorkflowTab({ projectId, tab }: { projectId: string; tab: string }) {
-  const t = useT()
   const base = `/projects/${projectId}`
   const locks = useLocks(projectId)
   const { data, error, reload } = useLoad((): Promise<ProjectSettings> => loadProjectSettings(projectId), [projectId])
 
-  if (!data) return error ? <div className="error-message">{error}</div> : <p className="muted">{t('web.common.loading')}</p>
+  if (!data) return error ? <ErrorState message={error} /> : <LoadingState />
 
   return tab === 'task-types' ? (
     <TaskTypesSection base={base} settings={data} reload={reload} locks={locks} />

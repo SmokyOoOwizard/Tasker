@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { IconArrowDown, IconArrowUp, IconEdit, IconTrash } from '../../components/Icons'
+import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { LockBadge } from '../../components/LockBadge'
-import { IconButton, StatusChip } from '../../components/ui'
+import { EmptyState, IconButton, StatusChip } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
@@ -11,6 +12,8 @@ import type { SettingsSectionProps, Status, StatusSet } from '../../types'
 
 function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionProps) {
   const t = useT()
+  const ask = useConfirm()
+  const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
   const editLock = useEditLock()
   const [editing, setEditing] = useState<string | null>(null)
@@ -33,12 +36,21 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
         ? api(`${base}/status-sets/${set.id}`, { method: 'PATCH', body: { name, statusIds, version: set.version } })
         : api(`${base}/status-sets`, { method: 'POST', body: { name, statusIds } }),
     )
-    if (ok) stopEdit()
+    if (ok) {
+      stopEdit()
+      toast(t('settings.statusSetSaved'))
+    }
   }
 
-  const remove = (set: StatusSet) => {
-    if (!confirm(t('web.statusSets.confirmDelete', set.name))) return
-    run(() => api(`${base}/status-sets/${set.id}?version=${encodeURIComponent(set.version)}`, { method: 'DELETE' }))
+  const remove = async (set: StatusSet) => {
+    const ok = await ask({
+      title: t('web.statusSets.confirmDelete', set.name),
+      confirmLabel: t('web.common.delete'),
+      danger: true,
+    })
+    if (!ok) return
+    if (await run(() => api(`${base}/status-sets/${set.id}?version=${encodeURIComponent(set.version)}`, { method: 'DELETE' })))
+      toast(t('settings.statusSetDeleted'))
   }
 
   return (
@@ -46,7 +58,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
       <h2 className="card-title">{t('web.statusSets.title')}</h2>
       <p className="card-hint">{t('web.statusSets.hint')}</p>
 
-      {settings.statusSets.length === 0 && editing !== 'new' && <p className="muted">{t('web.statusSets.empty')}</p>}
+      {settings.statusSets.length === 0 && editing !== 'new' && <EmptyState>{t('web.statusSets.empty')}</EmptyState>}
 
       <ul className="item-list">
         {settings.statusSets.map((set) => {
