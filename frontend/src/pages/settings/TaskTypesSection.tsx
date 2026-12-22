@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { IconEdit, IconTrash } from '../../components/Icons'
+import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { LockBadge } from '../../components/LockBadge'
-import { DescriptionInput, IconButton, ItemDescription } from '../../components/ui'
+import { DescriptionInput, EmptyState, IconButton, ItemDescription } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
@@ -11,14 +12,18 @@ import type { SettingsSectionProps, StatusSet, TaskType } from '../../types'
 
 function TaskTypesSection({ base, settings, reload, locks }: SettingsSectionProps) {
   const t = useT()
+  const ask = useConfirm()
+  const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
   const editLock = useEditLock()
   const [editingId, setEditingId] = useState<string | null>(null)
   const setById = new Map(settings.statusSets.map((s) => [s.id, s]))
   const sets = settings.statusSets
 
-  const create = (name: string, statusSetId: string, description: string) =>
-    run(() => api(`${base}/task-types`, { method: 'POST', body: { name, statusSetId, description } }))
+  const create = async (name: string, statusSetId: string, description: string) => {
+    if (await run(() => api(`${base}/task-types`, { method: 'POST', body: { name, statusSetId, description } })))
+      toast(t('settings.typeSaved'))
+  }
 
   const startEdit = async (type: TaskType) => {
     const problem = await editLock.lock(`${base}/task-types/${type.id}`)
@@ -35,12 +40,21 @@ function TaskTypesSection({ base, settings, reload, locks }: SettingsSectionProp
     const ok = await run(() =>
       api(`${base}/task-types/${type.id}`, { method: 'PATCH', body: { name, statusSetId, description, version: type.version } }),
     )
-    if (ok) stopEdit()
+    if (ok) {
+      stopEdit()
+      toast(t('settings.typeSaved'))
+    }
   }
 
-  const remove = (type: TaskType) => {
-    if (!confirm(t('web.taskTypes.confirmDelete', type.name))) return
-    run(() => api(`${base}/task-types/${type.id}?version=${encodeURIComponent(type.version)}`, { method: 'DELETE' }))
+  const remove = async (type: TaskType) => {
+    const ok = await ask({
+      title: t('web.taskTypes.confirmDelete', type.name),
+      confirmLabel: t('web.common.delete'),
+      danger: true,
+    })
+    if (!ok) return
+    if (await run(() => api(`${base}/task-types/${type.id}?version=${encodeURIComponent(type.version)}`, { method: 'DELETE' })))
+      toast(t('settings.typeDeleted'))
   }
 
   return (
@@ -48,10 +62,10 @@ function TaskTypesSection({ base, settings, reload, locks }: SettingsSectionProp
       <h2 className="card-title">{t('web.settings.taskTypes')}</h2>
 
       {sets.length === 0 ? (
-        <p className="muted">{t('web.taskTypes.needSet')}</p>
+        <EmptyState>{t('web.taskTypes.needSet')}</EmptyState>
       ) : (
         <>
-          {settings.taskTypes.length === 0 && <p className="muted">{t('web.taskTypes.empty')}</p>}
+          {settings.taskTypes.length === 0 && <EmptyState>{t('web.taskTypes.empty')}</EmptyState>}
           <ul className="item-list">
             {settings.taskTypes.map((type) => {
               const other = locks.byOther('taskType', type.id)

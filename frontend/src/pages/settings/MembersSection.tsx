@@ -4,7 +4,8 @@ import { api } from '../../api'
 import { useSession, type User } from '../../auth'
 import Avatar from '../../components/Avatar'
 import { IconTrash } from '../../components/Icons'
-import { IconButton } from '../../components/ui'
+import { useConfirm, useToast } from '../../components/feedback'
+import { EmptyState, ErrorState, IconButton, LoadingState } from '../../components/ui'
 import { useT } from '../../i18n'
 import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
@@ -13,6 +14,8 @@ import { loadMembers, loadUsers } from '../../reads'
 
 function MembersSection({ projectId }: { projectId: string }) {
   const t = useT()
+  const ask = useConfirm()
+  const toast = useToast()
   const base = `/projects/${projectId}`
   const me = useSession()?.user
   const projects = useProjects()
@@ -24,7 +27,7 @@ function MembersSection({ projectId }: { projectId: string }) {
   const { busy, error, run } = useAction(reload)
   const [userId, setUserId] = useState('')
 
-  if (!data || !me) return loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>
+  if (!data || !me) return loadError ? <ErrorState message={loadError} /> : <LoadingState />
 
   const memberIds = new Set(data.members.map((m) => m.id))
   const candidates = data.users.filter(
@@ -34,7 +37,8 @@ function MembersSection({ projectId }: { projectId: string }) {
 
   const add = async (e: FormEvent) => {
     e.preventDefault()
-    await run(() => api(`${base}/members`, { method: 'POST', body: { userId: selected } }))
+    if (await run(() => api(`${base}/members`, { method: 'POST', body: { userId: selected } })))
+      toast(t('settings.memberAdded'))
   }
 
   const remove = async (member: User) => {
@@ -42,8 +46,14 @@ function MembersSection({ projectId }: { projectId: string }) {
     const question = self
       ? t('web.members.confirmLeave')
       : t('web.members.confirmRemove', member.username)
-    if (!confirm(question)) return
+    const confirmed = await ask({
+      title: question,
+      confirmLabel: self ? t('web.members.leave') : t('web.members.remove'),
+      danger: true,
+    })
+    if (!confirmed) return
     const ok = await run(() => api(`${base}/members/${member.id}`, { method: 'DELETE' }))
+    if (ok) toast(t('settings.memberRemoved'))
     if (ok && self && !me.isAdmin) {
       projects.reload()
       navigate('/', { replace: true })
@@ -80,7 +90,7 @@ function MembersSection({ projectId }: { projectId: string }) {
       {error && <div className="error-message">{error}</div>}
 
       {candidates.length === 0 ? (
-        <p className="muted">{t('web.members.nobody')}</p>
+        <EmptyState>{t('web.members.nobody')}</EmptyState>
       ) : (
         <form className="inline-form" onSubmit={add}>
           <select className="input" value={selected} onChange={(e) => setUserId(e.target.value)} aria-label={t('web.members.user')}>

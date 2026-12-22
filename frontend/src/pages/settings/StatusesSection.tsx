@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { IconEdit, IconTrash } from '../../components/Icons'
+import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { LockBadge } from '../../components/LockBadge'
-import { DescriptionInput, IconButton, ItemDescription } from '../../components/ui'
+import { DescriptionInput, EmptyState, IconButton, ItemDescription } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
@@ -14,6 +15,8 @@ const nextColor = (count: number) => palette[count % palette.length]
 
 function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps) {
   const t = useT()
+  const ask = useConfirm()
+  const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
   const editLock = useEditLock()
   const [name, setName] = useState('')
@@ -27,6 +30,7 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
       setName('')
       setDescription('')
       setColor(nextColor(settings.statuses.length + 1))
+      toast(t('settings.statusSaved'))
     }
   }
 
@@ -41,12 +45,21 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
     setEditingId(null)
   }
 
-  const update = (status: Status, changes: { name?: string; color?: string; description?: string }) =>
-    run(() => api(`${base}/statuses/${status.id}`, { method: 'PATCH', body: { ...changes, version: status.version } }))
+  const update = async (status: Status, changes: { name?: string; color?: string; description?: string }) => {
+    const ok = await run(() => api(`${base}/statuses/${status.id}`, { method: 'PATCH', body: { ...changes, version: status.version } }))
+    if (ok) toast(t('settings.statusSaved'))
+    return ok
+  }
 
-  const remove = (status: Status) => {
-    if (!confirm(t('web.statuses.confirmDelete', status.name))) return
-    run(() => api(`${base}/statuses/${status.id}?version=${encodeURIComponent(status.version)}`, { method: 'DELETE' }))
+  const remove = async (status: Status) => {
+    const ok = await ask({
+      title: t('web.statuses.confirmDelete', status.name),
+      confirmLabel: t('web.common.delete'),
+      danger: true,
+    })
+    if (!ok) return
+    if (await run(() => api(`${base}/statuses/${status.id}?version=${encodeURIComponent(status.version)}`, { method: 'DELETE' })))
+      toast(t('settings.statusDeleted'))
   }
 
   return (
@@ -54,7 +67,7 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
       <h2 className="card-title">{t('web.settings.statuses')}</h2>
 
       {settings.statuses.length === 0 ? (
-        <p className="muted">{t('web.statuses.empty')}</p>
+        <EmptyState>{t('web.statuses.empty')}</EmptyState>
       ) : (
         <ul className="item-list">
           {settings.statuses.map((status) => {

@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
 import { loadBoards, loadStatusSets } from '../reads'
+import { EmptyState, ErrorState, LoadingState } from '../components/ui'
 import '../styles/settings.css'
 
 function BoardsPage() {
@@ -24,12 +25,10 @@ function BoardsPage() {
         {data && <span className="muted">{data.boards.length}</span>}
       </div>
 
-      {error && !data && <div className="error-message">{error}</div>}
-      {!data && !error && <p className="muted">{t('web.common.loading')}</p>}
+      {error && !data && <ErrorState message={error} />}
+      {!data && !error && <LoadingState />}
       {data?.boards.length === 0 && (
-        <div className="card">
-          <p>{t('web.boards.empty')}</p>
-        </div>
+        <EmptyState>{t('web.boards.empty')}</EmptyState>
       )}
 
       <div className="board-grid">

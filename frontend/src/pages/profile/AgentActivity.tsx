@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { apiGet } from '../../api'
 import { errorText } from '../../errors'
+import { EmptyState, ErrorState, LoadingState } from '../../components/ui'
 import { useLocale, useT, type Translate } from '../../i18n'
 import '../../styles/agent-activity.css'
 
@@ -75,9 +76,9 @@ export default function AgentActivity({ agent, agentName, full, onFull, onBack }
   return <div className={full ? 'activity-full' : 'activity-section'}>
     {full && <><nav className="activity-crumb"><button onClick={onBack}>{t('web.profile.tabAgents')}</button> / {t('web.activity.title')}</nav><button className="button button-secondary button-small" onClick={onBack}>{t('web.activity.back')}</button><div className="activity-full-title"><h2>{t('web.activity.title')}</h2>{agentName && <span className="activity-agent-name">{agentName}</span>}</div></>}
     <p className="activity-lead">{t('web.activity.lead')}</p>
-    {!items && !error && <p className="muted">{t('web.common.loading')}</p>}
-    {error && <div className="error-message">{error} <button onClick={() => items ? void loadMore() : (setError(null), setGeneration(g => g + 1))}>{t('web.activity.retry')}</button></div>}
-    {items?.length === 0 && <p className="muted">{t('web.activity.empty')}</p>}
+    {!items && !error && <LoadingState />}
+    {error && <ErrorState message={error}><button className="button button-secondary button-small" onClick={() => items ? void loadMore() : (setError(null), setGeneration(g => g + 1))}>{t('web.activity.retry')}</button></ErrorState>}
+    {items?.length === 0 && <EmptyState>{t('web.activity.empty')}</EmptyState>}
     {items?.map(({ sequence, projectName, taskTitle, entry: e }) => {
       const snapshot = e.after ?? e.before
       const references = snapshot?.seriesReferences?.filter(x => x.prefix).map(x => `${x.prefix}-${x.number}`) ?? []

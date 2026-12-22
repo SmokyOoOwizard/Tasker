@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router'
 import { updateSessionUser, useSession } from './auth'
-import { useT } from './i18n'
 import ProjectsProvider from './components/ProjectsProvider'
 import Sidebar from './components/Sidebar'
 import ThemeBadge from './components/ThemeBadge'
 import Topbar from './components/Topbar'
+import { ErrorState, LoadingState } from './components/ui'
 import BoardsPage from './pages/BoardsPage'
 import LoginPage from './pages/LoginPage'
 import NewProjectPage from './pages/NewProjectPage'
@@ -38,8 +38,7 @@ function Layout() {
 }
 
 function Loading({ error }: { error?: string | null }) {
-  const t = useT()
-  return <div className="page">{error ? <div className="error-message">{error}</div> : <p className="muted">{t('web.common.loading')}</p>}</div>
+  return <div className="page">{error ? <ErrorState message={error} /> : <LoadingState />}</div>
 }
 
 function DefaultRoute() {

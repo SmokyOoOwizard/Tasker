@@ -5,7 +5,7 @@ import type { User } from '../auth'
 import { api } from '../api'
 import { LockBadge } from '../components/LockBadge'
 import PersonCombobox from '../components/PersonCombobox'
-import { StatusChip } from '../components/ui'
+import { EmptyState, ErrorState, LoadingState, StatusChip } from '../components/ui'
 import { useT, useLocale } from '../i18n'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
@@ -63,7 +63,7 @@ function TasksPage() {
     return (
       <div className="page page-wide">
         <h1 className="page-title">{t('web.tasks.title')}</h1>
-        {loadError ? <div className="error-message">{loadError}</div> : <p className="muted">{t('web.common.loading')}</p>}
+        {loadError ? <ErrorState message={loadError} /> : <LoadingState />}
       </div>
     )
   }
@@ -184,7 +184,7 @@ function TasksPage() {
       )}
 
       {tasks.data.total === 0 && appliedFilter && (
-        <p className="muted">{t('web.tasks.fieldFilterEmpty')}</p>
+        <EmptyState>{t('web.tasks.fieldFilterEmpty')}</EmptyState>
       )}
 
       {tasks.data.items.length < tasks.data.total && (

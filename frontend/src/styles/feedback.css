@@ -1,0 +1,145 @@
+/* Dialogs, toasts and shared page states. */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 24px;
+  background: var(--ovl);
+}
+
+.dialog-panel {
+  width: min(460px, 100%);
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-dialog);
+  background: var(--panel);
+  color: var(--tx);
+  box-shadow: var(--shadow-popup);
+  outline: 0;
+  animation: dialog-in 0.12s ease-out;
+}
+
+.dialog-title {
+  margin: 0;
+  color: var(--tx);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dialog-description {
+  margin: 7px 0 0;
+  color: var(--mut);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dialog-footer .button {
+  min-width: 68px;
+}
+
+.toast-region {
+  position: fixed;
+  right: 20px;
+  bottom: 58px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(var(--layout-toast-max-width), calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: var(--space-toast-pad-y) var(--space-toast-pad-x);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-badge);
+  background: var(--panel);
+  color: var(--tx);
+  box-shadow: var(--shadow-popup);
+  font-size: var(--font-size-base);
+  line-height: 1.35;
+  pointer-events: auto;
+  animation: toast-in 0.16s ease-out;
+}
+
+.toast-mark {
+  width: 6px;
+  height: 6px;
+  margin-top: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.toast-error .toast-mark {
+  background: var(--red);
+}
+
+.toast-warning .toast-mark {
+  background: var(--amber);
+}
+
+.state-block {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  color: var(--mut);
+  font-size: var(--font-size-base);
+  line-height: 1.45;
+}
+
+.state-block.error-message {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  border-color: color-mix(in srgb, var(--red) 30%, var(--line));
+}
+
+.state-block.state-loading {
+  color: var(--mut);
+}
+
+.state-block-action {
+  margin-top: 8px;
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 600px) {
+  .dialog-backdrop {
+    padding-top: 8vh;
+  }
+
+  .toast-region {
+    right: 12px;
+    bottom: 52px;
+  }
+}
