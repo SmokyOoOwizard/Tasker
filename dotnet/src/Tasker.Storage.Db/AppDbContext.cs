@@ -26,6 +26,7 @@ internal class AppDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<AgentTokenDbModel> AgentTokens { get; set; }
     public DbSet<EditLockDbModel> EditLocks { get; set; }
     public DbSet<JobDbModel> Jobs { get; set; }
+    public DbSet<RegistrationClaimDbModel> RegistrationClaims { get; set; }
 
     // Удаление:
     // - сущности проекта удаляются каскадом вместе с проектом;
@@ -161,6 +162,7 @@ internal class AppDbContext(DbContextOptions options) : DbContext(options)
             x.HasIndex(t => t.TokenHash).IsUnique();
             x.HasIndex(t => t.FamilyId);
             x.HasIndex(t => t.UserId);
+            x.HasIndex(t => t.ExpiresAt);
 
             // Сессии удаляются вместе с пользователем.
             x.HasOne<UserDbModel>()
@@ -176,6 +178,13 @@ internal class AppDbContext(DbContextOptions options) : DbContext(options)
             x.Property(j => j.Type).HasMaxLength(100);
             x.Property(j => j.Payload).IsRequired();
             x.HasIndex(j => new { j.Type, j.FaultedAt, j.NextAttemptAt });
+        });
+
+        modelBuilder.Entity<RegistrationClaimDbModel>(x =>
+        {
+            x.ToTable("registration_claims");
+            x.HasKey(c => c.Name);
+            x.Property(c => c.Name).HasMaxLength(50);
         });
     }
 

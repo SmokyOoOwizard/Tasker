@@ -60,7 +60,7 @@ public abstract class TaskFieldsContract : IAsyncLifetime
         var tasks = scope.Resolve<ITaskStorage>();
         var types = scope.Resolve<ITaskTypeStorage>();
         var sets = scope.Resolve<IStatusSetStorage>();
-        var linkTypes = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), tasks, locks, TestGuards.Open);
+        var linkTypes = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), tasks, locks, writes, TestGuards.Open);
         var links = new TaskLinkService(tasks, linkTypes, TimeProvider.System, locks, scope.Resolve<ISeriesStorage>(), writes, TestGuards.Open);
         return action(new Svc(
             new TaskService(tasks, types, sets, TimeProvider.System, scope.Resolve<ISeriesStorage>(), writes, locks, fields, enums, links, scope.Resolve<IStatusStorage>(), TestGuards.Open),
@@ -122,7 +122,8 @@ public abstract class TaskFieldsContract : IAsyncLifetime
         var linkType = await Run(async scope =>
         {
             var locks = new EditLockService(scope.Resolve<IEditLockStorage>(), _editor, TimeProvider.System);
-            var service = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), scope.Resolve<ITaskStorage>(), locks, TestGuards.Open);
+            var service = new LinkTypeService(scope.Resolve<ILinkTypeStorage>(), scope.Resolve<ITaskStorage>(), locks,
+                scope.Resolve<IWriteScope>(), TestGuards.Open);
             return (await service.Find(ctx.Project, "Blocks"))!;
         });
         var old = (await With(s => s.Tasks.ImportBatch(ctx.Project,

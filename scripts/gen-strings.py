@@ -14,7 +14,22 @@ ERRORS_SOURCE = ROOT / "docs" / "api" / "error-codes.json"
 ERRORS_OUT = SWIFT_SOURCES / "Generated" / "ErrorCatalog.swift"
 WEB_SOURCES = ROOT / "frontend" / "src"
 WEB_OUT = WEB_SOURCES / "generated" / "strings.ts"
-WEB_PREFIXES = ("web.", "error.")
+WEB_PREFIXES = ("web.", "error.", "theme.", "menu.theme")
+WEB_EXTRA_KEYS = {
+    "admin.agent.created",
+    "admin.agent.deleted",
+    "admin.agent.renamed",
+    "admin.token.revokedMessage",
+    "settings.memberAdded",
+    "settings.memberRemoved",
+    "settings.projectDeleted",
+    "settings.statusDeleted",
+    "settings.statusSaved",
+    "settings.statusSetDeleted",
+    "settings.statusSetSaved",
+    "settings.typeDeleted",
+    "settings.typeSaved",
+}
 DESKTOP_SOURCES = ROOT / "dotnet" / "src" / "Tasker.Desktop"
 DESKTOP_OUT = DESKTOP_SOURCES / "Generated" / "L10n.g.cs"
 
@@ -259,7 +274,7 @@ def gen_errors_swift(strings, catalog):
 
 
 def gen_web(strings, catalog):
-    keys = sorted(k for k in strings if k.startswith(WEB_PREFIXES))
+    keys = sorted(k for k in strings if k.startswith(WEB_PREFIXES) or k in WEB_EXTRA_KEYS)
     table = {lang: {k: strings[k][lang] for k in keys} for lang in LANGS}
     codes = {code: entry["params"] for code, entry in sorted(catalog["codes"].items())}
     return (

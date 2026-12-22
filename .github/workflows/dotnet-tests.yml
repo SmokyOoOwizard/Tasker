@@ -10,7 +10,9 @@ on:
       - 'dotnet/**'
       - 'graphql/**'
       - 'tests/golden/**'
-      - 'scripts/**'
+      - 'scripts/install.sh'
+      - 'scripts/install.ps1'
+      - 'scripts/release.sh'
       - 'VERSION'
       - '.github/workflows/dotnet-tests.yml'
   pull_request:
@@ -19,7 +21,9 @@ on:
       - 'dotnet/**'
       - 'graphql/**'
       - 'tests/golden/**'
-      - 'scripts/**'
+      - 'scripts/install.sh'
+      - 'scripts/install.ps1'
+      - 'scripts/release.sh'
       - 'VERSION'
       - '.github/workflows/dotnet-tests.yml'
   workflow_dispatch:

@@ -2,6 +2,24 @@ import { useState, type ReactNode } from 'react'
 import { useT } from '../i18n'
 import type { Status } from '../types'
 
+export function LoadingState() {
+  const t = useT()
+  return <p className="state-block state-loading" role="status">{t('web.common.loading')}</p>
+}
+
+export function EmptyState({ children }: { children: ReactNode }) {
+  return <p className="state-block state-empty">{children}</p>
+}
+
+export function ErrorState({ message, children }: { message: string; children?: ReactNode }) {
+  return (
+    <div className="state-block error-message" role="alert">
+      {message}
+      {children && <div className="state-block-action">{children}</div>}
+    </div>
+  )
+}
+
 export function StatusChip({ status }: { status: Status | undefined }) {
   if (!status) return <span className="chip muted">—</span>
   return (

@@ -106,7 +106,7 @@ public sealed class CoreServices(
     public BoardService Boards => One(() => new BoardService(storage.Boards, storage.StatusSets, storage.Statuses, storage.TaskTypes, storage.Tasks, storage.Fields,
         Tasks, storage.Writes, EditLocks, Guard));
 
-    public LinkTypeService LinkTypes => One(() => new LinkTypeService(storage.LinkTypes, storage.Tasks, EditLocks, Guard));
+    public LinkTypeService LinkTypes => One(() => new LinkTypeService(storage.LinkTypes, storage.Tasks, EditLocks, storage.Writes, Guard));
 
     public TaskLinkService TaskLinks => One(() => new TaskLinkService(storage.Tasks, LinkTypes, Time, EditLocks, storage.Series, storage.Writes, Guard));
 

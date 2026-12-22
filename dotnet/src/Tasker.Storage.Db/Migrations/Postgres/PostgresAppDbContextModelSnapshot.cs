@@ -446,6 +446,8 @@ namespace Tasker.Storage.Db.Migrations.Postgres
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ExpiresAt");
+
                     b.HasIndex("FamilyId");
 
                     b.HasIndex("TokenHash")
@@ -454,6 +456,17 @@ namespace Tasker.Storage.Db.Migrations.Postgres
                     b.HasIndex("UserId");
 
                     b.ToTable("refresh_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("Tasker.Storage.Db.Models.RegistrationClaimDbModel", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("registration_claims", (string)null);
                 });
 
             modelBuilder.Entity("Tasker.Storage.Db.Models.SeriesDbModel", b =>

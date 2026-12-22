@@ -1,120 +1,230 @@
-/* Поля, кнопки и сообщения — общие для экрана входа и настроек. */
+/* Shared form controls and buttons from main-design. */
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 16px;
 }
 
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 5px;
 }
 
 .form-group label {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-primary);
-  letter-spacing: 0.01em;
-}
-
-.form-group input {
-  font-family: inherit;
-  padding: 0.8rem 1rem;
-  border: 1.5px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  font-size: 1rem;
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.6);
-  transition: all 0.2s ease;
-}
-
-.form-group input:focus {
-  outline: none;
-  border-color: var(--accent-500);
-  background: var(--surface-solid);
-  box-shadow: 0 0 0 4px var(--surface-tint-strong);
-}
-
-.form-group input::placeholder {
-  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  color: var(--mut);
 }
 
 .form-hint {
-  font-size: 0.8rem;
-  color: var(--text-muted);
+  font-size: var(--font-size-small);
+  color: var(--mut);
+  line-height: 1.4;
+}
+
+.input,
+.select,
+.textarea,
+.form-group input,
+.form-group select,
+.form-group textarea {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--tx);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  line-height: 1.35;
+  outline: 0;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.input,
+.textarea,
+.form-group input,
+.form-group select,
+.form-group textarea {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea {
+  width: 100%;
+  flex: none;
+  min-width: 0;
+}
+
+.input::placeholder,
+.textarea::placeholder,
+.form-group input::placeholder,
+.form-group textarea::placeholder {
+  color: var(--dim);
+}
+
+.input:hover:not(:disabled),
+.select:hover:not(:disabled),
+.textarea:hover:not(:disabled),
+.form-group input:hover:not(:disabled),
+.form-group select:hover:not(:disabled),
+.form-group textarea:hover:not(:disabled) {
+  border-color: var(--dim);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus,
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 2px var(--accbg);
+  background: var(--bg);
+}
+
+.input:disabled,
+.select:disabled,
+.textarea:disabled,
+.form-group input:disabled,
+.form-group select:disabled,
+.form-group textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.select {
+  flex: 0 1 14rem;
+}
+
+.textarea {
+  flex: 1 1 100%;
+  min-height: 56px;
+  resize: vertical;
+  line-height: 1.45;
 }
 
 .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--acc);
+  border-radius: var(--radius-control);
+  background: var(--acc);
+  color: var(--on-acc);
   font-family: inherit;
-  padding: 0.85rem 1.4rem;
-  background: var(--accent-gradient);
-  color: var(--text-on-accent);
-  border: none;
-  border-radius: var(--radius-sm);
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.25;
+  white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
-  transition: all 0.2s ease;
-  letter-spacing: 0.01em;
-  box-shadow: 0 6px 16px -6px rgba(99, 102, 241, 0.5);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, filter 0.12s ease;
 }
 
-.button:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-glow);
+.button:hover:not(:disabled) {
+  filter: brightness(1.1);
 }
 
-.button:active {
-  transform: translateY(0);
+.button:active:not(:disabled) {
+  filter: brightness(0.95);
 }
 
 .button:disabled {
-  background: #dedcee;
-  color: var(--text-muted);
+  opacity: 0.45;
   cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
+}
+
+.button.button-secondary {
+  background: transparent;
+  border-color: var(--line2);
+  color: var(--tx);
+}
+
+.button.button-secondary:hover:not(:disabled) {
+  background: var(--hov);
+  filter: none;
+}
+
+.button.button-danger {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--red) 45%, var(--line2));
+  color: var(--red);
+}
+
+.button.button-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  filter: none;
+}
+
+.button.button-small {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: var(--font-size-small);
+}
+
+.button.button-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--mut);
+}
+
+.button.button-ghost:hover:not(:disabled) {
+  background: var(--hov);
+  color: var(--tx);
+  filter: none;
 }
 
 .error-message,
 .success-message {
-  font-size: 0.875rem;
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
 }
 
 .error-message {
-  color: #be123c;
-  background: var(--accent-rose-tint);
-  border-left: 3px solid var(--accent-rose);
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  border-color: color-mix(in srgb, var(--red) 30%, var(--line));
 }
 
 .success-message {
-  color: #0f766e;
-  background: var(--accent-teal-tint);
-  border-left: 3px solid var(--accent-teal);
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  border-color: color-mix(in srgb, var(--green) 30%, var(--line));
 }
 
 .usage-list {
   list-style: none;
   margin: 0;
-  padding: 0.5rem 1rem;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
-  background: var(--surface-tint);
-  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: var(--font-size-small);
+  color: var(--mut);
+  background: var(--hov);
+  border-radius: var(--radius-control);
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 2px;
 }
 
 .usage-label {
-  color: var(--text-muted);
-  margin-right: 0.5rem;
+  color: var(--mut);
+  margin-right: 8px;
 }
 
 .usage-value {
-  color: var(--text-primary);
+  color: var(--tx);
+}
+
+input[type="color"] {
+  cursor: pointer;
 }

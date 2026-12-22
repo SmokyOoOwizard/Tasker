@@ -1,7 +1,13 @@
 .app-content {
-  margin-left: var(--sidebar-width);
-  min-height: 100vh;
-  padding: 2.5rem 3rem;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 0;
+}
+
+.app-main .app-content > .page {
+  padding: 22px var(--space-page-pad-x) 48px;
 }
 
 .page {
@@ -63,12 +69,11 @@
   height: 64px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--accent-gradient);
+  background: var(--accbg);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 16px -4px rgba(99, 102, 241, 0.45);
-  color: var(--text-on-accent);
+  color: var(--acc);
 }
 
 .profile-avatar span {
@@ -96,17 +101,22 @@
 }
 
 .badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 0.2rem 0.55rem;
-  border-radius: var(--radius-pill);
-  background: var(--surface-tint-strong);
-  color: var(--accent-600);
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-badge);
+  background: var(--accbg);
+  color: var(--acc);
+  font-size: 10.5px;
+  font-weight: var(--font-weight-medium);
+  line-height: 17px;
 }
 
 @media (max-width: 768px) {
-  .app-content {
-    padding: 1.5rem 1rem;
+  .app-main .app-content > .page {
+    padding: 16px 14px 44px;
   }
 
   .card {

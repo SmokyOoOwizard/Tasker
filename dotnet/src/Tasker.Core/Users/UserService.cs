@@ -29,29 +29,15 @@ public class UserService(
     IUserStorage users, ICurrentUser currentUser, UserOptions options, TimeProvider time, Locks.EditLockService locks,
     TaskService? taskService = null)
 {
-    // Регистрация возможна, только пока пользователей нет. Блокировка — чтобы два одновременных
-    // запроса не создали двух админов (в пределах одного процесса сервера).
-    private static readonly SemaphoreSlim RegisterLock = new(1, 1);
-
     private static readonly PasswordHasher<User> Hasher = new();
 
     /// <summary>Первый пользователь сервера — администратор. Дальше пользователей создаёт он.</summary>
     public async Task<User> Register(RegisterUser command, CancellationToken ct = default)
     {
         RequireServer();
-
-        await RegisterLock.WaitAsync(ct);
-        try
-        {
-            if (await users.Count(ct: ct) > 0)
-                throw TaskerErrors.RegistrationClosed();
-
-            return await Add(command.Username, command.Email, command.Password, isAdmin: true, ct);
-        }
-        finally
-        {
-            RegisterLock.Release();
-        }
+        var (user, credentials) = NewUser(command.Username, command.Email, command.Password, isAdmin: true);
+        var version = await users.TryAddFirstAdmin(user, credentials!, ct) ?? throw TaskerErrors.RegistrationClosed();
+        return user with { Version = version };
     }
 
     public async Task<User> Create(CreateUser command, CancellationToken ct = default)
@@ -232,6 +218,13 @@ public class UserService(
 
     private async Task<User> Add(string? username, string? email, string? password, bool isAdmin, CancellationToken ct)
     {
+        var (user, credentials) = NewUser(username, email, password, isAdmin);
+        await EnsureUnique(user.Username, user.Email, except: null, ct);
+        return user with { Version = await users.Add(user, credentials, ct) };
+    }
+
+    private (User User, UserCredentials? Credentials) NewUser(string? username, string? email, string? password, bool isAdmin)
+    {
         var name = Validate.Username(username);
         string? mail = null;
         string? pass = null;
@@ -240,7 +233,6 @@ public class UserService(
             mail = Validate.Email(email);
             pass = Validate.Password(password);
         }
-        await EnsureUnique(name, mail, except: null, ct);
 
         var user = new User
         {
@@ -252,8 +244,7 @@ public class UserService(
             Version = Versioning.New
         };
         var credentials = pass == null ? null : new UserCredentials(Hash(user, pass), Guid.NewGuid());
-
-        return user with { Version = await users.Add(user, credentials, ct) };
+        return (user, credentials);
     }
 
     /// <summary>Имя уникально среди всех пользователей, включая агентов.</summary>

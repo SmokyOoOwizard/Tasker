@@ -30,6 +30,10 @@ public interface IRefreshTokenStorage
     /// <returns>false — токен уже погашен (например, параллельным обменом того же токена).</returns>
     Task<bool> TryRevoke(Guid id, DateTimeOffset now, CancellationToken ct = default);
 
+    /// <summary>Удаляет только уже истёкшие токены; остальные нужны для проверки сессий и обнаружения reuse.</summary>
+    /// <returns>Сколько строк удалено.</returns>
+    Task<int> DeleteExpired(DateTimeOffset now, CancellationToken ct = default);
+
     /// <summary>
     /// Отзывает сессию целиком: гасит её токены и помечает сессию закрытой, так что токен,
     /// дописанный в неё позже (параллельным обменом), тоже не будет принят.

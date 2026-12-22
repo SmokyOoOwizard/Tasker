@@ -5,6 +5,7 @@ import { errorText } from '../errors'
 import { useT } from '../i18n'
 import { useProjects } from '../projects'
 import type { Project } from '../types'
+import { EmptyState } from '../components/ui'
 import '../styles/forms.css'
 
 function NewProjectPage() {
@@ -32,7 +33,7 @@ function NewProjectPage() {
   return (
     <div className="page">
       <h1 className="page-title">{t('web.projects.new')}</h1>
-      {projects?.length === 0 && <p className="muted">{t('web.projects.empty')}</p>}
+      {projects?.length === 0 && <EmptyState>{t('web.projects.empty')}</EmptyState>}
       <form className="card form" onSubmit={create}>
         <div className="form-group">
           <label htmlFor="project-name">{t('web.project.nameLabel')}</label>
