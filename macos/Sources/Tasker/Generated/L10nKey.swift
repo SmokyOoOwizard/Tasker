@@ -1029,6 +1029,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case webProjectsEmpty = "web.projects.empty"
     case webLoginWelcome = "web.login.welcome"
     case webLoginTitle = "web.login.title"
+    case webLoginFirstRunTab = "web.login.firstRunTab"
     case webLoginFirstUserHint = "web.login.firstUserHint"
     case webLoginHint = "web.login.hint"
     case webLoginLoginLabel = "web.login.loginLabel"

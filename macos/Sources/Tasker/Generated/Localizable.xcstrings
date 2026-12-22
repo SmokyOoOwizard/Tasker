@@ -21021,6 +21021,23 @@
         }
       }
     },
+    "web.login.firstRunTab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First run: admin"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Первый запуск: админ"
+          }
+        }
+      }
+    },
     "web.login.firstUserHint" : {
       "extractionState" : "manual",
       "localizations" : {
