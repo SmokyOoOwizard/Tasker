@@ -149,3 +149,63 @@
   border: 0;
   background: transparent;
 }
+
+/* TSK-354: project membership rights for agents on the server. */
+.members-section .members-rights-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+
+.members-section .members-rights-title {
+  margin: 0;
+  color: var(--tx);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.members-section .members-rights-lead {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.45;
+}
+
+.members-section .members-rights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 18px;
+}
+
+.members-section .members-rights-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--tx);
+  font-size: var(--font-size-small);
+}
+
+.members-section .members-rights-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.members-section .members-rights-open {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .members-section .members-rights-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
