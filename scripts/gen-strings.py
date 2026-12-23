@@ -14,7 +14,7 @@ ERRORS_SOURCE = ROOT / "docs" / "api" / "error-codes.json"
 ERRORS_OUT = SWIFT_SOURCES / "Generated" / "ErrorCatalog.swift"
 WEB_SOURCES = ROOT / "frontend" / "src"
 WEB_OUT = WEB_SOURCES / "generated" / "strings.ts"
-WEB_PREFIXES = ("web.", "error.", "theme.", "menu.theme", "taskList.", "query.", "taskCreate.", "taskDetail.", "board.", "sidebar.", "palette.", "admin.", "daemon.", "settings.", "shortcuts.", "workspace.")
+WEB_PREFIXES = ("web.", "error.", "theme.", "menu.theme", "taskList.", "query.", "taskCreate.", "taskDetail.", "board.", "sidebar.", "palette.", "admin.", "daemon.", "settings.", "shortcuts.", "workspace.", "series.")
 WEB_EXTRA_KEYS = {
     "admin.agent.created",
     "admin.agent.deleted",
