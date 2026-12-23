@@ -15,6 +15,7 @@ import type { TaskFieldView } from '../types'
 import { isDesktop } from '../workspace'
 import TaskCommentsSection from './TaskCommentsSection'
 import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
+import TaskFieldEditor from './TaskFieldEditor'
 import TaskLinksSection from './TaskLinksSection'
 import TaskSeriesSection from './TaskSeriesSection'
 import '../styles/forms.css'
@@ -182,6 +183,16 @@ export default function TaskPage() {
                         catalogLabel={catalogLabel}
                         describedBy={fieldError ? errorId : undefined}
                         onChange={(next) => changeField(field, next)}
+                      />
+                    ) : settings.data ? (
+                      <TaskFieldEditor
+                        key={`${field.fieldId}:${JSON.stringify(field.values)}`}
+                        field={field}
+                        enums={settings.data.enums}
+                        busy={busy}
+                        invalid={!!fieldError}
+                        errorId={fieldError ? errorId : undefined}
+                        onSave={(next) => changeField(field, next)}
                       />
                     ) : (
                       <div className="task-field-value">
