@@ -1,6 +1,6 @@
 import { graphql, graphqlAll } from './api'
 import type { User } from './auth'
-import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
+import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
@@ -99,6 +99,23 @@ export async function loadFullProjectSettings(projectId: string): Promise<FullPr
 
 export function loadStatusSets(projectId: string): Promise<StatusSet[]> {
   return inProject<'statusSets', StatusSet>('statusSets', projectId, statusSetFields)
+}
+
+export async function loadSeriesConflictPlan(projectId: string, seriesId: string): Promise<SeriesConflictPlan> {
+  const data = await graphql<{ project: { seriesConflictPlan: SeriesConflictPlan | null } | null }>(
+    `query($projectId: UUID!, $seriesId: UUID!) {
+      project(id: $projectId) {
+        seriesConflictPlan(seriesId: $seriesId) {
+          seriesId token
+          steps { taskId taskTitle oldNumber newNumber keeperId keeperTitle }
+        }
+      }
+    }`,
+    { projectId, seriesId },
+  )
+  const plan = found(data.project, projectId).seriesConflictPlan
+  if (!plan) throw new Error('Series conflict plan is unavailable')
+  return plan
 }
 
 export type TaskListRequest = {

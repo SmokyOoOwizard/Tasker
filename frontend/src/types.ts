@@ -162,3 +162,14 @@ export type AgentToken = {
   lastUsedAt: string | null
   revokedAt: string | null
 }
+
+export type SeriesConflictPlanStep = {
+  taskId: string
+  taskTitle: string
+  oldNumber: number
+  newNumber: number
+  keeperId: string
+  keeperTitle: string
+}
+
+export type SeriesConflictPlan = { seriesId: string; token: string; steps: SeriesConflictPlanStep[] }
