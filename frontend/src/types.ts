@@ -49,14 +49,12 @@ export type Task = {
 
 export type TaskDetail = Task & { createdBy: string | null; fieldViews: TaskFieldView[] }
 
-export type ColumnFieldCondition = { fieldId: string; operator: string; value?: string | null }
-
 export type BoardColumn = {
   id: string
   name: string
   statusIds: string[]
   dropStatuses: Record<string, string>
-  fieldConditions: ColumnFieldCondition[]
+  query: string | null
 }
 
 export type Board = {
