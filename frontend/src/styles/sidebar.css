@@ -446,3 +446,51 @@
     display: none;
   }
 }
+
+/* TSK-361: native sidebar order/spacing and compact language menu. */
+.sidebar {
+  padding-top: 6px;
+  padding-bottom: var(--space-sidebar-pad-y);
+}
+
+.sidebar-boards {
+  margin: 0 0 4px 26px;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.sidebar-board-link {
+  padding: 3px 8px;
+  font-size: 12.5px;
+}
+
+.sidebar-footer {
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.sidebar-language {
+  padding: 2px 8px 0;
+}
+
+.sidebar-language .select-menu {
+  width: auto;
+}
+
+.sidebar-language .select-menu-trigger {
+  width: auto;
+  min-height: 22px;
+  height: 22px;
+  padding: 1px 8px;
+  gap: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  background: var(--sel);
+  color: var(--tx);
+  font-size: var(--font-size-caption);
+}
+
+.sidebar-language .select-menu-trigger svg {
+  width: 9px;
+  height: 9px;
+}

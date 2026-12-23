@@ -19,6 +19,7 @@ import TaskCommentsSection from './TaskCommentsSection'
 import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
 import TaskFieldAddDialog, { type OwnFieldInput } from './TaskFieldAddDialog'
 import TaskFieldEditor from './TaskFieldEditor'
+import TaskListTopbarActions from '../components/TaskListTopbarActions'
 import TaskHierarchySection from './TaskHierarchySection'
 import TaskLinksSection from './TaskLinksSection'
 import TaskSeriesSection from './TaskSeriesSection'
@@ -201,6 +202,7 @@ export default function TaskPage() {
         </span>
       </nav>
       {error && !editing && !addFieldOpen && <div className="error-message" role="alert">{error}</div>}
+      <TaskListTopbarActions projectId={projectId!} base={base} />
 
       <div className="task-detail">
         <section className="task-main">

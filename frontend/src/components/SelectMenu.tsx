@@ -10,12 +10,14 @@ export default function SelectMenu({
   options,
   onChange,
   labelledBy,
+  displayValue,
 }: {
   id: string
   value: string
   options: SelectMenuOption[]
   onChange: (value: string) => void
   labelledBy?: string
+  displayValue?: string
 }) {
   const [open, setOpen] = useState(false)
   const [menuUp, setMenuUp] = useState(false)
@@ -119,7 +121,7 @@ export default function SelectMenu({
         }}
         onKeyDown={onTriggerKeyDown}
       >
-        <span className="select-menu-value">{selectedLabel}</span>
+        <span className="select-menu-value">{displayValue ?? selectedLabel}</span>
         <IconChevronDown />
       </button>
       {open && (

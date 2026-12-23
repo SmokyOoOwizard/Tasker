@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router'
+import { useT } from '../i18n'
+import { loadTaskView, saveTaskView } from '../taskViewState'
+import { workspaceBase } from '../workspace'
+import { IconArrowUp, IconPlus } from './Icons'
+
+type SortKey = { key: string; descending: boolean }
+type TaskListView = 'groups' | 'flat' | 'tree'
+const builtInSortKeys = ['status', 'type', 'title', 'created', 'updated', 'series'] as const
+
+function cycleSort(current: SortKey[], key: string): SortKey[] {
+  const index = current.findIndex((item) => item.key === key)
+  if (index < 0) return [...current, { key, descending: false }]
+  if (!current[index].descending) return current.map((item, i) => (i === index ? { ...item, descending: true } : item))
+  return current.filter((item) => item.key !== key)
+}
+
+function TaskListTopbarActions({ projectId, base }: { projectId: string; base: string }) {
+  const t = useT()
+  const navigate = useNavigate()
+  const [saved] = useState(() => loadTaskView(workspaceBase, projectId))
+  const [sort, setSort] = useState<SortKey[]>(saved?.sort ?? [])
+  const [view, setView] = useState<TaskListView>(saved?.view ?? 'groups')
+  const [sortOpen, setSortOpen] = useState(false)
+  const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
+  const sortBoxRef = useRef<HTMLDivElement>(null)
+  const sortLocked = /\|\s*sort\b/i.test(saved?.query ?? '')
+
+  useEffect(() => {
+    // The topbar slot is owned by Layout and exists after its first commit.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setActionsRoot(document.getElementById('app-topbar-actions'))
+  }, [])
+
+  useEffect(() => {
+    saveTaskView(workspaceBase, projectId, { queryInput: saved?.queryInput ?? '', query: saved?.query ?? '', sort, view })
+  }, [projectId, saved, sort, view])
+
+  useEffect(() => {
+    if (!sortOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (sortBoxRef.current && !sortBoxRef.current.contains(event.target as Node)) setSortOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [sortOpen])
+
+  if (!actionsRoot) return null
+  return createPortal(
+    <div className="tasks-top-actions">
+      <button type="button" className="tasks-action-button" onClick={() => navigate(`${base}/tasks?new=1`)}>
+        <IconPlus />
+        {t('taskCreate.action')}
+      </button>
+      <div className="tasks-sort-control" ref={sortBoxRef}>
+        <button
+          type="button"
+          className={`tasks-action-button${sortOpen ? ' is-open' : ''}`}
+          onClick={() => setSortOpen((open) => !open)}
+          disabled={sortLocked}
+          title={sortLocked ? t('taskList.querySortLocked') : t('taskList.sort')}
+        >
+          <IconArrowUp />
+          {t('taskList.sort')}
+        </button>
+        {sortOpen && (
+          <div className="tasks-sort-popover" role="dialog" aria-label={t('taskList.sort')}>
+            <p className="tasks-sort-hint">{t('taskList.sort.hint')}</p>
+            <div className="tasks-sort-options">
+              {builtInSortKeys.map((key) => {
+                const index = sort.findIndex((item) => item.key === key)
+                const active = index >= 0
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`tasks-sort-option${active ? ' is-active' : ''}`}
+                    onClick={() => setSort((current) => cycleSort(current, key))}
+                  >
+                    <span className="tasks-sort-option-icon" aria-hidden="true">{active ? (sort[index].descending ? '↓' : '↑') : null}</span>
+                    <span>{t(`taskList.sort.${key}` as 'taskList.sort.status')}</span>
+                    {active && sort.length > 1 && <span className="tasks-sort-option-index">{index + 1}</span>}
+                  </button>
+                )
+              })}
+            </div>
+            {sort.length > 0 && (
+              <button type="button" className="tasks-sort-reset" onClick={() => setSort([])}>
+                {t('taskList.sort.reset')}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="tasks-view-switch" role="group" aria-label={t('taskList.view')}>
+        {(['groups', 'flat', 'tree'] as const).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            className={view === mode ? 'is-active' : undefined}
+            aria-pressed={view === mode}
+            onClick={() => setView(mode)}
+          >
+            {t(`taskList.view.${mode}`)}
+          </button>
+        ))}
+      </div>
+    </div>,
+    actionsRoot,
+  )
+}
+
+export default TaskListTopbarActions

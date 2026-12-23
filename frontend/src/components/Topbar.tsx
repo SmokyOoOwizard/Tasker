@@ -23,7 +23,7 @@ function Topbar() {
             ? t('web.nav.boards')
             : path.includes('/problems')
               ? t('admin.page.problems')
-            : /\/tasks\/?$/.test(path)
+            : path.includes('/tasks')
               ? t('taskList.title')
               : t('web.nav.tasks')
         : ''

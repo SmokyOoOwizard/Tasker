@@ -112,8 +112,9 @@ function WorkspaceTabBar() {
             </div>
           )
         })}
-        <a className="workspace-tab-add" href="/" title={t('workspace.openTabs')} aria-label={t('workspace.openTabs')}>
+        <a className="workspace-tab-add" href="/" title={t('workspace.open')} aria-label={t('workspace.open')}>
           <IconPlus />
+          <span>{t('workspace.open')}</span>
         </a>
       </div>
       {state.recents.length > 0 && (

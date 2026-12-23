@@ -35,7 +35,7 @@ function Layout() {
             <Outlet />
           </main>
         </div>
-        <ThemeBadge />
+        {!isDesktop && <ThemeBadge />}
       </div>
     </ProjectsProvider>
   )
