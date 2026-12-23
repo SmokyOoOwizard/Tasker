@@ -17,6 +17,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/ui'
 import { loadBoards, loadColumnTasks, loadPersonPeople, loadProjectSettings, loadProjectStats, loadSeries, loadTasks } from '../reads'
 import type { Board, BoardColumn, FieldDefinition, ProjectSettings, TaskListItem } from '../types'
 import BoardEditorDialog from './BoardEditorDialog'
+import BoardTaskPeekPanel from './BoardTaskPeekPanel'
 import { workspaceBase } from '../workspace'
 import { loadBoardQueries, saveBoardQueries } from '../taskViewState'
 import '../styles/settings.css'
@@ -57,6 +58,7 @@ function BoardsPage() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const [outsideOpen, setOutsideOpen] = useState(false)
+  const [peekTaskId, setPeekTaskId] = useState<string | null>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
   const queryInputRef = useRef<HTMLInputElement>(null)
 
@@ -215,6 +217,7 @@ function BoardsPage() {
   }
 
   const chooseBoard = (id: string) => {
+    setPeekTaskId(null)
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       next.set('board', id)
@@ -240,6 +243,11 @@ function BoardsPage() {
         if (board) setEditor({ board })
         return
       }
+      if (!mod && !event.altKey && event.key === 'Escape' && peekTaskId) {
+        event.preventDefault()
+        setPeekTaskId(null)
+        return
+      }
       if (!mod && !event.altKey && event.key === '/' && !typing) {
         event.preventDefault()
         queryInputRef.current?.focus()
@@ -247,10 +255,11 @@ function BoardsPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [board])
+  }, [board, peekTaskId])
 
   const boardLock = board ? locks.byOther('board', board.id) : undefined
   const columnData = columns.data ?? []
+  const peekTask = peekTaskId ? columnData.flatMap((column) => column.items).find((task) => task.id === peekTaskId) : undefined
   const cardCount = columnData.reduce((sum, column) => sum + column.items.length, 0)
   const outside = !query && data?.stats ? Math.max(0, data.stats.tasks - new Set(outsideIds).size) : 0
   const loadedStatusNames = (column: BoardColumn) =>
@@ -318,7 +327,8 @@ function BoardsPage() {
       )}
 
       {data && board && (
-        <>
+        <div className="board-layout">
+          <div className="board-main">
           <div className="tasks-querybar boards-querybar">
             <label className="tasks-querybox">
               <span className="tasks-query-icon" aria-hidden="true"><IconSearch /></span>
@@ -382,8 +392,11 @@ function BoardsPage() {
                         return (
                           <article
                             key={task.id}
-                            className={`board-card${drag?.task.id === task.id ? ' is-dragging' : ''}`}
+                            className={`board-card${drag?.task.id === task.id ? ' is-dragging' : ''}${peekTaskId === task.id ? ' is-selected' : ''}`}
                             draggable={!moving}
+                            role="button"
+                            tabIndex={0}
+                            aria-pressed={peekTaskId === task.id}
                             onDragStart={(event) => {
                               event.dataTransfer.effectAllowed = 'move'
                               event.dataTransfer.setData('text/plain', task.id)
@@ -393,30 +406,23 @@ function BoardsPage() {
                               setDrag(null)
                               setDragOver(null)
                             }}
+                            onClick={(event) => {
+                              if ((event.target as HTMLElement).closest('a, button, input, select, textarea')) return
+                              setPeekTaskId((current) => (current === task.id ? null : task.id))
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+                              event.preventDefault()
+                              setPeekTaskId((current) => (current === task.id ? null : task.id))
+                            }}
                           >
                             <div className="board-card-top">
                               <StatusGlyph status={status} settings={settings} typeId={task.typeId} size={12} className="board-card-status" />
                               <span className="board-card-ref">{reference(task)}</span>
-                              <select
-                                className="board-card-move"
-                                value=""
-                                aria-label={`${t('board.moveTo')}: ${task.title}`}
-                                title={t('board.moveTo')}
-                                disabled={moving}
-                                onChange={(event) => {
-                                  const target = board.columns.find((item) => item.id === event.target.value)
-                                  if (target) void moveTask(task, column.id, target)
-                                }}
-                              >
-                                <option value="">{t('board.moveTo')}…</option>
-                                {board.columns.map((target) => (
-                                  <option key={target.id} value={target.id} disabled={target.id === column.id}>{target.name}</option>
-                                ))}
-                              </select>
                             </div>
-                            <Link className="board-card-title" to={`${base}/tasks/${task.id}`} draggable={false} title={task.title}>
+                            <span className="board-card-title" title={task.title}>
                               {task.title}
-                            </Link>
+                            </span>
                             <div className="board-card-tags">
                               {tags.map((tag) => (
                                 <span
@@ -444,7 +450,17 @@ function BoardsPage() {
               </div>
             </div>
           )}
-        </>
+          </div>
+          {peekTaskId && settings && (
+            <BoardTaskPeekPanel
+              projectId={projectId!}
+              taskId={peekTaskId}
+              reference={peekTask ? reference(peekTask) : '—'}
+              settings={settings}
+              onClose={() => setPeekTaskId(null)}
+            />
+          )}
+        </div>
       )}
 
       {actionsRoot && actions && createPortal(actions, actionsRoot)}
