@@ -33,6 +33,16 @@ const groups: Group[] = [
     ],
   },
   {
+    title: 'shortcuts.groupList',
+    rows: [
+      { title: 'shortcuts.listMove', keys: ['J', 'K'] },
+      { title: 'shortcuts.listPeek', keys: ['Space'] },
+      { title: 'shortcuts.listOpen', keys: ['↵'] },
+      { title: 'shortcuts.listStatus', keys: ['S'] },
+      { title: 'shortcuts.escape', keys: ['Esc'] },
+    ],
+  },
+  {
     title: 'shortcuts.groupHelp',
     rows: [{ title: 'palette.shortcuts', keys: ['?'] }],
   },

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useSession } from '../auth'
 import type { User } from '../auth'
 import { api } from '../api'
 import { Dialog } from '../components/Feedback.tsx'
 import { IconArrowDown, IconArrowUp, IconPlus, IconSearch, IconX } from '../components/Icons'
 import { LockBadge } from '../components/LockBadge'
+import QueryInput from '../components/QueryInput'
 import PersonCombobox from '../components/PersonCombobox'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui'
 import { useT, useLocale } from '../i18n'
@@ -17,6 +18,7 @@ import { loadPersonPeople, loadProjectSettings, loadSeries, loadTaskTree, loadTa
 import type { FieldDefinition, TaskListItem, TaskType } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
 import { loadTaskView, saveTaskView } from '../taskViewState'
+import TaskPeekDialog from './TaskPeekDialog'
 import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/task-fields.css'
@@ -58,6 +60,7 @@ function TasksPage() {
   const locale = useLocale()
   const { projectId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const base = `/projects/${projectId}`
   const newTaskRequested = searchParams.get('new') === '1'
   const [savedInitialView] = useState(() => loadTaskView(workspaceBase, projectId!))
@@ -71,6 +74,9 @@ function TasksPage() {
   const [sortOpen, setSortOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [peekTaskId, setPeekTaskId] = useState<string | null>(null)
+  const [statusPickTaskId, setStatusPickTaskId] = useState<string | null>(null)
   const sortBoxRef = useRef<HTMLDivElement>(null)
   const queryInputRef = useRef<HTMLInputElement>(null)
   const locks = useLocks(projectId!)
@@ -141,31 +147,6 @@ function TasksPage() {
     }, { replace: true })
   }, [newTaskRequested, setSearchParams])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-      const target = event.target as HTMLElement | null
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
-      const mod = event.metaKey || event.ctrlKey
-      if (mod && event.altKey && ['1', '2', '3'].includes(event.key)) {
-        event.preventDefault()
-        setView(event.key === '1' ? 'groups' : event.key === '2' ? 'flat' : 'tree')
-        return
-      }
-      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
-        event.preventDefault()
-        setCreateOpen(true)
-        return
-      }
-      if (!mod && !event.altKey && event.key === '/' && !typing) {
-        event.preventDefault()
-        queryInputRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
-
   const data = settings.data
   const statusIdsKey = data?.statuses.map((status) => status.id).join(',') ?? ''
 
@@ -210,6 +191,73 @@ function TasksPage() {
   const { busy, error, run } = useAction(reload)
 
   const loadError = settings.error
+  const allItems = useMemo(() => tasks.data?.items ?? [], [tasks.data])
+  const effectiveSelectedId = allItems.some((task) => task.id === selectedTaskId)
+    ? selectedTaskId
+    : (allItems[0]?.id ?? null)
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const target = event.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      const interactive = Boolean(target && typeof target.closest === 'function' && target.closest('button, a, input, textarea, select, [contenteditable="true"]') !== null)
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.altKey && ['1', '2', '3'].includes(event.key)) {
+        event.preventDefault()
+        setView(event.key === '1' ? 'groups' : event.key === '2' ? 'flat' : 'tree')
+        return
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        setCreateOpen(true)
+        return
+      }
+      if (!mod && !event.altKey && event.key === '/' && !typing) {
+        event.preventDefault()
+        queryInputRef.current?.focus()
+        return
+      }
+      if (document.querySelector('.dialog-panel') || typing || interactive || mod || event.altKey) return
+      const selected = allItems.find((task) => task.id === effectiveSelectedId)
+      const key = event.key.toLowerCase()
+      if ((key === 'j' || key === 'k') && allItems.length > 0) {
+        event.preventDefault()
+        const currentIndex = allItems.findIndex((task) => task.id === effectiveSelectedId)
+        const nextIndex = key === 'j'
+          ? (currentIndex < 0 ? 0 : Math.min(currentIndex + 1, allItems.length - 1))
+          : (currentIndex < 0 ? 0 : Math.max(currentIndex - 1, 0))
+        setSelectedTaskId(allItems[nextIndex].id)
+        return
+      }
+      if (key === 'enter' && selected) {
+        event.preventDefault()
+        navigate(`${base}/tasks/${selected.id}`)
+        return
+      }
+      if (event.code === 'Space' && selected) {
+        event.preventDefault()
+        setPeekTaskId(selected.id)
+        return
+      }
+      if (key === 's' && selected && !event.shiftKey) {
+        event.preventDefault()
+        setStatusPickTaskId(selected.id)
+        return
+      }
+      if (key === 'escape' && peekTaskId) {
+        event.preventDefault()
+        setPeekTaskId(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [allItems, effectiveSelectedId, peekTaskId, base, navigate])
+
+  useEffect(() => {
+    if (!effectiveSelectedId) return
+    document.querySelector('.tasks-row.is-selected')?.scrollIntoView({ block: 'nearest' })
+  }, [effectiveSelectedId])
 
   if (!data) {
     return (
@@ -247,6 +295,7 @@ function TasksPage() {
   const result = tasks.data
   const items = result?.items ?? []
   const total = result?.total
+  const statusPickTask = items.find((task) => task.id === statusPickTaskId)
   const showEmptyQuery = Boolean(query || sortValue)
 
   const currentSortLabel = (key: string) =>
@@ -287,6 +336,7 @@ function TasksPage() {
   }
 
   const renderRow = (task: TaskListItem, index: number) => {
+    const selected = task.id === effectiveSelectedId
     const other = locks.byOther('task', task.id)
     const status = statusById.get(task.statusId)
     const typeName = typeById.get(task.typeId)?.name ?? '—'
@@ -294,7 +344,17 @@ function TasksPage() {
     const tags = tagsFor(task)
     const depth = view === 'tree' ? (task.depth ?? 0) : 0
     return (
-      <div className="tasks-row" key={`${task.id}:${index}`} style={{ paddingLeft: 20 + depth * 18 }}>
+      <div
+        className={selected ? 'tasks-row is-selected' : 'tasks-row'}
+        key={`${task.id}:${index}`}
+        data-task-id={task.id}
+        style={{ paddingLeft: 20 + depth * 18 }}
+        onClick={(event) => {
+          const target = event.target as HTMLElement
+          if (target.closest('a, select, button, label')) return
+          setSelectedTaskId(task.id)
+        }}
+      >
         <label className="tasks-status-toggle" title={status?.name ?? undefined}>
           <span className="tasks-status-mark" style={{ color: status?.color, borderColor: status?.color }} aria-hidden="true" />
           <select
@@ -422,20 +482,14 @@ function TasksPage() {
           <div className="tasks-querybar">
             <label className="tasks-querybox">
               <span className="tasks-query-icon" aria-hidden="true"><IconSearch /></span>
-              <input
-                ref={queryInputRef}
+              <QueryInput
+                inputRef={queryInputRef}
                 value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    setQuery(queryInput.trim())
-                    setShown(pageSize)
-                  }
+                onChange={setQueryInput}
+                onApply={() => {
+                  setQuery(queryInput.trim())
+                  setShown(pageSize)
                 }}
-                placeholder={t('query.placeholder')}
-                aria-label={t('query.label')}
-                spellCheck={false}
               />
             </label>
             {!sortLocked && sort.length > 0 && (
@@ -531,6 +585,42 @@ function TasksPage() {
               onCancel={() => setCreateOpen(false)}
             />
           </Dialog>
+          {peekTaskId && data && (
+            <TaskPeekDialog
+              projectId={projectId!}
+              taskId={peekTaskId}
+              title={t('shortcuts.listPeek')}
+              settings={data}
+              onClose={() => setPeekTaskId(null)}
+            />
+          )}
+          {statusPickTask && (
+            <Dialog
+              open
+              title={t('taskDetail.status')}
+              onClose={() => setStatusPickTaskId(null)}
+              footer={<button type="button" className="button button-secondary" onClick={() => setStatusPickTaskId(null)}>{t('web.common.cancel')}</button>}
+            >
+              <div className="tasks-status-picker">
+                {statusesOf(statusPickTask.typeId).map((status) => (
+                  <button
+                    key={status.id}
+                    type="button"
+                    className={status.id === statusPickTask.statusId ? 'tasks-status-pick is-current' : 'tasks-status-pick'}
+                    disabled={busy}
+                    onClick={() => {
+                      void changeStatus(statusPickTask, status.id).then((ok) => {
+                        if (ok) setStatusPickTaskId(null)
+                      })
+                    }}
+                  >
+                    <span className="tasks-status-mark" style={{ color: status.color, borderColor: status.color }} aria-hidden="true" />
+                    <span>{status.name}</span>
+                  </button>
+                ))}
+              </div>
+            </Dialog>
+          )}
         </>
       )}
     </div>

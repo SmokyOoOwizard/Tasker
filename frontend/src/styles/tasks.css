@@ -593,3 +593,215 @@
     padding: 0 0 44px;
   }
 }
+
+/* Query bar syntax suggestions (Tab / Ctrl+Space). */
+.query-input-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.query-suggestions {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -22px;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  width: min(540px, calc(100vw - 48px));
+  max-height: 300px;
+  padding: 4px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
+  overflow-y: auto;
+  cursor: default;
+}
+
+.query-suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--font-size-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.query-suggestion:hover,
+.query-suggestion.is-active {
+  background: var(--sel);
+}
+
+.query-suggestion code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--tx);
+  font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.query-suggestion > span {
+  flex: none;
+  color: var(--dim);
+  font-size: var(--font-size-caption);
+}
+
+.query-suggestion-hint,
+.query-suggestion-empty {
+  display: block;
+  padding: 6px 8px 4px;
+  color: var(--dim);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+.query-suggestion-hint {
+  border-top: 1px solid var(--line);
+  margin-top: 3px;
+}
+
+/* Space peek preview in the task list. */
+.task-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.task-peek-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+}
+
+.task-peek-meta time {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: var(--font-size-caption);
+}
+
+.task-peek-description {
+  margin: 0;
+  color: var(--tx);
+  font-size: var(--font-size-base);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-peek-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.task-peek-field {
+  display: grid;
+  grid-template-columns: minmax(90px, 36%) minmax(0, 1fr);
+  gap: 10px;
+  font-size: var(--font-size-small);
+}
+
+.task-peek-field dt {
+  color: var(--mut);
+  overflow-wrap: anywhere;
+}
+
+.task-peek-field dd {
+  margin: 0;
+  color: var(--tx);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-peek-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: var(--font-size-small);
+}
+
+.task-peek-links h3 {
+  margin: 0 0 3px;
+  color: var(--mut);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.task-peek-links a {
+  color: var(--tx);
+  text-decoration: none;
+}
+
+.task-peek-links a:hover {
+  color: var(--acc);
+  text-decoration: underline;
+}
+
+.task-peek-links a span {
+  color: var(--mut);
+}
+
+/* List selection and the S status picker. */
+.tasks-row.is-selected,
+.tasks-row.is-selected:hover {
+  background: var(--sel);
+  box-shadow: inset 2px 0 0 var(--acc);
+}
+
+.tasks-status-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tasks-status-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--font-size-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tasks-status-pick:hover:not(:disabled) {
+  background: var(--hov);
+}
+
+.tasks-status-pick.is-current {
+  background: var(--sel);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tasks-status-pick:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

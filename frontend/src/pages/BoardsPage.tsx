@@ -8,6 +8,7 @@ import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
 import { LockBadge } from '../components/LockBadge'
+import QueryInput from '../components/QueryInput'
 import { IconBoards, IconChevronDown, IconEdit, IconPlus, IconSearch } from '../components/Icons'
 import { Dialog } from '../components/Feedback.tsx'
 import { useToast } from '../components/feedback'
@@ -15,6 +16,8 @@ import { EmptyState, ErrorState, LoadingState } from '../components/ui'
 import { loadBoards, loadColumnTasks, loadPersonPeople, loadProjectSettings, loadProjectStats, loadSeries, loadTasks } from '../reads'
 import type { Board, BoardColumn, FieldDefinition, ProjectSettings, TaskListItem } from '../types'
 import BoardEditorDialog from './BoardEditorDialog'
+import { workspaceBase } from '../workspace'
+import { loadBoardQueries, saveBoardQueries } from '../taskViewState'
 import '../styles/settings.css'
 import '../styles/tasks.css'
 import '../styles/boards.css'
@@ -46,6 +49,7 @@ function BoardsPage() {
   const [editor, setEditor] = useState<{ board: Board | null } | null>(() => newBoardRequested ? { board: null } : null)
   const [queryInput, setQueryInput] = useState('')
   const [query, setQuery] = useState('')
+  const [queryBoardId, setQueryBoardId] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [drag, setDrag] = useState<{ task: TaskListItem; fromColumnId: string } | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
@@ -68,6 +72,7 @@ function BoardsPage() {
 
   const data = source.data
   const board = source.data?.boards.find((item) => item.id === requestedBoardId) ?? source.data?.boards[0]
+  const boardId = board?.id
 
   useEffect(() => {
     if (!newBoardRequested) return
@@ -82,7 +87,7 @@ function BoardsPage() {
   }, [newBoardRequested, setSearchParams])
 
   const columns = useLoad(async () => {
-    if (!board) return [] as LoadedColumn[]
+    if (!board || queryBoardId !== board.id) return [] as LoadedColumn[]
     const results = await Promise.all(board.columns.map(async (column): Promise<LoadedColumn> => {
       const items: TaskListItem[] = []
       let total = 0
@@ -102,7 +107,7 @@ function BoardsPage() {
       }
     }))
     return results
-  }, [projectId, board?.id, board?.version, query, refreshKey])
+  }, [projectId, board?.id, board?.version, query, refreshKey, queryBoardId])
 
   const outsideIds = (columns.data ?? []).flatMap((column) => column.items.map((task) => task.id))
   const outsideIdsKey = outsideIds.join(',')
@@ -124,6 +129,23 @@ function BoardsPage() {
     const timer = window.setTimeout(() => setQuery(queryInput.trim()), 250)
     return () => window.clearTimeout(timer)
   }, [queryInput])
+
+  useEffect(() => {
+    if (!boardId) return
+    const saved = loadBoardQueries(workspaceBase, projectId!)[boardId] ?? ''
+    // A board switch restores its own filter text and makes it the active query source.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setQueryInput(saved)
+    setQuery(saved)
+    setQueryBoardId(boardId)
+  }, [boardId, projectId])
+
+  useEffect(() => {
+    if (!boardId || queryBoardId !== boardId) return
+    const queries = loadBoardQueries(workspaceBase, projectId!)
+    if ((queries[boardId] ?? '') === queryInput) return
+    saveBoardQueries(workspaceBase, projectId!, { ...queries, [boardId]: queryInput })
+  }, [queryInput, boardId, queryBoardId, projectId])
 
   useEffect(() => {
     // The topbar action slot is owned by Layout and exists after its first commit.
@@ -296,20 +318,7 @@ function BoardsPage() {
           <div className="tasks-querybar boards-querybar">
             <label className="tasks-querybox">
               <span className="tasks-query-icon" aria-hidden="true"><IconSearch /></span>
-              <input
-                ref={queryInputRef}
-                value={queryInput}
-                onChange={(event) => setQueryInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    setQuery(queryInput.trim())
-                  }
-                }}
-                placeholder={t('query.placeholder')}
-                aria-label={t('query.label')}
-                spellCheck={false}
-              />
+              <QueryInput inputRef={queryInputRef} value={queryInput} onChange={setQueryInput} onApply={() => setQuery(queryInput.trim())} />
             </label>
             <span className="tasks-found">{t('board.cards', cardCount)}</span>
           </div>

@@ -39,3 +39,33 @@ export function saveTaskView(workspace: string, projectId: string, view: SavedTa
     // Storage may be unavailable in private mode; the in-memory view still works.
   }
 }
+
+const boardPrefix = 'tasker.boardQueries.v1'
+
+function boardStorageKey(workspace: string, projectId: string): string {
+  return `${boardPrefix}:${workspace || 'server'}:${projectId}`
+}
+
+export function loadBoardQueries(workspace: string, projectId: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(boardStorageKey(workspace, projectId))
+    if (!raw) return {}
+    const value = JSON.parse(raw) as unknown
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    const result: Record<string, string> = {}
+    for (const [boardId, query] of Object.entries(value)) {
+      if (typeof query === 'string') result[boardId] = query
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+export function saveBoardQueries(workspace: string, projectId: string, queries: Record<string, string>): void {
+  try {
+    localStorage.setItem(boardStorageKey(workspace, projectId), JSON.stringify(queries))
+  } catch {
+    // Storage may be unavailable in private mode; the in-memory filter still works.
+  }
+}
