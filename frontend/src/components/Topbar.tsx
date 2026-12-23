@@ -28,12 +28,14 @@ function Topbar() {
               : t('web.nav.tasks')
         : ''
 
+  const rootName = project?.name ?? t('app.name')
+
   return (
     <header className="app-topbar">
       <div className="app-topbar-crumbs">
-        {project && (
+        {rootName && (
           <>
-            <span className="app-topbar-project" title={project.name}>{project.name}</span>
+            <span className="app-topbar-project" title={rootName}>{rootName}</span>
             <span className="app-topbar-sep" aria-hidden="true">/</span>
           </>
         )}

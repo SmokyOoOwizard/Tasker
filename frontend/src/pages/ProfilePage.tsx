@@ -57,7 +57,7 @@ function LanguageCard() {
   )
 }
 
-function LocalProfile() {
+export function LocalProfile() {
   const t = useT()
   const folder = decodeURIComponent(workspaceBase.replace(/^\/w\//, ''))
   return (

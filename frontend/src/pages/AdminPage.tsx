@@ -4,6 +4,7 @@ import { ErrorState } from '../components/ui'
 import { useT } from '../i18n'
 import { isDesktop } from '../workspace'
 import AdminProblemsSection from './AdminProblemsSection'
+import LocalAdminPage from './LocalAdminPage'
 import AdminUsersSection from './AdminUsersSection'
 import { LanguageCard, ServerProfile } from './ProfilePage'
 import AgentsSection from './profile/AgentsSection'
@@ -15,7 +16,8 @@ function AdminPage() {
   const user = useSession()?.user
   const { tab } = useParams()
 
-  if (isDesktop || !user?.isAdmin || user.isAgent) {
+  if (isDesktop) return <LocalAdminPage tab={tab} />
+  if (!user?.isAdmin || user.isAgent) {
     return (
       <div className="page profile-page admin-page">
         <h1 className="profile-title">{t('section.admin')}</h1>
