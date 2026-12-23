@@ -175,6 +175,79 @@ export async function loadPersonPeople(projectId: string): Promise<User[]> {
   return isDesktop ? loadUsers() : loadMembers(projectId)
 }
 
+export type WorkspaceProblem = { path: string; error: string }
+export type SeriesHealth = {
+  numberConflicts: { seriesId: string; number: number; taskIds: string[] }[]
+  prefixConflicts: { prefix: string; seriesIds: string[] }[]
+  tasksWithInvalidSeries: number
+  unreadableSeriesFiles: number
+  needsAttention: boolean
+}
+export type LinkHealth = {
+  tasksWithInvalidLinks: number
+  unreadableFiles: number
+  cycles: { typeId: string; typeName: string; path: { id: string; title: string; seriesNumbers: { seriesId: string; number: number }[] }[] }[]
+  needsAttention: boolean
+}
+export type WorkspaceHealth = {
+  projectName: string
+  seriesPrefixes: Record<string, string>
+  workspaceProblems: WorkspaceProblem[]
+  seriesHealth: SeriesHealth
+  linkHealth: LinkHealth
+}
+
+export async function loadWorkspaceHealth(projectId: string): Promise<WorkspaceHealth> {
+  const data = await graphql<{
+    workspaceProblems: Page<WorkspaceProblem>
+    project: {
+      name: string
+      seriesList: Page<Series>
+      seriesHealth: SeriesHealth
+      linkHealth: LinkHealth
+    } | null
+  }>(
+    `query($projectId: UUID!) {
+      workspaceProblems(offset: 0, limit: 200) { totalCount data { path error } }
+      project(id: $projectId) {
+        name
+        seriesList(offset: 0, limit: 200) { totalCount data { id prefix } }
+        seriesHealth {
+          numberConflicts { seriesId number taskIds }
+          prefixConflicts { prefix seriesIds }
+          tasksWithInvalidSeries unreadableSeriesFiles needsAttention
+        }
+        linkHealth {
+          tasksWithInvalidLinks unreadableFiles needsAttention
+          cycles { typeId typeName path { id title seriesNumbers { seriesId number } } }
+        }
+      }
+    }`,
+    { projectId },
+  )
+  const project = found(data.project, projectId)
+  return {
+    projectName: project.name,
+    seriesPrefixes: Object.fromEntries(project.seriesList.data.map((series) => [series.id, series.prefix])),
+    workspaceProblems: data.workspaceProblems.data,
+    seriesHealth: project.seriesHealth,
+    linkHealth: project.linkHealth,
+  }
+}
+
+export function workspaceProblemCount(health: WorkspaceHealth): number {
+  return (
+    health.workspaceProblems.length +
+    health.seriesHealth.numberConflicts.length +
+    health.seriesHealth.prefixConflicts.length +
+    (health.seriesHealth.tasksWithInvalidSeries > 0 ? 1 : 0) +
+    (health.seriesHealth.unreadableSeriesFiles > 0 ? 1 : 0) +
+    (health.linkHealth.tasksWithInvalidLinks > 0 ? 1 : 0) +
+    (health.linkHealth.unreadableFiles > 0 ? 1 : 0) +
+    health.linkHealth.cycles.length
+  )
+}
+
 export function loadUsers(): Promise<User[]> {
   return graphqlAll<User, { users: Page<User> }>(
     `query($offset: Int, $limit: Int) { users(offset: $offset, limit: $limit) { totalCount data { ${userFields} } } }`,
@@ -206,4 +279,24 @@ export async function loadWorkspaceMcp(): Promise<LocalMcp> {
   return (
     await graphql<{ workspaceMcp: LocalMcp }>('{ workspaceMcp { daemon port url workspace workspaceState error agentHeader } }')
   ).workspaceMcp
+}
+
+export type TaskSearchHit = {
+  task: { id: string; title: string; statusId: string; typeId: string; seriesNumbers: { seriesId: string; number: number }[] }
+  score: number
+}
+
+export async function searchTasks(projectId: string, query: string, limit = 20): Promise<TaskSearchHit[]> {
+  const data = await graphql<{ project: { taskSearch: TaskSearchHit[] } | null }>(
+    `query($projectId: UUID!, $query: String!, $limit: Int) {
+      project(id: $projectId) {
+        taskSearch(query: $query, limit: $limit) {
+          score
+          task { id title statusId typeId seriesNumbers { seriesId number } }
+        }
+      }
+    }`,
+    { projectId, query, limit },
+  )
+  return found(data.project, projectId).taskSearch
 }

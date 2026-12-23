@@ -19,6 +19,8 @@ function Topbar() {
           ? t('web.nav.settings')
           : path.includes('/boards')
             ? t('web.nav.boards')
+            : path.includes('/problems')
+              ? t('admin.page.problems')
             : /\/tasks\/?$/.test(path)
               ? t('taskList.title')
               : t('web.nav.tasks')

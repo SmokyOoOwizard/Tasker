@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { errorText } from '../errors'
 import { useT } from '../i18n'
@@ -38,10 +38,12 @@ function BoardsPage() {
   const t = useT()
   const toast = useToast()
   const { projectId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const base = `/projects/${projectId}`
   const locks = useLocks(projectId!)
-  const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null)
-  const [editor, setEditor] = useState<{ board: Board | null } | null>(null)
+  const requestedBoardId = searchParams.get('board')
+  const newBoardRequested = searchParams.get('new') === '1'
+  const [editor, setEditor] = useState<{ board: Board | null } | null>(() => newBoardRequested ? { board: null } : null)
   const [queryInput, setQueryInput] = useState('')
   const [query, setQuery] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -64,7 +66,19 @@ function BoardsPage() {
   }, [projectId])
 
   const data = source.data
-  const board = source.data?.boards.find((item) => item.id === selectedBoardId) ?? source.data?.boards[0]
+  const board = source.data?.boards.find((item) => item.id === requestedBoardId) ?? source.data?.boards[0]
+
+  useEffect(() => {
+    if (!newBoardRequested) return
+    // The sidebar "new board" action arrives as a URL flag and opens the editor once.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setEditor({ board: null })
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('new')
+      return next
+    }, { replace: true })
+  }, [newBoardRequested, setSearchParams])
 
   const columns = useLoad(async () => {
     if (!board) return [] as LoadedColumn[]
@@ -174,7 +188,12 @@ function BoardsPage() {
   }
 
   const chooseBoard = (id: string) => {
-    setSelectedBoardId(id)
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('board', id)
+      next.delete('new')
+      return next
+    }, { replace: true })
     setPickerOpen(false)
   }
 
@@ -432,13 +451,23 @@ function BoardsPage() {
           onClose={() => setEditor(null)}
           onSaved={(saved) => {
             setEditor(null)
-            setSelectedBoardId(saved.id)
+            setSearchParams((current) => {
+              const next = new URLSearchParams(current)
+              next.set('board', saved.id)
+              next.delete('new')
+              return next
+            }, { replace: true })
             source.reload()
             setRefreshKey((value) => value + 1)
           }}
           onDeleted={() => {
             setEditor(null)
-            setSelectedBoardId(null)
+            setSearchParams((current) => {
+              const next = new URLSearchParams(current)
+              next.delete('board')
+              next.delete('new')
+              return next
+            }, { replace: true })
             source.reload()
             setRefreshKey((value) => value + 1)
           }}

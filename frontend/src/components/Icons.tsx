@@ -144,3 +144,30 @@ export function IconX() {
     </svg>
   )
 }
+
+export function IconAlert() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3.5 21 20H3z" />
+      <path d="M12 9v5M12 17.2v.2" />
+    </svg>
+  )
+}
+
+export function IconAgent() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="8" width="16" height="12" rx="3" />
+      <path d="M12 4v4M9 13v1M15 13v1M9 17h6" />
+    </svg>
+  )
+}
+
+export function IconShield() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3 20 6v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6z" />
+      <path d="m8.5 12 2.4 2.4 4.6-4.8" />
+    </svg>
+  )
+}

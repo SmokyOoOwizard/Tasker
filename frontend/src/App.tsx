@@ -9,6 +9,7 @@ import { ErrorState, LoadingState } from './components/ui'
 import BoardsPage from './pages/BoardsPage'
 import LoginPage from './pages/LoginPage'
 import NewProjectPage from './pages/NewProjectPage'
+import ProblemsPage from './pages/ProblemsPage'
 import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import TasksPage from './pages/TasksPage'
@@ -83,6 +84,7 @@ function App() {
             <Route path="tasks" element={<TasksPage />} />
             <Route path="tasks/:taskId" element={<TaskPage />} />
             <Route path="boards" element={<BoardsPage />} />
+            <Route path="problems" element={<ProblemsPage />} />
             <Route path="settings" element={<Navigate to="statuses" replace />} />
             <Route path="settings/:tab" element={<SettingsPage />} />
           </Route>

@@ -286,7 +286,10 @@ function TasksPage() {
     )
   }
 
-  const grouped = data.statuses
+  const orderedStatuses = Array.from(new Set(data.statusSets.flatMap((set) => set.statusIds)))
+    .map((id) => statusById.get(id))
+    .filter((status): status is NonNullable<typeof status> => Boolean(status))
+  const grouped = orderedStatuses
     .map((status) => ({ status, items: items.filter((task) => task.statusId === status.id) }))
     .filter((group) => group.items.length > 0)
 
