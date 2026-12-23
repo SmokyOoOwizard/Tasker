@@ -978,6 +978,333 @@
         ]
       }
     },
+    "/api/local-daemon": {
+      "get": {
+        "tags": [
+          "local-daemon"
+        ],
+        "operationId": "getLocalDaemon",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDaemonState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      },
+      "patch": {
+        "tags": [
+          "local-daemon"
+        ],
+        "operationId": "updateLocalDaemon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalDaemonPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDaemonState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      }
+    },
+    "/api/local-daemon/autostart": {
+      "post": {
+        "tags": [
+          "local-daemon"
+        ],
+        "operationId": "setLocalDaemonAutostart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalDaemonAutostart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDaemonActionAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      }
+    },
+    "/api/local-daemon/restart": {
+      "post": {
+        "tags": [
+          "local-daemon"
+        ],
+        "operationId": "restartLocalDaemon",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDaemonActionAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      }
+    },
+    "/api/local-daemon/stop": {
+      "post": {
+        "tags": [
+          "local-daemon"
+        ],
+        "operationId": "stopLocalDaemon",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDaemonActionAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      }
+    },
+    "/api/local-daemon/workspaces": {
+      "post": {
+        "tags": [
+          "local-daemon"
+        ],
+        "operationId": "addLocalDaemonWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalDaemonWorkspaceAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDaemonWorkspaceChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      },
+      "delete": {
+        "tags": [
+          "local-daemon"
+        ],
+        "operationId": "removeLocalDaemonWorkspace",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDaemonWorkspaceChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      }
+    },
     "/api/projects": {
       "post": {
         "tags": [
@@ -9931,6 +10258,189 @@
             "items": {
               "$ref": "#/components/schemas/TaskSeriesNumber"
             }
+          }
+        }
+      },
+      "LocalDaemonActionAccepted": {
+        "required": [
+          "accepted"
+        ],
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LocalDaemonAutostart": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LocalDaemonPatch": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "serveWeb": {
+            "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "LocalDaemonRuntimeState": {
+        "required": [
+          "pid",
+          "port",
+          "version",
+          "build",
+          "workspaces"
+        ],
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "string"
+          },
+          "build": {
+            "type": "string"
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalDaemonWorkspaceRuntimeState"
+            }
+          }
+        }
+      },
+      "LocalDaemonState": {
+        "required": [
+          "port",
+          "serveWeb",
+          "autostart",
+          "autostartLoaded",
+          "autostartManager",
+          "workspaces"
+        ],
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serveWeb": {
+            "type": "boolean"
+          },
+          "autostart": {
+            "type": "boolean"
+          },
+          "autostartLoaded": {
+            "type": "boolean"
+          },
+          "autostartManager": {
+            "type": "string"
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalDaemonWorkspaceState"
+            }
+          },
+          "runtime": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LocalDaemonRuntimeState"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "LocalDaemonWorkspaceAdd": {
+        "required": [
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "LocalDaemonWorkspaceChange": {
+        "required": [
+          "added",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "LocalDaemonWorkspaceRuntimeState": {
+        "required": [
+          "path",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "LocalDaemonWorkspaceState": {
+        "required": [
+          "path",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unsupported": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

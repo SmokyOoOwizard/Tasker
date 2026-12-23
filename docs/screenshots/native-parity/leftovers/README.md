@@ -52,6 +52,12 @@ Native переключался через собственную palette-ком
 - В light-теме нашлось расхождение цвета type-tag: web использовал `--acc` (в light он оранжевый), native — фиксированную `DesignTag.palette`. Теперь web берёт `TASK_TAG_COLORS` и индекс типа (R&D → #2684ff, как в native); MAE light content 8.3 → 7.54.
 - Во всех web-вариантах `docW == innerW`, topbar overflow 0, консоль без ошибок.
 
+## 7. Admin → Демон: управляемые настройки в веб-админке
+
+Добавлены локальные REST-маршруты `/api/local-daemon` (GET/PATCH), `POST/DELETE /api/local-daemon/workspaces`, `POST /api/local-daemon/autostart`, `POST /api/local-daemon/stop` и `/restart`. Страница Admin → Демон показывает версию/сборку и pid, кнопки «Остановить»/«Перезапустить», автозапуск, порт с «Применить и перезапустить», переключатель локального веба и список рабочих областей с добавлением/удалением — по native `AdminDaemonPage`. Действия запускают `tasker mcp …` как отдельный процесс (как native-приложение), настройки port/web/workspaces идут через `SettingsStore`; новые API проходят через OpenAPI golden.
+
+Проверено на изолированном debug-демоне (порт 5759, `TASKER_HOME=/tmp/tasker-admin-home`): GET вернул порт/web/autostart/workspaces/runtime; PATCH `serveWeb:false, port:5760` → GET подтвердил; PATCH обратно; POST workspace `/tmp/tasker-admin-ws2` → canonical `/private/tmp/tasker-admin-ws2` → DELETE; UI в headless Chrome показал статус «работает», кнопки и переключатели. Разрушающие действия stop/restart/autostart через временный тест не вызывал, чтобы не трогать настоящую launchd-службу; API для них компилируется и использует реальный `tasker mcp`.
+
 ## Проверки
 
 - `frontend`: `npm run build`, `npm run lint` — чисто.
@@ -63,4 +69,4 @@ Native переключался через собственную palette-ком
 
 - Narrow остаётся не 1:1 по пикселям (whole MAE 12.15, content 20.47): остаточный anti-alias при дробном масштабе 1.2337; layout и полосы строк сошлись.
 - Native hover снят только для двух ghost-кнопок (`+ Родитель`, `+ Создать задачу`); остальные hover-состояния не сняты попарно.
-- Управление демоном в Admin → Демон всё ещё read-only (см. TSK-362); правка локального имени теперь есть.
+- Управление демоном в Admin → Демон теперь доступно в веб-админке (см. ниже); правка локального имени есть.

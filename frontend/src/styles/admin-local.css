@@ -331,3 +331,25 @@
   color: var(--mut);
   opacity: 1;
 }
+
+/* TSK-565: native-like daemon controls in the local web admin. */
+.local-admin-daemon-actions,
+.local-admin-daemon-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.local-admin-daemon-inline .input { flex: 1; min-width: 0; }
+.local-admin-demon-port { flex: 0 0 100px !important; }
+.local-admin-daemon-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--tx); font-size: var(--font-size-small); }
+.local-admin-daemon-toggle input { accent-color: var(--acc); }
+.local-admin-daemon-card-title { margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-emphasis); }
+.local-admin-daemon-workspaces { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.local-admin-daemon-workspaces li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.local-admin-daemon-path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx); font-family: var(--font-mono); font-size: var(--font-size-small); }
+.local-admin-daemon-chip { border-radius: var(--radius-pill); padding: 0 6px; font-size: var(--font-size-caption); background: var(--hov); color: var(--mut); }
+.local-admin-daemon-chip.is-ok { color: var(--green); }
+.local-admin-daemon-chip.is-pending { color: var(--amber); }
+.local-admin-daemon-chip.is-failed { color: var(--red); }
+.local-admin-daemon-empty { color: var(--mut); font-size: var(--font-size-small); }
