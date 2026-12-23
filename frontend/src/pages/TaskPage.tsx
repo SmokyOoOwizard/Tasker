@@ -4,13 +4,18 @@ import { useSession } from '../auth'
 import { api } from '../api'
 import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
+import { IconEdit } from '../components/Icons'
 import { EmptyState, ErrorState, LoadingState, StatusChip } from '../components/ui'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useT } from '../i18n'
-import { loadPersonPeople, loadProjectSettings, loadTaskDetail } from '../reads'
+import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../reads'
 import type { TaskFieldView } from '../types'
 import { isDesktop } from '../workspace'
+import TaskCommentsSection from './TaskCommentsSection'
+import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
+import TaskLinksSection from './TaskLinksSection'
+import TaskSeriesSection from './TaskSeriesSection'
 import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/task-fields.css'
@@ -22,9 +27,10 @@ export default function TaskPage() {
   const base = `/projects/${projectId}`
   const me = useSession()?.user
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [editing, setEditing] = useState(false)
 
   const detail = useLoad(() => loadTaskDetail(projectId!, taskId!), [projectId, taskId])
-  const settings = useLoad(() => loadProjectSettings(projectId!), [projectId])
+  const settings = useLoad(() => loadFullProjectSettings(projectId!), [projectId])
   const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
   const reload = () => {
     detail.reload()
@@ -72,14 +78,29 @@ export default function TaskPage() {
     )
   }
 
+  const saveTask = async (changes: TaskEditChanges) => {
+    const ok = await run(() => api(`${base}/tasks/${task.id}`, {
+      method: 'PATCH',
+      body: { ...changes, version: task.version },
+    }))
+    if (ok) setEditing(false)
+    return ok
+  }
+
   return (
     <div className="page page-wide task-page">
       <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
-      {error && <div className="error-message" role="alert">{error}</div>}
+      {error && !editing && <div className="error-message" role="alert">{error}</div>}
 
       <div className="task-detail">
         <section className="task-main">
-          <h1 className="page-title task-title">{task.title}</h1>
+          <div className="task-title-row">
+            <h1 className="page-title task-title">{task.title}</h1>
+            <button type="button" className="task-edit-button" onClick={() => setEditing(true)}>
+              <IconEdit />
+              {t('web.common.edit')}
+            </button>
+          </div>
           {task.description ? <p className="task-description">{task.description}</p> : null}
 
           <div className="task-author">
@@ -90,6 +111,8 @@ export default function TaskPage() {
               <span className="task-readonly">{t('web.tasks.authorReadonly')}</span>
             </span>
           </div>
+
+          <TaskCommentsSection base={base} projectId={projectId!} taskId={task.id} />
         </section>
 
         <aside className="task-properties" aria-labelledby="task-properties-title">
@@ -102,6 +125,9 @@ export default function TaskPage() {
             <span className="task-property-label">{t('web.tasks.colType')}</span>
             <span className="task-property-value">{type?.name ?? '—'}</span>
           </div>
+
+          {settings.data && <TaskSeriesSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
+          {settings.data && <TaskLinksSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
 
           <div className="task-fields">
             <h2 className="task-section-title">{t('web.tasks.fieldsTitle')}</h2>
@@ -146,6 +172,17 @@ export default function TaskPage() {
           </div>
         </aside>
       </div>
+
+      {editing && settings.data && (
+        <TaskEditDialog
+          task={task}
+          settings={settings.data}
+          busy={busy}
+          error={error}
+          onClose={() => setEditing(false)}
+          onSave={saveTask}
+        />
+      )}
     </div>
   )
 }

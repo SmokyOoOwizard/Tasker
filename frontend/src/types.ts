@@ -63,7 +63,35 @@ export type Task = {
   version: string
 }
 
-export type TaskDetail = Task & { createdBy: string | null; fieldViews: TaskFieldView[] }
+export type TaskLinkView = {
+  typeId: string
+  typeName: string
+  direction: 'outward' | 'inward'
+  name: string
+  task: { id: string; title: string; statusId: string; seriesNumbers: { seriesId: string; number: number }[] }
+}
+
+export type TaskComment = {
+  id: string
+  taskId: string
+  parentId: string | null
+  depth: number
+  author: { id: string; name: string; kind: 'human' | 'agent' } | null
+  body: string
+  createdAt: string
+  editedAt: string | null
+  deleted: boolean
+  mine: boolean
+  version: string
+}
+
+export type TaskDetail = Task & {
+  createdBy: string | null
+  fieldViews: TaskFieldView[]
+  seriesNumbers: TaskSeriesNumber[]
+  linkViews: TaskLinkView[]
+  linkCount: number
+}
 
 export type TaskSeriesNumber = { seriesId: string; number: number }
 

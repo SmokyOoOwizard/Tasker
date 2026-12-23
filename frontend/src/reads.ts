@@ -1,6 +1,6 @@
 import { graphql, graphqlAll } from './api'
 import type { User } from './auth'
-import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, Status, StatusSet, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
+import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
@@ -163,10 +163,24 @@ export async function loadTaskDetail(projectId: string, taskId: string): Promise
     `query($projectId: UUID!, $taskId: UUID!) { project(id: $projectId) { task(id: $taskId) {
       id projectId title description typeId statusId createdBy createdAt updatedAt version
       fieldViews { fieldId name type multiple enumId required source values texts }
+      seriesNumbers { seriesId number }
+      linkCount
+      linkViews { typeId typeName direction name task { id title statusId seriesNumbers { seriesId number } } }
     } } }`,
     { projectId, taskId },
   )
   return data.project?.task ?? null
+}
+
+export async function loadTaskComments(projectId: string, taskId: string): Promise<TaskComment[]> {
+  const data = await graphql<{ project: { taskComments: TaskComment[] } | null }>(
+    `query($projectId: UUID!, $taskId: UUID!) { project(id: $projectId) { taskComments(id: $taskId) {
+      id taskId parentId depth body createdAt editedAt deleted mine version
+      author { id name kind }
+    } } }`,
+    { projectId, taskId },
+  )
+  return found(data.project, projectId).taskComments
 }
 
 type BoardData = Omit<Board, 'columns'> & {
