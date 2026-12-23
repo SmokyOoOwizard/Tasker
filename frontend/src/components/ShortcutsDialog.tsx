@@ -13,12 +13,16 @@ const groups: Group[] = [
       { title: 'taskList.title', keys: ['⌘', '1'] },
       { title: 'web.nav.boards', keys: ['⌘', '2'] },
       { title: 'web.nav.settings', keys: ['⌘', '3'] },
+      { title: 'section.admin', keys: ['⌘', '4'] },
+      { title: 'sidebar.hide', keys: ['⌘', '0'] },
     ],
   },
   {
     title: 'shortcuts.groupTask',
     rows: [
-      { title: 'taskCreate.action', keys: ['⌘', 'N'] },
+      { title: 'task.changeStatus', keys: ['⌥', '⌘', 'S'] },
+      { title: 'task.link', keys: ['⌘', 'L'] },
+      { title: 'task.setParent', keys: ['⌥', '⌘', 'P'] },
       { title: 'task.copyKey', keys: ['⌥', '⌘', 'C'] },
     ],
   },
@@ -43,8 +47,19 @@ const groups: Group[] = [
     ],
   },
   {
+    title: 'shortcuts.groupFile',
+    rows: [
+      { title: 'taskCreate.action', keys: ['⌘', 'N'] },
+      { title: 'palette.newBoard', keys: ['⌥', '⌘', 'N'] },
+    ],
+  },
+  {
     title: 'shortcuts.groupHelp',
-    rows: [{ title: 'palette.shortcuts', keys: ['?'] }],
+    rows: [
+      { title: 'shortcuts.openHelp', keys: ['⌘', '?'] },
+      { title: 'palette.shortcuts', keys: ['?'] },
+      { title: 'palette.shortcuts', keys: ['⌥', '⌘', '/'] },
+    ],
   },
 ]
 

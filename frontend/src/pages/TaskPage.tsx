@@ -5,6 +5,7 @@ import { api } from '../api'
 import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
 import { IconEdit, IconPlus, IconTrash } from '../components/Icons'
+import { Dialog } from '../components/Feedback.tsx'
 import { EmptyState, ErrorState, LoadingState, StatusChip } from '../components/ui'
 import { useConfirm, useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
@@ -34,6 +35,7 @@ export default function TaskPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState(false)
   const [addFieldOpen, setAddFieldOpen] = useState(false)
+  const [statusPickerOpen, setStatusPickerOpen] = useState(false)
 
   const detail = useLoad(() => loadTaskDetail(projectId!, taskId!), [projectId, taskId])
   const settings = useLoad(() => loadFullProjectSettings(projectId!), [projectId])
@@ -49,6 +51,35 @@ export default function TaskPage() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!task || event.defaultPrevented) return
       const mod = event.metaKey || event.ctrlKey
+      if (mod && event.altKey && event.key.toLowerCase() === 's' && !event.shiftKey) {
+        event.preventDefault()
+        setStatusPickerOpen(true)
+        return
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
+        event.preventDefault()
+        const input = document.querySelector<HTMLInputElement>('.task-link-fields input')
+        if (input) {
+          input.scrollIntoView({ block: 'nearest' })
+          input.focus()
+        }
+        return
+      }
+      if (mod && event.altKey && event.key.toLowerCase() === 'p' && !event.shiftKey) {
+        event.preventDefault()
+        const linkSection = document.querySelector('.task-links')
+        if (!linkSection) return
+        const hierarchical = settings.data?.linkTypes.find((item) => item.hierarchical)
+        const select = linkSection.querySelector<HTMLSelectElement>('.task-link-fields select')
+        if (select && hierarchical) {
+          const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
+          setter?.call(select, hierarchical.id)
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        linkSection.scrollIntoView({ block: 'nearest' })
+        linkSection.querySelector<HTMLInputElement>('.task-link-fields input')?.focus()
+        return
+      }
       if (mod && event.altKey && event.key.toLowerCase() === 'c' && !event.shiftKey) {
         event.preventDefault()
         const prefixById = new Map((settings.data?.series ?? []).map((series) => [series.id, series.prefix]))
@@ -79,6 +110,10 @@ export default function TaskPage() {
 
   const status = settings.data?.statuses.find((item) => item.id === task.statusId)
   const type = settings.data?.taskTypes.find((item) => item.id === task.typeId)
+  const statusOptions = settings.data
+    ? (settings.data.statusSets.find((item) => item.id === type?.statusSetId)?.statusIds ?? [])
+        .flatMap((id) => settings.data?.statuses.find((item) => item.id === id) ?? [])
+    : []
   const options = people.data ?? []
   const author = task.createdBy ? options.find((item) => item.id === task.createdBy) : undefined
   const authorName = author?.username ?? (task.createdBy ? t('web.tasks.authorUnknown') : '—')
@@ -113,6 +148,12 @@ export default function TaskPage() {
     }))
     if (ok) setEditing(false)
     return ok
+  }
+
+  const chooseStatus = async (statusId: string) => {
+    if (await run(() => api(`${base}/tasks/${task.id}`, { method: 'PATCH', body: { statusId, version: task.version } }))) {
+      setStatusPickerOpen(false)
+    }
   }
 
   const addCatalogField = (fieldId: string) => run(() => api(`${base}/tasks/${task.id}`, {
@@ -274,6 +315,29 @@ export default function TaskPage() {
           onAddCatalog={addCatalogField}
           onAddOwn={addOwnField}
         />
+      )}
+      {statusPickerOpen && (
+        <Dialog
+          open
+          title={t('taskDetail.status')}
+          onClose={() => setStatusPickerOpen(false)}
+          footer={<button type="button" className="button button-secondary" onClick={() => setStatusPickerOpen(false)}>{t('web.common.cancel')}</button>}
+        >
+          <div className="tasks-status-picker">
+            {statusOptions.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={item.id === task.statusId ? 'tasks-status-pick is-current' : 'tasks-status-pick'}
+                disabled={busy}
+                onClick={() => void chooseStatus(item.id)}
+              >
+                <span className="tasks-status-mark" style={{ color: item.color, borderColor: item.color }} aria-hidden="true" />
+                <span>{item.name}</span>
+              </button>
+            ))}
+          </div>
+        </Dialog>
       )}
     </div>
   )

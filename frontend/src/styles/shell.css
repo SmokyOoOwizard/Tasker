@@ -111,3 +111,12 @@
     bottom: 8px;
   }
 }
+
+/* Cmd/Ctrl+0 hides the sidebar locally, like the native window toggle. */
+html.web-sidebar-hidden .sidebar {
+  display: none;
+}
+
+html.web-sidebar-hidden .app-main {
+  margin-left: 0;
+}
