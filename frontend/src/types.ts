@@ -49,6 +49,36 @@ export type Task = {
 
 export type TaskDetail = Task & { createdBy: string | null; fieldViews: TaskFieldView[] }
 
+export type TaskSeriesNumber = { seriesId: string; number: number }
+
+export type TaskFieldValue = {
+  fieldId: string
+  values: string[]
+  own: { name: string; type: FieldType; required: boolean; multiple: boolean; enumId: string | null } | null
+}
+
+export type TaskListItem = Task & {
+  seriesNumbers: TaskSeriesNumber[]
+  fields: TaskFieldValue[]
+  parentIds: string[]
+  childCount: number
+  descriptionLength?: number
+  linksCount?: number
+  depth?: number
+  repeated?: boolean
+  treeChildCount?: number
+}
+
+export type TaskTreePage = {
+  totalCount: number
+  topLevelCount: number
+  offset: number
+  limit: number
+  data: TaskListItem[]
+}
+
+export type Series = { id: string; projectId: string; name: string; prefix: string; version: string }
+
 export type BoardColumn = {
   id: string
   name: string

@@ -12,13 +12,14 @@ import { useT } from '../i18n'
 import '../styles/feedback.css'
 import { ConfirmContext, ToastContext, type ConfirmFn, type ConfirmOptions, type ToastFn, type ToastKind } from './feedback'
 
-function Dialog({
+export function Dialog({
   open,
   title,
   description,
   onClose,
   footer,
   initialFocusRef,
+  children,
 }: {
   open: boolean
   title: string
@@ -26,6 +27,7 @@ function Dialog({
   onClose: () => void
   footer?: ReactNode
   initialFocusRef?: RefObject<HTMLElement | null>
+  children?: ReactNode
 }) {
   const titleId = useId()
   const descriptionId = useId()
@@ -104,6 +106,7 @@ function Dialog({
       >
         <h2 id={titleId} className="dialog-title">{title}</h2>
         {description && <p id={descriptionId} className="dialog-description">{description}</p>}
+        {children && <div className="dialog-body">{children}</div>}
         {footer && <div className="dialog-footer">{footer}</div>}
       </div>
     </div>,
