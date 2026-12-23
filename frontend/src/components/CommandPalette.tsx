@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
-import { useT } from '../i18n'
+import { currentLanguage, setLanguagePreference, useT } from '../i18n'
 import { searchTasks, type TaskSearchHit } from '../reads'
+import { getResolvedTheme, setThemePreference } from '../theme'
 import type { Board } from '../types'
 import { IconAgent, IconAlert, IconBoards, IconPlus, IconSearch, IconSettings, IconTasks, IconUser } from './Icons'
 import '../styles/palette.css'
@@ -11,7 +12,8 @@ type PaletteItem = {
   key: string
   label: string
   detail: string
-  to: string
+  to?: string
+  run?: () => void
   icon: React.ReactNode
 }
 
@@ -59,13 +61,15 @@ function CommandPalette({
   const pick = (item: PaletteItem | undefined) => {
     if (!item) return
     onClose()
-    navigate(item.to)
+    if (item.run) item.run()
+    else if (item.to) navigate(item.to)
   }
 
   const normalized = text.trim().toLowerCase()
   const commandItems: PaletteItem[] = []
   if (projectId) {
     commandItems.push(
+      { key: 'new-task', label: t('taskCreate.action'), detail: t('palette.kindAction'), to: `/projects/${projectId}/tasks?new=1`, icon: <IconPlus /> },
       { key: 'tasks', label: t('taskList.title'), detail: t('palette.kindGo'), to: `/projects/${projectId}/tasks`, icon: <IconTasks /> },
       { key: 'boards', label: t('web.nav.boards'), detail: t('palette.kindGo'), to: `/projects/${projectId}/boards`, icon: <IconBoards /> },
       { key: 'problems', label: t('admin.page.problems'), detail: t('palette.kindGo'), to: `/projects/${projectId}/problems`, icon: <IconAlert /> },
@@ -75,6 +79,27 @@ function CommandPalette({
     )
   }
   commandItems.push({ key: 'profile', label: t('sidebar.profile'), detail: t('palette.kindGo'), to: '/profile', icon: <IconUser /> })
+  commandItems.push({
+    key: 'theme',
+    label: t('palette.themeSwitch', t(getResolvedTheme() === 'dark' ? 'palette.themeLight' : 'palette.themeDark')),
+    detail: t('palette.kindView'),
+    run: () => setThemePreference(getResolvedTheme() === 'dark' ? 'light' : 'dark'),
+    icon: <span aria-hidden="true">◐</span>,
+  })
+  commandItems.push({
+    key: 'language',
+    label: t('palette.language', t(currentLanguage() === 'ru' ? 'web.language.en' : 'web.language.ru')),
+    detail: t('palette.kindView'),
+    run: () => setLanguagePreference(currentLanguage() === 'ru' ? 'en' : 'ru'),
+    icon: <span aria-hidden="true">文</span>,
+  })
+  commandItems.push({
+    key: 'shortcuts',
+    label: t('palette.shortcuts'),
+    detail: t('palette.kindAction'),
+    run: () => window.dispatchEvent(new Event('tasker:show-shortcuts')),
+    icon: <span aria-hidden="true">?</span>,
+  })
 
   const commands = commandItems.filter((item) => !normalized || item.label.toLowerCase().includes(normalized))
   const boardItems: PaletteItem[] = projectId
@@ -82,9 +107,9 @@ function CommandPalette({
         .filter((board) => !normalized || board.name.toLowerCase().includes(normalized))
         .map((board) => ({
           key: `board:${board.id}`,
-          label: board.name,
-          detail: t('palette.kindBoard'),
-          to: `/projects/${projectId}/boards?board=${board.id}`,
+      label: board.name,
+      detail: t('palette.kindBoard'),
+      to: `/projects/${projectId}/boards?board=${board.id}`,
           icon: <IconBoards />,
         }))
     : []
