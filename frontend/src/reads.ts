@@ -121,6 +121,21 @@ export function loadSeries(projectId: string): Promise<Series[]> {
   return inProject<'seriesList', Series>('seriesList', projectId, 'id projectId name prefix version')
 }
 
+export async function loadColumnTasks(
+  projectId: string,
+  boardId: string,
+  columnId: string,
+  offset: number,
+  limit: number,
+  request: { query?: string; sort?: string } = {},
+): Promise<Page<TaskListItem> | null> {
+  const data = await graphql<{ project: { columnTasks: Page<TaskListItem> | null } | null }>(
+    `query($projectId: UUID!, $boardId: UUID!, $columnId: UUID!, $offset: Int, $limit: Int, $query: String, $sort: String) { project(id: $projectId) { columnTasks(boardId: $boardId, columnId: $columnId, offset: $offset, limit: $limit, query: $query, sort: $sort) { totalCount offset limit data { ${taskListFields} } } } }`,
+    { projectId, boardId, columnId, offset, limit, query: request.query || undefined, sort: request.sort || undefined },
+  )
+  return found(data.project, projectId).columnTasks
+}
+
 export async function loadTaskDetail(projectId: string, taskId: string): Promise<TaskDetail | null> {
   const data = await graphql<{ project: { task: TaskDetail | null } | null }>(
     `query($projectId: UUID!, $taskId: UUID!) { project(id: $projectId) { task(id: $taskId) {

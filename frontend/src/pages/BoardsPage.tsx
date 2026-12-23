@@ -1,94 +1,448 @@
-import { useParams } from 'react-router'
-import { LockBadge } from '../components/LockBadge'
-import { IconBoards } from '../components/Icons'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useParams } from 'react-router'
+import { api } from '../api'
+import { errorText } from '../errors'
 import { useT } from '../i18n'
+import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
-import { loadBoards, loadStatusSets } from '../reads'
+import { LockBadge } from '../components/LockBadge'
+import { IconBoards, IconChevronDown, IconEdit, IconPlus, IconSearch } from '../components/Icons'
+import { Dialog } from '../components/Feedback.tsx'
+import { useToast } from '../components/feedback'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui'
+import { loadBoards, loadColumnTasks, loadPersonPeople, loadProjectSettings, loadProjectStats, loadSeries, loadTasks } from '../reads'
+import type { Board, BoardColumn, FieldDefinition, ProjectSettings, TaskListItem } from '../types'
+import BoardEditorDialog from './BoardEditorDialog'
 import '../styles/settings.css'
+import '../styles/tasks.css'
 import '../styles/boards.css'
+
+type LoadedColumn = {
+  column: BoardColumn
+  items: TaskListItem[]
+  total: number
+  error: string | null
+}
+
+const tagColors = ['#5b8def', '#2fa36b', '#a06de8', '#c78b2e', '#cf6575', '#2d9da7']
+
+function tagColor(text: string): string {
+  let hash = 0
+  for (let index = 0; index < text.length; index += 1) hash = (hash * 31 + text.charCodeAt(index)) | 0
+  return tagColors[Math.abs(hash) % tagColors.length]
+}
 
 function BoardsPage() {
   const t = useT()
+  const toast = useToast()
   const { projectId } = useParams()
+  const base = `/projects/${projectId}`
   const locks = useLocks(projectId!)
-  const { data, error } = useLoad(async () => {
-    const [boards, statusSets] = await Promise.all([loadBoards(projectId!), loadStatusSets(projectId!)])
-    return { boards, statusSets }
+  const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null)
+  const [editor, setEditor] = useState<{ board: Board | null } | null>(null)
+  const [queryInput, setQueryInput] = useState('')
+  const [query, setQuery] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [drag, setDrag] = useState<{ task: TaskListItem; fromColumnId: string } | null>(null)
+  const [dragOver, setDragOver] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
+  const [outsideOpen, setOutsideOpen] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
+
+  const source = useLoad(async () => {
+    const [boards, settings, series, people, stats] = await Promise.all([
+      loadBoards(projectId!),
+      loadProjectSettings(projectId!),
+      loadSeries(projectId!),
+      loadPersonPeople(projectId!),
+      loadProjectStats(projectId!),
+    ])
+    return { boards, settings, series, people, stats }
   }, [projectId])
 
-  const setById = new Map(data?.statusSets.map((s) => [s.id, s]))
+  const data = source.data
+  const board = source.data?.boards.find((item) => item.id === selectedBoardId) ?? source.data?.boards[0]
+
+  const columns = useLoad(async () => {
+    if (!board) return [] as LoadedColumn[]
+    const results = await Promise.all(board.columns.map(async (column): Promise<LoadedColumn> => {
+      const items: TaskListItem[] = []
+      let total = 0
+      try {
+        do {
+          const page = await loadColumnTasks(projectId!, board.id, column.id, items.length, 200, {
+            query: query || undefined,
+          })
+          if (!page) return { column, items: [], total: 0, error: t('board.missing') }
+          items.push(...page.data)
+          total = page.totalCount
+          if (page.data.length === 0) break
+        } while (items.length < total)
+        return { column, items, total, error: null }
+      } catch (err) {
+        return { column, items: [], total: 0, error: errorText(err) }
+      }
+    }))
+    return results
+  }, [projectId, board?.id, board?.version, query, refreshKey])
+
+  const outsideIds = (columns.data ?? []).flatMap((column) => column.items.map((task) => task.id))
+  const outsideIdsKey = outsideIds.join(',')
+  const outsideRows = useLoad(async () => {
+    if (!outsideOpen || !data?.stats) return [] as TaskListItem[]
+    const rows: TaskListItem[] = []
+    let total = 0
+    do {
+      const page = await loadTasks(projectId!, rows.length, 200, {})
+      rows.push(...page.data)
+      total = page.totalCount
+      if (page.data.length === 0) break
+    } while (rows.length < total)
+    const inColumns = new Set(outsideIdsKey ? outsideIdsKey.split(',') : [])
+    return rows.filter((task) => !inColumns.has(task.id))
+  }, [outsideOpen, projectId, outsideIdsKey, refreshKey])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(queryInput.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [queryInput])
+
+  useEffect(() => {
+    // The topbar action slot is owned by Layout and exists after its first commit.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setActionsRoot(document.getElementById('app-topbar-actions'))
+  }, [])
+
+  useEffect(() => {
+    if (!pickerOpen) return
+    const close = (event: PointerEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) setPickerOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [pickerOpen])
+
+  const reload = () => {
+    source.reload()
+    setRefreshKey((value) => value + 1)
+  }
+  const { busy: moving, error: moveError, run } = useAction(reload)
+
+  const settings: ProjectSettings | undefined = data?.settings
+  const typeById = new Map((settings?.taskTypes ?? []).map((type) => [type.id, type]))
+  const statusById = new Map((settings?.statuses ?? []).map((status) => [status.id, status]))
+  const fieldById = new Map((settings?.fields ?? []).map((field) => [field.id, field]))
+  const seriesById = new Map((data?.series ?? []).map((series) => [series.id, series]))
+  const peopleById = new Map((data?.people ?? []).map((person) => [person.id, person]))
+
+  const reference = (task: TaskListItem) => {
+    if (task.seriesNumbers.length === 0) return '—'
+    return task.seriesNumbers
+      .map((entry) => {
+        const prefix = seriesById.get(entry.seriesId)?.prefix
+        return prefix ? `${prefix}-${entry.number}` : `#${entry.number}`
+      })
+      .join(' ')
+  }
+
+  const tagsFor = (task: TaskListItem) => {
+    const tags: { text: string; label: string; key: string }[] = []
+    for (const field of task.fields) {
+      const definition: Pick<FieldDefinition, 'name' | 'type'> | { name: string; type: string } | undefined =
+        field.own ?? fieldById.get(field.fieldId)
+      for (const value of field.values) {
+        if (!value) continue
+        const text = definition?.type === 'person' ? peopleById.get(value)?.username ?? value : value
+        tags.push({ text, label: definition?.name ?? '', key: `${field.fieldId}:${value}` })
+      }
+    }
+    return tags.slice(0, 2)
+  }
+
+  const moveTask = async (task: TaskListItem, fromColumnId: string, toColumn: BoardColumn) => {
+    if (!board || fromColumnId === toColumn.id) return
+    const ok = await run(() =>
+      api(`${base}/boards/${board.id}/columns/${toColumn.id}/move`, {
+        method: 'POST',
+        body: { taskId: task.id, version: task.version },
+      }),
+    )
+    if (ok) toast(t('board.moved', reference(task), toColumn.name))
+  }
+
+  const chooseBoard = (id: string) => {
+    setSelectedBoardId(id)
+    setPickerOpen(false)
+  }
+
+  const openEditor = (target: Board | null) => {
+    setPickerOpen(false)
+    setEditor({ board: target })
+  }
+
+  const boardLock = board ? locks.byOther('board', board.id) : undefined
+  const columnData = columns.data ?? []
+  const cardCount = columnData.reduce((sum, column) => sum + column.items.length, 0)
+  const outside = !query && data?.stats ? Math.max(0, data.stats.tasks - new Set(outsideIds).size) : 0
+  const loadedStatusNames = (column: BoardColumn) =>
+    column.statusIds.map((id) => statusById.get(id)?.name ?? '—').join(' · ')
+
+  const actions = board ? (
+    <div className="board-top-actions">
+      <div className="board-picker" ref={pickerRef}>
+        <button
+          type="button"
+          className="board-action-button"
+          aria-haspopup="menu"
+          aria-expanded={pickerOpen}
+          onClick={() => setPickerOpen((open) => !open)}
+        >
+          <IconBoards />
+          <span className="board-action-label">{board.name}</span>
+          <IconChevronDown />
+        </button>
+        {pickerOpen && (
+          <div className="board-menu" role="menu" aria-label={t('board.pick')}>
+            {data?.boards.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={item.id === board.id}
+                className={item.id === board.id ? 'is-active' : undefined}
+                onClick={() => chooseBoard(item.id)}
+              >
+                <span>{item.name}</span>
+                {item.id === board.id && <span className="board-menu-check" aria-hidden="true">✓</span>}
+              </button>
+            ))}
+            <div className="board-menu-separator" />
+            <button type="button" role="menuitem" onClick={() => openEditor(null)}>
+              <IconPlus />
+              <span>{t('palette.newBoard')}</span>
+            </button>
+          </div>
+        )}
+      </div>
+      <button type="button" className="board-action-button" onClick={() => openEditor(board)} title={t('board.editHelp')}>
+        <IconEdit />
+        <span>{t('board.edit')}</span>
+      </button>
+      {boardLock && <LockBadge lock={boardLock} />}
+    </div>
+  ) : null
 
   return (
-    <div className="page page-wide boards-page" aria-busy={!data && !error ? true : undefined}>
-      <header className="page-header boards-head">
-        <h1 className="page-title">{t('web.boards.title')}</h1>
-        {data && (
-          <span
-            className="boards-count"
-            aria-label={`${t('web.boards.title')}: ${data.boards.length}`}
-          >
-            {data.boards.length}
-          </span>
-        )}
-      </header>
+    <div className="page boards-page" aria-busy={!data && !source.error ? true : undefined}>
+      {source.error && !data && <ErrorState message={source.error} />}
+      {!data && !source.error && <LoadingState />}
 
-      {error && !data && <ErrorState message={error} />}
-      {!data && !error && <LoadingState />}
-      {data?.boards.length === 0 && (
+      {data && data.boards.length === 0 && (
         <div className="boards-empty">
-          <span className="boards-empty-icon" aria-hidden="true">
-            <IconBoards />
-          </span>
-          <EmptyState>{t('web.boards.empty')}</EmptyState>
+          <span className="boards-empty-icon" aria-hidden="true"><IconBoards /></span>
+          <EmptyState>{t('board.noBoards')}</EmptyState>
+          <button type="button" className="button button-primary" onClick={() => openEditor(null)}>
+            <IconPlus />
+            {t('palette.newBoard')}
+          </button>
         </div>
       )}
 
-      {data && data.boards.length > 0 && (
-        <div className="boards-grid">
-          {data.boards.map((board) => {
-            const other = locks.byOther('board', board.id)
-            const titleId = `boards-card-title-${board.id}`
-            const setNames = board.statusSetIds.map((id) => setById.get(id)?.name ?? '—').join(', ')
-            return (
-              <article
-                key={board.id}
-                className="boards-card"
-                tabIndex={0}
-                aria-labelledby={titleId}
-              >
-                <div className="boards-card-head">
-                  <h2 id={titleId} className="boards-card-title" title={board.name}>
-                    {board.name}
-                  </h2>
-                  {other && <LockBadge lock={other} />}
-                </div>
+      {data && board && (
+        <>
+          <div className="tasks-querybar boards-querybar">
+            <label className="tasks-querybox">
+              <span className="tasks-query-icon" aria-hidden="true"><IconSearch /></span>
+              <input
+                value={queryInput}
+                onChange={(event) => setQueryInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    setQuery(queryInput.trim())
+                  }
+                }}
+                placeholder={t('query.placeholder')}
+                aria-label={t('query.label')}
+                spellCheck={false}
+              />
+            </label>
+            <span className="tasks-found">{t('board.cards', cardCount)}</span>
+          </div>
 
-                {board.columns.length > 0 ? (
-                  <ul className="boards-card-columns">
-                    {board.columns.map((column) => (
-                      <li
-                        key={column.id}
-                        className="boards-card-column"
-                        title={column.query ? `${column.name} · ${column.query}` : column.name}
-                      >
-                        {column.name}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="boards-card-none">—</p>
-                )}
+          {outside > 0 && (
+            <div className="board-outside-line">
+              <span>{t('board.outside', outside)}</span>
+              <button type="button" onClick={() => setOutsideOpen(true)}>{t('board.outsideShow')}</button>
+            </div>
+          )}
 
-                <div className="boards-card-sets">
-                  <span className="boards-card-sets-label">{t('web.statusSets.title')}</span>
-                  <span className="boards-card-sets-value">{setNames || '—'}</span>
-                </div>
-              </article>
-            )
-          })}
+          {moveError && <div className="error-message boards-error" role="alert">{moveError}</div>}
+
+          {!columns.data && !columns.error && <div className="boards-state"><LoadingState /></div>}
+          {columns.error && <div className="boards-state"><ErrorState message={columns.error} /></div>}
+
+          {columns.data && (
+            <div className="board-canvas" aria-busy={moving ? true : undefined}>
+              <div className="board-columns">
+                {columnData.map(({ column, items, total, error }) => (
+                  <section
+                    key={column.id}
+                    className={`board-column${dragOver === column.id ? ' is-over' : ''}`}
+                    aria-label={column.name}
+                    onDragOver={(event) => {
+                      if (!drag) return
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = 'move'
+                      if (dragOver !== column.id) setDragOver(column.id)
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      if (drag && drag.fromColumnId !== column.id) void moveTask(drag.task, drag.fromColumnId, column)
+                      setDrag(null)
+                      setDragOver(null)
+                    }}
+                  >
+                    <header className="board-column-head">
+                      <span className="board-column-name" title={column.name}>{column.name}</span>
+                      <span className="board-column-count">{total}</span>
+                    </header>
+
+                    {(column.query || column.statusIds.length > 1) && (
+                      <div className="board-column-chips">
+                        {column.query && <span className="board-chip board-chip-query" title={column.query}>{column.query}</span>}
+                        <span className="board-chip" title={loadedStatusNames(column)}>{loadedStatusNames(column)}</span>
+                      </div>
+                    )}
+
+                    {error && <p className="board-column-error" role="alert">{error}</p>}
+
+                    <div className="board-card-list">
+                      {items.map((task) => {
+                        const status = statusById.get(task.statusId)
+                        const type = typeById.get(task.typeId)
+                        const tags = tagsFor(task)
+                        return (
+                          <article
+                            key={task.id}
+                            className={`board-card${drag?.task.id === task.id ? ' is-dragging' : ''}`}
+                            draggable={!moving}
+                            onDragStart={(event) => {
+                              event.dataTransfer.effectAllowed = 'move'
+                              event.dataTransfer.setData('text/plain', task.id)
+                              setDrag({ task, fromColumnId: column.id })
+                            }}
+                            onDragEnd={() => {
+                              setDrag(null)
+                              setDragOver(null)
+                            }}
+                          >
+                            <div className="board-card-top">
+                              <span className="board-card-status" style={{ color: status?.color, borderColor: status?.color }} aria-hidden="true" />
+                              <span className="board-card-ref">{reference(task)}</span>
+                              <select
+                                className="board-card-move"
+                                value=""
+                                aria-label={`${t('board.moveTo')}: ${task.title}`}
+                                title={t('board.moveTo')}
+                                disabled={moving}
+                                onChange={(event) => {
+                                  const target = board.columns.find((item) => item.id === event.target.value)
+                                  if (target) void moveTask(task, column.id, target)
+                                }}
+                              >
+                                <option value="">{t('board.moveTo')}…</option>
+                                {board.columns.map((target) => (
+                                  <option key={target.id} value={target.id} disabled={target.id === column.id}>{target.name}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <Link className="board-card-title" to={`${base}/tasks/${task.id}`} draggable={false} title={task.title}>
+                              {task.title}
+                            </Link>
+                            <div className="board-card-tags">
+                              {tags.map((tag) => (
+                                <span
+                                  key={tag.key}
+                                  className="tasks-tag"
+                                  title={tag.label}
+                                  style={{ color: tagColor(tag.label || tag.text), background: `color-mix(in srgb, ${tagColor(tag.label || tag.text)} 15%, transparent)` }}
+                                >
+                                  {tag.text}
+                                </span>
+                              ))}
+                              <span
+                                className="tasks-tag"
+                                style={{ color: tagColor(type?.name ?? ''), background: `color-mix(in srgb, ${tagColor(type?.name ?? '')} 15%, transparent)` }}
+                              >
+                                {type?.name ?? '—'}
+                              </span>
+                            </div>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {actionsRoot && actions && createPortal(actions, actionsRoot)}
+
+      <Dialog open={outsideOpen} title={t('board.outsideTitle')} onClose={() => setOutsideOpen(false)}>
+        <div className="board-outside-body">
+          {outsideRows.error ? (
+            <ErrorState message={outsideRows.error} />
+          ) : !outsideRows.data ? (
+            <LoadingState />
+          ) : outsideRows.data.length === 0 ? (
+            <EmptyState>{t('board.outsideEmpty')}</EmptyState>
+          ) : (
+            <div className="board-outside-list">
+              {outsideRows.data.map((task) => (
+                <Link key={task.id} className="board-outside-row" to={`${base}/tasks/${task.id}`} onClick={() => setOutsideOpen(false)}>
+                  <span className="board-outside-ref">{reference(task)}</span>
+                  <span className="board-outside-title">{task.title}</span>
+                  <span className="board-outside-status">{statusById.get(task.statusId)?.name ?? '—'}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+          <p className="board-editor-hint">{t('board.outsideBody')}</p>
+          <div className="dialog-footer">
+            <button type="button" className="button button-secondary" onClick={() => setOutsideOpen(false)}>
+              {t('board.close')}
+            </button>
+          </div>
         </div>
+      </Dialog>
+
+      {editor && data && (
+        <BoardEditorDialog
+          key={editor.board?.id ?? 'new'}
+          board={editor.board}
+          settings={data.settings}
+          projectId={projectId!}
+          onClose={() => setEditor(null)}
+          onSaved={(saved) => {
+            setEditor(null)
+            setSelectedBoardId(saved.id)
+            source.reload()
+            setRefreshKey((value) => value + 1)
+          }}
+          onDeleted={() => {
+            setEditor(null)
+            setSelectedBoardId(null)
+            source.reload()
+            setRefreshKey((value) => value + 1)
+          }}
+        />
       )}
     </div>
   )
