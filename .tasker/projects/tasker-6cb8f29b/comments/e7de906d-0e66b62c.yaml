@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 0e66b62c-698d-49e3-b506-98f626802246
+taskId: e7de906d-c6b6-444e-a252-d4376eeeb527
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:39:35.4863700+00:00
+body: |-
+  PR #149: https://github.com/SmokyOoOwizard/Tasker/pull/149 (ветка `task/TSK-334-web-settings`, коммит `36caadbb`).
+
+  Сделано: SettingsPage — заголовок 22px и scoped-вкладки, контент 900px; StatusesSection — строки статусов main-design с цветовой иконкой, описанием, LockBadge, действиями; inline add/edit (цвет в PATCH), color debounce, удаление через ConfirmDialog, role=alert. settings.css только scoped-дополнения; API/версии/локи/WorkflowTab сохранены.
+
+  Проверка: lint 0/0, build, gen-strings --check 1357, gen-design-tokens --check; Playwright mocked GraphQL/REST: 1280 dark RU/light EN, tabs/routing, 900 width без overflow, locked status, add/edit/color/delete, 409 alert, empty/loading, 768 width.

@@ -1,0 +1,13 @@
+formatVersion: 14
+id: b5e75b25-00e2-4292-b93c-dc22fb8cdb2d
+taskId: cef1b495-fe60-4186-b8f0-ba462d1db6f0
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T14:26:25.7945410+00:00
+body: |-
+  PR #156: https://github.com/SmokyOoOwizard/Tasker/pull/156 (ветка `task/TSK-342-web-narrow-layout`, коммит `91ecb53e`).
+
+  Сделано: компактный сайдбар ≤1100px (64px, иконки + title/aria-label, project switcher logo), без изменения логики/меню. Удалены временные алиасы токенов и glass-card стили, потребители переведены на актуальные токены; глобальный page-title/muted на токенах.
+
+  Проверка: lint 0/0, build, gen-strings/design-tokens check. CDP-аудит всех 10 экранов на 1280×800 и 1024×768 в dark EN и light RU: docW=inner, appScroll=appClient, out-of-viewport=0. Диалоги/поповеры на 1024 внутри viewport: project flyout 240px, person menu 288px, language 280px, confirm 460px. Скриншоты /tmp/web342-1024-*.png и поповеры.

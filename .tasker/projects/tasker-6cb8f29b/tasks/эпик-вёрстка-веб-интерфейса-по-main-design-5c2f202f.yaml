@@ -1,10 +1,10 @@
-formatVersion: 13
+formatVersion: 14
 id: 5c2f202f-9222-4093-a549-324158e7877d
 title: 'Эпик: вёрстка веб-интерфейса по main-design'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 19d3f76d-e068-4e23-83c9-cebd1c982ca3
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-22T02:30:29.6910110+00:00
-updatedAt: 2026-12-22T02:36:05.0939270+00:00
+updatedAt: 2026-12-23T05:33:18.8141500+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 323

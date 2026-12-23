@@ -1,10 +1,10 @@
-formatVersion: 13
+formatVersion: 14
 id: 00fbf054-d7c2-4539-8bd5-484e7538e2c0
 title: 'Веб: финальная визуальная приёмка и скриншоты'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-22T02:31:11.4786290+00:00
-updatedAt: 2026-12-22T02:31:11.4786290+00:00
+updatedAt: 2026-12-23T05:32:41.2183540+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 343

@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 82c8d1c4-5e20-4302-8107-37b1111bbda6
+taskId: 9e09132a-215e-4044-b63c-38e5d3ad5194
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T14:08:13.1277070+00:00
+body: |-
+  PR #155: https://github.com/SmokyOoOwizard/Tasker/pull/155 (ветка `task/TSK-340-web-agents`, коммит `93c9798d`; стоит поверх #154, merge #154 первым).
+
+  Сделано: AgentsSection в profile frame — h2/lead, создание, MCP-панель (local), карточки с аватаром/владельцем/id/Connect/Rename/Delete, токены с revoked/expired badges и Revoke через ConfirmDialog, issued-token + copy command, activity disclosure, empty/loading/error. Новый scoped agents-section.css; legacy agents-screen/subnav/content rules удалены, activity styles не тронуты. admin.agents.empty экспортирован в web strings.
+
+  Проверка: lint 0/0, build, gen-strings/gen-design-tokens check; реальный Tasker.Server+CDP: empty → create → issue → revoke → rename → delete (1280 dark EN, 1440 light RU); живой tasker-mcpd local: 2 агента, MCP panel, Connect X-Tasker-Agent; 49-char name без overflow (726/726). Скриншоты /tmp/web340-*.png.

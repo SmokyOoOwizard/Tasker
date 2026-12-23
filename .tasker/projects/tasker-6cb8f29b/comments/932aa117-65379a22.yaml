@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 65379a22-b5cc-4fcb-a628-fa78afbce10c
+taskId: 932aa117-d52e-4086-9954-7e729053b2a1
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:34:45.2354610+00:00
+body: |-
+  PR #147: https://github.com/SmokyOoOwizard/Tasker/pull/147 (ветка `task/TSK-332-web-task-card`, коммит `0f8d6693`).
+
+  Сделано: TaskPage — единая карточка-панель 1fr/300px: слева title 22px, description max-width 72ch с pre-wrap, автор с аватаром/read-only; справа properties компактными строками: статус, тип, поля в порядке типа. PersonCombobox/required error: role=alert + aria-describedby + aria-invalid. Длинные title/description/values переносятся, breadcrumb focus-visible, loading/error используют task-page. Добавлен task-page.css, логика/версии сохранены.
+
+  Проверка: lint 0/0, build, gen-strings --check; Chrome CDP 1280×800/1440×900 dark/light RU/EN: grid 706/300, page 1048, radius 8, title 110px (646/646), desc 193px, Details 157px (267/267), без overflow; required clear → ошибка, aria-invalid, describedby; восстановление demo; back-link → tasks.

@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 5cb39198-43e4-4168-8332-c2bdf2859bb8
+taskId: 1d36459f-14cf-4ce6-bb57-aa1ea30a1b6c
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T07:04:26.0051060+00:00
+body: |-
+  PR #153: https://github.com/SmokyOoOwizard/Tasker/pull/153 (ветка `task/TSK-335-web-status-sets`, коммит `cb8cb3cb`).
+
+  Сделано: StatusSetsSection в shell TSK-334 — строки наборов с упорядоченными StatusChip, LockBadge, edit/delete; inline-редактор имени и нумерованного списка статусов с up/down/remove, добавлением чипами, primary/cancel, Escape, disabled. Удаление через ConfirmDialog, API/версии/локи/порядок сохранены. Новый scoped settings-status-sets.css, shared settings.css не тронут.
+
+  Проверка: lint 0/0, build, gen-strings и gen-design-tokens check; Chrome/puppeteer mocked: create POST {name,statusIds:[s4,s2]}, edit PATCH versions, cancel/lock, delete, Escape, 3/10-status set, lock; 1280/768/390 без overflow; light/dark.

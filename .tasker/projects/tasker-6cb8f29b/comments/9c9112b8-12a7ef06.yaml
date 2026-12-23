@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 12a7ef06-03c6-4cfc-8a09-720a51286655
+taskId: 9c9112b8-ccad-43a2-b8c5-3c35ea564d50
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:53:35.5495460+00:00
+body: |-
+  PR #152: https://github.com/SmokyOoOwizard/Tasker/pull/152 (ветка `task/TSK-337-web-members`, коммит `8b866835`).
+
+  Сделано: MembersSection в shell TSK-334 — строки с аватаром/именем/email/бейджами you/agent/admin и действием, компактная форма select+Add, hint, empty/loading/error, ConfirmDialog; last-person precheck показывает inline alert и error toast; права/роли не менялись. Новый scoped settings-members.css, shared settings.css не тронут.
+
+  Проверка: lint 0/0, build, gen-strings 1357; Playwright stateful mocks 38/38: 1280 light/dark, badges, add/DELETE + ConfirmDialog, last-person alert, empty candidates, loading/error.

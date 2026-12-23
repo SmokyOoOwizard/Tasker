@@ -1,10 +1,10 @@
-formatVersion: 13
+formatVersion: 14
 id: 765b9c68-3c4b-44d5-b982-8cf7389decfb
 title: 'Avalonia: многоключевая сортировка, сворачивание узлов дерева и полировка поповеров списка'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdAt: 2026-12-20T01:49:49.3742524+00:00
-updatedAt: 2026-12-21T17:55:06.7280250+00:00
+updatedAt: 2026-12-23T05:34:12.1730020+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 321

@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 8b5a1439-958e-489d-855a-52635d823392
+taskId: 5ed6d5ff-1886-43b9-9bce-79fe187b2066
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:53:35.3847580+00:00
+body: |-
+  PR #151: https://github.com/SmokyOoOwizard/Tasker/pull/151 (ветка `task/TSK-336-web-task-types`, коммит `7f3868ba`).
+
+  Сделано: TaskTypesSection в shell TSK-334 — empty states без наборов/без типов, компактные строки с именем, описанием, набором, полями и действиями; inline create/edit с select набора, описанием и read-only полями; lock/ConfirmDialog/DELETE и payloads сохранены. Новый scoped settings-task-types.css, shared settings.css не тронут.
+
+  Проверка: lint 0/0, build, gen-strings 1357; Chrome CDP/Playwright mocked: 1280 dark/light RU, long name 220 char без overflow, no-sets/no-types, create POST, PATCH version, cancel, delete, 400, lock badges.

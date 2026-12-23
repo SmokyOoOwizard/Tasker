@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 459ff2d3-ff6e-4644-9e43-8a572b20f345
+taskId: 00fbf054-d7c2-4539-8bd5-484e7538e2c0
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T14:36:11.0879320+00:00
+body: |-
+  PR #157: https://github.com/SmokyOoOwizard/Tasker/pull/157 (ветка `task/TSK-343-web-final-acceptance`, коммит `354debcd`; поверх #156).
+
+  Сделано: 74 финальных PNG (1440×900/1280×800 light/dark RU, ключевые EN; login+first-run, settings statuses/sets/types/members/project, boards, task, tasks, profile, agents server/local, activity compact/full/expanded), README-чеклист с отклонениями/границами, обновлён wiki «Интерфейс». Найден и исправлен дефект приёмки: GraphQL Boards запрашивал несуществующее fieldConditions; переведено на серверное BoardColumn.query — живой сервер отдаёт 3 доски / 8 колонок без ошибки.
+
+  Проверка: lint 0/0, build, gen-strings 1357, design-tokens OK; CDP-аудит 1280/1024 dark EN + light RU без overflow; window.confirm отсутствует; временных CSS-алиасов/glass/hex в CSS нет (hex только в TS-палитре цветов статусов nextColor); focus-visible проверен. Таски 342/343 ждут merge #156 → #157.

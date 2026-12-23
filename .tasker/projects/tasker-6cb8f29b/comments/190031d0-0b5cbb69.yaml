@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 0b5cbb69-0159-43c5-9da6-6edfc6b77d39
+taskId: 190031d0-88f3-4a4f-aa60-1e7de1bd821a
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T07:18:51.1381540+00:00
+body: |-
+  PR #154: https://github.com/SmokyOoOwizard/Tasker/pull/154 (ветка `task/TSK-339-web-profile`, коммит `37a2edd1`).
+
+  Сделано: ProfilePage — единый каркас с заголовком и вкладками Profile/Agents; профиль-карточка (аватар, имя, admin badge, email/since), account form 2 колонки, password form с подсказкой/повтором, LanguageCard; local-режим. Новый scoped profile-page.css. Убраны agents-only strip/subnav и dead `.agents-main` правила, /profile/agents в общем Topbar/page. Сохранены PATCH user/version, entity.modified reload, password mismatch/signIn, язык. AgentsSection пока не тронут (TSK-340).
+
+  Проверка: lint 0/0, build, gen-strings 1357; Chrome CDP mocked 51/51: server/local, RU/EN, dark/light, save success/error/conflict, password mismatch/wrong/success, language switch, tabs/redirect, 1280x800 и 1440x900 без overflow.

@@ -1,0 +1,13 @@
+formatVersion: 14
+id: 02b01cc7-5446-4a85-9376-87e37cd0c5f7
+taskId: 1d1f9fc6-13ce-40af-a0fe-e8a24382a42c
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-22T06:53:35.4788260+00:00
+body: |-
+  PR #150: https://github.com/SmokyOoOwizard/Tasker/pull/150 (ветка `task/TSK-338-web-project`, коммит `8e9b40ae`).
+
+  Сделано: ProjectSection в shell TSK-334 — дата создания, rename-карточка (label, input + primary, lock, empty/server errors, success), danger zone с красными токенами, полем подтверждения и disabled до совпадения. PATCH/DELETE версии, edit-lock, usages, toast, navigate сохранены. Новый scoped settings-project.css; shared settings.css не тронут.
+
+  Проверка: lint 0/0, build, gen-strings 1357; Playwright mocked 1280 dark/light RU, rename v1→v2, success, validation, 400, lock, confirm disabled/enabled, 409, DELETE переход.
