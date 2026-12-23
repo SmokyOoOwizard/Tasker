@@ -1,6 +1,11 @@
+import { useEffect, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router'
 import { useT } from '../i18n'
 import { useProjectId, useProjects } from '../projects'
+import { getWorkspaceConnection, onWorkspaceChange, subscribeWorkspaceConnection } from '../api'
+import { useLoad } from '../hooks/useLoad'
+import { loadBoards } from '../reads'
+import { isDesktop } from '../workspace'
 
 function Topbar() {
   const t = useT()
@@ -29,6 +34,11 @@ function Topbar() {
         : ''
 
   const rootName = project?.name ?? t('app.name')
+  const onBoards = Boolean(projectId && path.includes('/boards'))
+  const boards = useLoad(() => (onBoards && projectId ? loadBoards(projectId) : Promise.resolve([])), [projectId, onBoards])
+  const query = new URLSearchParams(location.search)
+  const board = boards.data?.find((item) => item.id === query.get('board')) ?? boards.data?.[0]
+  const boardCrumb = onBoards && query.get('new') !== '1' && board ? board.name : null
 
   return (
     <header className="app-topbar">
@@ -39,11 +49,37 @@ function Topbar() {
             <span className="app-topbar-sep" aria-hidden="true">/</span>
           </>
         )}
-        <span className="app-topbar-section">{section}</span>
+        {boardCrumb ? (
+          <>
+            <span className="app-topbar-muted">{t('web.nav.boards')}</span>
+            <span className="app-topbar-sep" aria-hidden="true">/</span>
+            <span className="app-topbar-section">{boardCrumb}</span>
+          </>
+        ) : (
+          <span className="app-topbar-section">{section}</span>
+        )}
       </div>
       <div className="app-topbar-spacer" />
       <div id="app-topbar-actions" className="app-topbar-actions" />
+      <LiveStatusLabel />
     </header>
+  )
+}
+
+function LiveStatusLabel() {
+  const t = useT()
+  const state = useSyncExternalStore(subscribeWorkspaceConnection, getWorkspaceConnection, () => 'live')
+  useEffect(() => {
+    if (!isDesktop) return
+    return onWorkspaceChange(() => {})
+  }, [])
+  if (!isDesktop || state === 'live') return null
+  const text = state === 'connecting' ? t('live.connecting') : t('live.offline')
+  return (
+    <span className={`live-status-label${state === 'offline' ? ' is-offline' : ''}`} title={text}>
+      <span aria-hidden="true" />
+      {text}
+    </span>
   )
 }
 

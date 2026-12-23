@@ -8,6 +8,7 @@ import { Dialog } from '../components/Feedback.tsx'
 import { IconArrowDown, IconArrowUp, IconPlus, IconSearch, IconX } from '../components/Icons'
 import { LockBadge } from '../components/LockBadge'
 import QueryInput from '../components/QueryInput'
+import StatusGlyph from '../components/StatusGlyph'
 import PersonCombobox from '../components/PersonCombobox'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui'
 import { useT, useLocale } from '../i18n'
@@ -72,6 +73,7 @@ function TasksPage() {
   const [viewProjectId, setViewProjectId] = useState(projectId)
   const [createOpen, setCreateOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
+  const [sortSearch, setSortSearch] = useState('')
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
@@ -301,6 +303,9 @@ function TasksPage() {
   const currentSortLabel = (key: string) =>
     t((`taskList.sort.${key === 'created' ? 'created' : key === 'updated' ? 'updated' : key}`) as 'taskList.sort.status')
 
+  const sortSearchText = sortSearch.trim().toLowerCase()
+  const visibleSortKeys = builtInSortKeys.filter((key) => !sortSearchText || t(`taskList.sort.${key}` as 'taskList.sort.status').toLowerCase().includes(sortSearchText))
+
   const reference = (task: TaskListItem) => {
     if (task.seriesNumbers.length === 0) return '—'
     return task.seriesNumbers
@@ -356,7 +361,7 @@ function TasksPage() {
         }}
       >
         <label className="tasks-status-toggle" title={status?.name ?? undefined}>
-          <span className="tasks-status-mark" style={{ color: status?.color, borderColor: status?.color }} aria-hidden="true" />
+          <StatusGlyph status={status} settings={data} typeId={task.typeId} size={12} />
           <select
             value={task.statusId}
             disabled={busy || !!other}
@@ -424,7 +429,7 @@ function TasksPage() {
               <button
                 type="button"
                 className={`tasks-action-button${sortOpen ? ' is-open' : ''}`}
-                onClick={() => setSortOpen((open) => !open)}
+                onClick={() => { setSortOpen((open) => !open); setSortSearch('') }}
                 disabled={sortLocked}
                 title={sortLocked ? t('taskList.querySortLocked') : t('taskList.sort')}
               >
@@ -434,8 +439,17 @@ function TasksPage() {
               {sortOpen && (
                 <div className="tasks-sort-popover" role="dialog" aria-label={t('taskList.sort')}>
                   <p className="tasks-sort-hint">{t('taskList.sort.hint')}</p>
+                  <input
+                    className="tasks-sort-search"
+                    value={sortSearch}
+                    onChange={(event) => setSortSearch(event.target.value)}
+                    placeholder={t('taskList.sort.search')}
+                    aria-label={t('taskList.sort.search')}
+                    autoFocus
+                  />
+                  <div className="tasks-sort-divider" />
                   <div className="tasks-sort-options">
-                    {builtInSortKeys.map((key) => {
+                    {visibleSortKeys.map((key) => {
                       const index = sort.findIndex((item) => item.key === key)
                       const active = index >= 0
                       return (
@@ -546,7 +560,7 @@ function TasksPage() {
                       onClick={() => toggleGroup(group.status.id)}
                     >
                       <span className={`tasks-group-chevron${closed ? ' is-closed' : ''}`} aria-hidden="true">⌄</span>
-                      <span className="tasks-status-mark" style={{ color: group.status.color, borderColor: group.status.color }} aria-hidden="true" />
+                      <StatusGlyph status={group.status} settings={data} size={12} />
                       <span className="tasks-group-name">{group.status.name}</span>
                       <span className="tasks-group-count">{group.items.length}</span>
                     </button>
@@ -614,7 +628,7 @@ function TasksPage() {
                       })
                     }}
                   >
-                    <span className="tasks-status-mark" style={{ color: status.color, borderColor: status.color }} aria-hidden="true" />
+                    <StatusGlyph status={status} settings={data} typeId={statusPickTask.typeId} size={14} />
                     <span>{status.name}</span>
                   </button>
                 ))}

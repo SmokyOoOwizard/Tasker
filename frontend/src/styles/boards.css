@@ -708,3 +708,10 @@
     transition: none;
   }
 }
+
+.board-card-status.status-glyph {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+}

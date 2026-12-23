@@ -805,3 +805,44 @@
   opacity: 0.5;
   cursor: default;
 }
+
+.status-glyph { display: inline-block; flex: none; vertical-align: middle; }
+
+/* TSK-363: native-like sort popover with filter input. */
+.tasks-sort-popover {
+  width: 366px;
+  padding: 0 0 6px;
+  border-radius: var(--radius-popover);
+  overflow: hidden;
+}
+
+.tasks-sort-hint {
+  margin: 0;
+  padding: 10px 16px 2px;
+  color: var(--dim);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.tasks-sort-search {
+  display: block;
+  width: 100%;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--font-size-base);
+}
+
+.tasks-sort-search::placeholder { color: var(--mut); }
+.tasks-sort-search:focus-visible { box-shadow: inset 0 0 0 2px var(--acc); }
+.tasks-sort-divider { height: 1px; background: var(--line); margin-bottom: 4px; }
+.tasks-sort-options { padding: 0 6px; gap: 0; }
+.tasks-sort-option { height: 28px; padding: 0 10px; border-radius: 0; }
+.tasks-sort-reset { margin: 4px 0 0; padding: 7px 16px 4px; }

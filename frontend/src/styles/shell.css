@@ -126,3 +126,32 @@ html.web-sidebar-hidden .app-main {
   color: var(--tx);
   font-weight: var(--font-weight-emphasis);
 }
+
+/* TSK-363: board crumbs and live connection label in topbar. */
+.app-topbar-muted {
+  color: var(--mut);
+  font-weight: var(--font-weight-regular);
+}
+
+.live-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--dim);
+  font-size: var(--font-size-caption);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.live-status-label > span {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.live-status-label.is-offline > span {
+  background: var(--red);
+}

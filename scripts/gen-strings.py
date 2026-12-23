@@ -17,6 +17,8 @@ WEB_OUT = WEB_SOURCES / "generated" / "strings.ts"
 WEB_PREFIXES = ("web.", "error.", "theme.", "menu.theme", "taskList.", "query.", "taskCreate.", "taskDetail.", "board.", "sidebar.", "palette.", "admin.", "daemon.", "settings.", "shortcuts.", "workspace.", "series.", "section.")
 WEB_EXTRA_KEYS = {
     "app.name",
+    "live.connecting",
+    "live.offline",
     "admin.agent.created",
     "admin.agent.deleted",
     "admin.agent.renamed",

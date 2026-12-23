@@ -5,6 +5,7 @@ import { api } from '../api'
 import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
 import MarkdownView from '../components/MarkdownView'
+import StatusGlyph from '../components/StatusGlyph'
 import { IconPlus, IconTrash } from '../components/Icons'
 import { Dialog } from '../components/Feedback.tsx'
 import { ErrorState, LoadingState } from '../components/ui'
@@ -234,7 +235,7 @@ export default function TaskPage() {
           <div className="task-property">
             <span className="task-property-label">{t('taskDetail.status')}</span>
             <button type="button" className="task-property-button task-status-button" onClick={() => setStatusPickerOpen(true)}>
-              <span className="task-status-ring" style={{ borderColor: status?.color ?? 'var(--dim)' }} aria-hidden="true" />
+              <StatusGlyph status={status} settings={settings.data} typeId={task.typeId} />
               <span>{status?.name ?? '—'}</span>
             </button>
           </div>
@@ -384,7 +385,7 @@ export default function TaskPage() {
                 disabled={busy}
                 onClick={() => void chooseStatus(item.id)}
               >
-                <span className="tasks-status-mark" style={{ color: item.color, borderColor: item.color }} aria-hidden="true" />
+                <StatusGlyph status={item} settings={settings.data} typeId={task.typeId} size={14} />
                 <span>{item.name}</span>
               </button>
             ))}

@@ -83,6 +83,26 @@ export async function graphqlAll<T, R = unknown>(
 
 export type WorkspaceChange = { entity: string; projectId: string | null; id: string | null }
 
+export type WorkspaceConnectionState = 'connecting' | 'live' | 'offline'
+
+let workspaceConnectionState: WorkspaceConnectionState = 'connecting'
+const workspaceConnectionListeners = new Set<() => void>()
+
+export function subscribeWorkspaceConnection(listener: () => void): () => void {
+  workspaceConnectionListeners.add(listener)
+  return () => { workspaceConnectionListeners.delete(listener) }
+}
+
+export function getWorkspaceConnection(): WorkspaceConnectionState {
+  return workspaceConnectionState
+}
+
+function setWorkspaceConnection(next: WorkspaceConnectionState) {
+  if (workspaceConnectionState === next) return
+  workspaceConnectionState = next
+  workspaceConnectionListeners.forEach((listener) => listener())
+}
+
 const changeListeners = new Set<(change: WorkspaceChange) => void>()
 let changeStream: AbortController | null = null
 
@@ -106,6 +126,7 @@ export function onWorkspaceChange(listener: (change: WorkspaceChange) => void): 
 }
 
 async function watchChanges(signal: AbortSignal) {
+  setWorkspaceConnection('connecting')
   while (!signal.aborted) {
     const response = await send('/graphql', {
       method: 'POST',
@@ -113,8 +134,16 @@ async function watchChanges(signal: AbortSignal) {
       headers: { Accept: 'text/event-stream' },
       signal,
     }).catch(() => null)
-    if (response?.ok && response.body) await readEvents(response.body, signal).catch(() => undefined)
-    if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, reconnectDelayMs))
+    if (signal.aborted) break
+    if (response?.ok && response.body) {
+      setWorkspaceConnection('live')
+      await readEvents(response.body, signal).catch(() => undefined)
+    }
+    if (!signal.aborted) {
+      setWorkspaceConnection('offline')
+      await new Promise((resolve) => setTimeout(resolve, reconnectDelayMs))
+      if (!signal.aborted) setWorkspaceConnection('connecting')
+    }
   }
 }
 

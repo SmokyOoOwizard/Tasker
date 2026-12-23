@@ -1426,3 +1426,12 @@
 .task-page .task-comments .task-section-head { margin-bottom: 0; }
 .task-page .task-main .task-links { margin-top: 30px; }
 .task-page .task-comments { margin-top: 33px; }
+
+/* TSK-363: native status glyphs in links replace the old ring placeholder. */
+.task-page .task-link-status {
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 0;
+}

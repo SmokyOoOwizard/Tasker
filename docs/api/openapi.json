@@ -7944,6 +7944,90 @@
         ]
       }
     },
+    "/api/whoami": {
+      "get": {
+        "tags": [
+          "whoami"
+        ],
+        "operationId": "getLocalWhoami",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalWhoamiState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      },
+      "patch": {
+        "tags": [
+          "whoami"
+        ],
+        "operationId": "setLocalWhoami",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateLocalWhoami"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalWhoamiState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-tasker-modes": [
+          "local"
+        ]
+      }
+    },
     "/daemon/formats": {
       "get": {
         "tags": [
@@ -9850,6 +9934,30 @@
           }
         }
       },
+      "LocalWhoamiState": {
+        "required": [
+          "name",
+          "systemName",
+          "maxLength"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "configuredName": {
+            "type": "string",
+            "nullable": true
+          },
+          "systemName": {
+            "type": "string"
+          },
+          "maxLength": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "LockInfo": {
         "required": [
           "entity",
@@ -11538,6 +11646,15 @@
           },
           "hierarchical": {
             "type": "boolean",
+            "nullable": true
+          }
+        }
+      },
+      "UpdateLocalWhoami": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
             "nullable": true
           }
         }

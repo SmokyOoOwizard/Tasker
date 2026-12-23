@@ -18,6 +18,7 @@ using Tasker.Core.Statuses;
 using Tasker.Core.Tasks;
 using Tasker.Core.TaskSeries;
 using Tasker.Core.Users;
+using Tasker.Global;
 using Tasker.Web.Auth;
 
 namespace Tasker.Web;
@@ -45,6 +46,11 @@ internal static class TaskerApi
 
     /// <summary>Тело <c>POST /series/{id}/resolve-conflicts</c>: <c>token</c> — токен плана, который клиент видел (GraphQL <c>seriesConflictPlan</c>).</summary>
     private record ResolveSeriesConflicts(string? Token);
+    /// <summary>Снимок локального имени whoami (TSK-363).</summary>
+    private record LocalWhoamiState(string Name, string? ConfiguredName, string SystemName, int MaxLength);
+
+    /// <summary>Тело PATCH /whoami. Пустая строка или null сбрасывает на имя пользователя ОС.</summary>
+    private record UpdateLocalWhoami(string? Name);
 
     public static void MapTaskerApi(this IEndpointRouteBuilder api, TaskerMode mode)
     {
@@ -62,6 +68,8 @@ internal static class TaskerApi
         }
         MapUsers(root, mode);
         MapAgents(root, mode);
+        if (mode == TaskerMode.Local)
+            MapLocalProfile(root);
 
         root.MapPost("/projects", async (ProjectService service, CreateProject command, CancellationToken ct) =>
             Created(await service.Create(command, ct)))
@@ -319,6 +327,44 @@ internal static class TaskerApi
             return Results.NoContent();
         })
             .RespondsNoContent("release" + name + "Lock");
+    }
+
+    /// <summary>Локальное имя whoami — так же, как его читают и пишут tasker whoami и нативный Admin → Профиль.</summary>
+    private static void MapLocalProfile(IEndpointRouteBuilder root)
+    {
+        root.MapGet("/whoami", () =>
+        {
+            try
+            {
+                return Results.Ok(LocalWhoami());
+            }
+            catch (Exception e) when (e is SettingsException or IOException or UnauthorizedAccessException)
+            {
+                throw TaskerErrors.Invalid(e.Message);
+            }
+        }).RespondsOk<LocalWhoamiState>("getLocalWhoami");
+
+        root.MapPatch("/whoami", async (UpdateLocalWhoami command, CancellationToken ct) =>
+        {
+            var value = string.IsNullOrWhiteSpace(command.Name) ? null : command.Name.Trim();
+            if (value is { Length: > GlobalSettings.MaxUserNameLength })
+                throw TaskerErrors.Invalid($"The name must be at most {GlobalSettings.MaxUserNameLength} characters");
+            try
+            {
+                await new SettingsStore().SetUserName(value, ct);
+                return Results.Ok(LocalWhoami());
+            }
+            catch (Exception e) when (e is SettingsException or IOException or UnauthorizedAccessException)
+            {
+                throw TaskerErrors.Invalid(e.Message);
+            }
+        }).RespondsOk<LocalWhoamiState>("setLocalWhoami");
+    }
+
+    private static LocalWhoamiState LocalWhoami()
+    {
+        var current = new SettingsStore().Load();
+        return new LocalWhoamiState(current.EffectiveUserName, current.UserName, OsUser.Name, GlobalSettings.MaxUserNameLength);
     }
 
     /// <summary>Вход (только сервер). Регистрация открыта, только пока на сервере нет ни одного пользователя.</summary>

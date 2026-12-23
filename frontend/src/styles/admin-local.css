@@ -111,3 +111,223 @@
   .admin-local-nav { flex-direction: row; flex-wrap: wrap; min-height: 0; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .admin-local-content { padding: 16px 16px 40px; }
 }
+
+.local-admin-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 12px 14px;
+}
+
+.admin-local-hint {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.45;
+}
+
+.local-admin-profile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.local-admin-profile-actions .button {
+  min-height: 27px;
+  padding: 0 10px;
+  font-size: var(--font-size-small);
+}
+
+/* TSK-363: native-like Admin → Agents on desktop local. */
+.admin-local-content.profile-page .agents-section {
+  gap: 10px;
+}
+
+.admin-local-content .agents-heading {
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.admin-local-content .agents-title {
+  margin: 0 0 2px;
+  font-size: var(--font-size-page-title);
+  line-height: 1.25;
+}
+
+.admin-local-content .agents-lead {
+  max-width: none;
+  font-size: var(--font-size-small);
+  line-height: 1.45;
+}
+
+.admin-local-content .agents-create {
+  flex: none;
+}
+
+.admin-local-content .native-mcp-card {
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+}
+
+.admin-local-content .native-mcp-card .agents-mcp-url {
+  color: var(--mut);
+  font-size: var(--font-size-small);
+}
+
+.admin-local-content .agents-mcp-command {
+  color: var(--tx);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.admin-local-content .native-copy-command {
+  min-height: 23px;
+  padding: 2px 8px;
+  font-size: var(--font-size-caption);
+}
+
+.admin-local-content .agents-list {
+  gap: 0;
+  margin-top: -2px;
+}
+
+.admin-local-content .native-agent-card {
+  gap: 0;
+  margin: 0;
+  padding: 8px 0 3px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.admin-local-content .native-agent-card:hover {
+  border-color: var(--line);
+}
+
+.admin-local-content .native-agent-header {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.admin-local-content .native-agent-card .agent-identity {
+  flex: 1 1 auto;
+  gap: 1px;
+}
+
+.admin-local-content .native-agent-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-local-content .native-agent-card .agent-name {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+}
+
+.admin-local-content .native-agent-card .agent-id {
+  color: var(--mut);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.admin-local-content .native-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--sel);
+  color: var(--mut);
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.admin-local-content .native-chip.is-accent {
+  color: var(--tx);
+}
+
+.admin-local-content .native-agent-card .agent-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.admin-local-content .native-agent-card .agent-actions .icon-btn {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+}
+
+.admin-local-content .native-agent-card .activity-disclosure {
+  margin-top: 6px;
+}
+
+.admin-local-content .native-agent-card .activity-disclosure > summary {
+  padding: 3px 0;
+  font-size: var(--font-size-small);
+  line-height: 1.35;
+}
+.admin-local-content .agents-heading-copy { flex: 0 0 auto; }
+
+/* TSK-363 Agents metrics: match native text bands on TSK-2 dark RU. */
+.admin-local-content .agents-title { margin-bottom: 6px; }
+.admin-local-content .agents-heading { gap: 12px; }
+.admin-local-content .agents-section { gap: 18px; }
+.admin-local-content .native-mcp-card { gap: 6px; }
+.admin-local-content .native-agent-card { padding-top: 4px; }
+.admin-local-content .native-agent-card .activity-disclosure { margin-top: 16px; }
+.admin-local-content.profile-page .agents-section { gap: 18px; }
+.admin-local-content .native-agent-card { padding-bottom: 13px; }
+.admin-local-content .native-agent-card .activity-disclosure { margin-top: 6px; }
+
+/* TSK-363: native Admin Profile metrics. */
+.local-admin-frame .admin-lead {
+  font-size: var(--font-size-base);
+  line-height: 1.45;
+}
+
+.local-admin-profile-card {
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.local-admin-profile-card .form-group {
+  gap: 4px;
+}
+
+.local-admin-profile-card .input {
+  min-height: 24px;
+  height: 24px;
+  padding: 2px 6px;
+  font-size: var(--font-size-base);
+}
+
+.local-admin-profile-actions .button {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: var(--font-size-small);
+}
+
+.local-admin-profile-actions .button.button-primary:disabled {
+  border-color: var(--line2);
+  background: var(--hov);
+  color: var(--mut);
+  opacity: 1;
+}

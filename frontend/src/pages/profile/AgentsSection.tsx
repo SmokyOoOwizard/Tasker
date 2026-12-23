@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { useSession, type AgentRights, type User } from '../../auth'
 import Avatar from '../../components/Avatar'
-import { IconEdit, IconTrash } from '../../components/Icons'
+import { IconEdit, IconShield, IconTrash } from '../../components/Icons'
 import { useConfirm, useToast } from '../../components/feedback'
 import RichText from '../../components/RichText'
 import { EmptyState, ErrorState, IconButton, LoadingState, RenameForm } from '../../components/ui'
@@ -29,6 +29,35 @@ function daemonState(mcp: LocalMcp, t: Translate): { text: string; error: boolea
   if (mcp.workspaceState === 'opening') return { text: t('web.agents.workspaceOpening'), error: false }
   if (mcp.workspaceState === 'failed') return { text: t('web.agents.workspaceFailed', reason), error: true }
   return { text: t('web.agents.workspaceMissing'), error: true }
+}
+
+function nativeMcpStatus(mcp: LocalMcp, t: Translate): string {
+  switch (mcp.daemon) {
+    case 'stopped': return t('admin.mcp.stopped')
+    case 'starting': return t('admin.mcp.starting')
+    case 'failed': return t('admin.mcp.failed')
+    case 'running':
+      switch (mcp.workspaceState) {
+        case 'open': return t('admin.mcp.ready')
+        case 'opening': return t('admin.mcp.opening')
+        case 'failed': return t('admin.mcp.folderFailed')
+        default: return t('admin.mcp.folderMissing')
+      }
+  }
+}
+
+function CopyCommandButton({ command }: { command: string }) {
+  const t = useT()
+  const toast = useToast()
+  return (
+    <button
+      type="button"
+      className="button button-secondary button-small native-copy-command"
+      onClick={() => void navigator.clipboard?.writeText(command).then(() => toast(t('admin.commandCopied')), () => {})}
+    >
+      {t('admin.agent.copy')}
+    </button>
+  )
 }
 
 function AgentsSection() {
@@ -76,8 +105,8 @@ function AgentsSection() {
     <div className="agents-section">
       <header className="agents-heading">
         <div className="agents-heading-copy">
-          <h2 className="agents-title">{t('web.profile.tabAgents')}</h2>
-          <p className="agents-lead">{isDesktop ? t('web.agents.introDesktop') : t('web.agents.introServer')}</p>
+          <h2 className="agents-title">{t('admin.page.agents')}</h2>
+          <p className="agents-lead">{isDesktop ? t('admin.agents.lead') : t('web.agents.introServer')}</p>
         </div>
         <details className="agents-create">
           <summary className="button button-secondary button-small">＋ {t('web.agents.create')}</summary>
@@ -95,12 +124,26 @@ function AgentsSection() {
           </form>
         </details>
       </header>
-      {data.mcp && (
+      {data.mcp && (isDesktop ? (
+        <section className="agents-mcp native-mcp-card" aria-label="MCP">
+          <div className={data.mcp.daemon === 'running' && data.mcp.workspaceState === 'open' ? 'agents-mcp-status' : 'agents-mcp-status is-pending'}><span aria-hidden="true" />{nativeMcpStatus(data.mcp, t)}</div>
+          {data.mcp.url && <code className="agents-mcp-url">{data.mcp.url}</code>}
+          {data.mcp.workspace && <div className="agents-mcp-workspace">{t('admin.mcp.folder', data.mcp.workspace)}</div>}
+          {data.mcp.error && <div className="error-message" role="alert">{data.mcp.error}</div>}
+          {data.mcp.url && (
+            <>
+              <p className="agents-mcp-lead">{t('admin.mcp.command')}</p>
+              <code className="agents-mcp-command">{`claude mcp add --transport http tasker ${data.mcp.url}`}</code>
+              <CopyCommandButton command={`claude mcp add --transport http tasker ${data.mcp.url}`} />
+            </>
+          )}
+        </section>
+      ) : (
         <section className="agents-mcp" aria-label="MCP">
           <div className={daemonState(data.mcp, t).error ? 'agents-mcp-status is-error' : data.mcp.daemon === 'starting' || data.mcp.workspaceState === 'opening' ? 'agents-mcp-status is-pending' : 'agents-mcp-status'}><span aria-hidden="true" />{daemonState(data.mcp, t).text}</div>
           {data.mcp.url && <><code className="agents-mcp-url">{data.mcp.url}</code>{data.mcp.workspace && <div className="agents-mcp-workspace">{t('web.profile.folder', data.mcp.workspace)}</div>}<p className="agents-mcp-lead">{t('web.agents.connectInClaude')}</p><CopyField value={`claude mcp add --transport http tasker ${data.mcp.url}`} /></>}
         </section>
-      )}
+      ))}
 
       {data.agents.length === 0 && (
         <div className="agents-empty">
@@ -148,6 +191,8 @@ function AgentCard({
   const { busy, error, run } = useAction(reload)
   const [renaming, setRenaming] = useState(false)
   const [connecting, setConnecting] = useState(connectOpen)
+  const [rightsOpen, setRightsOpen] = useState(false)
+  const command = mcp?.url ? `claude mcp add --transport http tasker ${mcp.url} --header "${mcp.agentHeader}: ${agent.id}"` : null
 
   const rename = async (username: string) => {
     if (await run(() => api(`/agents/${agent.id}`, { method: 'PATCH', body: { username, version: agent.version } }))) {
@@ -158,13 +203,55 @@ function AgentCard({
 
   const remove = async () => {
     const ok = await ask({
-      title: t('web.agents.confirmDelete', agent.username),
-      confirmLabel: t('web.common.delete'),
+      title: isDesktop ? t('admin.agent.deleteTitle') : t('web.agents.confirmDelete', agent.username),
+      description: isDesktop ? t('admin.agent.deleteBody', agent.username) : undefined,
+      confirmLabel: isDesktop ? t('admin.agent.delete') : t('web.common.delete'),
+      cancelLabel: t('web.common.cancel'),
       danger: true,
     })
     if (!ok) return
     if (await run(() => api(`/agents/${agent.id}?version=${encodeURIComponent(agent.version)}`, { method: 'DELETE' })))
       toast(t('admin.agent.deleted', agent.username))
+  }
+
+  if (isDesktop) {
+    return (
+      <section className="agent-card native-agent-card" aria-labelledby={`agent-title-${agent.id}`}>
+        <div className="agent-header native-agent-header">
+          {renaming ? (
+            <RenameForm initial={agent.username} busy={busy} onSave={rename} onCancel={() => setRenaming(false)} />
+          ) : (
+            <>
+              <div className="agent-identity">
+                <div className="native-agent-name-row">
+                  <h3 className="agent-name" id={`agent-title-${agent.id}`}>{agent.username}</h3>
+                  {agent.username === 'agent' && <span className="native-chip">{t('admin.agent.default')}</span>}
+                  {agent.rights && <span className={rightsSummary(agent.rights, t) === t('admin.rights.full') ? 'native-chip' : 'native-chip is-accent'}>{rightsSummary(agent.rights, t)}</span>}
+                </div>
+                <code className="agent-id">{agent.id.toLowerCase()}</code>
+              </div>
+              <span className="agent-actions">
+                {command && <CopyCommandButton command={command} />}
+                {agent.rights && (
+                  <IconButton title={t('admin.rights.edit')} onClick={() => setRightsOpen((open) => !open)}>
+                    <IconShield />
+                  </IconButton>
+                )}
+                <IconButton title={t('admin.agent.rename')} onClick={() => setRenaming(true)}>
+                  <IconEdit />
+                </IconButton>
+                <IconButton title={t('admin.agent.delete')} danger disabled={busy} onClick={remove}>
+                  <IconTrash />
+                </IconButton>
+              </span>
+            </>
+          )}
+        </div>
+        {error && <div className="error-message agent-error" role="alert">{error}</div>}
+        {agent.rights && rightsOpen && <AgentRightsEditor agent={agent} onChanged={reload} initialEditing />}
+        <details className="activity-disclosure"><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
+      </section>
+    )
   }
 
   return (
@@ -221,11 +308,11 @@ function rightsSummary(rights: AgentRights, t: Translate): string {
   return t('admin.rights.limited', count)
 }
 
-function AgentRightsEditor({ agent, onChanged }: { agent: User; onChanged: () => void }) {
+function AgentRightsEditor({ agent, onChanged, initialEditing = false }: { agent: User; onChanged: () => void; initialEditing?: boolean }) {
   const t = useT()
   const toast = useToast()
   const { busy, error, run } = useAction(onChanged)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(initialEditing)
   const [rights, setRights] = useState<AgentRights>(agent.rights ?? { editTasks: false, deleteTasks: false, configureProject: false, manageSeries: false })
   if (!agent.rights) return null
 
