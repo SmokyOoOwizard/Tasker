@@ -5,6 +5,7 @@ import ProjectsProvider from './components/ProjectsProvider'
 import Sidebar from './components/Sidebar'
 import ThemeBadge from './components/ThemeBadge'
 import Topbar from './components/Topbar'
+import WorkspaceTabBar from './components/WorkspaceTabBar'
 import { ErrorState, LoadingState } from './components/ui'
 import AdminPage from './pages/AdminPage'
 import BoardsPage from './pages/BoardsPage'
@@ -18,13 +19,15 @@ import TaskPage from './pages/TaskPage'
 import { lastProject, rememberProject, useProjects } from './projects'
 import { loadMe } from './reads'
 import { isDesktop, workspaceBase } from './workspace'
+import { savedWorkspaceSnapshot } from './workspaceTabs'
 import './styles/pages.css'
 import './styles/shell.css'
 
 function Layout() {
   return (
     <ProjectsProvider>
-      <div className="app-layout">
+      <div className={isDesktop ? 'app-layout has-workspace-tabs' : 'app-layout'}>
+        {isDesktop && <WorkspaceTabBar />}
         <Sidebar />
         <div className="app-main">
           <Topbar />
@@ -45,6 +48,12 @@ function Loading({ error }: { error?: string | null }) {
 function DefaultRoute() {
   const { data: projects, error } = useProjects()
   if (!projects) return <Loading error={error} />
+  const saved = isDesktop ? savedWorkspaceSnapshot(workspaceBase) : null
+  if (saved) {
+    const path = saved.split('?')[0]
+    const projectId = path.startsWith('/projects/') ? path.split('/')[2] : null
+    if (!projectId || projects.some((project) => project.id === projectId)) return <Navigate to={saved} replace />
+  }
   const project = lastProject(projects)
   return <Navigate to={project ? `/projects/${project.id}/tasks` : '/new-project'} replace />
 }

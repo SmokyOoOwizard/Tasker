@@ -15,7 +15,8 @@ import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
 import { loadPersonPeople, loadProjectSettings, loadSeries, loadTaskTree, loadTasks } from '../reads'
 import type { FieldDefinition, TaskListItem, TaskType } from '../types'
-import { isDesktop } from '../workspace'
+import { isDesktop, workspaceBase } from '../workspace'
+import { loadTaskView, saveTaskView } from '../taskViewState'
 import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/task-fields.css'
@@ -59,11 +60,13 @@ function TasksPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const base = `/projects/${projectId}`
   const newTaskRequested = searchParams.get('new') === '1'
+  const [savedInitialView] = useState(() => loadTaskView(workspaceBase, projectId!))
   const [shown, setShown] = useState(pageSize)
-  const [queryInput, setQueryInput] = useState('')
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState<SortKey[]>([])
-  const [view, setView] = useState<TaskListView>('groups')
+  const [queryInput, setQueryInput] = useState(savedInitialView?.queryInput ?? '')
+  const [query, setQuery] = useState(savedInitialView?.query ?? '')
+  const [sort, setSort] = useState<SortKey[]>(savedInitialView?.sort ?? [])
+  const [view, setView] = useState<TaskListView>(savedInitialView?.view ?? 'groups')
+  const [viewProjectId, setViewProjectId] = useState(projectId)
   const [createOpen, setCreateOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -80,12 +83,14 @@ function TasksPage() {
 
   useEffect(() => {
     // Resetting the page-local view state when the project route changes is intentional.
+    const saved = loadTaskView(workspaceBase, projectId!)
     // oxlint-disable-next-line react/set-state-in-effect
     setShown(pageSize)
-    setQueryInput('')
-    setQuery('')
-    setSort([])
-    setView('groups')
+    setQueryInput(saved?.queryInput ?? '')
+    setQuery(saved?.query ?? '')
+    setSort(saved?.sort ?? [])
+    setView(saved?.view ?? 'groups')
+    setViewProjectId(projectId)
     setCreateOpen(false)
     setSortOpen(false)
     setCollapsed(new Set())
@@ -97,6 +102,11 @@ function TasksPage() {
     }, 250)
     return () => window.clearTimeout(timer)
   }, [queryInput])
+
+  useEffect(() => {
+    if (viewProjectId !== projectId) return
+    saveTaskView(workspaceBase, projectId!, { queryInput, query, sort, view })
+  }, [queryInput, query, sort, view, projectId, viewProjectId])
 
   useEffect(() => {
     // A new query, sort or view starts a new page.
