@@ -18,6 +18,7 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editBody, setEditBody] = useState('')
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
   const add = async (event: FormEvent) => {
     event.preventDefault()
@@ -55,6 +56,40 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
   }
 
   const replyTarget = replyTo ? comments.data?.find((item) => item.id === replyTo) : undefined
+  const commentById = new Map((comments.data ?? []).map((comment) => [comment.id, comment]))
+  const childrenByParent = new Map<string, TaskComment[]>()
+  for (const comment of comments.data ?? []) {
+    if (!comment.parentId) continue
+    const children = childrenByParent.get(comment.parentId) ?? []
+    children.push(comment)
+    childrenByParent.set(comment.parentId, children)
+  }
+  const descendantCount = (id: string): number => {
+    let total = 0
+    const stack = [...(childrenByParent.get(id) ?? [])]
+    while (stack.length > 0) {
+      const current = stack.pop()!
+      total += 1
+      stack.push(...(childrenByParent.get(current.id) ?? []))
+    }
+    return total
+  }
+  const hiddenByCollapse = (comment: TaskComment): boolean => {
+    let parentId = comment.parentId
+    while (parentId) {
+      if (collapsed.has(parentId)) return true
+      parentId = commentById.get(parentId)?.parentId ?? null
+    }
+    return false
+  }
+  const toggleCollapsed = (id: string) => {
+    setCollapsed((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   return (
     <section className="task-comments" aria-labelledby="task-comments-title">
@@ -65,10 +100,18 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
       {comments.data && comments.data.length > 0 && (
         <div className="task-comment-list">
           {comments.data.map((comment) => {
+            if (hiddenByCollapse(comment)) return null
+            const replyCount = descendantCount(comment.id)
+            const isCollapsed = collapsed.has(comment.id)
             if (comment.deleted) {
               return (
                 <div key={comment.id} className="task-comment is-deleted" style={{ marginLeft: Math.min(comment.depth, 6) * 16 }}>
                   <span>{t('taskDetail.commentDeleted')}</span>
+                  {replyCount > 0 && (
+                    <button type="button" className="task-comment-collapsed" onClick={() => toggleCollapsed(comment.id)} aria-expanded={!isCollapsed}>
+                      {t('taskDetail.commentCollapsed', replyCount)} · {t(isCollapsed ? 'taskDetail.commentExpand' : 'taskDetail.commentCollapse')}
+                    </button>
+                  )}
                 </div>
               )
             }
@@ -103,10 +146,20 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
                 )}
                 {!editing && (
                   <div className="task-comment-actions">
+                    {replyCount > 0 && !isCollapsed && (
+                      <button type="button" className="task-comment-action" onClick={() => toggleCollapsed(comment.id)} aria-expanded="true">
+                        {t('taskDetail.commentCollapse')}
+                      </button>
+                    )}
                     <button type="button" className="task-comment-action" onClick={() => setReplyTo(comment.id)}>{t('taskDetail.commentReply')}</button>
                     {comment.mine && <button type="button" className="task-comment-action" onClick={() => { setEditingId(comment.id); setEditBody(comment.body) }}>{t('taskDetail.commentEdit')}</button>}
                     {comment.mine && <button type="button" className="task-comment-action is-danger" onClick={() => void remove(comment)}>{t('taskDetail.commentDelete')}</button>}
                   </div>
+                )}
+                {!editing && isCollapsed && (
+                  <button type="button" className="task-comment-collapsed" onClick={() => toggleCollapsed(comment.id)} aria-expanded="false">
+                    {t('taskDetail.commentCollapsed', replyCount)} · {t('taskDetail.commentExpand')}
+                  </button>
                 )}
               </article>
             )
