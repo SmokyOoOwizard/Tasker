@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
-import { IconX } from '../components/Icons'
+import { IconPlus, IconX } from '../components/Icons'
 import { useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
 import { useT } from '../i18n'
@@ -17,6 +17,7 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
   const toast = useToast()
   const { busy, error, run } = useAction(onChanged)
   const [seriesId, setSeriesId] = useState('')
+  const [adding, setAdding] = useState(false)
   const prefixById = new Map(settings.series.map((series) => [series.id, series.prefix]))
   const available = settings.series.filter((series) => !task.seriesNumbers.some((number) => number.seriesId === series.id))
 
@@ -25,6 +26,7 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
     if (!seriesId) return
     if (await run(() => api(`${base}/tasks/${task.id}/series`, { method: 'POST', body: { seriesId, version: task.version } }))) {
       setSeriesId('')
+      setAdding(false)
       toast(t('settings.seriesSaved'))
     }
   }
@@ -36,31 +38,29 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
   }
 
   return (
-    <section className="task-card-section task-series" aria-labelledby="task-series-title">
-      <h2 className="task-section-title" id="task-series-title">{t('taskDetail.series')}</h2>
-      {task.seriesNumbers.length === 0 ? (
-        <p className="task-card-muted">—</p>
-      ) : (
-        <ul className="task-series-list">
-          {task.seriesNumbers.map((number) => (
-            <li key={number.seriesId} className="task-series-row">
-              <span className="task-series-ref">{(prefixById.get(number.seriesId) ?? '#') + '-' + number.number}</span>
-              <span className="task-series-name">{settings.series.find((series) => series.id === number.seriesId)?.name ?? ''}</span>
-              <button
-                type="button"
-                className="task-card-icon-button"
-                title={t('taskDetail.seriesRemove')}
-                aria-label={t('taskDetail.seriesRemove')}
-                disabled={busy}
-                onClick={() => void remove(number.seriesId)}
-              >
-                <IconX />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {available.length > 0 && (
+    <div className="task-property task-series">
+      <span className="task-property-label">{t('taskDetail.series')}</span>
+      <div className="task-series-value">
+        {task.seriesNumbers.map((number) => (
+          <span key={number.seriesId} className="task-series-chip">
+            <span>{(prefixById.get(number.seriesId) ?? '#') + '-' + number.number}</span>
+            <button
+              type="button"
+              className="task-series-chip-remove"
+              title={t('taskDetail.seriesRemove')}
+              aria-label={`${t('taskDetail.seriesRemove')}: ${(prefixById.get(number.seriesId) ?? '#') + '-' + number.number}`}
+              disabled={busy}
+              onClick={() => void remove(number.seriesId)}
+            >
+              <IconX />
+            </button>
+          </span>
+        ))}
+        <button type="button" className="task-series-add-toggle" onClick={() => setAdding((open) => !open)} title={t('taskDetail.seriesAdd')} aria-label={t('taskDetail.seriesAdd')} aria-expanded={adding} disabled={available.length === 0}>
+          <IconPlus />
+        </button>
+      </div>
+      {adding && available.length > 0 && (
         <form className="task-series-add" onSubmit={add}>
           <select className="select" value={seriesId} onChange={(event) => setSeriesId(event.target.value)} aria-label={t('taskDetail.seriesAdd')} disabled={busy}>
             <option value="">{t('taskDetail.seriesAdd')}</option>
@@ -70,7 +70,7 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
         </form>
       )}
       {error && <div className="task-card-error" role="alert">{error}</div>}
-    </section>
+    </div>
   )
 }
 
