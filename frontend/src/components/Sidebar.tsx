@@ -62,6 +62,14 @@ function Sidebar() {
   useEffect(() => cancelClose, [])
 
   useEffect(() => {
+    try {
+      document.documentElement.classList.toggle('web-sidebar-hidden', localStorage.getItem('tasker.sidebarHidden') === '1')
+    } catch {
+      // Storage may be unavailable; the shortcut still toggles the class for this session.
+    }
+  }, [])
+
+  useEffect(() => {
     const openShortcuts = () => setShortcutsOpen(true)
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
@@ -75,14 +83,39 @@ function Sidebar() {
         navigate(event.key === '1' ? `${base}/tasks` : event.key === '2' ? `${base}/boards` : `${base}/settings/statuses`)
         return
       }
+      if (!isDesktop && user?.isAdmin && mod && !event.altKey && !event.shiftKey && event.key === '4') {
+        event.preventDefault()
+        navigate('/admin/users')
+        return
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.key === '0') {
+        event.preventDefault()
+        const hidden = document.documentElement.classList.toggle('web-sidebar-hidden')
+        try {
+          localStorage.setItem('tasker.sidebarHidden', hidden ? '1' : '0')
+        } catch {
+          // The toggled class still applies for this page view.
+        }
+        return
+      }
       if (projectId && mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
         event.preventDefault()
         navigate(`${base}/tasks?new=1`)
         return
       }
-      if (!mod && !event.altKey && event.key === '?') {
+      if (projectId && mod && event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        navigate(`${base}/boards?new=1`)
+        return
+      }
+      if (mod && event.altKey && event.code === 'Slash') {
+        event.preventDefault()
+        setShortcutsOpen(true)
+        return
+      }
+      if (!event.altKey && event.key === '?') {
         const target = event.target as HTMLElement | null
-        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+        if (!mod && target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
         event.preventDefault()
         setShortcutsOpen(true)
       }
@@ -93,7 +126,7 @@ function Sidebar() {
       window.removeEventListener('tasker:show-shortcuts', openShortcuts)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [projectId, base, navigate])
+  }, [projectId, base, navigate, user?.isAdmin])
 
   const handleLogout = async () => {
     navigate('/', { replace: true })
