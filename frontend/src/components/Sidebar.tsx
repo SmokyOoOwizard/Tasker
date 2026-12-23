@@ -1,23 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { signOut, useSession } from '../auth'
-import { useT } from '../i18n'
+import { setLanguagePreference, useLanguage, useLanguagePreference, useT, type LanguagePreference, type StringKey } from '../i18n'
 import { useCurrentProjectId } from '../projects'
 import { useLoad } from '../hooks/useLoad'
 import { loadBoards, loadProjectStats, loadWorkspaceHealth, loadWorkspaceMcp, workspaceProblemCount } from '../reads'
 import { isDesktop } from '../workspace'
 import Avatar from './Avatar'
 import CommandPalette from './CommandPalette'
-import LanguageSelect from './LanguageSelect'
+import SelectMenu from './SelectMenu'
 import ProjectSwitcher from './ProjectSwitcher'
 import ShortcutsDialog from './ShortcutsDialog'
 import { IconAgent, IconAlert, IconBoards, IconLogout, IconPlus, IconSearch, IconSettings, IconShield, IconTasks } from './Icons'
 import '../styles/sidebar.css'
 
 const closeDelayMs = 150
+const languageLabels: Record<LanguagePreference, StringKey> = {
+  system: 'web.language.system',
+  ru: 'web.language.ru',
+  en: 'web.language.en',
+}
 
 function Sidebar() {
   const t = useT()
+  const language = useLanguage()
+  const languagePreference = useLanguagePreference()
   const user = useSession()?.user
   const navigate = useNavigate()
   const location = useLocation()
@@ -156,9 +163,9 @@ function Sidebar() {
       <nav className="sidebar-nav" aria-label={projectId ? t('web.nav.tasks') : undefined}>
         {projectId && (
           <>
-            <NavLink aria-label={t('taskList.title')} title={t('taskList.title')} to={`${base}/tasks`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+            <NavLink aria-label={t('section.tasks')} title={t('section.tasks')} to={`${base}/tasks`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
               <span className="sidebar-icon"><IconTasks /></span>
-              <span className="sidebar-label">{t('taskList.title')}</span>
+              <span className="sidebar-label">{t('section.tasks')}</span>
               {stats.data && <span className="sidebar-count">{stats.data.tasks}</span>}
             </NavLink>
             <NavLink aria-label={t('web.nav.boards')} title={t('web.nav.boards')} to={`${base}/boards`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
@@ -183,15 +190,19 @@ function Sidebar() {
               </Link>
             </div>
             <div className="sidebar-spacer" />
-            <NavLink aria-label={t('admin.page.problems')} title={t('admin.page.problems')} to={`${base}/problems`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
-              <span className="sidebar-icon"><IconAlert /></span>
-              <span className="sidebar-label">{t('admin.page.problems')}</span>
-              {problemCount > 0 && <span className="sidebar-count is-problem">{problemCount}</span>}
-            </NavLink>
-            <NavLink aria-label={t('web.profile.tabAgents')} title={t('web.profile.tabAgents')} to="/profile/agents" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
-              <span className="sidebar-icon"><IconAgent /></span>
-              <span className="sidebar-label">{t('web.profile.tabAgents')}</span>
-            </NavLink>
+            {!isDesktop && (
+              <>
+                <NavLink aria-label={t('admin.page.problems')} title={t('admin.page.problems')} to={`${base}/problems`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+                  <span className="sidebar-icon"><IconAlert /></span>
+                  <span className="sidebar-label">{t('admin.page.problems')}</span>
+                  {problemCount > 0 && <span className="sidebar-count is-problem">{problemCount}</span>}
+                </NavLink>
+                <NavLink aria-label={t('web.profile.tabAgents')} title={t('web.profile.tabAgents')} to="/profile/agents" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+                  <span className="sidebar-icon"><IconAgent /></span>
+                  <span className="sidebar-label">{t('web.profile.tabAgents')}</span>
+                </NavLink>
+              </>
+            )}
             <NavLink aria-label={t('web.nav.settings')} title={t('web.nav.settings')} to={`${base}/settings`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
               <span className="sidebar-icon"><IconSettings /></span>
               <span className="sidebar-label">{t('web.nav.settings')}</span>
@@ -246,7 +257,14 @@ function Sidebar() {
         </div>
 
         <div className="sidebar-language" title={t('sidebar.language')}>
-          <LanguageSelect id="sidebar-language" />
+          <SelectMenu
+            id="sidebar-language"
+            labelledBy="sidebar-language-label"
+            value={languagePreference}
+            options={(['system', 'ru', 'en'] as LanguagePreference[]).map((option) => ({ value: option, label: t(languageLabels[option]) }))}
+            onChange={(next) => setLanguagePreference(next as LanguagePreference)}
+            displayValue={language.toUpperCase()}
+          />
         </div>
       </div>
 

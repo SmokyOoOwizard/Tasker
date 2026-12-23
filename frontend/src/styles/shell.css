@@ -120,3 +120,9 @@ html.web-sidebar-hidden .sidebar {
 html.web-sidebar-hidden .app-main {
   margin-left: 0;
 }
+
+/* TSK-361: shell alignment with native Tasker. */
+.app-topbar-section {
+  color: var(--tx);
+  font-weight: var(--font-weight-emphasis);
+}
