@@ -4,9 +4,9 @@ import { useSession } from '../auth'
 import { api } from '../api'
 import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
-import { IconEdit } from '../components/Icons'
+import { IconEdit, IconPlus, IconTrash } from '../components/Icons'
 import { EmptyState, ErrorState, LoadingState, StatusChip } from '../components/ui'
-import { useToast } from '../components/feedback'
+import { useConfirm, useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useT } from '../i18n'
@@ -15,6 +15,7 @@ import type { TaskFieldView } from '../types'
 import { isDesktop } from '../workspace'
 import TaskCommentsSection from './TaskCommentsSection'
 import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
+import TaskFieldAddDialog, { type OwnFieldInput } from './TaskFieldAddDialog'
 import TaskFieldEditor from './TaskFieldEditor'
 import TaskLinksSection from './TaskLinksSection'
 import TaskSeriesSection from './TaskSeriesSection'
@@ -29,8 +30,10 @@ export default function TaskPage() {
   const base = `/projects/${projectId}`
   const me = useSession()?.user
   const toast = useToast()
+  const ask = useConfirm()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState(false)
+  const [addFieldOpen, setAddFieldOpen] = useState(false)
 
   const detail = useLoad(() => loadTaskDetail(projectId!, taskId!), [projectId, taskId])
   const settings = useLoad(() => loadFullProjectSettings(projectId!), [projectId])
@@ -112,10 +115,35 @@ export default function TaskPage() {
     return ok
   }
 
+  const addCatalogField = (fieldId: string) => run(() => api(`${base}/tasks/${task.id}`, {
+    method: 'PATCH',
+    body: { version: task.version, fields: { addFields: [fieldId] } },
+  }))
+
+  const addOwnField = (field: OwnFieldInput) => run(() => api(`${base}/tasks/${task.id}`, {
+    method: 'PATCH',
+    body: { version: task.version, fields: { newOwnFields: [field] } },
+  }))
+
+  const removeField = async (field: TaskFieldView) => {
+    const ok = await ask({
+      title: t('taskDetail.fieldDeleteTitle'),
+      description: t('taskDetail.fieldDeleteMessage', field.name),
+      confirmLabel: t('taskDetail.delete'),
+      cancelLabel: t('web.common.cancel'),
+      danger: true,
+    })
+    if (!ok) return
+    await run(() => api(`${base}/tasks/${task.id}`, {
+      method: 'PATCH',
+      body: { version: task.version, fields: { removeFields: [field.fieldId] } },
+    }))
+  }
+
   return (
     <div className="page page-wide task-page">
       <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
-      {error && !editing && <div className="error-message" role="alert">{error}</div>}
+      {error && !editing && !addFieldOpen && <div className="error-message" role="alert">{error}</div>}
 
       <div className="task-detail">
         <section className="task-main">
@@ -157,17 +185,31 @@ export default function TaskPage() {
           <div className="task-fields">
             <h2 className="task-section-title">{t('web.tasks.fieldsTitle')}</h2>
             {task.fieldViews.length === 0 ? (
-              <EmptyState>{t('web.tasks.noFields')}</EmptyState>
+              <EmptyState>{t('taskDetail.fieldsEmpty')}</EmptyState>
             ) : (
               task.fieldViews.map((field) => {
                 const fieldError = fieldErrors[field.fieldId]
                 const errorId = `task-field-${field.fieldId}-error`
                 return (
                   <div className="task-field" key={field.fieldId}>
-                    <label className="task-field-label" htmlFor={`task-field-${field.fieldId}`}>
-                      {field.name}
-                      {field.required && <span className="task-field-required"> *</span>}
-                    </label>
+                    <div className="task-field-head">
+                      <label className="task-field-label" htmlFor={`task-field-${field.fieldId}`}>
+                        {field.name}
+                        {field.required && <span className="task-field-required"> *</span>}
+                      </label>
+                      {field.source !== 'type' && (
+                        <button
+                          type="button"
+                          className="task-field-remove"
+                          title={t('taskDetail.fieldRemove')}
+                          aria-label={`${t('taskDetail.fieldRemove')}: ${field.name}`}
+                          disabled={busy}
+                          onClick={() => void removeField(field)}
+                        >
+                          <IconTrash />
+                        </button>
+                      )}
+                    </div>
                     {field.type === 'person' ? (
                       <PersonCombobox
                         fieldName={field.name}
@@ -204,6 +246,10 @@ export default function TaskPage() {
                 )
               })
             )}
+            <button type="button" className="task-field-add-button" onClick={() => setAddFieldOpen(true)}>
+              <IconPlus />
+              <span>{t('taskDetail.addField')}</span>
+            </button>
           </div>
         </aside>
       </div>
@@ -216,6 +262,17 @@ export default function TaskPage() {
           error={error}
           onClose={() => setEditing(false)}
           onSave={saveTask}
+        />
+      )}
+      {addFieldOpen && settings.data && (
+        <TaskFieldAddDialog
+          task={task}
+          settings={settings.data}
+          busy={busy}
+          error={error}
+          onClose={() => setAddFieldOpen(false)}
+          onAddCatalog={addCatalogField}
+          onAddOwn={addOwnField}
         />
       )}
     </div>
