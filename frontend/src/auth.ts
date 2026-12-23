@@ -2,6 +2,13 @@ import { useSyncExternalStore } from 'react'
 import { apiUrl } from './workspace'
 
 
+export type AgentRights = {
+  editTasks: boolean
+  deleteTasks: boolean
+  configureProject: boolean
+  manageSeries: boolean
+}
+
 export type User = {
   id: string
   username: string
@@ -9,6 +16,8 @@ export type User = {
   ownerId?: string | null
   email: string | null
   isAdmin: boolean
+  isAgent?: boolean
+  rights?: AgentRights | null
   createdAt: string
   version: string
 }

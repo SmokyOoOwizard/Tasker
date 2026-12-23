@@ -6,6 +6,7 @@ import Sidebar from './components/Sidebar'
 import ThemeBadge from './components/ThemeBadge'
 import Topbar from './components/Topbar'
 import { ErrorState, LoadingState } from './components/ui'
+import AdminPage from './pages/AdminPage'
 import BoardsPage from './pages/BoardsPage'
 import LoginPage from './pages/LoginPage'
 import NewProjectPage from './pages/NewProjectPage'
@@ -78,6 +79,8 @@ function App() {
           <Route index element={<DefaultRoute />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="profile/:tab" element={<ProfilePage />} />
+          <Route path="admin" element={<AdminPage />} />
+          <Route path="admin/:tab" element={<AdminPage />} />
           <Route path="new-project" element={<NewProjectPage />} />
           <Route path="projects/:projectId" element={<ProjectRoute />}>
             <Route index element={<Navigate to="tasks" replace />} />
