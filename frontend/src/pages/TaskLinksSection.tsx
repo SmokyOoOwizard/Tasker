@@ -1,18 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api } from '../api'
-import { IconTrash } from '../components/Icons'
+import { IconPlus, IconX } from '../components/Icons'
 import { useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
 import { useT } from '../i18n'
 import { searchTasks, type TaskSearchHit } from '../reads'
 import type { FullProjectSettings } from '../reads'
 import type { TaskDetail, TaskLinkView } from '../types'
-
-function reference(numbers: { seriesId: string; number: number }[], settings: FullProjectSettings) {
-  const prefixes = new Map(settings.series.map((series) => [series.id, series.prefix]))
-  return numbers.map((entry) => `${prefixes.get(entry.seriesId) ?? '#'}-${entry.number}`).join(' ')
-}
+import { reference } from '../taskReferences'
+import TaskLinkStatus from '../components/TaskLinkStatus'
 
 function TaskLinksSection({ base, task, settings, onChanged }: {
   base: string
@@ -23,12 +20,17 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
   const t = useT()
   const toast = useToast()
   const { busy, error, run } = useAction(onChanged)
-  const [typeId, setTypeId] = useState(settings.linkTypes[0]?.id ?? '')
+  const [typeId, setTypeId] = useState(settings.linkTypes.find((type) => !type.hierarchical)?.id ?? settings.linkTypes[0]?.id ?? '')
+  const [adding, setAdding] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [hits, setHits] = useState<TaskSearchHit[]>([])
   const [searching, setSearching] = useState(false)
   const [searchFailed, setSearchFailed] = useState(false)
   const [target, setTarget] = useState<TaskSearchHit | null>(null)
+  const hierarchicalIds = new Set(settings.linkTypes.filter((type) => type.hierarchical).map((type) => type.id))
+  const links = task.linkViews.filter((link) => !hierarchicalIds.has(link.typeId))
+  const groupNames = Array.from(new Set(links.map((link) => link.name)))
 
   useEffect(() => {
     const needle = search.trim()
@@ -49,6 +51,25 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
     return () => window.clearTimeout(timer)
   }, [search, task.projectId, task.id])
 
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      setAdding(true)
+      const detail = (event as CustomEvent<{ typeId?: string }>).detail
+      if (detail?.typeId) setTypeId(detail.typeId)
+    }
+    window.addEventListener('tasker:task-link-form', onOpen)
+    return () => window.removeEventListener('tasker:task-link-form', onOpen)
+  }, [])
+
+  useEffect(() => {
+    if (!adding) return
+    const timer = window.setTimeout(() => {
+      inputRef.current?.scrollIntoView({ block: 'nearest' })
+      inputRef.current?.focus()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [adding])
+
   const add = async (event: FormEvent) => {
     event.preventDefault()
     if (!typeId || !target) return
@@ -56,6 +77,7 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
       setSearch('')
       setHits([])
       setTarget(null)
+      setAdding(false)
       toast(t('taskDetail.link'))
     }
   }
@@ -67,39 +89,56 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
     await run(() => api(`${base}/tasks/${sourceId}/links?${query.toString()}`, { method: 'DELETE' }))
   }
 
+  const removeButton = (link: TaskLinkView) => (
+    <button
+      type="button"
+      className="task-link-remove"
+      title={t('taskDetail.remove')}
+      aria-label={t('taskDetail.remove')}
+      disabled={busy}
+      onClick={() => void remove(link)}
+    >
+      <IconX />
+    </button>
+  )
+
   return (
     <section className="task-card-section task-links" aria-labelledby="task-links-title">
-      <h2 className="task-section-title" id="task-links-title">{t('taskDetail.links')}</h2>
-      {task.linkViews.length > 0 && (
-        <ul className="task-links-list">
-          {task.linkViews.map((link) => (
-            <li key={`${link.typeId}:${link.task.id}:${link.direction}`} className="task-link-row">
-              <span className="task-link-name">{link.name}</span>
-              <Link className="task-link-task" to={`${base}/tasks/${link.task.id}`} title={link.task.title}>
-                <span className="task-link-ref">{reference(link.task.seriesNumbers, settings)}</span>
-                <span>{link.task.title}</span>
-              </Link>
-              <button
-                type="button"
-                className="task-card-icon-button is-danger"
-                title={t('taskDetail.remove')}
-                aria-label={t('taskDetail.remove')}
-                disabled={busy}
-                onClick={() => void remove(link)}
-              >
-                <IconTrash />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {settings.linkTypes.length > 0 && (
+      <div className="task-section-head">
+        <h2 className="task-section-title" id="task-links-title">{t('taskDetail.links')}</h2>
+        {settings.linkTypes.length > 0 && (
+          <button type="button" className="task-ghost-button" onClick={() => setAdding((open) => !open)} aria-expanded={adding}>
+            <IconPlus />
+            {t('taskDetail.link')}
+          </button>
+        )}
+      </div>
+      {links.length === 0 && !adding && <p className="task-empty-line">{t('taskDetail.noLinks')}</p>}
+      {groupNames.map((name) => (
+        <div key={name} className="task-link-group">
+          <div className="task-link-group-name">{name}</div>
+          <ul className="task-links-list">
+            {links.filter((link) => link.name === name).map((link) => (
+              <li key={`${link.typeId}:${link.task.id}:${link.direction}`} className="task-link-row">
+                <TaskLinkStatus statusId={link.task.statusId} settings={settings} />
+                <Link className="task-link-task" to={`${base}/tasks/${link.task.id}`} title={link.task.title}>
+                  <span className="task-link-ref">{reference(link.task.seriesNumbers, settings)}</span>
+                  <span className="task-link-title">{link.task.title}</span>
+                </Link>
+                {removeButton(link)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {adding && settings.linkTypes.length > 0 && (
         <form className="task-link-add" onSubmit={add}>
           <div className="task-link-fields">
             <select className="select" value={typeId} onChange={(event) => setTypeId(event.target.value)} aria-label={t('taskDetail.linkType')} disabled={busy}>
               {settings.linkTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
             </select>
             <input
+              ref={inputRef}
               className="input"
               value={search}
               onChange={(event) => {

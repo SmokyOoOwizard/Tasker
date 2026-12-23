@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { useConfirm } from '../components/feedback'
+import { IconPlus } from '../components/Icons'
 import { ErrorState, LoadingState } from '../components/ui'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
@@ -19,6 +20,7 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editBody, setEditBody] = useState('')
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [composerOpen, setComposerOpen] = useState(false)
 
   const add = async (event: FormEvent) => {
     event.preventDefault()
@@ -30,6 +32,7 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
     if (ok) {
       setBody('')
       setReplyTo(null)
+      setComposerOpen(false)
     }
   }
 
@@ -93,7 +96,13 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
 
   return (
     <section className="task-comments" aria-labelledby="task-comments-title">
-      <h2 className="task-section-title" id="task-comments-title">{t('taskDetail.comments')}</h2>
+      <div className="task-section-head">
+        <h2 className="task-section-title" id="task-comments-title">{t('taskDetail.comments')}</h2>
+        <button type="button" className="task-ghost-button" onClick={() => setComposerOpen(true)}>
+          <IconPlus />
+          {t('taskDetail.commentAdd')}
+        </button>
+      </div>
       {comments.error && !comments.data && <ErrorState message={comments.error} />}
       {!comments.data && !comments.error && <LoadingState />}
       {comments.data && comments.data.length === 0 && <p className="task-card-muted">{t('taskDetail.commentsEmpty')}</p>}
@@ -151,7 +160,7 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
                         {t('taskDetail.commentCollapse')}
                       </button>
                     )}
-                    <button type="button" className="task-comment-action" onClick={() => setReplyTo(comment.id)}>{t('taskDetail.commentReply')}</button>
+                    <button type="button" className="task-comment-action" onClick={() => { setReplyTo(comment.id); setComposerOpen(true) }}>{t('taskDetail.commentReply')}</button>
                     {comment.mine && <button type="button" className="task-comment-action" onClick={() => { setEditingId(comment.id); setEditBody(comment.body) }}>{t('taskDetail.commentEdit')}</button>}
                     {comment.mine && <button type="button" className="task-comment-action is-danger" onClick={() => void remove(comment)}>{t('taskDetail.commentDelete')}</button>}
                   </div>
@@ -167,7 +176,7 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
         </div>
       )}
       {error && <div className="error-message" role="alert">{error}</div>}
-      <form className="task-comment-form" onSubmit={add}>
+      {(composerOpen || replyTo) && <form className="task-comment-form" onSubmit={add}>
         {replyTarget && (
           <div className="task-comment-reply">
             <span>{t('taskDetail.commentReplyTo', replyTarget.author?.name ?? '—')}</span>
@@ -187,7 +196,7 @@ function TaskCommentsSection({ base, projectId, taskId }: { base: string; projec
           <span className="task-comment-hint">{t('taskDetail.commentHintSend')}</span>
           <button className="button button-small" type="submit" disabled={busy || !body.trim()}>{t('taskDetail.commentSend')}</button>
         </div>
-      </form>
+      </form>}
     </section>
   )
 }

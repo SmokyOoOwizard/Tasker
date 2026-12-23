@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useSession } from '../auth'
 import { api } from '../api'
 import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
-import { IconEdit, IconPlus, IconTrash } from '../components/Icons'
+import MarkdownView from '../components/MarkdownView'
+import { IconPlus, IconTrash } from '../components/Icons'
 import { Dialog } from '../components/Feedback.tsx'
-import { EmptyState, ErrorState, LoadingState, StatusChip } from '../components/ui'
+import { ErrorState, LoadingState } from '../components/ui'
 import { useConfirm, useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
-import { useT } from '../i18n'
+import { useLocale, useT } from '../i18n'
 import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../reads'
 import type { TaskFieldView } from '../types'
 import { isDesktop } from '../workspace'
@@ -18,6 +19,7 @@ import TaskCommentsSection from './TaskCommentsSection'
 import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
 import TaskFieldAddDialog, { type OwnFieldInput } from './TaskFieldAddDialog'
 import TaskFieldEditor from './TaskFieldEditor'
+import TaskHierarchySection from './TaskHierarchySection'
 import TaskLinksSection from './TaskLinksSection'
 import TaskSeriesSection from './TaskSeriesSection'
 import '../styles/forms.css'
@@ -28,6 +30,8 @@ import '../styles/task-page.css'
 export default function TaskPage() {
   const t = useT()
   const { projectId, taskId } = useParams()
+  const navigate = useNavigate()
+  const locale = useLocale()
   const base = `/projects/${projectId}`
   const me = useSession()?.user
   const toast = useToast()
@@ -58,26 +62,13 @@ export default function TaskPage() {
       }
       if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
         event.preventDefault()
-        const input = document.querySelector<HTMLInputElement>('.task-link-fields input')
-        if (input) {
-          input.scrollIntoView({ block: 'nearest' })
-          input.focus()
-        }
+        window.dispatchEvent(new Event('tasker:task-link-form'))
         return
       }
       if (mod && event.altKey && event.key.toLowerCase() === 'p' && !event.shiftKey) {
         event.preventDefault()
-        const linkSection = document.querySelector('.task-links')
-        if (!linkSection) return
-        const hierarchical = settings.data?.linkTypes.find((item) => item.hierarchical)
-        const select = linkSection.querySelector<HTMLSelectElement>('.task-link-fields select')
-        if (select && hierarchical) {
-          const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
-          setter?.call(select, hierarchical.id)
-          select.dispatchEvent(new Event('change', { bubbles: true }))
-        }
-        linkSection.scrollIntoView({ block: 'nearest' })
-        linkSection.querySelector<HTMLInputElement>('.task-link-fields input')?.focus()
+        if (!settings.data?.linkTypes.some((item) => item.hierarchical)) return
+        window.dispatchEvent(new CustomEvent('tasker:task-hierarchy-form', { detail: { mode: 'parent' } }))
         return
       }
       if (mod && event.altKey && event.key.toLowerCase() === 'c' && !event.shiftKey) {
@@ -110,6 +101,9 @@ export default function TaskPage() {
 
   const status = settings.data?.statuses.find((item) => item.id === task.statusId)
   const type = settings.data?.taskTypes.find((item) => item.id === task.typeId)
+  const taskRef = task.seriesNumbers
+    .map((number) => `${settings.data?.series.find((series) => series.id === number.seriesId)?.prefix ?? '#'}-${number.number}`)
+    .join(' ') || task.id.slice(0, 8)
   const statusOptions = settings.data
     ? (settings.data.statusSets.find((item) => item.id === type?.statusSetId)?.statusIds ?? [])
         .flatMap((id) => settings.data?.statuses.find((item) => item.id === id) ?? [])
@@ -181,117 +175,173 @@ export default function TaskPage() {
     }))
   }
 
+  const removeTask = async () => {
+    const ok = await ask({
+      title: t('taskDetail.deleteTitle', taskRef),
+      description: t('taskDetail.deleteMessage', task.title),
+      confirmLabel: t('taskDetail.delete'),
+      cancelLabel: t('web.common.cancel'),
+      danger: true,
+    })
+    if (!ok) return
+    if (await run(() => api(`${base}/tasks/${task.id}?version=${encodeURIComponent(task.version)}`, { method: 'DELETE' }))) {
+      toast(t('taskDetail.deleted', taskRef))
+      navigate(`${base}/tasks`)
+    }
+  }
+
   return (
     <div className="page page-wide task-page">
-      <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
+      <nav className="task-breadcrumb">
+        <Link className="task-breadcrumb-back" to={`${base}/tasks`}>← {t('taskDetail.back')}</Link>
+        <span className="task-breadcrumb-trail">
+          <Link to={`${base}/tasks`}>{t('web.tasks.title')}</Link>
+          <span aria-hidden="true">/</span>
+          <span>{taskRef}</span>
+        </span>
+      </nav>
       {error && !editing && !addFieldOpen && <div className="error-message" role="alert">{error}</div>}
 
       <div className="task-detail">
         <section className="task-main">
-          <div className="task-title-row">
-            <h1 className="page-title task-title">{task.title}</h1>
-            <button type="button" className="task-edit-button" onClick={() => setEditing(true)}>
-              <IconEdit />
-              {t('web.common.edit')}
-            </button>
-          </div>
-          {task.description ? <p className="task-description">{task.description}</p> : null}
+          <h1 className="page-title task-title task-editable" onClick={() => setEditing(true)} title={t('web.common.edit')}>{task.title}</h1>
+          {task.description ? (
+            <div
+              className="task-description task-editable"
+              onClick={(event) => {
+                if ((event.target as HTMLElement).closest('a')) return
+                if (window.getSelection()?.toString()) return
+                setEditing(true)
+              }}
+              title={t('web.common.edit')}
+            >
+              <MarkdownView text={task.description} />
+            </div>
+          ) : (
+            <div className="task-description task-description-empty task-editable" onClick={() => setEditing(true)}>
+              {t('taskDetail.descriptionPlaceholder')}
+            </div>
+          )}
 
-          <div className="task-author">
-            <span className="task-author-label">{t('web.tasks.author')}</span>
-            <span className="task-author-value">
-              <Avatar name={author?.username} className="task-author-avatar" />
-              <span>{authorName}</span>
-              <span className="task-readonly">{t('web.tasks.authorReadonly')}</span>
-            </span>
-          </div>
-
+          {settings.data && <TaskHierarchySection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
+          {settings.data && <TaskLinksSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
           <TaskCommentsSection base={base} projectId={projectId!} taskId={task.id} />
         </section>
 
-        <aside className="task-properties" aria-labelledby="task-properties-title">
-          <h2 className="task-section-title" id="task-properties-title">{t('web.tasks.propertiesTitle')}</h2>
+        <aside className="task-properties" aria-label={t('web.tasks.propertiesTitle')}>
           <div className="task-property">
-            <span className="task-property-label">{t('web.tasks.colStatus')}</span>
-            <span className="task-property-value"><StatusChip status={status} /></span>
+            <span className="task-property-label">{t('taskDetail.status')}</span>
+            <button type="button" className="task-property-button task-status-button" onClick={() => setStatusPickerOpen(true)}>
+              <span className="task-status-ring" style={{ borderColor: status?.color ?? 'var(--dim)' }} aria-hidden="true" />
+              <span>{status?.name ?? '—'}</span>
+            </button>
           </div>
           <div className="task-property">
-            <span className="task-property-label">{t('web.tasks.colType')}</span>
-            <span className="task-property-value">{type?.name ?? '—'}</span>
+            <span className="task-property-label">{t('taskDetail.type')}</span>
+            <button type="button" className="task-type-tag" onClick={() => setEditing(true)}>{type?.name ?? '—'}</button>
           </div>
 
-          {settings.data && <TaskSeriesSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
-          {settings.data && <TaskLinksSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
+          <div className="task-property-gap" />
+
+          <div className="task-property task-property-static">
+            <span className="task-property-label">{t('web.tasks.author')}</span>
+            <span className="task-property-value">
+              {task.createdBy ? (
+                <span className="task-author-inline">
+                  <Avatar name={author?.username} className="task-author-avatar" />
+                  <span>{authorName}</span>
+                  <span className="task-readonly">{t('web.tasks.authorReadonly')}</span>
+                </span>
+              ) : (
+                <span className="task-property-muted">{t('taskDetail.notSet')}</span>
+              )}
+            </span>
+          </div>
+
+          <div className="task-property-gap" />
 
           <div className="task-fields">
-            <h2 className="task-section-title">{t('web.tasks.fieldsTitle')}</h2>
-            {task.fieldViews.length === 0 ? (
-              <EmptyState>{t('taskDetail.fieldsEmpty')}</EmptyState>
-            ) : (
-              task.fieldViews.map((field) => {
-                const fieldError = fieldErrors[field.fieldId]
-                const errorId = `task-field-${field.fieldId}-error`
-                return (
-                  <div className="task-field" key={field.fieldId}>
-                    <div className="task-field-head">
-                      <label className="task-field-label" htmlFor={`task-field-${field.fieldId}`}>
-                        {field.name}
-                        {field.required && <span className="task-field-required"> *</span>}
-                      </label>
-                      {field.source !== 'type' && (
-                        <button
-                          type="button"
-                          className="task-field-remove"
-                          title={t('taskDetail.fieldRemove')}
-                          aria-label={`${t('taskDetail.fieldRemove')}: ${field.name}`}
-                          disabled={busy}
-                          onClick={() => void removeField(field)}
-                        >
-                          <IconTrash />
-                        </button>
-                      )}
-                    </div>
-                    {field.type === 'person' ? (
-                      <PersonCombobox
-                        fieldName={field.name}
-                        controlId={`task-field-${field.fieldId}`}
-                        values={field.values}
-                        texts={field.texts}
-                        options={options}
-                        multiple={field.multiple}
-                        required={field.required}
-                        invalid={!!fieldError}
+            {task.fieldViews.map((field) => {
+              const fieldError = fieldErrors[field.fieldId]
+              const errorId = `task-field-${field.fieldId}-error`
+              return (
+                <div className="task-field" key={field.fieldId}>
+                  <div className="task-field-head">
+                    <label className="task-field-label" htmlFor={`task-field-${field.fieldId}`}>
+                      {field.name}
+                      {field.required && <span className="task-field-required"> *</span>}
+                    </label>
+                    {field.source !== 'type' && (
+                      <button
+                        type="button"
+                        className="task-field-remove"
+                        title={t('taskDetail.fieldRemove')}
+                        aria-label={`${t('taskDetail.fieldRemove')}: ${field.name}`}
                         disabled={busy}
-                        currentUserId={me?.id}
-                        catalogLabel={catalogLabel}
-                        describedBy={fieldError ? errorId : undefined}
-                        onChange={(next) => changeField(field, next)}
-                      />
-                    ) : settings.data ? (
-                      <TaskFieldEditor
-                        key={`${field.fieldId}:${JSON.stringify(field.values)}`}
-                        field={field}
-                        enums={settings.data.enums}
-                        busy={busy}
-                        invalid={!!fieldError}
-                        errorId={fieldError ? errorId : undefined}
-                        onSave={(next) => changeField(field, next)}
-                      />
-                    ) : (
-                      <div className="task-field-value">
-                        {field.texts.length > 0 ? field.texts.join(', ') : field.values.length > 0 ? field.values.join(', ') : '—'}
-                      </div>
+                        onClick={() => void removeField(field)}
+                      >
+                        <IconTrash />
+                      </button>
                     )}
-                    {fieldError && <div className="task-field-error" id={errorId} role="alert">{fieldError}</div>}
                   </div>
-                )
-              })
-            )}
+                  {field.type === 'person' ? (
+                    <PersonCombobox
+                      fieldName={field.name}
+                      controlId={`task-field-${field.fieldId}`}
+                      values={field.values}
+                      texts={field.texts}
+                      options={options}
+                      multiple={field.multiple}
+                      required={field.required}
+                      invalid={!!fieldError}
+                      disabled={busy}
+                      currentUserId={me?.id}
+                      catalogLabel={catalogLabel}
+                      describedBy={fieldError ? errorId : undefined}
+                      onChange={(next) => changeField(field, next)}
+                    />
+                  ) : settings.data ? (
+                    <TaskFieldEditor
+                      key={`${field.fieldId}:${JSON.stringify(field.values)}`}
+                      field={field}
+                      enums={settings.data.enums}
+                      busy={busy}
+                      invalid={!!fieldError}
+                      errorId={fieldError ? errorId : undefined}
+                      onSave={(next) => changeField(field, next)}
+                    />
+                  ) : (
+                    <div className="task-field-value">
+                      {field.texts.length > 0 ? field.texts.join(', ') : field.values.length > 0 ? field.values.join(', ') : '—'}
+                    </div>
+                  )}
+                  {fieldError && <div className="task-field-error" id={errorId} role="alert">{fieldError}</div>}
+                </div>
+              )
+            })}
             <button type="button" className="task-field-add-button" onClick={() => setAddFieldOpen(true)}>
               <IconPlus />
               <span>{t('taskDetail.addField')}</span>
             </button>
           </div>
+
+          {settings.data && <TaskSeriesSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
+
+          <div className="task-property-gap" />
+          <div className="task-property task-property-static">
+            <span className="task-property-label">{t('taskDetail.created')}</span>
+            <span className="task-property-value task-property-date">{formatTaskDate(task.createdAt, locale)}</span>
+          </div>
+          <div className="task-property task-property-static">
+            <span className="task-property-label">{t('taskDetail.updated')}</span>
+            <span className="task-property-value task-property-date">{formatTaskDate(task.updatedAt, locale)}</span>
+          </div>
+
+          <div className="task-property-gap" />
+          <details className="task-actions-menu">
+            <summary><span aria-hidden="true">⋯</span> {t('taskDetail.actions')}</summary>
+            <button type="button" onClick={() => void removeTask()}>{t('taskDetail.deleteAction')}</button>
+          </details>
         </aside>
       </div>
 
@@ -341,4 +391,8 @@ export default function TaskPage() {
       )}
     </div>
   )
+}
+
+function formatTaskDate(value: string, locale: string): string {
+  return new Date(value).toLocaleString(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
