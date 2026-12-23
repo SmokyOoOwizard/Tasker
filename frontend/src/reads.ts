@@ -83,13 +83,14 @@ export async function loadProjectStats(projectId: string): Promise<ProjectStats>
 }
 
 export async function loadProjectSettings(projectId: string): Promise<ProjectSettings> {
-  const [statuses, statusSets, taskTypes, fields] = await Promise.all([
+  const [statuses, statusSets, taskTypes, fields, enums] = await Promise.all([
     inProject<'statuses', Status>('statuses', projectId, statusFields),
     loadStatusSets(projectId),
     inProject<'taskTypes', TaskType>('taskTypes', projectId, taskTypeFields),
     inProject<'fields', FieldDefinition>('fields', projectId, fieldDefinitionFields),
+    loadFieldEnums(projectId),
   ])
-  return { statuses, statusSets, taskTypes, fields }
+  return { statuses, statusSets, taskTypes, fields, enums }
 }
 
 export function loadFieldEnums(projectId: string): Promise<FieldEnum[]> {
@@ -100,16 +101,15 @@ export function loadLinkTypes(projectId: string): Promise<LinkType[]> {
   return inProject<'linkTypes', LinkType>('linkTypes', projectId, linkTypeFields)
 }
 
-export type FullProjectSettings = ProjectSettings & { enums: FieldEnum[]; linkTypes: LinkType[]; series: Series[] }
+export type FullProjectSettings = ProjectSettings & { linkTypes: LinkType[]; series: Series[] }
 
 export async function loadFullProjectSettings(projectId: string): Promise<FullProjectSettings> {
-  const [settings, enums, linkTypes, series] = await Promise.all([
+  const [settings, linkTypes, series] = await Promise.all([
     loadProjectSettings(projectId),
-    loadFieldEnums(projectId),
     loadLinkTypes(projectId),
     loadSeries(projectId),
   ])
-  return { ...settings, enums, linkTypes, series }
+  return { ...settings, linkTypes, series }
 }
 
 export function loadStatusSets(projectId: string): Promise<StatusSet[]> {
