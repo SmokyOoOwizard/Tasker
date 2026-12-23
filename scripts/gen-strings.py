@@ -32,6 +32,7 @@ WEB_EXTRA_KEYS = {
     "settings.typeSaved",
     "palette.newBoard",
     "task.copyKey",
+    "section.admin",
 }
 DESKTOP_SOURCES = ROOT / "dotnet" / "src" / "Tasker.Desktop"
 DESKTOP_OUT = DESKTOP_SOURCES / "Generated" / "L10n.g.cs"

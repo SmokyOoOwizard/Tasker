@@ -12,6 +12,8 @@ function Topbar() {
   const project = projectId ? projects?.find((item) => item.id === projectId) : undefined
   const section = path === '/new-project'
     ? t('web.projects.new')
+    : path.startsWith('/admin')
+      ? t('section.admin')
     : path.startsWith('/profile')
       ? t('web.nav.profile')
       : projectId

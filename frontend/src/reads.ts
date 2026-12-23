@@ -4,7 +4,7 @@ import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType,
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
-const userFields = 'id username kind ownerId email isAdmin createdAt version'
+const userFields = 'id username kind ownerId email isAdmin isAgent createdAt version rights { editTasks deleteTasks configureProject manageSeries }'
 const statusFields = 'id projectId name color description version'
 const statusSetFields = 'id projectId name statusIds version'
 const taskTypeFields = 'id projectId name description statusSetId fields { fieldId required } version'

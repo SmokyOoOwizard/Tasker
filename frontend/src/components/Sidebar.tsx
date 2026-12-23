@@ -11,7 +11,7 @@ import CommandPalette from './CommandPalette'
 import LanguageSelect from './LanguageSelect'
 import ProjectSwitcher from './ProjectSwitcher'
 import ShortcutsDialog from './ShortcutsDialog'
-import { IconAgent, IconAlert, IconBoards, IconLogout, IconPlus, IconSearch, IconSettings, IconTasks } from './Icons'
+import { IconAgent, IconAlert, IconBoards, IconLogout, IconPlus, IconSearch, IconSettings, IconShield, IconTasks } from './Icons'
 import '../styles/sidebar.css'
 
 const closeDelayMs = 150
@@ -164,6 +164,12 @@ function Sidebar() {
               <span className="sidebar-label">{t('web.nav.settings')}</span>
             </NavLink>
           </>
+        )}
+        {!isDesktop && user?.isAdmin && (
+          <NavLink aria-label={t('section.admin')} title={t('section.admin')} to="/admin/users" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+            <span className="sidebar-icon"><IconShield /></span>
+            <span className="sidebar-label">{t('section.admin')}</span>
+          </NavLink>
         )}
       </nav>
 

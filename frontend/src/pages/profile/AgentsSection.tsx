@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
-import { useSession, type User } from '../../auth'
+import { useSession, type AgentRights, type User } from '../../auth'
 import Avatar from '../../components/Avatar'
 import { IconEdit, IconTrash } from '../../components/Icons'
 import { useConfirm, useToast } from '../../components/feedback'
@@ -199,9 +199,75 @@ function AgentCard({
         )}
       </div>
       {error && <div className="error-message agent-error" role="alert">{error}</div>}
+      {isDesktop && agent.rights && <AgentRightsEditor agent={agent} onChanged={reload} />}
       {mcp?.url && connecting && <LocalConnect agent={agent} mcp={mcp as LocalMcp & { url: string }} onClose={() => setConnecting(false)} />}
       {!isDesktop && <Tokens agent={agent} />}
       <details className="activity-disclosure"><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
+    </section>
+  )
+}
+
+const rightDefinitions: { key: keyof AgentRights; label: StringKey; hint: StringKey }[] = [
+  { key: 'editTasks', label: 'admin.rights.editTasks', hint: 'admin.rights.editTasksHint' },
+  { key: 'deleteTasks', label: 'admin.rights.deleteTasks', hint: 'admin.rights.deleteTasksHint' },
+  { key: 'configureProject', label: 'admin.rights.configureProject', hint: 'admin.rights.configureProjectHint' },
+  { key: 'manageSeries', label: 'admin.rights.manageSeries', hint: 'admin.rights.manageSeriesHint' },
+]
+
+function rightsSummary(rights: AgentRights, t: Translate): string {
+  const count = rightDefinitions.filter((item) => rights[item.key]).length
+  if (count === rightDefinitions.length) return t('admin.rights.full')
+  if (count === 0) return t('admin.rights.readOnly')
+  return t('admin.rights.limited', count)
+}
+
+function AgentRightsEditor({ agent, onChanged }: { agent: User; onChanged: () => void }) {
+  const t = useT()
+  const toast = useToast()
+  const { busy, error, run } = useAction(onChanged)
+  const [editing, setEditing] = useState(false)
+  const [rights, setRights] = useState<AgentRights>(agent.rights ?? { editTasks: false, deleteTasks: false, configureProject: false, manageSeries: false })
+  if (!agent.rights) return null
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault()
+    if (await run(() => api(`/agents/${agent.id}`, { method: 'PATCH', body: { version: agent.version, rights } }))) {
+      setEditing(false)
+      toast(t('admin.rights.saved', rightsSummary(rights, t)))
+    }
+  }
+
+  return (
+    <section className="agent-rights" aria-label={t('admin.rights.title', agent.username)}>
+      <div className="agent-rights-head">
+        <span className="agent-rights-summary">{t('admin.rights.edit')}: {rightsSummary(agent.rights, t)}</span>
+        <button type="button" className="button button-secondary button-small" onClick={() => setEditing(!editing)} disabled={busy}>
+          {t('admin.rights.edit')}
+        </button>
+      </div>
+      {editing && (
+        <form className="agent-rights-form" onSubmit={save}>
+          <p className="agent-rights-lead">{t('admin.rights.lead')}</p>
+          <div className="agent-rights-list">
+            {rightDefinitions.map((item) => (
+              <label key={item.key} className="agent-rights-option" title={t(item.hint)}>
+                <input
+                  type="checkbox"
+                  checked={rights[item.key]}
+                  onChange={(event) => setRights({ ...rights, [item.key]: event.target.checked })}
+                  disabled={busy}
+                />
+                <span>{t(item.label)}</span>
+              </label>
+            ))}
+          </div>
+          {error && <div className="error-message" role="alert">{error}</div>}
+          <div className="agent-rights-actions">
+            <button type="button" className="button button-secondary button-small" onClick={() => setEditing(false)} disabled={busy}>{t('web.common.cancel')}</button>
+            <button className="button button-primary button-small" type="submit" disabled={busy}>{t('web.common.save')}</button>
+          </div>
+        </form>
+      )}
     </section>
   )
 }
