@@ -173,6 +173,7 @@ function BoardsPage() {
   const typeById = new Map((settings?.taskTypes ?? []).map((type) => [type.id, type]))
   const statusById = new Map((settings?.statuses ?? []).map((status) => [status.id, status]))
   const fieldById = new Map((settings?.fields ?? []).map((field) => [field.id, field]))
+  const enumById = new Map((settings?.enums ?? []).map((item) => [item.id, item]))
   const seriesById = new Map((data?.series ?? []).map((series) => [series.id, series]))
   const peopleById = new Map((data?.people ?? []).map((person) => [person.id, person]))
 
@@ -189,11 +190,13 @@ function BoardsPage() {
   const tagsFor = (task: TaskListItem) => {
     const tags: { text: string; label: string; key: string }[] = []
     for (const field of task.fields) {
-      const definition: Pick<FieldDefinition, 'name' | 'type'> | { name: string; type: string } | undefined =
+      const definition: Pick<FieldDefinition, 'name' | 'type' | 'enumId'> | undefined =
         field.own ?? fieldById.get(field.fieldId)
       for (const value of field.values) {
         if (!value) continue
-        const text = definition?.type === 'person' ? peopleById.get(value)?.username ?? value : value
+        let text = value
+        if (definition?.type === 'person') text = peopleById.get(value)?.username ?? value
+        else if (definition?.type === 'enum') text = enumById.get(definition.enumId ?? '')?.values.find((item) => item.id === value)?.name ?? value
         tags.push({ text, label: definition?.name ?? '', key: `${field.fieldId}:${value}` })
       }
     }

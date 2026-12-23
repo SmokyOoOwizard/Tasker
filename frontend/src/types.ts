@@ -148,7 +148,7 @@ export type LockIndex = {
   byOther: (entity: LockKind, id: string) => EditLock | undefined
 }
 
-export type ProjectSettings = { statuses: Status[]; statusSets: StatusSet[]; taskTypes: TaskType[]; fields: FieldDefinition[] }
+export type ProjectSettings = { statuses: Status[]; statusSets: StatusSet[]; taskTypes: TaskType[]; fields: FieldDefinition[]; enums: FieldEnum[] }
 
 export type SettingsSectionProps = { base: string; settings: ProjectSettings; reload: () => void; locks: LockIndex }
 

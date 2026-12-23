@@ -273,6 +273,7 @@ function TasksPage() {
   const setById = new Map(data.statusSets.map((item) => [item.id, item]))
   const statusById = new Map(data.statuses.map((item) => [item.id, item]))
   const fieldById = new Map(data.fields.map((field) => [field.id, field]))
+  const enumById = new Map((data.enums ?? []).map((item) => [item.id, item]))
   const seriesById = new Map((series.data ?? []).map((item) => [item.id, item]))
   const peopleById = new Map((people.data ?? []).map((person) => [person.id, person]))
   const statusesOf = (typeId: string) =>
@@ -325,6 +326,7 @@ function TasksPage() {
         if (!value) continue
         let text = value
         if (definition?.type === 'person') text = peopleById.get(value)?.username ?? value
+        else if (definition?.type === 'enum') text = enumById.get(definition.enumId ?? '')?.values.find((item) => item.id === value)?.name ?? value
         values.push({ text, label, key: `${field.fieldId}:${value}` })
       }
     }
