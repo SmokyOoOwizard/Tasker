@@ -16,14 +16,17 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
   const ask = useConfirm()
   const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
-  const editLock = useEditLock()
+  const editLock = useEditLock(setError)
   const [editing, setEditing] = useState<string | null>(null)
   const statusById = new Map(settings.statuses.map((s) => [s.id, s]))
 
   const startEdit = async (set: StatusSet) => {
-    const problem = await editLock.lock(`${base}/status-sets/${set.id}`)
-    if (problem) setError(problem)
-    else setEditing(set.id)
+    const result = await editLock.lock(`${base}/status-sets/${set.id}`)
+    if ('cancelled' in result) return
+    if (!result.ok) {
+      setEditing(null)
+      setError(result.problem)
+    } else setEditing(set.id)
   }
 
   const stopEdit = () => {

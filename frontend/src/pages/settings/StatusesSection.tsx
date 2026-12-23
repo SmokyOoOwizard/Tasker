@@ -18,7 +18,7 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
   const ask = useConfirm()
   const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
-  const editLock = useEditLock()
+  const editLock = useEditLock(setError)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [color, setColor] = useState(nextColor(settings.statuses.length))
@@ -35,9 +35,12 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
   }
 
   const startEdit = async (status: Status) => {
-    const problem = await editLock.lock(`${base}/statuses/${status.id}`)
-    if (problem) setError(problem)
-    else setEditingId(status.id)
+    const result = await editLock.lock(`${base}/statuses/${status.id}`)
+    if ('cancelled' in result) return
+    if (!result.ok) {
+      setEditingId(null)
+      setError(result.problem)
+    } else setEditingId(status.id)
   }
 
   const stopEdit = () => {

@@ -61,19 +61,24 @@ function RenameProject({
 }) {
   const t = useT()
   const { mutate, reload } = useProjects()
-  const editLock = useEditLock()
   const fieldId = useId()
   const [name, setName] = useState(project.name)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const editLock = useEditLock((problem) => setError(problem))
 
-  const change = async (next: string) => {
+  const change = (next: string) => {
     setName(next)
     setError(null)
     onEdit()
-    if (next === project.name) return
-    const problem = await editLock.lock(`/projects/${project.id}`)
-    if (problem) setError(problem)
+    if (next === project.name) {
+      editLock.unlock()
+      return
+    }
+    void editLock.lock(`/projects/${project.id}`).then((result) => {
+      if ('cancelled' in result) return
+      if (!result.ok) setError(result.problem)
+    })
   }
 
   const save = async (e: FormEvent) => {
@@ -86,6 +91,7 @@ function RenameProject({
         body: { name, version: project.version },
       })
       mutate((list) => list.map((p) => (p.id === updated.id ? updated : p)))
+      editLock.unlock()
       setBusy(false)
       onSaved(updated.version)
     } catch (err) {

@@ -18,7 +18,7 @@ function TaskTypesSection({ base, settings, reload, locks }: SettingsSectionProp
   const ask = useConfirm()
   const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
-  const editLock = useEditLock()
+  const editLock = useEditLock(setError)
   const [editing, setEditing] = useState<string | null>(null)
   const setById = new Map(settings.statusSets.map((s) => [s.id, s]))
   const fieldById = new Map(settings.fields.map((f) => [f.id, f]))
@@ -39,9 +39,12 @@ function TaskTypesSection({ base, settings, reload, locks }: SettingsSectionProp
   }
 
   const startEdit = async (type: TaskType) => {
-    const problem = await editLock.lock(`${base}/task-types/${type.id}`)
-    if (problem) setError(problem)
-    else setEditing(type.id)
+    const result = await editLock.lock(`${base}/task-types/${type.id}`)
+    if ('cancelled' in result) return
+    if (!result.ok) {
+      setEditing(null)
+      setError(result.problem)
+    } else setEditing(type.id)
   }
 
   const stopEdit = () => {

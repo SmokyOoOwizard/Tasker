@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { onWorkspaceChange } from '../api'
+import { onWorkspaceChange, onWorkspaceResync } from '../api'
 import { errorText } from '../errors'
 import { useLanguage } from '../i18n'
 
@@ -41,6 +41,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
   }, [key, generation])
 
   useEffect(() => onWorkspaceChange(reload), [reload])
+  useEffect(() => onWorkspaceResync(reload), [reload])
 
   const mutate = useCallback(
     (update: (value: T) => T) => setLoaded((prev) => (prev?.key === key ? { key, value: update(prev.value) } : prev)),
