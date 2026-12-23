@@ -63,7 +63,7 @@ function Sidebar() {
       <ProjectSwitcher />
       <nav className="sidebar-nav">
         {items.map((item) => (
-          <NavLink key={item.path} aria-label={item.label} to={item.path} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+          <NavLink key={item.path} aria-label={item.label} title={item.label} to={item.path} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
             <span className="sidebar-icon">{item.icon}</span>
             <span className="sidebar-label">{item.label}</span>
           </NavLink>
@@ -77,6 +77,7 @@ function Sidebar() {
         <NavLink
           to="/profile"
           aria-label={user?.username ?? t('web.nav.profile')}
+          title={user?.username ?? t('web.nav.profile')}
           className={({ isActive }) => (isActive ? 'sidebar-user-link active' : 'sidebar-user-link')}
           onFocus={canLogout ? openNow : undefined}
           onBlur={canLogout ? scheduleClose : undefined}

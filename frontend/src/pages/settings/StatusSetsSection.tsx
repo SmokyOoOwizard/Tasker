@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
-import { IconArrowDown, IconArrowUp, IconEdit, IconTrash } from '../../components/Icons'
+import { IconArrowDown, IconArrowUp, IconEdit, IconPlus, IconTrash } from '../../components/Icons'
 import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { LockBadge } from '../../components/LockBadge'
@@ -9,6 +9,7 @@ import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
 import type { SettingsSectionProps, Status, StatusSet } from '../../types'
+import '../../styles/settings-status-sets.css'
 
 function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionProps) {
   const t = useT()
@@ -54,70 +55,85 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
   }
 
   return (
-    <section className="card">
-      <h2 className="card-title">{t('web.statusSets.title')}</h2>
-      <p className="card-hint">{t('web.statusSets.hint')}</p>
+    <section className="settings-section status-sets-section" aria-labelledby="status-sets-section-title">
+      <h2 className="settings-section-title" id="status-sets-section-title">
+        {t('web.statusSets.title')}
+      </h2>
+      <p className="status-sets-lead">{t('web.statusSets.hint')}</p>
 
-      {settings.statusSets.length === 0 && editing !== 'new' && <EmptyState>{t('web.statusSets.empty')}</EmptyState>}
+      {settings.statusSets.length === 0 && editing !== 'new' && (
+        <div className="status-sets-empty">
+          <EmptyState>{t('web.statusSets.empty')}</EmptyState>
+        </div>
+      )}
 
-      <ul className="item-list">
-        {settings.statusSets.map((set) => {
-          const other = locks.byOther('statusSet', set.id)
-          return editing === set.id ? (
-            <li key={set.id} className="item-row item-row-editor">
-              <StatusSetEditor
-                statuses={settings.statuses}
-                initialName={set.name}
-                initialStatusIds={set.statusIds}
-                busy={busy}
-                onSave={(name, ids) => save(set, name, ids)}
-                onCancel={stopEdit}
-              />
-            </li>
-          ) : (
-            <li key={set.id} className="item-row">
-              <span className="item-name">{set.name}</span>
-              {other && <LockBadge lock={other} />}
-              <span className="chips">
-                {set.statusIds.map((id) => (
-                  <StatusChip key={id} status={statusById.get(id)} />
-                ))}
-              </span>
-              <span className="item-actions">
-                <IconButton title={t('web.common.edit')} disabled={!!other} onClick={() => startEdit(set)}>
-                  <IconEdit />
-                </IconButton>
-                <IconButton title={t('web.common.delete')} danger disabled={busy || !!other} onClick={() => remove(set)}>
-                  <IconTrash />
-                </IconButton>
-              </span>
-            </li>
-          )
-        })}
-      </ul>
+      {settings.statusSets.length > 0 && (
+        <ul className="status-sets-list">
+          {settings.statusSets.map((set) => {
+            const other = locks.byOther('statusSet', set.id)
+            return editing === set.id ? (
+              <li key={set.id} className="status-sets-row status-sets-row-editing">
+                <StatusSetEditor
+                  statuses={settings.statuses}
+                  initialName={set.name}
+                  initialStatusIds={set.statusIds}
+                  busy={busy}
+                  onSave={(name, ids) => save(set, name, ids)}
+                  onCancel={stopEdit}
+                />
+              </li>
+            ) : (
+              <li key={set.id} className="status-sets-row">
+                <div className="status-sets-main">
+                  <span className="status-sets-name">{set.name}</span>
+                  <span className="chips status-sets-chips">
+                    {set.statusIds.map((id) => (
+                      <StatusChip key={id} status={statusById.get(id)} />
+                    ))}
+                  </span>
+                </div>
+                {other && <LockBadge lock={other} />}
+                <span className="status-sets-actions">
+                  <IconButton title={t('web.common.edit')} disabled={!!other} onClick={() => startEdit(set)}>
+                    <IconEdit />
+                  </IconButton>
+                  <IconButton title={t('web.common.delete')} danger disabled={busy || !!other} onClick={() => remove(set)}>
+                    <IconTrash />
+                  </IconButton>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
-      {error && <div className="error-message">{error}</div>}
+      {error && (
+        <div className="error-message status-sets-error" role="alert">
+          {error}
+        </div>
+      )}
       <UsagesList usages={usages} />
 
       {editing === 'new' ? (
-        <div className="item-row item-row-editor">
+        <div className="status-sets-editor-wrap">
           <StatusSetEditor
             statuses={settings.statuses}
             initialName=""
             initialStatusIds={[]}
             busy={busy}
             onSave={(name, ids) => save(null, name, ids)}
-            onCancel={() => setEditing(null)}
+            onCancel={stopEdit}
           />
         </div>
       ) : (
         <button
           type="button"
-          className="button button-secondary"
+          className="button button-secondary button-small status-sets-add"
           disabled={settings.statuses.length === 0}
           title={settings.statuses.length === 0 ? t('web.statusSets.needStatuses') : undefined}
           onClick={() => setEditing('new')}
         >
+          <IconPlus />
           {t('web.statusSets.new')}
         </button>
       )}
@@ -158,46 +174,75 @@ function StatusSetEditor({
   }
 
   return (
-    <form className="set-editor" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <input className="input" placeholder={t('web.statusSets.namePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+    <form
+      className="status-sets-editor"
+      onSubmit={submit}
+      onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+      aria-busy={busy || undefined}
+    >
+      <input
+        className="input status-sets-editor-name"
+        placeholder={t('web.statusSets.namePlaceholder')}
+        aria-label={t('web.statusSets.namePlaceholder')}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        autoFocus
+      />
 
-      <ol className="set-editor-list">
-        {ids.map((id, index) => (
-          <li key={id} className="set-editor-item">
-            <span className="set-editor-index">{index + 1}</span>
-            <StatusChip status={statusById.get(id)} />
-            <span className="item-actions">
-              <IconButton title={t('web.statusSets.moveUp')} disabled={index === 0} onClick={() => move(index, -1)}>
-                <IconArrowUp />
-              </IconButton>
-              <IconButton title={t('web.statusSets.moveDown')} disabled={index === ids.length - 1} onClick={() => move(index, 1)}>
-                <IconArrowDown />
-              </IconButton>
-              <IconButton title={t('web.statusSets.removeFromSet')} danger onClick={() => setIds(ids.filter((x) => x !== id))}>
-                <IconTrash />
-              </IconButton>
-            </span>
-          </li>
-        ))}
-      </ol>
+      {ids.length > 0 ? (
+        <ol className="status-sets-editor-list">
+          {ids.map((id, index) => (
+            <li key={id} className="status-sets-editor-item">
+              <span className="status-sets-editor-lead">
+                <span className="status-sets-editor-index" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <span className="status-sets-editor-status">
+                  <StatusChip status={statusById.get(id)} />
+                </span>
+              </span>
+              <span className="status-sets-editor-itemactions">
+                <IconButton title={t('web.statusSets.moveUp')} disabled={index === 0} onClick={() => move(index, -1)}>
+                  <IconArrowUp />
+                </IconButton>
+                <IconButton title={t('web.statusSets.moveDown')} disabled={index === ids.length - 1} onClick={() => move(index, 1)}>
+                  <IconArrowDown />
+                </IconButton>
+                <IconButton title={t('web.statusSets.removeFromSet')} danger onClick={() => setIds(ids.filter((x) => x !== id))}>
+                  <IconTrash />
+                </IconButton>
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="status-sets-editor-empty">{t('web.statusSets.needStatuses')}</p>
+      )}
 
       {available.length > 0 && (
-        <div className="set-editor-add">
-          <span className="muted">{t('web.statusSets.addLabel')}</span>
-          {available.map((status) => (
-            <button key={status.id} type="button" className="chip chip-button" onClick={() => setIds([...ids, status.id])}>
-              <span className="color-dot" style={{ background: status.color }} />
-              {status.name}
-            </button>
-          ))}
+        <div className="status-sets-editor-add">
+          <span className="status-sets-editor-caption">{t('web.statusSets.addLabel')}</span>
+          <div className="status-sets-editor-addchips">
+            {available.map((status) => (
+              <button
+                key={status.id}
+                type="button"
+                className="chip chip-button status-sets-addchip"
+                onClick={() => setIds([...ids, status.id])}
+              >
+                <span className="color-dot" style={{ background: status.color }} />
+                {status.name}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
-      <div className="inline-form-row">
-        <button className="button" type="submit" disabled={busy || !name.trim() || ids.length === 0}>
+      <div className="status-sets-editor-actions">
+        <button className="button button-small" type="submit" disabled={busy || !name.trim() || ids.length === 0}>
           {t('web.common.save')}
         </button>
-        <button className="button button-secondary" type="button" onClick={onCancel}>
+        <button className="button button-secondary button-small" type="button" onClick={onCancel}>
           {t('web.common.cancel')}
         </button>
       </div>

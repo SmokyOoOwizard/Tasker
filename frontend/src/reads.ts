@@ -11,7 +11,7 @@ const taskTypeFields = 'id projectId name description statusSetId fields { field
 const fieldDefinitionFields = 'id projectId name type multiple enumId version'
 const taskFields = 'id projectId title description typeId statusId createdAt updatedAt version'
 const boardFields =
-  'id projectId name statusSetIds version columns { id name statusIds dropStatuses { statusSetId statusId } fieldConditions { fieldId operator value } }'
+  'id projectId name statusSetIds version columns { id name statusIds query dropStatuses { statusSetId statusId } }'
 const lockFields = 'entity id holder mine acquiredAt expiresAt'
 const tokenFields = 'id agentId name prefix createdAt expiresAt lastUsedAt revokedAt'
 

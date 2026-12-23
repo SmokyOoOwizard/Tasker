@@ -1,0 +1,193 @@
+/* Task types settings screen. Every selector is scoped to .task-types-section. */
+
+.task-types-section .task-types-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+.task-types-section .task-types-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.task-types-section .task-types-row:last-child {
+  border-bottom: none;
+}
+
+.task-types-section .task-types-row-editing {
+  display: block;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.task-types-section .task-types-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-name {
+  font-weight: var(--font-weight-emphasis);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.task-types-section .task-types-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.task-types-section .task-types-meta .item-description {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+
+.task-types-section .task-types-meta-item {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-meta-label {
+  color: var(--dim);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.task-types-section .task-types-meta-label::after {
+  content: ":";
+}
+
+.task-types-section .task-types-set-name {
+  min-width: 0;
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+
+.task-types-section .task-types-fields {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-field {
+  min-width: 0;
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+
+.task-types-section .task-types-field-required {
+  color: var(--mut);
+}
+
+.task-types-section .task-types-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-left: auto;
+}
+
+.task-types-section .task-types-empty {
+  padding: 28px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  text-align: center;
+}
+
+.task-types-section .task-types-empty .state-block {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.task-types-section .task-types-error {
+  margin: 0;
+}
+
+.task-types-section .task-types-editor {
+  padding: 10px 2px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.task-types-section .task-types-edit {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-edit-name {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-edit-set {
+  flex: 0 1 240px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-types-section .task-types-edit-field-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.task-types-section .task-types-add {
+  align-self: flex-start;
+}
+
+.task-types-section .task-types-add svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 720px) {
+  .task-types-section .task-types-edit-set {
+    flex-basis: 100%;
+  }
+}

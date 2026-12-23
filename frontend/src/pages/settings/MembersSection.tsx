@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../../api'
 import { useSession, type User } from '../../auth'
 import Avatar from '../../components/Avatar'
-import { IconTrash } from '../../components/Icons'
+import { IconPlus, IconTrash } from '../../components/Icons'
 import { useConfirm, useToast } from '../../components/feedback'
 import { EmptyState, ErrorState, IconButton, LoadingState } from '../../components/ui'
 import { useT } from '../../i18n'
@@ -11,6 +11,8 @@ import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
 import { useProjects } from '../../projects'
 import { loadMembers, loadUsers } from '../../reads'
+import '../../styles/settings.css'
+import '../../styles/settings-members.css'
 
 function MembersSection({ projectId }: { projectId: string }) {
   const t = useT()
@@ -20,20 +22,30 @@ function MembersSection({ projectId }: { projectId: string }) {
   const me = useSession()?.user
   const projects = useProjects()
   const navigate = useNavigate()
+  const titleId = useId()
   const { data, error: loadError, reload } = useLoad(async () => {
     const [members, users] = await Promise.all([loadMembers(projectId), loadUsers()])
     return { members, users }
   }, [projectId])
-  const { busy, error, run } = useAction(reload)
+  const { busy, error, setError, run } = useAction(reload)
   const [userId, setUserId] = useState('')
 
-  if (!data || !me) return loadError ? <ErrorState message={loadError} /> : <LoadingState />
+  if (!data || !me)
+    return (
+      <section className="settings-section members-section" aria-labelledby={titleId}>
+        <h2 className="settings-section-title" id={titleId}>
+          {t('web.settings.members')}
+        </h2>
+        {loadError ? <ErrorState message={loadError} /> : <LoadingState />}
+      </section>
+    )
 
   const memberIds = new Set(data.members.map((m) => m.id))
   const candidates = data.users.filter(
     (u) => !memberIds.has(u.id) && (u.kind === 'human' || me.isAdmin || u.ownerId === me.id),
   )
   const selected = candidates.some((u) => u.id === userId) ? userId : (candidates[0]?.id ?? '')
+  const humans = data.members.filter((member) => member.kind === 'human').length
 
   const add = async (e: FormEvent) => {
     e.preventDefault()
@@ -42,6 +54,12 @@ function MembersSection({ projectId }: { projectId: string }) {
   }
 
   const remove = async (member: User) => {
+    if (member.kind === 'human' && humans <= 1) {
+      const message = t('error.project.lastPerson')
+      setError(message)
+      toast(message, 'error')
+      return
+    }
     const self = member.id === me.id
     const question = self
       ? t('web.members.confirmLeave')
@@ -60,26 +78,44 @@ function MembersSection({ projectId }: { projectId: string }) {
     }
   }
 
-  return (
-    <section className="card">
-      <h2 className="card-title">{t('web.settings.members')}</h2>
-      <p className="card-hint">{t('web.members.hint')}</p>
+  const problem = error ?? loadError
 
-      <ul className="item-list">
+  return (
+    <section className="settings-section members-section" aria-labelledby={titleId}>
+      <h2 className="settings-section-title" id={titleId}>
+        {t('web.settings.members')}
+      </h2>
+      <p className="members-hint">{t('web.members.hint')}</p>
+
+      <ul className="members-list" aria-label={t('web.settings.members')}>
         {data.members.map((member) => (
-          <li key={member.id} className="item-row">
-            <Avatar name={member.username} className={member.kind === 'agent' ? 'member-avatar member-avatar-agent' : 'member-avatar'} />
-            <span className="member-info">
-              <span className="item-name">
-                {member.username}
-                {member.id === me.id && <span className="badge">{t('web.members.you')}</span>}
-                {member.kind === 'agent' && <span className="badge badge-agent">{t('web.members.agent')}</span>}
-                {member.isAdmin && <span className="badge">{t('web.members.admin')}</span>}
+          <li key={member.id} className="members-row">
+            <Avatar
+              name={member.username}
+              className={member.kind === 'agent' ? 'members-avatar members-avatar-agent' : 'members-avatar'}
+            />
+            <span className="members-main">
+              <span className="members-name">
+                <span className="members-username">{member.username}</span>
+                {member.id === me.id && (
+                  <span className="badge members-badge members-badge-you">{t('web.members.you')}</span>
+                )}
+                {member.kind === 'agent' && (
+                  <span className="badge members-badge members-badge-agent">{t('web.members.agent')}</span>
+                )}
+                {member.isAdmin && (
+                  <span className="badge members-badge members-badge-admin">{t('web.members.admin')}</span>
+                )}
               </span>
-              {member.email && <span className="item-meta">{member.email}</span>}
+              {member.email && <span className="members-email">{member.email}</span>}
             </span>
-            <span className="item-actions">
-              <IconButton title={member.id === me.id ? t('web.members.leave') : t('web.members.remove')} danger disabled={busy} onClick={() => remove(member)}>
+            <span className="members-actions">
+              <IconButton
+                title={member.id === me.id ? t('web.members.leave') : t('web.members.remove')}
+                danger
+                disabled={busy}
+                onClick={() => remove(member)}
+              >
                 <IconTrash />
               </IconButton>
             </span>
@@ -87,13 +123,24 @@ function MembersSection({ projectId }: { projectId: string }) {
         ))}
       </ul>
 
-      {error && <div className="error-message">{error}</div>}
+      {problem && (
+        <div className="error-message members-error" role="alert">
+          {problem}
+        </div>
+      )}
 
       {candidates.length === 0 ? (
-        <EmptyState>{t('web.members.nobody')}</EmptyState>
+        <div className="members-empty">
+          <EmptyState>{t('web.members.nobody')}</EmptyState>
+        </div>
       ) : (
-        <form className="inline-form" onSubmit={add}>
-          <select className="input select" value={selected} onChange={(e) => setUserId(e.target.value)} aria-label={t('web.members.user')}>
+        <form className="members-add" onSubmit={add}>
+          <select
+            className="select members-add-select"
+            value={selected}
+            onChange={(e) => setUserId(e.target.value)}
+            aria-label={t('web.members.user')}
+          >
             {candidates.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.username}
@@ -101,7 +148,8 @@ function MembersSection({ projectId }: { projectId: string }) {
               </option>
             ))}
           </select>
-          <button className="button" type="submit" disabled={busy || !selected}>
+          <button className="button members-add-submit" type="submit" disabled={busy || !selected}>
+            <IconPlus />
             {t('web.common.add')}
           </button>
         </form>

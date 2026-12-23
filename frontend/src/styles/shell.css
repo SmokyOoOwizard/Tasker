@@ -55,11 +55,6 @@
   flex: 1;
 }
 
-/* The agents screen already owns its compact top strip; do not add a second bar. */
-.agents-main .app-content {
-  overflow: hidden;
-}
-
 .theme-badge {
   position: fixed;
   right: 12px;
@@ -96,6 +91,12 @@
 .theme-badge-option.active {
   background: var(--accbg);
   color: var(--acc);
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --sidebar-width: 64px;
+  }
 }
 
 @media (max-width: 768px) {

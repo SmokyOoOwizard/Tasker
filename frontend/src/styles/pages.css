@@ -22,40 +22,15 @@
 }
 
 .muted {
-  color: var(--text-muted);
+  color: var(--mut);
 }
 
 .page-title {
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.card {
-  background: var(--surface-glass-strong);
-  border: 1px solid var(--border-glass);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  padding: 1.75rem 2rem;
-}
-
-.card-title {
-  font-size: 1.05rem;
-  font-weight: 600;
-  margin-bottom: 1.25rem;
-}
-
-.card p {
-  color: var(--text-secondary);
-  line-height: 1.5;
-}
-
-.card.form .button {
-  align-self: flex-start;
-}
-
-.card.form .card-title {
-  margin-bottom: 0;
+  margin: 0;
+  font-size: var(--font-size-page-title);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0;
+  line-height: 1.25;
 }
 
 .profile-header {
@@ -96,7 +71,7 @@
 
 .profile-meta {
   margin-top: 0.25rem;
-  color: var(--text-secondary);
+  color: var(--mut);
   font-size: 0.9rem;
 }
 
@@ -117,9 +92,5 @@
 @media (max-width: 768px) {
   .app-main .app-content > .page {
     padding: 16px 14px 44px;
-  }
-
-  .card {
-    padding: 1.25rem;
   }
 }

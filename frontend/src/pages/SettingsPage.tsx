@@ -30,15 +30,21 @@ function SettingsPage() {
   if (!tabs.some((item) => item.key === tab)) return <Navigate to={`${base}/settings/statuses`} replace />
 
   return (
-    <div className="page page-wide">
-      <h1 className="page-title">{t('web.settings.title')}</h1>
-      <div className="tabs">
-        {tabs.map((item) => (
-          <NavLink key={item.key} to={`${base}/settings/${item.key}`} className={({ isActive }) => (isActive ? 'tab-button active' : 'tab-button')}>
-            {t(item.label)}
-          </NavLink>
-        ))}
-      </div>
+    <div className="page settings-page">
+      <header className="settings-header">
+        <h1 className="page-title settings-title">{t('web.settings.title')}</h1>
+        <nav className="settings-tabs" aria-label={t('web.settings.title')}>
+          {tabs.map((item) => (
+            <NavLink
+              key={item.key}
+              to={`${base}/settings/${item.key}`}
+              className={({ isActive }) => (isActive ? 'settings-tab active' : 'settings-tab')}
+            >
+              {t(item.label)}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
 
       {tab === 'members' ? (
         <MembersSection projectId={projectId!} />

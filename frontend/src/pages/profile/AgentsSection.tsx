@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { useSession, type User } from '../../auth'
+import Avatar from '../../components/Avatar'
 import { IconEdit, IconTrash } from '../../components/Icons'
 import { useConfirm, useToast } from '../../components/feedback'
 import RichText from '../../components/RichText'
@@ -12,6 +13,7 @@ import { loadAgents, loadAgentTokens, loadUsers, loadWorkspaceMcp, type LocalMcp
 import type { AgentToken } from '../../types'
 import { isDesktop } from '../../workspace'
 import AgentActivity from './AgentActivity'
+import '../../styles/agents-section.css'
 
 function daemonState(mcp: LocalMcp, t: Translate): { text: string; error: boolean } {
   const reason = mcp.error ?? t('web.agents.reasonInLog')
@@ -46,9 +48,17 @@ function AgentsSection() {
   const [createdId, setCreatedId] = useState<string | null>(null)
   const [activityAgent, setActivityAgent] = useState<User | null>(null)
 
-  if (!data) return loadError ? <ErrorState message={loadError} /> : <LoadingState />
+  if (!data) return (
+    <div className="agents-section">
+      {loadError ? <ErrorState message={loadError} /> : <LoadingState />}
+    </div>
+  )
 
-  if (activityAgent) return <section><AgentActivity agent={activityAgent.id} agentName={activityAgent.username} full onFull={() => {}} onBack={() => setActivityAgent(null)} /></section>
+  if (activityAgent) return (
+    <div className="agents-section">
+      <AgentActivity agent={activityAgent.id} agentName={activityAgent.username} full onFull={() => {}} onBack={() => setActivityAgent(null)} />
+    </div>
+  )
 
   const userById = new Map(data.users.map((u) => [u.id, u]))
 
@@ -63,35 +73,57 @@ function AgentsSection() {
   }
 
   return (
-    <>
-      <h1 className="agents-title">{t('web.profile.tabAgents')}</h1>
-      <p className="agents-lead">{isDesktop ? t('web.agents.introDesktop') : t('web.agents.introServer')}</p>
-      <details className="agents-create">
-        <summary className="button button-secondary button-small">＋ {t('web.agents.create')}</summary>
-        <form className="inline-form" onSubmit={create}>
-          <input className="input" placeholder={t('web.agents.newPlaceholder')} value={username} onChange={(e) => setUsername(e.target.value)} />
-          <button className="button" type="submit" disabled={busy || !username.trim()}>{t('web.agents.create')}</button>
-          {error && <div className="error-message form-row-error">{error}</div>}
-        </form>
-      </details>
-      {data.mcp && <div className="agents-mcp">
-        <div className={daemonState(data.mcp, t).error ? 'agents-mcp-status is-error' : data.mcp.daemon === 'starting' || data.mcp.workspaceState === 'opening' ? 'agents-mcp-status is-pending' : 'agents-mcp-status'}><span aria-hidden="true" />{daemonState(data.mcp, t).text}</div>
-        {data.mcp.url && <><code>{data.mcp.url}</code>{data.mcp.workspace && <div>{t('web.profile.folder', data.mcp.workspace)}</div>}<p>{t('web.agents.connectInClaude')}</p><CopyField value={`claude mcp add --transport http tasker ${data.mcp.url}`} /></>}
-      </div>}
+    <div className="agents-section">
+      <header className="agents-heading">
+        <div className="agents-heading-copy">
+          <h2 className="agents-title">{t('web.profile.tabAgents')}</h2>
+          <p className="agents-lead">{isDesktop ? t('web.agents.introDesktop') : t('web.agents.introServer')}</p>
+        </div>
+        <details className="agents-create">
+          <summary className="button button-secondary button-small">＋ {t('web.agents.create')}</summary>
+          <form className="agents-create-form" onSubmit={create} aria-busy={busy || undefined}>
+            <input
+              className="input"
+              placeholder={t('web.agents.newPlaceholder')}
+              aria-label={t('web.agents.newPlaceholder')}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              disabled={busy}
+            />
+            <button className="button button-small" type="submit" disabled={busy || !username.trim()}>{t('web.agents.create')}</button>
+            {error && <div className="error-message form-row-error" role="alert">{error}</div>}
+          </form>
+        </details>
+      </header>
+      {data.mcp && (
+        <section className="agents-mcp" aria-label="MCP">
+          <div className={daemonState(data.mcp, t).error ? 'agents-mcp-status is-error' : data.mcp.daemon === 'starting' || data.mcp.workspaceState === 'opening' ? 'agents-mcp-status is-pending' : 'agents-mcp-status'}><span aria-hidden="true" />{daemonState(data.mcp, t).text}</div>
+          {data.mcp.url && <><code className="agents-mcp-url">{data.mcp.url}</code>{data.mcp.workspace && <div className="agents-mcp-workspace">{t('web.profile.folder', data.mcp.workspace)}</div>}<p className="agents-mcp-lead">{t('web.agents.connectInClaude')}</p><CopyField value={`claude mcp add --transport http tasker ${data.mcp.url}`} /></>}
+        </section>
+      )}
 
-      {data.agents.map((agent) => (
-        <AgentCard
-          key={agent.id}
-          agent={agent}
-          owner={agent.ownerId && agent.ownerId !== me?.id ? userById.get(agent.ownerId) : undefined}
-          mcp={data.mcp}
-          connectOpen={agent.id === createdId}
-          reload={reload}
-          showActivity={() => setActivityAgent(agent)}
-        />
-      ))}
+      {data.agents.length === 0 && (
+        <div className="agents-empty">
+          <EmptyState>{t('admin.agents.empty')}</EmptyState>
+        </div>
+      )}
 
-    </>
+      {data.agents.length > 0 && (
+        <div className="agents-list">
+          {data.agents.map((agent) => (
+            <AgentCard
+              key={agent.id}
+              agent={agent}
+              owner={agent.ownerId && agent.ownerId !== me?.id ? userById.get(agent.ownerId) : undefined}
+              mcp={data.mcp}
+              connectOpen={agent.id === createdId}
+              reload={reload}
+              showActivity={() => setActivityAgent(agent)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -136,20 +168,21 @@ function AgentCard({
   }
 
   return (
-    <section className="agent-card">
+    <section className="agent-card" aria-labelledby={`agent-title-${agent.id}`}>
       <div className="agent-header">
         {renaming ? (
           <RenameForm initial={agent.username} busy={busy} onSave={rename} onCancel={() => setRenaming(false)} />
         ) : (
           <>
-            <div className="member-info">
-              <span className="item-name">{agent.username}</span>
-              <span className="item-meta">
-                {owner ? t('web.agents.ownerPrefix', owner.username) : ''}
-                {agent.id}
-              </span>
+            <Avatar name={agent.username} className="agent-avatar" />
+            <div className="agent-identity">
+              <h3 className="agent-name" id={`agent-title-${agent.id}`}>{agent.username}</h3>
+              <div className="agent-meta">
+                {owner && <span className="agent-owner">{t('web.agents.ownerPrefix', owner.username)}</span>}
+                <code className="agent-id">{agent.id}</code>
+              </div>
             </div>
-            <span className="item-actions">
+            <span className="agent-actions">
               {mcp?.url && (
                 <button type="button" className="button button-secondary button-small" onClick={() => setConnecting(!connecting)}>
                   {t('web.agents.connect')}
@@ -165,7 +198,7 @@ function AgentCard({
           </>
         )}
       </div>
-      {error && <div className="error-message">{error}</div>}
+      {error && <div className="error-message agent-error" role="alert">{error}</div>}
       {mcp?.url && connecting && <LocalConnect agent={agent} mcp={mcp as LocalMcp & { url: string }} onClose={() => setConnecting(false)} />}
       {!isDesktop && <Tokens agent={agent} />}
       <details className="activity-disclosure"><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
@@ -234,8 +267,12 @@ function Tokens({ agent }: { agent: User }) {
 
       {issued && <IssuedToken name={issued.name} value={issued.value} onClose={() => setIssued(null)} />}
 
-      {loadError && <div className="error-message">{loadError}</div>}
-      {tokens?.length === 0 && <EmptyState>{t('web.agents.tokensEmpty')}</EmptyState>}
+      {loadError && <div className="error-message" role="alert">{loadError}</div>}
+      {tokens?.length === 0 && (
+        <div className="tokens-empty">
+          <EmptyState>{t('web.agents.tokensEmpty')}</EmptyState>
+        </div>
+      )}
       {tokens && tokens.length > 0 && (
         <ul className="item-list">
           {tokens.map((token) => (
@@ -264,18 +301,31 @@ function Tokens({ agent }: { agent: User }) {
         </ul>
       )}
 
-      {error && <div className="error-message">{error}</div>}
+      {error && <div className="error-message" role="alert">{error}</div>}
 
-      <form className="inline-form" onSubmit={create}>
-        <input className="input" placeholder={t('web.agents.tokenNamePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} />
-        <select className="input select" value={lifetime} onChange={(e) => setLifetime(Number(e.target.value))} aria-label={t('web.agents.lifetimeLabel')}>
+      <form className="inline-form agents-token-form" onSubmit={create} aria-busy={busy || undefined}>
+        <input
+          className="input agents-token-name"
+          placeholder={t('web.agents.tokenNamePlaceholder')}
+          aria-label={t('web.agents.tokenNamePlaceholder')}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={busy}
+        />
+        <select
+          className="input select agents-token-lifetime"
+          value={lifetime}
+          onChange={(e) => setLifetime(Number(e.target.value))}
+          aria-label={t('web.agents.lifetimeLabel')}
+          disabled={busy}
+        >
           {lifetimes.map((l, i) => (
             <option key={l.label} value={i}>
               {t(l.label)}
             </option>
           ))}
         </select>
-        <button className="button" type="submit" disabled={busy || !name.trim()}>
+        <button className="button button-small agents-token-submit" type="submit" disabled={busy || !name.trim()}>
           {t('web.agents.issueToken')}
         </button>
       </form>
@@ -295,7 +345,7 @@ function IssuedToken({ name, value, onClose }: { name: string; value: string; on
       <CopyField value={value} />
       <p className="muted">{t('web.agents.connectInClaude')}</p>
       <CopyField value={command} />
-      <button type="button" className="button button-secondary" onClick={onClose}>
+      <button type="button" className="button button-secondary button-small" onClick={onClose}>
         {t('web.agents.doneCopied')}
       </button>
     </div>
@@ -320,7 +370,7 @@ function LocalConnect({ agent, mcp, onClose }: { agent: User; mcp: { url: string
       </p>
       <CopyField value={commonCommand} />
       <p className="muted">{t('web.agents.daemonKeepsRunning')}</p>
-      <button type="button" className="button button-secondary" onClick={onClose}>
+      <button type="button" className="button button-secondary button-small" onClick={onClose}>
         {t('web.agents.done')}
       </button>
     </div>
@@ -343,7 +393,7 @@ function CopyField({ value }: { value: string }) {
   return (
     <div className="issued-token-row">
       <code className="issued-token-value">{value}</code>
-      <button type="button" className="button button-secondary" onClick={copy}>
+      <button type="button" className="button button-secondary button-small issued-token-copy" onClick={copy}>
         {copied ? t('web.agents.copied') : t('web.agents.copy')}
       </button>
     </div>
