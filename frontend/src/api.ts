@@ -104,6 +104,7 @@ function setWorkspaceConnection(next: WorkspaceConnectionState) {
 }
 
 const changeListeners = new Set<(change: WorkspaceChange) => void>()
+const resyncListeners = new Set<() => void>()
 let changeStream: AbortController | null = null
 
 const reconnectDelayMs = 3_000
@@ -125,8 +126,14 @@ export function onWorkspaceChange(listener: (change: WorkspaceChange) => void): 
   }
 }
 
+export function onWorkspaceResync(listener: () => void): () => void {
+  resyncListeners.add(listener)
+  return () => { resyncListeners.delete(listener) }
+}
+
 async function watchChanges(signal: AbortSignal) {
   setWorkspaceConnection('connecting')
+  let needsResync = false
   while (!signal.aborted) {
     const response = await send('/graphql', {
       method: 'POST',
@@ -137,9 +144,14 @@ async function watchChanges(signal: AbortSignal) {
     if (signal.aborted) break
     if (response?.ok && response.body) {
       setWorkspaceConnection('live')
+      if (needsResync) {
+        needsResync = false
+        resyncListeners.forEach((listener) => listener())
+      }
       await readEvents(response.body, signal).catch(() => undefined)
     }
     if (!signal.aborted) {
+      needsResync = true
       setWorkspaceConnection('offline')
       await new Promise((resolve) => setTimeout(resolve, reconnectDelayMs))
       if (!signal.aborted) setWorkspaceConnection('connecting')
