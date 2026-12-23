@@ -33,6 +33,52 @@ export function saveLocalWhoami(name: string): Promise<LocalWhoami> {
   return api<LocalWhoami>('/whoami', { method: 'PATCH', body: { name } })
 }
 
+export type LocalDaemonWorkspace = {
+  path: string
+  kind: string
+  unsupported: string | null
+  state: 'open' | 'opening' | 'failed' | null
+  error: string | null
+}
+
+export type LocalDaemonState = {
+  port: number
+  serveWeb: boolean
+  autostart: boolean
+  autostartLoaded: boolean
+  autostartManager: string
+  workspaces: LocalDaemonWorkspace[]
+  runtime: { pid: number; port: number; version: string; build: string } | null
+}
+
+export function loadLocalDaemon(): Promise<LocalDaemonState> {
+  return apiGet<LocalDaemonState>('/local-daemon')
+}
+
+export function saveLocalDaemon(changes: { port?: number; serveWeb?: boolean }): Promise<LocalDaemonState> {
+  return api<LocalDaemonState>('/local-daemon', { method: 'PATCH', body: changes })
+}
+
+export function addLocalDaemonWorkspace(path: string): Promise<{ added: boolean; path: string }> {
+  return api<{ added: boolean; path: string }>('/local-daemon/workspaces', { method: 'POST', body: { path } })
+}
+
+export function removeLocalDaemonWorkspace(path: string): Promise<{ added: boolean; path: string }> {
+  return api<{ added: boolean; path: string }>(`/local-daemon/workspaces?path=${encodeURIComponent(path)}`, { method: 'DELETE' })
+}
+
+export function saveLocalDaemonAutostart(enabled: boolean): Promise<{ accepted: boolean }> {
+  return api<{ accepted: boolean }>('/local-daemon/autostart', { method: 'POST', body: { enabled } })
+}
+
+export function stopLocalDaemon(): Promise<{ accepted: boolean }> {
+  return api<{ accepted: boolean }>('/local-daemon/stop', { method: 'POST' })
+}
+
+export function restartLocalDaemon(): Promise<{ accepted: boolean }> {
+  return api<{ accepted: boolean }>('/local-daemon/restart', { method: 'POST' })
+}
+
 export type LocalMcp = {
   daemon: 'running' | 'starting' | 'stopped' | 'failed'
   port: number | null

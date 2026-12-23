@@ -69,7 +69,10 @@ internal static class TaskerApi
         MapUsers(root, mode);
         MapAgents(root, mode);
         if (mode == TaskerMode.Local)
+        {
             MapLocalProfile(root);
+            root.MapLocalDaemon();
+        }
 
         root.MapPost("/projects", async (ProjectService service, CreateProject command, CancellationToken ct) =>
             Created(await service.Create(command, ct)))
