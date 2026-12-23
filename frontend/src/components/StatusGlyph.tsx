@@ -6,10 +6,10 @@ type GlyphSettings = {
   taskTypes: { id: string; statusSetId: string }[]
 }
 
-type Primitive = { shape: 'circle' | 'pie' | 'path'; d?: string; fill?: boolean; stroke?: number; opacity?: number; color?: string; dash?: string }
+type Primitive = { shape: 'circle' | 'pie' | 'path'; d?: string; r?: number; fill?: boolean; stroke?: number; opacity?: number; color?: string; dash?: string }
 
-function circleStroke(width = 1.4): Primitive { return { shape: 'circle', stroke: width } }
-function dashed(): Primitive[] { return [{ shape: 'circle', stroke: 1.4, dash: '2 2.1' }] }
+function circleStroke(width = 1.4): Primitive { return { shape: 'circle', stroke: width, r: 5.5 } }
+function dashed(): Primitive[] { return [{ shape: 'circle', stroke: 1.4, dash: '2 2.1', r: 5.5 }] }
 
 function primitivesFor(name: string): Primitive[] {
   switch (name) {
@@ -18,10 +18,10 @@ function primitivesFor(name: string): Primitive[] {
     case 'quarter': return [circleStroke(), { shape: 'pie', fill: true, opacity: 1 }]
     case 'half': return [circleStroke(), { shape: 'pie', fill: true, opacity: 1 }]
     case 'three': return [circleStroke(), { shape: 'pie', fill: true, opacity: 1 }]
-    case 'review': return [circleStroke(), { shape: 'circle', fill: true, stroke: 0, opacity: 1 }]
+    case 'review': return [circleStroke(), { shape: 'circle', fill: true, stroke: 0, opacity: 1, r: 2.2 }]
     case 'pause': return [circleStroke(), { shape: 'path', d: 'M5.6 4.8v4.4M8.4 4.8v4.4', stroke: 1.4 }]
     case 'blocked': return [circleStroke(), { shape: 'path', d: 'M3.3 10.7l7.4-7.4', stroke: 1.4 }]
-    case 'done': return [{ shape: 'circle', fill: true, stroke: 0, opacity: 1 }, { shape: 'path', d: 'M4.2 7.2l2 2 3.6-4', stroke: 1.5, color: 'var(--on-acc)' }]
+    case 'done': return [{ shape: 'circle', fill: true, stroke: 0, opacity: 1, r: 6.2 }, { shape: 'path', d: 'M4.2 7.2l2 2 3.6-4', stroke: 1.5, color: 'var(--on-acc)' }]
     case 'cancel': return [circleStroke(), { shape: 'path', d: 'M4.9 4.9l4.2 4.2M9.1 4.9L4.9 9.1', stroke: 1.3 }]
     case 'flag': return [{ shape: 'path', d: 'M3.5 12.5V2m0 .6h6.3l-1.4 2.6 1.4 2.6H3.5', stroke: 1.3, fill: true, opacity: 0.25 }]
     case 'star': return [{ shape: 'path', d: 'M7 1.8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L7 10l-3.2 1.7.6-3.6L1.8 5.6l3.6-.5z', stroke: 1.2, fill: true, opacity: 0.25 }]
@@ -72,7 +72,7 @@ export default function StatusGlyph({ status, settings, typeId, size = 14, class
           return <ProgressShape key={index} fill fraction={fraction} />
         }
         if (primitive.shape === 'circle') {
-          const r = glyph.kind === 'review' ? 2.2 : glyph.kind === 'done' ? 6.2 : 5.5
+          const r = primitive.r ?? 5.5
           return (
             <circle
               key={index}

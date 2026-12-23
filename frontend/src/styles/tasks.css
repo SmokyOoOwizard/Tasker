@@ -846,3 +846,4 @@
 .tasks-sort-options { padding: 0 6px; gap: 0; }
 .tasks-sort-option { height: 28px; padding: 0 10px; border-radius: 0; }
 .tasks-sort-reset { margin: 4px 0 0; padding: 7px 16px 4px; }
+.tasks-sort-popover { padding-bottom: 30px; }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useSession } from '../auth'
 import { api } from '../api'
@@ -28,6 +29,8 @@ import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/task-fields.css'
 import '../styles/task-page.css'
+
+const TASK_TAG_COLORS = ['#8993a4', '#2684ff', '#f5a623', '#de350b', '#9b59b6', '#36b37e', '#e0568a', '#17a2b8']
 
 export default function TaskPage() {
   const t = useT()
@@ -103,6 +106,8 @@ export default function TaskPage() {
 
   const status = settings.data?.statuses.find((item) => item.id === task.statusId)
   const type = settings.data?.taskTypes.find((item) => item.id === task.typeId)
+  const typeIndex = settings.data?.taskTypes.findIndex((item) => item.id === task.typeId) ?? 0
+  const typeTagColor = TASK_TAG_COLORS[(Math.max(typeIndex, 0) + 1) % TASK_TAG_COLORS.length]
   const taskRef = task.seriesNumbers
     .map((number) => `${settings.data?.series.find((series) => series.id === number.seriesId)?.prefix ?? '#'}-${number.number}`)
     .join(' ') || task.id.slice(0, 8)
@@ -241,7 +246,7 @@ export default function TaskPage() {
           </div>
           <div className="task-property">
             <span className="task-property-label">{t('taskDetail.type')}</span>
-            <button type="button" className="task-type-tag" onClick={() => setEditing(true)}>{type?.name ?? '—'}</button>
+            <button type="button" className="task-type-tag" style={{ '--task-type-color': typeTagColor } as CSSProperties} onClick={() => setEditing(true)}>{type?.name ?? '—'}</button>
           </div>
 
           <div className="task-property-gap" />

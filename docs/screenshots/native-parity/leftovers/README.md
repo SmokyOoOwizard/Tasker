@@ -29,16 +29,24 @@
 - Новый `StatusGlyph.tsx` повторяет `StatusGlyph`/`GlyphView`: именованные иконки `dashed, empty, quarter, half, three, review, pause, blocked, done, cancel, flag, star` и progress pie; геометрия из `design/tokens.json → statusIcons`.
 - У `Status` web теперь есть `icon`; GraphQL читает поле `icon`. Если иконка не выбрана — positional fallback по набору статусов типа (0 → dashed, последний → done, промежуточные → progress).
 - Заменены: статус в карточке задачи и её status picker, строки/группы/status picker списка задач, карточки досок, строки связей/иерархии, статус в TaskPeek. В `TasksPage` smoke: 368 `svg.status-glyph`, 0 старых `.tasks-status-mark`, ошибок нет. На TSK-2 в карточке теперь dashed-кольцо, как в native (`web-task-native-glyph.png`).
+- **Все 12 именованных глифов сверены с native-геометрией:** отдельным Swift/AppKit CoreGraphics рендером тех же примитивов из `design/tokens.json` (`native-status-gallery.png`) против web-галереи `StatusGlyph` 48×48 на 6×2 сетке (`web-status-gallery.png`, `compare-status-glyphs.png`). Нашлись и исправлены две реальные ошибки: `review` терял наружное кольцо (оба круга получали r=2.2), `done` использовал r=5.5 вместо 6.2. После исправления MAE всей галереи **0.57**, пикселей с разницей >24 — **0.1–0.7%** по каждому из 12 глифов (0.29–0.81 MAE на глиф). Это не скриншот окна приложения, а независимый native-рендер по тем же токенам.
 
 ## 5. Hover/popover
 
-- Sort popover в TaskPage и TasksPage приведён к native: ширина 366px, uppercase hint, `input` «Начните вводить…» с фильтром, разделитель, опции; в TaskPage popover также создаёт/сохраняет view. Native popup: 366×281 logical; web rect 366×256.7 (разница высоты — не выровненный до конца вертикальный padding/тени).
-- Hover-фоны ghost/icon/action кнопок используют `--hov`/`--sel` как и native; не все hover-состояния сняты попарно.
+- Sort popover в TaskPage и TasksPage: ширина 366px, uppercase hint, `input` «Начните вводить…» с фильтром, разделитель, опции; в TaskPage popover сохраняет view. После увеличения нижнего padding web-rect **366×280.69** против native window **366×281** — высота выровнена. `web-sort-popover.png` (до этой правки был 366×256.7).
+- Web forced-hover (`web-hover-ghost.png`): у `.task-hierarchy .task-ghost-button` фон `rgb(23,24,30)` = `--hov #17181e`, текст `rgb(228,229,233)` = `--tx #e4e5e9`; это те же `DesignColor.hov/tx`, что в native `GhostButton`/`SettingsIconButton`.
+- **Ограничение:** снять сам native hover-скриншот не удалось — `tasker.activate()` сработал, но системный pointer-hover запрос завершился `SYSTEM_INPUT_APPROVAL_TIMED_OUT` (ввод не отправлен). Поэтому native hover-пиксель не сравнивался; сверены web-состояние и токены/исходники native.
 
-## 6. Light/EN/narrow
+## 6. Light/EN/narrow — теперь с native-парами
 
-- Web варианты в `web-task-light-ru.png`, `web-task-dark-en.png`, `web-task-dark-ru-1280.png`: `docW == innerW`, topbar overflow 0, без ошибок; при 1280 правая колонка остаётся 350, main 698 (до 980 колонки складываются в одну). EN-переводы интерфейса отображаются, данные задачи остаются исходными.
-- Парные native-снимки light/EN/narrow не делались: нативный эталон пока только dark/RU/1800×1067.
+Native переключался через собственную palette-команду: язык Russian/English, тема light/dark; после съёмок возвращено dark/RU и окно 1800×1067 через ZoomWindow.
+
+- `native-task-light-ru.png` ↔ `web-task-light-ru.png` ↔ `compare-light-ru.png`: whole MAE 6.01, content 7.54.
+- `native-task-light-en.png` ↔ `web-task-light-en.png` ↔ `compare-light-en.png`: whole 5.86, content 7.51.
+- `native-task-dark-en.png` ↔ `web-task-dark-en.png` ↔ `compare-dark-en.png`: whole 7.06, content 9.27.
+- **Narrow:** native окно 1305×815 logical → CUA screenshot 1610×1005; web viewport 1305×815 CSS при dpr 1.2337 → 1610×1005, `native-task-dark-ru-narrow.png` ↔ `web-task-dark-ru-narrow.png` ↔ `compare-narrow.png`: whole 12.94, content 18.77. Размеры совпадают, переносы структурно совпадают; остаётся drift по line-height/сглаживанию при таком масштабе (пиксельно 1:1 не достигнуто).
+- В light-теме нашлось расхождение цвета type-tag: web использовал `--acc` (в light он оранжевый), native — фиксированную `DesignTag.palette`. Теперь web берёт `TASK_TAG_COLORS` и индекс типа (R&D → #2684ff, как в native); MAE light content 8.3 → 7.54.
+- Во всех web-вариантах `docW == innerW`, topbar overflow 0, консоль без ошибок.
 
 ## Проверки
 
@@ -49,6 +57,6 @@
 
 ## Остаётся
 
-- Native light/EN/narrow screenshot-пары; полный перебор всех 12 именованных глифов и positional progress на нативном рендере.
-- Hover-состояния не всех кнопок/строк попиксельно сравнены; popover высота web чуть меньше native.
+- Native hover-скриншоты: системный pointer-hover заблокирован таймаутом approval; web-токены сверены, но не все hover-состояния попиксельно с native.
+- Narrow остаётся не 1:1 по пикселям (whole MAE 12.94) из-за line-height/сглаживания; позиционные progress-доли проверены smoke-тестом, не полной галереей.
 - Управление демоном в Admin → Демон всё ещё read-only (см. TSK-362); правка локального имени теперь есть.
