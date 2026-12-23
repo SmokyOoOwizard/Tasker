@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { useSession } from '../auth'
 import type { User } from '../auth'
 import { api } from '../api'
@@ -56,7 +56,9 @@ function TasksPage() {
   const t = useT()
   const locale = useLocale()
   const { projectId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const base = `/projects/${projectId}`
+  const newTaskRequested = searchParams.get('new') === '1'
   const [shown, setShown] = useState(pageSize)
   const [queryInput, setQueryInput] = useState('')
   const [query, setQuery] = useState('')
@@ -67,6 +69,7 @@ function TasksPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const sortBoxRef = useRef<HTMLDivElement>(null)
+  const queryInputRef = useRef<HTMLInputElement>(null)
   const locks = useLocks(projectId!)
   const me = useSession()?.user
 
@@ -115,6 +118,43 @@ function TasksPage() {
     document.addEventListener('pointerdown', close)
     return () => document.removeEventListener('pointerdown', close)
   }, [sortOpen])
+
+  useEffect(() => {
+    if (!newTaskRequested) return
+    // The palette "Create task" command arrives as a URL flag and opens the dialog once.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setCreateOpen(true)
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('new')
+      return next
+    }, { replace: true })
+  }, [newTaskRequested, setSearchParams])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const target = event.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.altKey && ['1', '2', '3'].includes(event.key)) {
+        event.preventDefault()
+        setView(event.key === '1' ? 'groups' : event.key === '2' ? 'flat' : 'tree')
+        return
+      }
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        setCreateOpen(true)
+        return
+      }
+      if (!mod && !event.altKey && event.key === '/' && !typing) {
+        event.preventDefault()
+        queryInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const data = settings.data
   const statusIdsKey = data?.statuses.map((status) => status.id).join(',') ?? ''
@@ -373,6 +413,7 @@ function TasksPage() {
             <label className="tasks-querybox">
               <span className="tasks-query-icon" aria-hidden="true"><IconSearch /></span>
               <input
+                ref={queryInputRef}
                 value={queryInput}
                 onChange={(event) => setQueryInput(event.target.value)}
                 onKeyDown={(event) => {

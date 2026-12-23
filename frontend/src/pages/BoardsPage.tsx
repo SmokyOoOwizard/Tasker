@@ -53,6 +53,7 @@ function BoardsPage() {
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const [outsideOpen, setOutsideOpen] = useState(false)
   const pickerRef = useRef<HTMLDivElement>(null)
+  const queryInputRef = useRef<HTMLInputElement>(null)
 
   const source = useLoad(async () => {
     const [boards, settings, series, people, stats] = await Promise.all([
@@ -202,6 +203,26 @@ function BoardsPage() {
     setEditor({ board: target })
   }
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const target = event.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.altKey && event.key.toLowerCase() === 'e') {
+        event.preventDefault()
+        if (board) setEditor({ board })
+        return
+      }
+      if (!mod && !event.altKey && event.key === '/' && !typing) {
+        event.preventDefault()
+        queryInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [board])
+
   const boardLock = board ? locks.byOther('board', board.id) : undefined
   const columnData = columns.data ?? []
   const cardCount = columnData.reduce((sum, column) => sum + column.items.length, 0)
@@ -276,6 +297,7 @@ function BoardsPage() {
             <label className="tasks-querybox">
               <span className="tasks-query-icon" aria-hidden="true"><IconSearch /></span>
               <input
+                ref={queryInputRef}
                 value={queryInput}
                 onChange={(event) => setQueryInput(event.target.value)}
                 onKeyDown={(event) => {

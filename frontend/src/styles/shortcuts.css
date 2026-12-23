@@ -1,0 +1,73 @@
+/* Keyboard shortcuts help dialog. */
+
+.shortcuts-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.shortcuts-group {
+  min-width: 0;
+}
+
+.shortcuts-group h3 {
+  margin: 0 0 6px;
+  color: var(--mut);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.shortcuts-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--tx);
+  font-size: var(--font-size-base);
+}
+
+.shortcuts-row:last-child {
+  border-bottom: 0;
+}
+
+.shortcuts-row > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shortcuts-keys {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.shortcuts-keys kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--line2);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--mut);
+  font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (max-width: 700px) {
+  .shortcuts-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

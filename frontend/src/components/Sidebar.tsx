@@ -10,6 +10,7 @@ import Avatar from './Avatar'
 import CommandPalette from './CommandPalette'
 import LanguageSelect from './LanguageSelect'
 import ProjectSwitcher from './ProjectSwitcher'
+import ShortcutsDialog from './ShortcutsDialog'
 import { IconAgent, IconAlert, IconBoards, IconLogout, IconPlus, IconSearch, IconSettings, IconTasks } from './Icons'
 import '../styles/sidebar.css'
 
@@ -34,6 +35,7 @@ function Sidebar() {
   const problemCount = health.data ? workspaceProblemCount(health.data) : 0
 
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const closeTimer = useRef<number | null>(null)
 
@@ -60,15 +62,38 @@ function Sidebar() {
   useEffect(() => cancelClose, [])
 
   useEffect(() => {
+    const openShortcuts = () => setShortcutsOpen(true)
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setPaletteOpen(true)
+        return
+      }
+      if (projectId && mod && !event.altKey && !event.shiftKey && ['1', '2', '3'].includes(event.key)) {
+        event.preventDefault()
+        navigate(event.key === '1' ? `${base}/tasks` : event.key === '2' ? `${base}/boards` : `${base}/settings/statuses`)
+        return
+      }
+      if (projectId && mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault()
+        navigate(`${base}/tasks?new=1`)
+        return
+      }
+      if (!mod && !event.altKey && event.key === '?') {
+        const target = event.target as HTMLElement | null
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+        event.preventDefault()
+        setShortcutsOpen(true)
       }
     }
+    window.addEventListener('tasker:show-shortcuts', openShortcuts)
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+    return () => {
+      window.removeEventListener('tasker:show-shortcuts', openShortcuts)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [projectId, base, navigate])
 
   const handleLogout = async () => {
     navigate('/', { replace: true })
@@ -189,6 +214,7 @@ function Sidebar() {
       {paletteOpen && (
         <CommandPalette projectId={projectId ?? null} boards={boardList} onClose={() => setPaletteOpen(false)} />
       )}
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     </aside>
   )
 }

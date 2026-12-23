@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useSession } from '../auth'
 import { api } from '../api'
@@ -6,6 +6,7 @@ import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
 import { IconEdit } from '../components/Icons'
 import { EmptyState, ErrorState, LoadingState, StatusChip } from '../components/ui'
+import { useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useT } from '../i18n'
@@ -26,6 +27,7 @@ export default function TaskPage() {
   const { projectId, taskId } = useParams()
   const base = `/projects/${projectId}`
   const me = useSession()?.user
+  const toast = useToast()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState(false)
 
@@ -37,8 +39,30 @@ export default function TaskPage() {
     settings.reload()
   }
   const { busy, error, run } = useAction(reload)
-
   const task = detail.data
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!task || event.defaultPrevented) return
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.altKey && event.key.toLowerCase() === 'c' && !event.shiftKey) {
+        event.preventDefault()
+        const prefixById = new Map((settings.data?.series ?? []).map((series) => [series.id, series.prefix]))
+        const reference = task.seriesNumbers
+          .map((number) => `${prefixById.get(number.seriesId) ?? '#'}-${number.number}`)
+          .join(' ') || task.id
+        if (navigator.clipboard) void navigator.clipboard.writeText(reference).then(() => toast(t('web.agents.copied')), () => {})
+        return
+      }
+      if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'c') {
+        event.preventDefault()
+        if (navigator.clipboard) void navigator.clipboard.writeText(window.location.href).then(() => toast(t('web.agents.copied')), () => {})
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [task, settings.data, t, toast])
+
   const loadError = detail.error ?? settings.error
   if (!task) {
     return (
