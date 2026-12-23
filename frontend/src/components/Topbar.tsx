@@ -19,7 +19,9 @@ function Topbar() {
           ? t('web.nav.settings')
           : path.includes('/boards')
             ? t('web.nav.boards')
-            : t('web.nav.tasks')
+            : /\/tasks\/?$/.test(path)
+              ? t('taskList.title')
+              : t('web.nav.tasks')
         : ''
 
   return (
@@ -34,6 +36,7 @@ function Topbar() {
         <span className="app-topbar-section">{section}</span>
       </div>
       <div className="app-topbar-spacer" />
+      <div id="app-topbar-actions" className="app-topbar-actions" />
     </header>
   )
 }

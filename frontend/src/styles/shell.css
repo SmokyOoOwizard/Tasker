@@ -55,6 +55,12 @@
   flex: 1;
 }
 
+.app-topbar-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .theme-badge {
   position: fixed;
   right: 12px;

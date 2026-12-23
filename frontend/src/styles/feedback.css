@@ -40,6 +40,10 @@
   white-space: pre-line;
 }
 
+.dialog-body {
+  margin-top: 12px;
+}
+
 .dialog-footer {
   display: flex;
   justify-content: flex-end;

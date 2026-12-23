@@ -1,6 +1,6 @@
 import { graphql, graphqlAll } from './api'
 import type { User } from './auth'
-import type { AgentToken, Board, EditLock, FieldDefinition, Page, Project, ProjectSettings, ProjectStats, Status, StatusSet, Task, TaskDetail, TaskType } from './types'
+import type { AgentToken, Board, EditLock, FieldDefinition, Page, Project, ProjectSettings, ProjectStats, Series, Status, StatusSet, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
@@ -10,6 +10,7 @@ const statusSetFields = 'id projectId name statusIds version'
 const taskTypeFields = 'id projectId name description statusSetId fields { fieldId required } version'
 const fieldDefinitionFields = 'id projectId name type multiple enumId version'
 const taskFields = 'id projectId title description typeId statusId createdAt updatedAt version'
+const taskListFields = `${taskFields} seriesNumbers { seriesId number } fields { fieldId values own { name type required multiple enumId } } parentIds childCount`
 const boardFields =
   'id projectId name statusSetIds version columns { id name statusIds query dropStatuses { statusSetId statusId } }'
 const lockFields = 'entity id holder mine acquiredAt expiresAt'
@@ -78,12 +79,46 @@ export function loadStatusSets(projectId: string): Promise<StatusSet[]> {
   return inProject<'statusSets', StatusSet>('statusSets', projectId, statusSetFields)
 }
 
-export async function loadTasks(projectId: string, offset: number, limit: number, field: string[] = []): Promise<Page<Task>> {
-  const data = await graphql<{ project: { tasks: Page<Task> } | null }>(
-    `query($projectId: UUID!, $offset: Int, $limit: Int, $field: [String!]) { project(id: $projectId) { tasks(field: $field, offset: $offset, limit: $limit) { totalCount offset limit data { ${taskFields} } } } }`,
-    { projectId, offset, limit, field: field.length > 0 ? field : undefined },
+export type TaskListRequest = {
+  field?: string[]
+  query?: string
+  sort?: string
+  statusIds?: string[]
+  typeIds?: string[]
+  search?: string
+}
+
+const taskListArgs = '$projectId: UUID!, $offset: Int, $limit: Int, $field: [String!], $query: String, $sort: String, $statusIds: [UUID!], $typeIds: [UUID!], $search: String'
+const taskListVariables = (projectId: string, offset: number, limit: number, request: TaskListRequest) => ({
+  projectId,
+  offset,
+  limit,
+  field: request.field?.length ? request.field : undefined,
+  query: request.query || undefined,
+  sort: request.sort || undefined,
+  statusIds: request.statusIds?.length ? request.statusIds : undefined,
+  typeIds: request.typeIds?.length ? request.typeIds : undefined,
+  search: request.search || undefined,
+})
+
+export async function loadTasks(projectId: string, offset: number, limit: number, request: TaskListRequest = {}): Promise<Page<TaskListItem>> {
+  const data = await graphql<{ project: { tasks: Page<TaskListItem> } | null }>(
+    `query(${taskListArgs}) { project(id: $projectId) { tasks(field: $field, query: $query, sort: $sort, statusIds: $statusIds, typeIds: $typeIds, search: $search, offset: $offset, limit: $limit) { totalCount offset limit data { ${taskListFields} } } } }`,
+    taskListVariables(projectId, offset, limit, request),
   )
   return found(data.project, projectId).tasks
+}
+
+export async function loadTaskTree(projectId: string, offset: number, limit: number, request: TaskListRequest = {}): Promise<TaskTreePage> {
+  const data = await graphql<{ project: { taskTree: TaskTreePage } | null }>(
+    `query(${taskListArgs}) { project(id: $projectId) { taskTree(field: $field, query: $query, sort: $sort, statusIds: $statusIds, typeIds: $typeIds, search: $search, offset: $offset, limit: $limit) { totalCount topLevelCount offset limit data { ${taskListFields} depth repeated treeChildCount } } } }`,
+    taskListVariables(projectId, offset, limit, request),
+  )
+  return found(data.project, projectId).taskTree
+}
+
+export function loadSeries(projectId: string): Promise<Series[]> {
+  return inProject<'seriesList', Series>('seriesList', projectId, 'id projectId name prefix version')
 }
 
 export async function loadTaskDetail(projectId: string, taskId: string): Promise<TaskDetail | null> {
