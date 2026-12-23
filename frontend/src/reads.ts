@@ -1,6 +1,6 @@
 import { graphql, graphqlAll } from './api'
 import type { User } from './auth'
-import type { AgentToken, Board, EditLock, FieldDefinition, Page, Project, ProjectSettings, ProjectStats, Series, Status, StatusSet, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
+import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, Status, StatusSet, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
@@ -9,6 +9,8 @@ const statusFields = 'id projectId name color description version'
 const statusSetFields = 'id projectId name statusIds version'
 const taskTypeFields = 'id projectId name description statusSetId fields { fieldId required } version'
 const fieldDefinitionFields = 'id projectId name type multiple enumId version'
+const fieldEnumFields = 'id projectId name version values { id name }'
+const linkTypeFields = 'id projectId name outwardName inwardName version allowCycles hierarchical isSymmetric'
 const taskFields = 'id projectId title description typeId statusId createdAt updatedAt version'
 const taskListFields = `${taskFields} seriesNumbers { seriesId number } fields { fieldId values own { name type required multiple enumId } } parentIds childCount`
 const boardFields =
@@ -73,6 +75,26 @@ export async function loadProjectSettings(projectId: string): Promise<ProjectSet
     inProject<'fields', FieldDefinition>('fields', projectId, fieldDefinitionFields),
   ])
   return { statuses, statusSets, taskTypes, fields }
+}
+
+export function loadFieldEnums(projectId: string): Promise<FieldEnum[]> {
+  return inProject<'enums', FieldEnum>('enums', projectId, fieldEnumFields)
+}
+
+export function loadLinkTypes(projectId: string): Promise<LinkType[]> {
+  return inProject<'linkTypes', LinkType>('linkTypes', projectId, linkTypeFields)
+}
+
+export type FullProjectSettings = ProjectSettings & { enums: FieldEnum[]; linkTypes: LinkType[]; series: Series[] }
+
+export async function loadFullProjectSettings(projectId: string): Promise<FullProjectSettings> {
+  const [settings, enums, linkTypes, series] = await Promise.all([
+    loadProjectSettings(projectId),
+    loadFieldEnums(projectId),
+    loadLinkTypes(projectId),
+    loadSeries(projectId),
+  ])
+  return { ...settings, enums, linkTypes, series }
 }
 
 export function loadStatusSets(projectId: string): Promise<StatusSet[]> {
