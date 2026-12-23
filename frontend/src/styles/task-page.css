@@ -1435,3 +1435,15 @@
   border: 0;
   border-radius: 0;
 }
+
+/* TSK-364 narrow: try native text line pitch. */
+@media (max-width: 1400px) {
+  .task-page .task-description,
+  .task-page .task-markdown,
+  .task-page .task-markdown .task-md-list-item { line-height: 1.45; }
+}
+@media (max-width: 1400px) {
+  .task-page .task-title { margin-bottom: 8px; }
+  .task-page .task-markdown p { margin-bottom: 6px; }
+  .task-page .task-markdown .task-md-list-item { margin-bottom: 5px; }
+}
