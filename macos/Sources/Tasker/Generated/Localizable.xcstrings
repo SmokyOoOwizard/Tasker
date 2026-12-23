@@ -22421,6 +22421,57 @@
         }
       }
     },
+    "web.settings.enumsEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No enums yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перечислений пока нет."
+          }
+        }
+      }
+    },
+    "web.settings.fieldsEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fields yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полей пока нет."
+          }
+        }
+      }
+    },
+    "web.settings.linkTypesEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No link types yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Типов связей пока нет."
+          }
+        }
+      }
+    },
     "web.settings.members" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22451,6 +22502,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проект"
+          }
+        }
+      }
+    },
+    "web.settings.seriesEmpty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No series yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Серий пока нет."
           }
         }
       }

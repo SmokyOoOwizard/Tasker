@@ -1077,6 +1077,10 @@ public static class L10nKeys
     public const string WebSettingsTitle = "web.settings.title";
     public const string WebSettingsStatuses = "web.settings.statuses";
     public const string WebSettingsTaskTypes = "web.settings.taskTypes";
+    public const string WebSettingsSeriesEmpty = "web.settings.seriesEmpty";
+    public const string WebSettingsFieldsEmpty = "web.settings.fieldsEmpty";
+    public const string WebSettingsEnumsEmpty = "web.settings.enumsEmpty";
+    public const string WebSettingsLinkTypesEmpty = "web.settings.linkTypesEmpty";
     public const string WebSettingsMembers = "web.settings.members";
     public const string WebSettingsProject = "web.settings.project";
     public const string WebStatusesConfirmDelete = "web.statuses.confirmDelete";
@@ -2440,6 +2444,10 @@ internal static class L10nData
         [L10nKeys.WebSettingsTitle] = "Настройки проекта",
         [L10nKeys.WebSettingsStatuses] = "Статусы",
         [L10nKeys.WebSettingsTaskTypes] = "Типы задач",
+        [L10nKeys.WebSettingsSeriesEmpty] = "Серий пока нет.",
+        [L10nKeys.WebSettingsFieldsEmpty] = "Полей пока нет.",
+        [L10nKeys.WebSettingsEnumsEmpty] = "Перечислений пока нет.",
+        [L10nKeys.WebSettingsLinkTypesEmpty] = "Типов связей пока нет.",
         [L10nKeys.WebSettingsMembers] = "Участники",
         [L10nKeys.WebSettingsProject] = "Проект",
         [L10nKeys.WebStatusesConfirmDelete] = "Удалить статус «{0}»?",
@@ -3801,6 +3809,10 @@ internal static class L10nData
         [L10nKeys.WebSettingsTitle] = "Project settings",
         [L10nKeys.WebSettingsStatuses] = "Statuses",
         [L10nKeys.WebSettingsTaskTypes] = "Task types",
+        [L10nKeys.WebSettingsSeriesEmpty] = "No series yet.",
+        [L10nKeys.WebSettingsFieldsEmpty] = "No fields yet.",
+        [L10nKeys.WebSettingsEnumsEmpty] = "No enums yet.",
+        [L10nKeys.WebSettingsLinkTypesEmpty] = "No link types yet.",
         [L10nKeys.WebSettingsMembers] = "Members",
         [L10nKeys.WebSettingsProject] = "Project",
         [L10nKeys.WebStatusesConfirmDelete] = "Delete status “{0}”?",

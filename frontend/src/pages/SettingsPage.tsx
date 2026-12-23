@@ -2,13 +2,16 @@ import { NavLink, Navigate, useParams } from 'react-router'
 import { useT } from '../i18n'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
-import { loadProjectSettings } from '../reads'
+import { loadFullProjectSettings } from '../reads'
 import { ErrorState, LoadingState } from '../components/ui'
 import type { StringKey } from '../i18n'
-import type { ProjectSettings } from '../types'
 import { isDesktop } from '../workspace'
+import EnumsSection from './settings/EnumsSection'
+import FieldsSection from './settings/FieldsSection'
+import LinkTypesSection from './settings/LinkTypesSection'
 import MembersSection from './settings/MembersSection'
 import ProjectSection from './settings/ProjectSection'
+import SeriesSection from './settings/SeriesSection'
 import StatusesSection from './settings/StatusesSection'
 import StatusSetsSection from './settings/StatusSetsSection'
 import TaskTypesSection from './settings/TaskTypesSection'
@@ -16,10 +19,14 @@ import '../styles/forms.css'
 import '../styles/settings.css'
 
 const tabs: { key: string; label: StringKey }[] = [
-  { key: 'statuses', label: 'web.settings.statuses' },
-  { key: 'task-types', label: 'web.settings.taskTypes' },
-  ...(isDesktop ? [] : [{ key: 'members', label: 'web.settings.members' as const }]),
-  { key: 'project', label: 'web.settings.project' },
+  { key: 'statuses', label: 'settings.page.statuses' },
+  { key: 'task-types', label: 'settings.page.types' },
+  { key: 'series', label: 'settings.page.series' },
+  { key: 'link-types', label: 'settings.page.linkTypes' },
+  { key: 'fields', label: 'settings.page.fields' },
+  { key: 'enums', label: 'settings.page.enums' },
+  ...(isDesktop ? [] : [{ key: 'members', label: 'settings.page.members' as const }]),
+  { key: 'project', label: 'settings.page.project' },
 ]
 
 function SettingsPage() {
@@ -60,12 +67,20 @@ function SettingsPage() {
 function WorkflowTab({ projectId, tab }: { projectId: string; tab: string }) {
   const base = `/projects/${projectId}`
   const locks = useLocks(projectId)
-  const { data, error, reload } = useLoad((): Promise<ProjectSettings> => loadProjectSettings(projectId), [projectId])
+  const { data, error, reload } = useLoad(() => loadFullProjectSettings(projectId), [projectId])
 
   if (!data) return error ? <ErrorState message={error} /> : <LoadingState />
 
   return tab === 'task-types' ? (
     <TaskTypesSection base={base} settings={data} reload={reload} locks={locks} />
+  ) : tab === 'series' ? (
+    <SeriesSection base={base} settings={data} reload={reload} />
+  ) : tab === 'link-types' ? (
+    <LinkTypesSection base={base} settings={data} reload={reload} />
+  ) : tab === 'fields' ? (
+    <FieldsSection base={base} settings={data} reload={reload} />
+  ) : tab === 'enums' ? (
+    <EnumsSection base={base} settings={data} reload={reload} />
   ) : (
     <>
       <StatusesSection base={base} settings={data} reload={reload} locks={locks} />

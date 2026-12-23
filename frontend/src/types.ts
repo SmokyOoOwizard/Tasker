@@ -23,6 +23,22 @@ export type FieldType = 'string' | 'int' | 'float' | 'bool' | 'date' | 'enum' | 
 
 export type FieldDefinition = { id: string; projectId: string; name: string; type: FieldType; multiple: boolean; enumId: string | null; version: string }
 
+export type FieldEnumValue = { id: string; name: string }
+
+export type FieldEnum = { id: string; projectId: string; name: string; values: FieldEnumValue[]; version: string }
+
+export type LinkType = {
+  id: string
+  projectId: string
+  name: string
+  outwardName: string
+  inwardName: string
+  version: string
+  allowCycles: boolean
+  hierarchical: boolean
+  isSymmetric: boolean
+}
+
 export type TaskFieldView = {
   fieldId: string
   name: string
