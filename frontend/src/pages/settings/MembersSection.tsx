@@ -1,18 +1,82 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../../api'
-import { useSession, type User } from '../../auth'
+import { useSession, type AgentRights, type User } from '../../auth'
 import Avatar from '../../components/Avatar'
 import { IconPlus, IconTrash } from '../../components/Icons'
 import { useConfirm, useToast } from '../../components/feedback'
 import { EmptyState, ErrorState, IconButton, LoadingState } from '../../components/ui'
-import { useT } from '../../i18n'
+import { useT, type Translate } from '../../i18n'
 import { useAction } from '../../hooks/useAction'
 import { useLoad } from '../../hooks/useLoad'
 import { useProjects } from '../../projects'
 import { loadMembers, loadUsers } from '../../reads'
 import '../../styles/settings.css'
 import '../../styles/settings-members.css'
+
+const rightsFields = [
+  { key: 'editTasks', label: 'admin.rights.editTasks', hint: 'admin.rights.editTasksHint' },
+  { key: 'deleteTasks', label: 'admin.rights.deleteTasks', hint: 'admin.rights.deleteTasksHint' },
+  { key: 'configureProject', label: 'admin.rights.configureProject', hint: 'admin.rights.configureProjectHint' },
+  { key: 'manageSeries', label: 'admin.rights.manageSeries', hint: 'admin.rights.manageSeriesHint' },
+] as const
+
+function rightsSummary(rights: AgentRights, t: Translate): string {
+  const count = rightsFields.filter((field) => rights[field.key]).length
+  if (count === rightsFields.length) return t('admin.rights.full')
+  if (count === 0) return t('admin.rights.readOnly')
+  return t('admin.rights.limited', count)
+}
+
+function MemberRightsEditor({ member, busy, onCancel, onSave }: {
+  member: User
+  busy: boolean
+  onCancel: () => void
+  onSave: (rights: AgentRights) => void
+}) {
+  const t = useT()
+  const [rights, setRights] = useState<AgentRights>(member.rights ?? {
+    editTasks: false,
+    deleteTasks: false,
+    configureProject: false,
+    manageSeries: false,
+  })
+
+  return (
+    <form
+      className="members-rights-panel"
+      aria-label={t('admin.rights.title', member.username)}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSave(rights)
+      }}
+    >
+      <h3 className="members-rights-title">{t('admin.rights.title', member.username)}</h3>
+      <p className="members-rights-lead">{t('admin.rights.scopeProject')}</p>
+      <div className="members-rights-grid">
+        {rightsFields.map((field) => (
+          <label key={field.key} className="members-rights-option" title={t(field.hint)}>
+            <input
+              type="checkbox"
+              checked={rights[field.key]}
+              onChange={(event) => setRights({ ...rights, [field.key]: event.target.checked })}
+              disabled={busy}
+            />
+            <span>{t(field.label)}</span>
+          </label>
+        ))}
+      </div>
+      <div className="members-rights-actions">
+        <button type="button" className="button button-secondary button-small" onClick={onCancel} disabled={busy}>
+          {t('web.common.cancel')}
+        </button>
+        <button type="submit" className="button button-primary button-small" disabled={busy}>
+          {t('web.common.save')}
+        </button>
+      </div>
+    </form>
+  )
+}
 
 function MembersSection({ projectId }: { projectId: string }) {
   const t = useT()
@@ -29,6 +93,7 @@ function MembersSection({ projectId }: { projectId: string }) {
   }, [projectId])
   const { busy, error, setError, run } = useAction(reload)
   const [userId, setUserId] = useState('')
+  const [rightsMemberId, setRightsMemberId] = useState<string | null>(null)
 
   if (!data || !me)
     return (
@@ -46,6 +111,7 @@ function MembersSection({ projectId }: { projectId: string }) {
   )
   const selected = candidates.some((u) => u.id === userId) ? userId : (candidates[0]?.id ?? '')
   const humans = data.members.filter((member) => member.kind === 'human').length
+  const rightsMember = data.members.find((member) => member.id === rightsMemberId && member.kind === 'agent')
 
   const add = async (e: FormEvent) => {
     e.preventDefault()
@@ -75,6 +141,13 @@ function MembersSection({ projectId }: { projectId: string }) {
     if (ok && self && !me.isAdmin) {
       projects.reload()
       navigate('/', { replace: true })
+    }
+  }
+
+  const saveRights = async (member: User, rights: AgentRights) => {
+    if (await run(() => api(`${base}/members/${member.id}`, { method: 'PATCH', body: { rights } }))) {
+      toast(t('settings.memberRightsSaved'))
+      setRightsMemberId(null)
     }
   }
 
@@ -108,8 +181,22 @@ function MembersSection({ projectId }: { projectId: string }) {
                 )}
               </span>
               {member.email && <span className="members-email">{member.email}</span>}
+              {member.kind === 'agent' && member.rights && (
+                <span className="members-email members-rights-summary">{rightsSummary(member.rights, t)}</span>
+              )}
             </span>
             <span className="members-actions">
+              {member.kind === 'agent' && member.rights && (
+                <button
+                  type="button"
+                  className="button button-secondary button-small members-rights-open"
+                  aria-expanded={rightsMemberId === member.id}
+                  onClick={() => setRightsMemberId(rightsMemberId === member.id ? null : member.id)}
+                  disabled={busy}
+                >
+                  {t('admin.rights.edit')}
+                </button>
+              )}
               <IconButton
                 title={member.id === me.id ? t('web.members.leave') : t('web.members.remove')}
                 danger
@@ -122,6 +209,16 @@ function MembersSection({ projectId }: { projectId: string }) {
           </li>
         ))}
       </ul>
+
+      {rightsMember && (
+        <MemberRightsEditor
+          key={rightsMember.id}
+          member={rightsMember}
+          busy={busy}
+          onCancel={() => setRightsMemberId(null)}
+          onSave={(rights) => void saveRights(rightsMember, rights)}
+        />
+      )}
 
       {problem && (
         <div className="error-message members-error" role="alert">
