@@ -9,6 +9,7 @@ import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
 import { LockBadge } from '../components/LockBadge'
 import QueryInput from '../components/QueryInput'
+import StatusGlyph from '../components/StatusGlyph'
 import { IconBoards, IconChevronDown, IconEdit, IconPlus, IconSearch } from '../components/Icons'
 import { Dialog } from '../components/Feedback.tsx'
 import { useToast } from '../components/feedback'
@@ -391,7 +392,7 @@ function BoardsPage() {
                             }}
                           >
                             <div className="board-card-top">
-                              <span className="board-card-status" style={{ color: status?.color, borderColor: status?.color }} aria-hidden="true" />
+                              <StatusGlyph status={status} settings={settings} typeId={task.typeId} size={12} className="board-card-status" />
                               <span className="board-card-ref">{reference(task)}</span>
                               <select
                                 className="board-card-move"

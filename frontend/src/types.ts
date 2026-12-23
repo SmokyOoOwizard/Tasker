@@ -11,7 +11,7 @@ export type ProjectStats = {
   linkTypes: number
 }
 
-export type Status = { id: string; projectId: string; name: string; color: string; description: string; version: string }
+export type Status = { id: string; projectId: string; name: string; color: string; description: string; icon: string; version: string }
 
 export type StatusSet = { id: string; projectId: string; name: string; statusIds: string[]; version: string }
 

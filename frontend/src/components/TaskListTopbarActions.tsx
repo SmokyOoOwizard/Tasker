@@ -24,9 +24,12 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
   const [sort, setSort] = useState<SortKey[]>(saved?.sort ?? [])
   const [view, setView] = useState<TaskListView>(saved?.view ?? 'groups')
   const [sortOpen, setSortOpen] = useState(false)
+  const [sortSearch, setSortSearch] = useState('')
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const sortBoxRef = useRef<HTMLDivElement>(null)
   const sortLocked = /\|\s*sort\b/i.test(saved?.query ?? '')
+  const sortSearchText = sortSearch.trim().toLowerCase()
+  const visibleSortKeys = builtInSortKeys.filter((key) => !sortSearchText || t(`taskList.sort.${key}` as 'taskList.sort.status').toLowerCase().includes(sortSearchText))
 
   useEffect(() => {
     // The topbar slot is owned by Layout and exists after its first commit.
@@ -58,7 +61,7 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
         <button
           type="button"
           className={`tasks-action-button${sortOpen ? ' is-open' : ''}`}
-          onClick={() => setSortOpen((open) => !open)}
+          onClick={() => { setSortOpen((open) => !open); setSortSearch('') }}
           disabled={sortLocked}
           title={sortLocked ? t('taskList.querySortLocked') : t('taskList.sort')}
         >
@@ -68,8 +71,17 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
         {sortOpen && (
           <div className="tasks-sort-popover" role="dialog" aria-label={t('taskList.sort')}>
             <p className="tasks-sort-hint">{t('taskList.sort.hint')}</p>
+            <input
+              className="tasks-sort-search"
+              value={sortSearch}
+              onChange={(event) => setSortSearch(event.target.value)}
+              placeholder={t('taskList.sort.search')}
+              aria-label={t('taskList.sort.search')}
+              autoFocus
+            />
+            <div className="tasks-sort-divider" />
             <div className="tasks-sort-options">
-              {builtInSortKeys.map((key) => {
+              {visibleSortKeys.map((key) => {
                 const index = sort.findIndex((item) => item.key === key)
                 const active = index >= 0
                 return (

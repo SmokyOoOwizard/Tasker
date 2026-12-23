@@ -1121,8 +1121,8 @@
   padding: 1px 7px;
   border: 0;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--acc) 20%, transparent);
-  color: var(--acc);
+  background: color-mix(in srgb, var(--task-type-color, var(--acc)) 20%, var(--panel));
+  color: color-mix(in srgb, var(--task-type-color, var(--acc)) 64%, var(--tx));
   font: inherit;
   font-size: 11px;
   font-weight: var(--font-weight-semibold);
@@ -1426,3 +1426,24 @@
 .task-page .task-comments .task-section-head { margin-bottom: 0; }
 .task-page .task-main .task-links { margin-top: 30px; }
 .task-page .task-comments { margin-top: 33px; }
+
+/* TSK-363: native status glyphs in links replace the old ring placeholder. */
+.task-page .task-link-status {
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 0;
+}
+
+/* TSK-364 narrow: try native text line pitch. */
+@media (max-width: 1400px) {
+  .task-page .task-description,
+  .task-page .task-markdown,
+  .task-page .task-markdown .task-md-list-item { line-height: 1.45; }
+}
+@media (max-width: 1400px) {
+  .task-page .task-title { margin-bottom: 8px; }
+  .task-page .task-markdown p { margin-bottom: 6px; }
+  .task-page .task-markdown .task-md-list-item { margin-bottom: 5px; }
+}

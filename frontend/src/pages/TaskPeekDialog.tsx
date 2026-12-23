@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { Dialog } from '../components/Feedback.tsx'
-import { ErrorState, LoadingState, StatusChip } from '../components/ui'
+import { ErrorState, LoadingState } from '../components/ui'
+import StatusGlyph from '../components/StatusGlyph'
 import { useLoad } from '../hooks/useLoad'
 import { useLocale, useT } from '../i18n'
 import { loadTaskDetail } from '../reads'
@@ -42,7 +43,7 @@ function TaskPeekDialog({ projectId, taskId, title, settings, onClose }: {
       {task && (
         <div className="task-peek">
           <div className="task-peek-meta">
-            <StatusChip status={status} />
+            <span className="task-peek-status"><StatusGlyph status={status} settings={settings} typeId={task.typeId} />{status?.name ?? '—'}</span>
             <span>{type?.name ?? '—'}</span>
             <time dateTime={task.updatedAt}>{new Date(task.updatedAt).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })}</time>
           </div>

@@ -1,11 +1,11 @@
-import { graphql, graphqlAll } from './api'
+import { api, apiGet, graphql, graphqlAll } from './api'
 import type { User } from './auth'
 import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
 const userFields = 'id username kind ownerId email isAdmin isAgent createdAt version rights { editTasks deleteTasks configureProject manageSeries }'
-const statusFields = 'id projectId name color description version'
+const statusFields = 'id projectId name color description icon version'
 const statusSetFields = 'id projectId name statusIds version'
 const taskTypeFields = 'id projectId name description statusSetId fields { fieldId required } version'
 const fieldDefinitionFields = 'id projectId name type multiple enumId version'
@@ -17,6 +17,21 @@ const boardFields =
   'id projectId name statusSetIds version columns { id name statusIds query dropStatuses { statusSetId statusId } }'
 const lockFields = 'entity id holder mine acquiredAt expiresAt'
 const tokenFields = 'id agentId name prefix createdAt expiresAt lastUsedAt revokedAt'
+
+export type LocalWhoami = {
+  name: string
+  configuredName: string | null
+  systemName: string
+  maxLength: number
+}
+
+export function loadLocalWhoami(): Promise<LocalWhoami> {
+  return apiGet<LocalWhoami>('/whoami')
+}
+
+export function saveLocalWhoami(name: string): Promise<LocalWhoami> {
+  return api<LocalWhoami>('/whoami', { method: 'PATCH', body: { name } })
+}
 
 export type LocalMcp = {
   daemon: 'running' | 'starting' | 'stopped' | 'failed'
