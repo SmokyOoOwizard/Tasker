@@ -271,6 +271,42 @@ export async function loadWorkspaceHealth(projectId: string): Promise<WorkspaceH
   }
 }
 
+export async function loadProjectHealth(projectId: string): Promise<WorkspaceHealth> {
+  const data = await graphql<{
+    project: {
+      name: string
+      seriesList: Page<Series>
+      seriesHealth: SeriesHealth
+      linkHealth: LinkHealth
+    } | null
+  }>(
+    `query($projectId: UUID!) {
+      project(id: $projectId) {
+        name
+        seriesList(offset: 0, limit: 200) { totalCount data { id prefix } }
+        seriesHealth {
+          numberConflicts { seriesId number taskIds }
+          prefixConflicts { prefix seriesIds }
+          tasksWithInvalidSeries unreadableSeriesFiles needsAttention
+        }
+        linkHealth {
+          tasksWithInvalidLinks unreadableFiles needsAttention
+          cycles { typeId typeName path { id title seriesNumbers { seriesId number } } }
+        }
+      }
+    }`,
+    { projectId },
+  )
+  const project = found(data.project, projectId)
+  return {
+    projectName: project.name,
+    seriesPrefixes: Object.fromEntries(project.seriesList.data.map((series) => [series.id, series.prefix])),
+    workspaceProblems: [],
+    seriesHealth: project.seriesHealth,
+    linkHealth: project.linkHealth,
+  }
+}
+
 export function workspaceProblemCount(health: WorkspaceHealth): number {
   return (
     health.workspaceProblems.length +

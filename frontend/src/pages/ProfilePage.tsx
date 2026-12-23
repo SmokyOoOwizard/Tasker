@@ -233,4 +233,5 @@ function PasswordForm({ user }: { user: User }) {
   )
 }
 
+export { LanguageCard, ServerProfile }
 export default ProfilePage
