@@ -1,31 +1,39 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { NavLink, useNavigate } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { signOut, useSession } from '../auth'
-import { useT, type Translate } from '../i18n'
+import { useT } from '../i18n'
 import { useCurrentProjectId } from '../projects'
+import { useLoad } from '../hooks/useLoad'
+import { loadBoards, loadProjectStats, loadWorkspaceHealth, loadWorkspaceMcp, workspaceProblemCount } from '../reads'
 import { isDesktop } from '../workspace'
 import Avatar from './Avatar'
-import { IconBoards, IconLogout, IconSettings, IconTasks } from './Icons'
+import CommandPalette from './CommandPalette'
+import LanguageSelect from './LanguageSelect'
 import ProjectSwitcher from './ProjectSwitcher'
+import { IconAgent, IconAlert, IconBoards, IconLogout, IconPlus, IconSearch, IconSettings, IconTasks } from './Icons'
 import '../styles/sidebar.css'
 
 const closeDelayMs = 150
-
-function projectItems(projectId: string, t: Translate): { icon: ReactElement; label: string; path: string }[] {
-  return [
-    { icon: <IconTasks />, label: t('web.nav.tasks'), path: `/projects/${projectId}/tasks` },
-    { icon: <IconBoards />, label: t('web.nav.boards'), path: `/projects/${projectId}/boards` },
-    { icon: <IconSettings />, label: t('web.nav.settings'), path: `/projects/${projectId}/settings` },
-  ]
-}
 
 function Sidebar() {
   const t = useT()
   const user = useSession()?.user
   const navigate = useNavigate()
+  const location = useLocation()
   const projectId = useCurrentProjectId()
-  const items = projectId ? projectItems(projectId, t) : []
+  const base = projectId ? `/projects/${projectId}` : ''
+  const onBoards = Boolean(projectId && location.pathname.startsWith(`${base}/boards`))
+  const currentBoardId = new URLSearchParams(location.search).get('board')
 
+  const stats = useLoad(() => projectId ? loadProjectStats(projectId) : Promise.resolve(null), [projectId])
+  const boards = useLoad(() => projectId ? loadBoards(projectId) : Promise.resolve([]), [projectId])
+  const health = useLoad(() => projectId ? loadWorkspaceHealth(projectId) : Promise.resolve(null), [projectId])
+  const mcp = useLoad(() => isDesktop ? loadWorkspaceMcp() : Promise.resolve(null), [])
+  const boardList = boards.data ?? []
+  const activeBoardId = currentBoardId ?? boardList[0]?.id
+  const problemCount = health.data ? workspaceProblemCount(health.data) : 0
+
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const closeTimer = useRef<number | null>(null)
 
@@ -51,52 +59,136 @@ function Sidebar() {
 
   useEffect(() => cancelClose, [])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   const handleLogout = async () => {
     navigate('/', { replace: true })
     await signOut()
   }
 
   const canLogout = !isDesktop && !!user
+  const daemon = mcp.data
+  const daemonText = daemon
+    ? daemon.daemon === 'running' && daemon.workspaceState === 'open'
+      ? t('daemon.running')
+      : daemon.daemon === 'starting' || daemon.workspaceState === 'opening'
+        ? t('daemon.starting')
+        : t('daemon.stopped')
+    : ''
+  const daemonOk = daemon?.daemon === 'running' && daemon.workspaceState === 'open'
+  const daemonPending = daemon?.daemon === 'starting' || daemon?.workspaceState === 'opening'
 
   return (
     <aside className="sidebar">
       <ProjectSwitcher />
-      <nav className="sidebar-nav">
-        {items.map((item) => (
-          <NavLink key={item.path} aria-label={item.label} title={item.label} to={item.path} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
-            <span className="sidebar-icon">{item.icon}</span>
-            <span className="sidebar-label">{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-      <div
-        className="sidebar-user"
-        onMouseEnter={canLogout ? openNow : undefined}
-        onMouseLeave={canLogout ? scheduleClose : undefined}
-      >
-        <NavLink
-          to="/profile"
-          aria-label={user?.username ?? t('web.nav.profile')}
-          title={user?.username ?? t('web.nav.profile')}
-          className={({ isActive }) => (isActive ? 'sidebar-user-link active' : 'sidebar-user-link')}
-          onFocus={canLogout ? openNow : undefined}
-          onBlur={canLogout ? scheduleClose : undefined}
-        >
-          <Avatar name={user?.username} className="sidebar-user-avatar" />
-          <div className="sidebar-user-name" title={user?.username}>
-            {user?.username ?? t('web.nav.profile')}
-          </div>
-        </NavLink>
-
-        {canLogout && (
-          <div className={logoutOpen ? 'sidebar-logout-flyout open' : 'sidebar-logout-flyout'}>
-            <button type="button" className="sidebar-logout-btn" onClick={handleLogout} onFocus={openNow} onBlur={scheduleClose}>
-              <IconLogout />
-              <span>{t('web.nav.logout')}</span>
-            </button>
-          </div>
+      <button type="button" className="sidebar-search" onClick={() => setPaletteOpen(true)}>
+        <IconSearch />
+        <span className="sidebar-search-label">{t('sidebar.search')}</span>
+        <kbd className="sidebar-search-key">{t('sidebar.searchShortcut')}</kbd>
+      </button>
+      <nav className="sidebar-nav" aria-label={projectId ? t('web.nav.tasks') : undefined}>
+        {projectId && (
+          <>
+            <NavLink aria-label={t('taskList.title')} title={t('taskList.title')} to={`${base}/tasks`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+              <span className="sidebar-icon"><IconTasks /></span>
+              <span className="sidebar-label">{t('taskList.title')}</span>
+              {stats.data && <span className="sidebar-count">{stats.data.tasks}</span>}
+            </NavLink>
+            <NavLink aria-label={t('web.nav.boards')} title={t('web.nav.boards')} to={`${base}/boards`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+              <span className="sidebar-icon"><IconBoards /></span>
+              <span className="sidebar-label">{t('web.nav.boards')}</span>
+            </NavLink>
+            <div className="sidebar-boards">
+              {boardList.map((board) => (
+                <Link
+                  key={board.id}
+                  to={`${base}/boards?board=${board.id}`}
+                  className={`sidebar-board-link${onBoards && board.id === activeBoardId ? ' active' : ''}`}
+                  aria-current={onBoards && board.id === activeBoardId ? 'page' : undefined}
+                  title={board.name}
+                >
+                  {board.name}
+                </Link>
+              ))}
+              <Link className="sidebar-board-link is-new" to={`${base}/boards?new=1`} title={t('palette.newBoard')}>
+                <IconPlus />
+                <span>{t('palette.newBoard')}</span>
+              </Link>
+            </div>
+            <div className="sidebar-spacer" />
+            <NavLink aria-label={t('admin.page.problems')} title={t('admin.page.problems')} to={`${base}/problems`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+              <span className="sidebar-icon"><IconAlert /></span>
+              <span className="sidebar-label">{t('admin.page.problems')}</span>
+              {problemCount > 0 && <span className="sidebar-count is-problem">{problemCount}</span>}
+            </NavLink>
+            <NavLink aria-label={t('web.profile.tabAgents')} title={t('web.profile.tabAgents')} to="/profile/agents" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+              <span className="sidebar-icon"><IconAgent /></span>
+              <span className="sidebar-label">{t('web.profile.tabAgents')}</span>
+            </NavLink>
+            <NavLink aria-label={t('web.nav.settings')} title={t('web.nav.settings')} to={`${base}/settings`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+              <span className="sidebar-icon"><IconSettings /></span>
+              <span className="sidebar-label">{t('web.nav.settings')}</span>
+            </NavLink>
+          </>
         )}
+      </nav>
+
+      <div className="sidebar-footer">
+        {isDesktop && daemon && (
+          <Link to="/profile/agents" className={`sidebar-daemon${daemonOk ? ' is-ok' : daemonPending ? ' is-pending' : ' is-error'}`} title={daemonText}>
+            <span className="sidebar-daemon-dot" aria-hidden="true" />
+            <span className="sidebar-daemon-title">{t('daemon.title')}</span>
+            <span className="sidebar-daemon-state">{daemonText}</span>
+          </Link>
+        )}
+
+        <div
+          className="sidebar-user"
+          onMouseEnter={canLogout ? openNow : undefined}
+          onMouseLeave={canLogout ? scheduleClose : undefined}
+        >
+          <NavLink
+            to="/profile"
+            end
+            aria-label={user?.username ?? t('sidebar.profile')}
+            title={user?.username ?? t('sidebar.profile')}
+            className={({ isActive }) => (isActive ? 'sidebar-user-link active' : 'sidebar-user-link')}
+            onFocus={canLogout ? openNow : undefined}
+            onBlur={canLogout ? scheduleClose : undefined}
+          >
+            <Avatar name={user?.username} className="sidebar-user-avatar" />
+            <div className="sidebar-user-name" title={user?.username}>
+              {user?.username ?? t('sidebar.profile')}
+            </div>
+          </NavLink>
+
+          {canLogout && (
+            <div className={logoutOpen ? 'sidebar-logout-flyout open' : 'sidebar-logout-flyout'}>
+              <button type="button" className="sidebar-logout-btn" onClick={handleLogout} onFocus={openNow} onBlur={scheduleClose}>
+                <IconLogout />
+                <span>{t('web.nav.logout')}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="sidebar-language" title={t('sidebar.language')}>
+          <LanguageSelect id="sidebar-language" />
+        </div>
       </div>
+
+      {paletteOpen && (
+        <CommandPalette projectId={projectId ?? null} boards={boardList} onClose={() => setPaletteOpen(false)} />
+      )}
     </aside>
   )
 }
