@@ -8,16 +8,17 @@ import { loadWorkspaceHealth, workspaceProblemCount } from '../reads'
 import '../styles/settings.css'
 import '../styles/problems.css'
 
-function ProblemsPage() {
+function ProblemsPage({ projectId: projectIdProp }: { projectId?: string } = {}) {
   const t = useT()
-  const { projectId } = useParams()
+  const params = useParams()
+  const projectId = projectIdProp ?? params.projectId
   const health = useLoad(() => loadWorkspaceHealth(projectId!), [projectId])
 
   return (
     <div className="page problems-page">
       <header className="page-header problems-head">
         <h1 className="page-title">{t('admin.page.problems')}</h1>
-        {health.data && (
+        {health.data && workspaceProblemCount(health.data) > 0 && (
           <span className="problems-count">{t('admin.problemsBadge', workspaceProblemCount(health.data))}</span>
         )}
       </header>

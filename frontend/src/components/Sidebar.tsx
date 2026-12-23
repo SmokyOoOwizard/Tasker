@@ -209,8 +209,8 @@ function Sidebar() {
             </NavLink>
           </>
         )}
-        {!isDesktop && user?.isAdmin && (
-          <NavLink aria-label={t('section.admin')} title={t('section.admin')} to="/admin/users" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+        {(isDesktop || user?.isAdmin) && (
+          <NavLink aria-label={t('section.admin')} title={t('section.admin')} to="/admin" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
             <span className="sidebar-icon"><IconShield /></span>
             <span className="sidebar-label">{t('section.admin')}</span>
           </NavLink>

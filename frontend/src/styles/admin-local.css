@@ -1,0 +1,113 @@
+/* TSK-362: native-like local web Admin panel. */
+.admin-local {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  width: 100%;
+  min-height: 100%;
+  align-items: start;
+}
+
+.admin-local-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 100%;
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+  background: var(--side);
+}
+
+.admin-local-nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  color: var(--mut);
+  font-size: var(--font-size-base);
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.admin-local-nav-link:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.admin-local-nav-link.active {
+  background: var(--sel);
+  color: var(--tx);
+}
+
+.admin-local-content {
+  width: 100%;
+  max-width: 808px;
+  padding: 22px 24px 48px;
+  min-width: 0;
+}
+
+.admin-local-content .problems-page {
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-local-content .agents-section {
+  padding: 0;
+}
+
+.local-admin-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.local-admin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+}
+
+.local-admin-daemon-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--font-weight-emphasis);
+}
+
+.local-admin-daemon-status span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.local-admin-daemon-status span.is-ok { background: var(--green); }
+
+.local-admin-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.local-admin-facts div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.local-admin-facts dt { color: var(--mut); }
+.local-admin-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .admin-local { grid-template-columns: minmax(0, 1fr); }
+  .admin-local-nav { flex-direction: row; flex-wrap: wrap; min-height: 0; padding: 6px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .admin-local-content { padding: 16px 16px 40px; }
+}
