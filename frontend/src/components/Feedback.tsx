@@ -20,6 +20,7 @@ export function Dialog({
   footer,
   initialFocusRef,
   children,
+  wide,
 }: {
   open: boolean
   title: string
@@ -28,6 +29,7 @@ export function Dialog({
   footer?: ReactNode
   initialFocusRef?: RefObject<HTMLElement | null>
   children?: ReactNode
+  wide?: boolean
 }) {
   const titleId = useId()
   const descriptionId = useId()
@@ -97,7 +99,7 @@ export function Dialog({
     >
       <div
         ref={panelRef}
-        className="dialog-panel"
+        className={`dialog-panel${wide ? ' is-wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
