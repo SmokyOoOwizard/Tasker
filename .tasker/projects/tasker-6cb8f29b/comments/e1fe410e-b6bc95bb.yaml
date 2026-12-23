@@ -1,0 +1,8 @@
+formatVersion: 14
+id: b6bc95bb-dae7-4174-ab70-3d6941f4d70a
+taskId: e1fe410e-58aa-4663-a7de-e3e0e2694ccd
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T08:55:38.7488250+00:00
+body: 'PR #178 (stack #176 → #177 → #178): https://github.com/SmokyOoOwizard/Tasker/pull/178 — локальная Админ-панель, вторичная навигация, Problems/Agents/Profile, read-only Демон. Скриншот Admin Problems и MAE в docs/screenshots/native-parity/admin/.'

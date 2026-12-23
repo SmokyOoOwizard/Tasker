@@ -1,0 +1,45 @@
+formatVersion: 14
+id: 69e71cbe-e98a-4328-8623-02bc87083cc2
+title: 'Эпик: веб-паритет с main-design и macOS'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
+createdBy: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+createdAt: 2026-12-23T05:49:33.9184590+00:00
+updatedAt: 2026-12-23T08:17:58.1545010+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 344
+links:
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: d9d7b201-9939-4e87-91cb-5480758f6388
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: b92e7cdf-696f-4f00-a533-4b3bac91c4e9
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: becadd48-7811-40f7-b4fc-57839016fa3b
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: bf54766e-95b8-4bd2-9e2f-ed9f8fcea139
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 1af8bdfd-44ee-42cf-be08-f3cc45ecdd57
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5d1a473f-1486-4664-9c38-b1ab00fdc30d
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: e79cde26-14ac-4626-8d5b-2a1a16c4dd36
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 3ed86a2f-a1be-48e5-914d-af1fd062a4da
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 5fb2f640-7964-46ce-aa3e-d0168c6897ff
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 212cde9e-e99a-4d75-a77d-293f31fe256c
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: ceaf083b-0bc8-49bd-b75c-499d89a9baa5
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: ee603784-2101-452d-b550-7e62db257a2f
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 92f83f93-ec12-4104-b107-0c494ec6dba0
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 885144aa-2d5b-463b-a57f-1c5133682010
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 695c8dcd-87f6-4c81-85b6-9d6588ba6837
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 9a759c7e-57d8-44d7-8f65-2b6649b79c72
+description: 'После TSK-323 веб переоформлен только в границах существующих экранов и заметно отличается от эталона main-design и нативного macOS: нет query bar, сортировки/группировки/дерева, полноценной доски, расширенных настроек, палитры, админ-панели и части оболочки. Цель: довести React-веб до визуального и функционального паритета с main-design и macOS на существующем ядре/API. Границы: не менять API-контракты и данные, переиспользовать GraphQL/REST.'

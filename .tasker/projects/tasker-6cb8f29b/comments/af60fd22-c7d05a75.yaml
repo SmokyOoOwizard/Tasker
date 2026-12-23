@@ -1,0 +1,8 @@
+formatVersion: 14
+id: c7d05a75-51bc-442c-a14f-a179bbdbe078
+taskId: af60fd22-d649-48b2-b6d9-ac00ecabc826
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T08:48:01.9342240+00:00
+body: 'PR #177 (stack на #176): https://github.com/SmokyOoOwizard/Tasker/pull/177 — sidebar/topbar/tabbar по нативному Tasker; парные скриншоты в docs/screenshots/native-parity/shell/. Остаётся локальная Админ-панель и board-контекст.'

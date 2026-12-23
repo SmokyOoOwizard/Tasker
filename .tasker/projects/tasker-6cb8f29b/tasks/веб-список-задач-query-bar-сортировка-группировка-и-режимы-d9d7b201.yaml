@@ -1,0 +1,12 @@
+formatVersion: 14
+id: d9d7b201-9939-4e87-91cb-5480758f6388
+title: 'Веб: список задач — query bar, сортировка, группировка и режимы'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
+createdBy: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+createdAt: 2026-12-23T05:49:33.9830600+00:00
+updatedAt: 2026-12-23T07:17:01.9069920+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 345
+description: 'Привести TasksPage к экрану main-design/нативному macOS: query row с полем запроса, сортировка, сегмент «По статусам / Плоский / Дерево», «+ Задача», счётчик «Найдено N», группировка по статусам, строки с TSK-номером, названием и бейджами, без таблицы «Тип/Статус/Обновлена». Использовать GraphQL tasks(query, sort, search, statusIds, typeIds, field) / taskTree / taskQueryAnalysis; сохранить создание, смену статуса, лимит/догрузку, ошибки. Проверка 1280/1440, light/dark, RU/EN.'

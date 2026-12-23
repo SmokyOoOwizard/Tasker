@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 4a549fc0-5888-4fc7-9979-e39c51ea14b8
+taskId: bf54766e-95b8-4bd2-9e2f-ed9f8fcea139
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T06:39:11.2128470+00:00
+body: 'PR #162 (стек #158 → #159 → #161 → #162): https://github.com/SmokyOoOwizard/Tasker/pull/162 — вкладки и CRUD серий, полей, перечислений и типов связей.'

@@ -1,0 +1,8 @@
+formatVersion: 14
+id: f991145b-8ddf-4868-a37f-509a2f08d9e6
+taskId: 69e71cbe-e98a-4328-8623-02bc87083cc2
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T07:11:20.9310070+00:00
+body: 'Все восемь срезов (TSK-345–352) реализованы и переведены в Review. Стек PR: #158 → #159 → #161 → #162 → #163 → #164 → #165 → #166.'

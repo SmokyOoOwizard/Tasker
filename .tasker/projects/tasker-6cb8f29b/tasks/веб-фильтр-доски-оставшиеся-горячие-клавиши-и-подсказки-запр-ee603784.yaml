@@ -1,0 +1,12 @@
+formatVersion: 14
+id: ee603784-2101-452d-b550-7e62db257a2f
+title: 'Веб: фильтр доски, оставшиеся горячие клавиши и подсказки запроса'
+typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
+createdBy: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+createdAt: 2026-12-23T07:38:38.0049080+00:00
+updatedAt: 2026-12-23T08:08:48.4197310+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 356
+description: Сохранять query-фильтр доски в состоянии workspace; реализовать оставшиеся сочетания из design/shortcuts.json (J/K, Space peek, Enter, S, Esc и task-команды) и подсказки синтаксиса query bar по Tab/Ctrl+Space.

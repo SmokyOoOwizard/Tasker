@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 51b4df98-62bc-4900-88d8-0227ad1f1ae8
+taskId: d9d7b201-9939-4e87-91cb-5480758f6388
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T06:00:33.5187820+00:00
+body: 'PR #158: https://github.com/SmokyOoOwizard/Tasker/pull/158 — список задач приведён к main-design: query bar, сортировка, группировка, плоский/дерево, диалог создания.'

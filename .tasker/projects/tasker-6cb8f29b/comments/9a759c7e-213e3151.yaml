@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 213e3151-24f2-483e-a389-210970d8a9f9
+taskId: 9a759c7e-57d8-44d7-8f65-2b6649b79c72
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T08:31:21.1225750+00:00
+body: 'PR #176: https://github.com/SmokyOoOwizard/Tasker/pull/176 — карточка задачи по нативному Tasker; парные скриншоты TSK-2 dark RU 1694×1004 в docs/screenshots/native-parity/task-card/. До/после и остаток по shell — в README.'
