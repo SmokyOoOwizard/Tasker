@@ -824,6 +824,88 @@
   height: 11px;
 }
 
+.tasks-create-series {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+}
+
+.tasks-create-series-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tasks-create-series-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 2px 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accbg);
+  color: var(--acc);
+  font-size: var(--font-size-small);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tasks-create-series-prefix {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.tasks-create-series-next {
+  color: var(--mut);
+  font-size: 11px;
+}
+
+.tasks-create-series-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tasks-create-series-remove:hover:not(:disabled) {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.tasks-create-series-remove:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tasks-create-series-remove svg {
+  width: 9px;
+  height: 9px;
+}
+
+.tasks-create-series-empty {
+  color: var(--dim);
+}
+
+.tasks-create-dialog .tasks-create-series-add {
+  flex: none;
+  width: auto;
+  max-width: 100%;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: var(--font-size-small);
+}
+
 .tasks-create-dialog .dialog-footer {
   margin-top: 4px;
 }

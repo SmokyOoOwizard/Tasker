@@ -136,6 +136,7 @@ function TaskHierarchySection({ base, task, settings, onChanged, people, current
         typeId: input.typeId,
         ...(input.statusId ? { statusId: input.statusId } : {}),
         ...(input.fieldValues.length > 0 ? { fields: { values: input.fieldValues } } : {}),
+        ...(input.seriesIds.length > 0 ? { seriesIds: input.seriesIds } : {}),
         // The new task is the child: an inward link means "this task is part of the current one".
         links: [{ typeId: hierarchical.id, taskId: task.id, direction: 'inward' }],
       },
@@ -279,6 +280,8 @@ function TaskHierarchySection({ base, task, settings, onChanged, people, current
           types={settings.taskTypes}
           fields={settings.fields}
           settings={settings}
+          projectId={task.projectId}
+          series={settings.series}
           people={people}
           currentUserId={currentUserId}
           catalogLabel={catalogLabel}

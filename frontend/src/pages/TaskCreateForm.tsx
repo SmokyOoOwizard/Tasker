@@ -1,8 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { User } from '../auth'
+import { IconX } from '../components/Icons'
 import PersonCombobox from '../components/PersonCombobox'
+import { useLoad } from '../hooks/useLoad'
 import { useT } from '../i18n'
-import type { FieldDefinition, ProjectSettings, TaskType } from '../types'
+import { loadSeriesStats } from '../reads'
+import type { FieldDefinition, ProjectSettings, Series, TaskType } from '../types'
 import { TaskFieldInputs } from './TaskFieldEditor'
 
 type NewTaskFieldValue = { fieldId: string; values: string[] }
@@ -12,6 +15,7 @@ export type NewTaskInput = {
   typeId: string
   statusId: string
   fieldValues: NewTaskFieldValue[]
+  seriesIds: string[]
 }
 
 function statusOptionsFor(settings: ProjectSettings, typeId: string) {
@@ -31,6 +35,10 @@ function fieldValuesInvalid(field: FieldDefinition, values: string[]): boolean {
   return false
 }
 
+function sameIds(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}
+
 /**
  * The task creation form shared by the Tasks page dialog and the hierarchy
  * picker's "Create a new subtask…" action. `idPrefix` keeps labels associated
@@ -40,6 +48,8 @@ export default function NewTaskForm({
   types,
   fields,
   settings,
+  projectId,
+  series,
   people,
   currentUserId,
   catalogLabel,
@@ -53,6 +63,8 @@ export default function NewTaskForm({
   types: TaskType[]
   fields: FieldDefinition[]
   settings: ProjectSettings
+  projectId: string
+  series: Series[]
   people: User[]
   currentUserId?: string
   catalogLabel: string
@@ -74,6 +86,22 @@ export default function NewTaskForm({
   const [statusId, setStatusId] = useState(initial.statusId)
   const [values, setValues] = useState<Record<string, string[]>>({})
   const [attempted, setAttempted] = useState(false)
+  // Native starts with the first series and lets you add or remove any number
+  // of them. `null` means "untouched": the first series stays the default even
+  // if the series list finishes loading after the form opened.
+  const defaultSeriesIds = series.length > 0 ? [series[0].id] : []
+  const [seriesChoice, setSeriesChoice] = useState<string[] | null>(null)
+  const seriesIds = seriesChoice ?? defaultSeriesIds
+  const seriesDirty = !sameIds(seriesIds, defaultSeriesIds)
+  const seriesStats = useLoad(
+    () => loadSeriesStats(projectId, series.map((item) => item.id)),
+    [projectId, series.map((item) => item.id).join(',')],
+  )
+  const nextNumber = (id: string) => {
+    const stat = seriesStats.data?.[id]
+    return stat ? stat.maxNumber + 1 : undefined
+  }
+  const availableSeries = series.filter((item) => !seriesIds.includes(item.id))
 
   const selectedType = types.find((item) => item.id === typeId) ?? types[0]
   const statusOptions = statusOptionsFor(settings, typeId)
@@ -82,7 +110,7 @@ export default function NewTaskForm({
     return definition ? [{ definition, required: entry.required }] : []
   })
   const dirty = title !== '' || description !== '' || typeId !== initial.typeId || statusId !== initial.statusId
-    || Object.values(values).some((entries) => entries.some((entry) => entry.trim() !== ''))
+    || Object.values(values).some((entries) => entries.some((entry) => entry.trim() !== '')) || seriesDirty
 
   useEffect(() => {
     onDirtyChange(dirty)
@@ -112,6 +140,7 @@ export default function NewTaskForm({
       typeId,
       statusId,
       fieldValues,
+      seriesIds,
     })
   }
 
@@ -250,6 +279,60 @@ export default function NewTaskForm({
           })}
         </div>
       )}
+      <div className="tasks-create-series">
+        <span className="tasks-create-series-label">{t('taskDetail.series')}</span>
+        <div className="tasks-create-series-value">
+          {seriesIds.length === 0 && (
+            <span className="tasks-create-series-empty">{t('taskCreate.noSeries')}</span>
+          )}
+          {seriesIds.map((id) => {
+            const item = series.find((candidate) => candidate.id === id)
+            if (!item) return null
+            const next = nextNumber(id)
+            return (
+              <span key={id} className="tasks-create-series-chip">
+                <span className="tasks-create-series-prefix">{item.prefix}</span>
+                <span className="tasks-create-series-name">{item.name}</span>
+                {next !== undefined && (
+                  <span className="tasks-create-series-next">{t('series.nextNumber', `${item.prefix}-${next}`)}</span>
+                )}
+                <button
+                  type="button"
+                  className="tasks-create-series-remove"
+                  aria-label={`${t('taskDetail.seriesRemove')}: ${item.prefix} ${item.name}`}
+                  title={t('taskDetail.seriesRemove')}
+                  onClick={() => setSeriesChoice(seriesIds.filter((candidate) => candidate !== id))}
+                  disabled={busy}
+                >
+                  <IconX />
+                </button>
+              </span>
+            )
+          })}
+          {availableSeries.length > 0 && (
+            <select
+              className="input select tasks-create-series-add"
+              value=""
+              aria-label={t('taskDetail.seriesAdd')}
+              onChange={(event) => {
+                const id = event.target.value
+                if (id) setSeriesChoice([...seriesIds, id])
+              }}
+              disabled={busy}
+            >
+              <option value="">+ {t('taskDetail.seriesAdd')}</option>
+              {availableSeries.map((item) => {
+                const next = nextNumber(item.id)
+                return (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {item.prefix}{next === undefined ? '' : ` — ${t('series.nextNumber', `${item.prefix}-${next}`)}`}
+                  </option>
+                )
+              })}
+            </select>
+          )}
+        </div>
+      </div>
       {error && <div className="error-message" role="alert">{error}</div>}
       <div className="dialog-footer">
         <button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>
