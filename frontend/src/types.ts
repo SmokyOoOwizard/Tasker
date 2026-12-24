@@ -140,7 +140,7 @@ export type Board = {
   version: string
 }
 
-export type LockKind = 'project' | 'task' | 'taskType' | 'status' | 'statusSet' | 'board' | 'series'
+export type LockKind = 'project' | 'task' | 'taskType' | 'status' | 'statusSet' | 'board' | 'series' | 'linkType' | 'field' | 'enum'
 
 export type EditLock = { entity: LockKind; id: string; holder: string; mine: boolean; acquiredAt: string; expiresAt: string }
 
