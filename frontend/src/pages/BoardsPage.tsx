@@ -114,19 +114,28 @@ function BoardsPage() {
 
   const outsideIds = (columns.data ?? []).flatMap((column) => column.items.map((task) => task.id))
   const outsideIdsKey = outsideIds.join(',')
+  const outsideTypeIds = board && data
+    ? data.settings.taskTypes.filter((type) => board.statusSetIds.includes(type.statusSetId)).map((type) => type.id)
+    : []
+  const outsideTypeKey = outsideTypeIds.join(',')
+  const outsideCount = useLoad(async () => {
+    if (!columns.data || !board || !outsideTypeIds.length || query) return 0
+    const page = await loadTasks(projectId!, 0, 1, { typeIds: outsideTypeIds })
+    return Math.max(0, page.totalCount - new Set(outsideIds).size)
+  }, [projectId, board?.id, board?.statusSetIds.join(','), outsideTypeKey, outsideIdsKey, query, refreshKey])
   const outsideRows = useLoad(async () => {
-    if (!outsideOpen || !data?.stats) return [] as TaskListItem[]
+    if (!outsideOpen || !outsideTypeIds.length) return [] as TaskListItem[]
     const rows: TaskListItem[] = []
     let total = 0
     do {
-      const page = await loadTasks(projectId!, rows.length, 200, {})
+      const page = await loadTasks(projectId!, rows.length, 200, { typeIds: outsideTypeIds })
       rows.push(...page.data)
       total = page.totalCount
       if (page.data.length === 0) break
     } while (rows.length < total)
     const inColumns = new Set(outsideIdsKey ? outsideIdsKey.split(',') : [])
     return rows.filter((task) => !inColumns.has(task.id))
-  }, [outsideOpen, projectId, outsideIdsKey, refreshKey])
+  }, [outsideOpen, projectId, outsideIdsKey, outsideTypeKey, refreshKey])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(queryInput.trim()), 250)
@@ -261,7 +270,7 @@ function BoardsPage() {
   const columnData = columns.data ?? []
   const peekTask = peekTaskId ? columnData.flatMap((column) => column.items).find((task) => task.id === peekTaskId) : undefined
   const cardCount = columnData.reduce((sum, column) => sum + column.items.length, 0)
-  const outside = !query && data?.stats ? Math.max(0, data.stats.tasks - new Set(outsideIds).size) : 0
+  const outside = !query ? outsideCount.data ?? 0 : 0
   const loadedStatusNames = (column: BoardColumn) =>
     column.statusIds.map((id) => statusById.get(id)?.name ?? '—').join(' · ')
 
@@ -358,7 +367,7 @@ function BoardsPage() {
                     className={`board-column${dragOver === column.id ? ' is-over' : ''}`}
                     aria-label={column.name}
                     onDragOver={(event) => {
-                      if (!drag) return
+                      if (!drag || drag.fromColumnId === column.id) return
                       event.preventDefault()
                       event.dataTransfer.dropEffect = 'move'
                       if (dragOver !== column.id) setDragOver(column.id)
@@ -456,7 +465,6 @@ function BoardsPage() {
               projectId={projectId!}
               taskId={peekTaskId}
               reference={peekTask ? reference(peekTask) : '—'}
-              settings={settings}
               onClose={() => setPeekTaskId(null)}
             />
           )}
@@ -499,6 +507,7 @@ function BoardsPage() {
           board={editor.board}
           settings={data.settings}
           projectId={projectId!}
+          lockedBy={editor.board ? locks.byOther('board', editor.board.id) : undefined}
           onClose={() => setEditor(null)}
           onSaved={(saved) => {
             setEditor(null)
