@@ -1,6 +1,6 @@
 import { loadTasks } from '../../reads'
 import type { FullProjectSettings } from '../../reads'
-import type { FieldEnum, TaskListItem } from '../../types'
+import type { FieldDefinition, FieldEnum, TaskListItem } from '../../types'
 
 const PAGE_SIZE = 200
 // Same cap as the native settings pages: enough to show affected tasks and build enum mappings.
@@ -22,6 +22,41 @@ export async function scanFieldTasks(projectId: string, fieldName: string): Prom
     if (page.data.length === 0 || items.length >= total) break
   }
   return { items, total, complete: items.length >= total }
+}
+
+export type EnumValueUsage = { counts: Record<string, number>; complete: boolean }
+
+/**
+ * Tasks that use each value, across all catalog fields that point to the enum.
+ * Counts are keyed by lower-cased value id, so a draft can look them up by its server id.
+ */
+export async function scanEnumValueUsage(
+  projectId: string,
+  fields: FieldDefinition[],
+  item: FieldEnum,
+): Promise<EnumValueUsage> {
+  const counts: Record<string, number> = {}
+  let complete = true
+  await Promise.all(
+    fields
+      .filter((field) => field.enumId === item.id)
+      .map(async (field) => {
+        try {
+          const scan = await scanFieldTasks(projectId, field.name)
+          if (!scan.complete) complete = false
+          for (const task of scan.items) {
+            const entry = task.fields.find((candidate) => candidate.fieldId === field.id)
+            if (!entry) continue
+            for (const value of new Set(entry.values.map((raw) => raw.toLowerCase()))) {
+              counts[value] = (counts[value] ?? 0) + 1
+            }
+          }
+        } catch {
+          complete = false
+        }
+      }),
+  )
+  return { counts, complete }
 }
 
 /**
