@@ -960,6 +960,9 @@ function TasksPage() {
               footer={<button type="button" className="button button-secondary" onClick={() => setStatusPickTaskId(null)}>{t('web.common.cancel')}</button>}
             >
               <div className="tasks-status-picker">
+                <button type="button" className="tasks-status-pick tasks-status-picker-head" disabled>
+                  {t('taskList.statusTitle', reference(statusPickTask))}
+                </button>
                 {statusesOf(statusPickTask.typeId).map((status) => (
                   <button
                     key={status.id}

@@ -1,7 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../../api'
 import { LockBadge } from '../../components/LockBadge'
+import { Dialog } from '../../components/Feedback.tsx'
 import { useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { errorText, errorUsages, isConflict } from '../../errors'
@@ -41,7 +42,7 @@ function ProjectSection({ projectId }: { projectId: string }) {
         onSaved={(version) => setRenamedVersion(version)}
         onEdit={() => setRenamedVersion(null)}
       />
-      <DeleteProject project={project} />
+      <DeleteProject project={project} lock={locks.byOther('project', project.id)} />
     </section>
   )
 }
@@ -158,15 +159,9 @@ function lossText(s: ProjectStats, t: Translate) {
     .join(', ')
 }
 
-function DeleteProject({ project }: { project: Project }) {
+function DeleteProject({ project, lock }: { project: Project; lock: EditLock | undefined }) {
   const t = useT()
-  const toast = useToast()
-  const { mutate, reload } = useProjects()
-  const navigate = useNavigate()
-  const confirmId = useId()
-  const [confirmation, setConfirmation] = useState('')
-  const [failure, setFailure] = useState<unknown>(null)
-  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
   const [stats, setStats] = useState<ProjectStats | null>(null)
 
   useEffect(() => {
@@ -179,12 +174,76 @@ function DeleteProject({ project }: { project: Project }) {
     }
   }, [project.id])
 
-  const remove = async (e: FormEvent) => {
-    e.preventDefault()
+  return (
+    <>
+      <div className="settings-project-card settings-project-danger">
+        <h3 className="settings-project-card-title settings-project-danger-title">{t('settings.projectDeleteHeading')}</h3>
+        <p className="settings-project-danger-lead">
+          {t('web.project.deleteLead', stats ? lossText(stats, t) || t('web.project.empty') : t('web.project.fallbackLoss'))}
+        </p>
+        <p className="settings-project-danger-hint">{t('settings.projectDeleteHint')}</p>
+        <div className="settings-project-actions">
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={!!lock}
+            onClick={() => setOpen(true)}
+          >
+            {t('settings.projectDeleteButton')}
+          </button>
+          {lock && <LockBadge lock={lock} />}
+        </div>
+      </div>
+      {open && <ProjectDeleteDialog project={project} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function ProjectDeleteDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+  const t = useT()
+  const toast = useToast()
+  const { mutate, reload } = useProjects()
+  const navigate = useNavigate()
+  const confirmId = useId()
+  const confirmRef = useRef<HTMLInputElement>(null)
+  const [confirmation, setConfirmation] = useState('')
+  const [failure, setFailure] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const [lockReady, setLockReady] = useState(false)
+  const { lock, unlock } = useEditLock((problem) => {
+    setFailure(problem)
+    setLockReady(false)
+  })
+
+  useEffect(() => {
+    let cancelled = false
+    void lock(`/projects/${project.id}`).then((result) => {
+      if (cancelled || 'cancelled' in result) return
+      if (!result.ok) {
+        setFailure(result.problem)
+        return
+      }
+      setLockReady(true)
+    })
+    return () => {
+      cancelled = true
+      unlock()
+    }
+  }, [lock, unlock, project.id])
+
+  const cancel = () => {
+    if (busy) return
+    unlock()
+    onClose()
+  }
+
+  const remove = async () => {
+    if (busy || !lockReady || confirmation !== project.name) return
     setBusy(true)
     setFailure(null)
     try {
       await api(`/projects/${project.id}?version=${encodeURIComponent(project.version)}`, { method: 'DELETE' })
+      unlock()
       mutate((list) => list.filter((p) => p.id !== project.id))
       toast(t('settings.projectDeleted'))
       navigate('/', { replace: true })
@@ -198,38 +257,55 @@ function DeleteProject({ project }: { project: Project }) {
   const mismatch = confirmation !== '' && confirmation !== project.name
 
   return (
-    <form className="settings-project-card settings-project-danger" onSubmit={remove} aria-busy={busy || undefined}>
-      <h3 className="settings-project-card-title settings-project-danger-title">{t('web.project.deleteTitle')}</h3>
-      <p className="settings-project-danger-lead">
-        {t('web.project.deleteLead', stats ? lossText(stats, t) || t('web.project.empty') : t('web.project.fallbackLoss'))}
-      </p>
-      <p className="settings-project-danger-hint">
-        {t('web.project.deleteConfirm')} <strong>{project.name}</strong>
-      </p>
-      <div className="form-group settings-project-confirm">
-        <label htmlFor={confirmId}>{t('web.project.confirmLabel')}</label>
-        <input
-          id={confirmId}
-          className="input settings-project-confirm-input"
-          value={confirmation}
-          onChange={(e) => setConfirmation(e.target.value)}
-          aria-invalid={mismatch || undefined}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </div>
-      {failure !== null && (
-        <div className="error-message" role="alert">
-          {errorText(failure)}
+    <Dialog
+      open
+      title={t('settings.projectDeleteTitle', project.name)}
+      onClose={cancel}
+      initialFocusRef={confirmRef}
+      footer={
+        <>
+          <button type="button" className="button button-secondary" onClick={cancel} disabled={busy}>
+            {t('web.common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="button button-danger"
+            disabled={busy || !lockReady || confirmation !== project.name}
+            onClick={() => void remove()}
+          >
+            {t('settings.projectDeleteForever')}
+          </button>
+        </>
+      }
+    >
+      <div className="project-delete-dialog">
+        <div className="form-group">
+          <label htmlFor={confirmId}>{t('settings.projectDeleteType', project.name)}</label>
+          <input
+            ref={confirmRef}
+            id={confirmId}
+            className="input settings-project-confirm-input"
+            value={confirmation}
+            onChange={(e) => setConfirmation(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                void remove()
+              }
+            }}
+            aria-invalid={mismatch || undefined}
+            autoComplete="off"
+            spellCheck={false}
+          />
         </div>
-      )}
-      <UsagesList usages={errorUsages(failure)} />
-      <div className="settings-project-actions">
-        <button className="button button-danger" type="submit" disabled={busy || confirmation !== project.name}>
-          {t('web.project.delete')}
-        </button>
+        {failure !== null && (
+          <div className="error-message" role="alert">
+            {errorText(failure)}
+          </div>
+        )}
+        <UsagesList usages={errorUsages(failure)} />
       </div>
-    </form>
+    </Dialog>
   )
 }
 

@@ -121,3 +121,26 @@
     max-width: none;
   }
 }
+
+/* The delete confirmation is portaled into a dialog, outside .settings-project. */
+.project-delete-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.project-delete-dialog .form-group {
+  gap: 5px;
+}
+
+.project-delete-dialog .settings-project-confirm-input {
+  width: 100%;
+}
+
+.project-delete-dialog .settings-project-confirm-input[aria-invalid="true"] {
+  border-color: color-mix(in srgb, var(--red) 60%, var(--line2));
+}
+
+.project-delete-dialog .error-message {
+  margin: 0;
+}

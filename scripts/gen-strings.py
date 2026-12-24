@@ -35,6 +35,8 @@ WEB_EXTRA_KEYS = {
     "settings.typeDeleted",
     "settings.typeSaved",
     "palette.newBoard",
+    "tab.duplicate",
+    "tab.new",
     "task.copyKey",
     "section.admin",
     "task.changeStatus",

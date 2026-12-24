@@ -51,6 +51,7 @@ function TaskPeekPanel({
   projectId,
   taskId,
   reference,
+  taskHref,
   onOpenTask,
   onDeleted,
   onClose,
@@ -58,6 +59,8 @@ function TaskPeekPanel({
   projectId: string
   taskId: string
   reference?: string
+  /** Full task-page URL; board owns the board-origin query parameters. */
+  taskHref?: (taskId: string) => string
   onOpenTask: (taskId: string) => void
   onDeleted?: () => void
   onClose: () => void
@@ -196,7 +199,7 @@ function TaskPeekPanel({
       <header className="board-task-peek-head">
         <span className="board-task-peek-ref">{shownReference}</span>
         <div className="board-task-peek-actions">
-          <Link className="board-task-peek-open" to={`/projects/${projectId}/tasks/${taskId}`}>
+          <Link className="board-task-peek-open" to={taskHref ? taskHref(taskId) : `/projects/${projectId}/tasks/${taskId}`}>
             {t('taskDetail.open')} ↵
           </Link>
           <button type="button" className="board-task-peek-close" aria-label={t('taskDetail.close')} title={t('taskDetail.close')} onClick={onClose}>

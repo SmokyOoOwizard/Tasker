@@ -13,15 +13,16 @@ import {
 import { loadFullProjectSettings, searchTasks, type FullProjectSettings, type TaskSearchHit, type TaskSearchSnippet } from '../reads'
 import { getResolvedTheme, getThemePreference, setThemePreference } from '../theme'
 import type { Board } from '../types'
-import { rememberProject, useProjects } from '../projects'
+import { projectSwitchTarget, rememberProject, useProjects } from '../projects'
 import { loadTaskView, saveTaskView } from '../taskViewState'
 import { isDesktop, workspaceBase } from '../workspace'
-import { loadWorkspaceTabs, saveWorkspaceTabs, snapshotFor, workspaceTitle } from '../workspaceTabs'
+import { loadWorkspaceTabs, openWorkspaceBase, saveWorkspaceTabs, workspaceTabDestination, workspaceTitle } from '../workspaceTabs'
 import StatusGlyph from './StatusGlyph'
 import {
   IconAgent,
   IconAlert,
   IconBoards,
+  IconEdit,
   IconFolder,
   IconPlus,
   IconSearch,
@@ -312,14 +313,24 @@ function CommandPalette({
       })
     }
     for (const board of boards) {
-      commands.push({
-        key: `board:${board.id}`,
-        label: t('palette.boardOpen', board.name),
-        detail: t('palette.kindBoard'),
-        icon: <IconBoards />,
-        keywords: `board open kanban ${board.name}`,
-        to: `${base}/boards?board=${board.id}`,
-      })
+      commands.push(
+        {
+          key: `board:${board.id}`,
+          label: t('palette.boardOpen', board.name),
+          detail: t('palette.kindBoard'),
+          icon: <IconBoards />,
+          keywords: `board open kanban ${board.name}`,
+          to: `${base}/boards?board=${board.id}`,
+        },
+        {
+          key: `boardEdit:${board.id}`,
+          label: t('palette.boardEdit', board.name),
+          detail: t('palette.kindBoard'),
+          icon: <IconEdit />,
+          keywords: `board edit settings configure ${board.name}`,
+          to: `${base}/boards?board=${board.id}&edit=${board.id}`,
+        },
+      )
     }
     for (const series of settings.data?.series ?? []) {
       commands.push({
@@ -343,14 +354,16 @@ function CommandPalette({
         keywords: 'project switch',
         run: () => {
           rememberProject(project.id)
-          navigate(`/projects/${project.id}/tasks`)
+          navigate(`/projects/${project.id}/${projectSwitchTarget(location.pathname)}`)
         },
       })
     }
   }
   if (isDesktop) {
-    const tabs = loadWorkspaceTabs(workspaceBase, `${location.pathname}${location.search}`)
-    const bases = [...tabs.tabs, ...tabs.recents].filter((item, index, array) => item !== workspaceBase && array.indexOf(item) === index)
+    const snapshot = `${location.pathname}${location.search}`
+    const tabs = loadWorkspaceTabs(workspaceBase, snapshot)
+    const bases = [...new Set([...tabs.tabs.map((tab) => tab.base), ...tabs.recents])]
+      .filter((item) => item !== workspaceBase)
     for (const basePath of bases) {
       commands.push({
         key: `workspace:${basePath}`,
@@ -359,16 +372,11 @@ function CommandPalette({
         icon: <IconFolder />,
         keywords: `workspace ${basePath}`,
         run: () => {
-          const current = loadWorkspaceTabs(workspaceBase, `${location.pathname}${location.search}`)
-          const snapshot = `${location.pathname}${location.search}`
-          const next = {
-            ...current,
-            active: basePath,
-            recents: current.recents.filter((item) => item !== basePath),
-            snapshots: { ...current.snapshots, [workspaceBase]: snapshot },
-          }
+          const current = loadWorkspaceTabs(workspaceBase, snapshot)
+          const next = openWorkspaceBase(current, basePath, snapshot)
+          if (!next) return
           saveWorkspaceTabs(next)
-          window.location.assign(basePath + snapshotFor(basePath, next.snapshots))
+          window.location.assign(workspaceTabDestination(next, next.active))
         },
       })
     }

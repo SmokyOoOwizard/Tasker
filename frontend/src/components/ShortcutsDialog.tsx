@@ -53,6 +53,8 @@ const groups: Group[] = [
     rows: [
       { title: 'taskCreate.action', keys: ['⌘', 'N'] },
       { title: 'palette.newBoard', keys: ['⌥', '⌘', 'N'] },
+      { title: 'tab.new', keys: ['⌘', 'T'] },
+      { title: 'workspace.closeTab', keys: ['⌘', 'W'] },
     ],
   },
   {

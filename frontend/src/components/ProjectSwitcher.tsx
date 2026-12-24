@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useT } from '../i18n'
-import { useCurrentProjectId, useProjects } from '../projects'
+import { projectSwitchTarget, useCurrentProjectId, useProjects } from '../projects'
 import { IconCheck, IconChevronDown, IconFolder, IconPlus } from './Icons'
 import '../styles/project-switcher.css'
 
@@ -56,9 +56,7 @@ function ProjectSwitcher() {
 
   const select = (id: string) => {
     setOpen(false)
-    const [, , , section, tab] = location.pathname.split('/')
-    const path = section === 'settings' && tab ? `settings/${tab}` : (section ?? 'tasks')
-    navigate(`/projects/${id}/${current ? path : 'tasks'}`)
+    navigate(`/projects/${id}/${current ? projectSwitchTarget(location.pathname) : 'tasks'}`)
   }
 
   const create = () => {
