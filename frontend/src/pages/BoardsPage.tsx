@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from '../api'
@@ -14,8 +14,9 @@ import { IconBoards, IconChevronDown, IconEdit, IconPlus, IconSearch } from '../
 import { Dialog } from '../components/Feedback.tsx'
 import { useToast } from '../components/feedback'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui'
-import { loadBoards, loadColumnTasks, loadPersonPeople, loadProjectSettings, loadProjectStats, loadSeries, loadTasks } from '../reads'
-import type { Board, BoardColumn, ProjectSettings, TaskListItem } from '../types'
+import { loadBoards, loadColumnTasks, loadPersonPeople, loadProjectSettings, loadProjectStats, loadSeries, loadTaskAncestors, loadTasks } from '../reads'
+import type { Board, BoardColumn, ProjectSettings, TaskListItem, TaskRef } from '../types'
+import { prefixedReference, taskReference } from '../taskReferences'
 import BoardEditorDialog from './BoardEditorDialog'
 import BoardTaskPeekPanel from './BoardTaskPeekPanel'
 import { workspaceBase } from '../workspace'
@@ -32,6 +33,31 @@ type LoadedColumn = {
 }
 
 const NATIVE_TAG_COLORS = ['#8993a4', '#2684ff', '#f5a623', '#de350b', '#9b59b6', '#36b37e', '#e0568a', '#17a2b8']
+const BOARD_PARENT_CHAINS = 2
+const BOARD_PARENT_DEPTH = 10
+
+/** The same two-chains-of-ten build as native BoardViewModel.parentChains. */
+function buildParentChains(task: TaskListItem, refs: Map<string, TaskRef>): { chains: TaskRef[][]; more: number } {
+  const all: TaskRef[][] = []
+  for (const id of task.parentIds) {
+    const first = refs.get(id)
+    if (!first) continue
+    const items = [first]
+    const visited = new Set([first.id])
+    let current = first
+    while (items.length < BOARD_PARENT_DEPTH) {
+      const next = current.parentIds
+        .map((parentId) => refs.get(parentId))
+        .find((candidate): candidate is TaskRef => candidate !== undefined && !visited.has(candidate.id))
+      if (!next) break
+      items.push(next)
+      visited.add(next.id)
+      current = next
+    }
+    all.push(items.reverse())
+  }
+  return { chains: all.slice(0, BOARD_PARENT_CHAINS), more: Math.max(0, all.length - BOARD_PARENT_CHAINS) }
+}
 
 function BoardsPage() {
   const t = useT()
@@ -48,6 +74,8 @@ function BoardsPage() {
   const [queryBoardId, setQueryBoardId] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [drag, setDrag] = useState<{ task: TaskListItem; fromColumnId: string } | null>(null)
+  const [moving, setMoving] = useState<Record<string, { task: TaskListItem; fromColumnId: string; toColumnId: string }>>({})
+  const [moveMenu, setMoveMenu] = useState<{ task: TaskListItem; fromColumnId: string; x: number; y: number } | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
@@ -55,6 +83,8 @@ function BoardsPage() {
   const [peekTaskId, setPeekTaskId] = useState<string | null>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
   const queryInputRef = useRef<HTMLInputElement>(null)
+  const moveMenuRef = useRef<HTMLDivElement>(null)
+  const moveMenuReturnFocus = useRef<HTMLElement | null>(null)
 
   const source = useLoad(async () => {
     const [boards, settings, series, people, stats] = await Promise.all([
@@ -83,8 +113,8 @@ function BoardsPage() {
     }, { replace: true })
   }, [newBoardRequested, setSearchParams])
 
-  const columns = useLoad(async () => {
-    if (!board || queryBoardId !== board.id) return [] as LoadedColumn[]
+  const contents = useLoad(async () => {
+    if (!board || queryBoardId !== board.id) return { columns: [] as LoadedColumn[], ancestors: [] as TaskRef[] }
     const results = await Promise.all(board.columns.map(async (column): Promise<LoadedColumn> => {
       const items: TaskListItem[] = []
       let total = 0
@@ -103,17 +133,31 @@ function BoardsPage() {
         return { column, items: [], total: 0, error: errorText(err) }
       }
     }))
-    return results
+    const parentIds = Array.from(new Set(
+      results.flatMap((column) => column.items).filter((task) => task.parentIds.length > 0).map((task) => task.id),
+    ))
+    let ancestors: TaskRef[] = []
+    if (parentIds.length > 0) {
+      try {
+        ancestors = await loadTaskAncestors(projectId!, parentIds)
+      } catch {
+        // Parent chains are decoration: a failed lookup must not take the board down.
+        ancestors = []
+      }
+    }
+    return { columns: results, ancestors }
   }, [projectId, board?.id, board?.version, query, refreshKey, queryBoardId])
 
-  const outsideIds = (columns.data ?? []).flatMap((column) => column.items.map((task) => task.id))
+  const columnData = contents.data?.columns ?? []
+  const ancestorsById = new Map((contents.data?.ancestors ?? []).map((ancestor) => [ancestor.id, ancestor]))
+  const outsideIds = columnData.flatMap((column) => column.items.map((task) => task.id))
   const outsideIdsKey = outsideIds.join(',')
   const outsideTypeIds = board && data
     ? data.settings.taskTypes.filter((type) => board.statusSetIds.includes(type.statusSetId)).map((type) => type.id)
     : []
   const outsideTypeKey = outsideTypeIds.join(',')
   const outsideCount = useLoad(async () => {
-    if (!columns.data || !board || !outsideTypeIds.length || query) return 0
+    if (!contents.data || !board || !outsideTypeIds.length || query) return 0
     const page = await loadTasks(projectId!, 0, 1, { typeIds: outsideTypeIds })
     return Math.max(0, page.totalCount - new Set(outsideIds).size)
   }, [projectId, board?.id, board?.statusSetIds.join(','), outsideTypeKey, outsideIdsKey, query, refreshKey])
@@ -172,23 +216,15 @@ function BoardsPage() {
     source.reload()
     setRefreshKey((value) => value + 1)
   }
-  const { busy: moving, error: moveError, run } = useAction(reload)
+  const { error: moveError, run } = useAction(reload)
 
   const settings: ProjectSettings | undefined = data?.settings
   const typeById = new Map((settings?.taskTypes ?? []).map((type) => [type.id, type]))
   const statusById = new Map((settings?.statuses ?? []).map((status) => [status.id, status]))
   const enumById = new Map((settings?.enums ?? []).map((item) => [item.id, item]))
-  const seriesById = new Map((data?.series ?? []).map((series) => [series.id, series]))
+  const seriesList = data?.series ?? []
 
-  const reference = (task: TaskListItem) => {
-    if (task.seriesNumbers.length === 0) return `#${task.id.slice(0, 8)}`
-    return task.seriesNumbers
-      .map((entry) => {
-        const prefix = seriesById.get(entry.seriesId)?.prefix
-        return prefix ? `${prefix}-${entry.number}` : `#${entry.number}`
-      })
-      .join(' ')
-  }
+  const reference = (task: TaskListItem) => taskReference(task.id, task.seriesNumbers, seriesList)
 
   const tagsFor = (task: TaskListItem) => {
     const tags: { text: string; label: string; key: string; color: string }[] = []
@@ -213,13 +249,20 @@ function BoardsPage() {
   }
 
   const moveTask = async (task: TaskListItem, fromColumnId: string, toColumn: BoardColumn) => {
-    if (!board || fromColumnId === toColumn.id) return
+    if (!board || fromColumnId === toColumn.id || moving[task.id]) return
+    setMoving((current) => ({ ...current, [task.id]: { task, fromColumnId, toColumnId: toColumn.id } }))
     const ok = await run(() =>
       api(`${base}/boards/${board.id}/columns/${toColumn.id}/move`, {
         method: 'POST',
         body: { taskId: task.id, version: task.version },
       }),
     )
+    setMoving((current) => {
+      if (!(task.id in current)) return current
+      const next = { ...current }
+      delete next[task.id]
+      return next
+    })
     if (ok) toast(t('board.moved', reference(task), toColumn.name))
   }
 
@@ -264,13 +307,181 @@ function BoardsPage() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [board, peekTaskId])
 
+  useEffect(() => {
+    if (!moveMenu) return
+    const menu = moveMenuRef.current
+    const first = menu?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+    ;(first ?? menu)?.focus()
+    const closeOnOutside = (event: PointerEvent) => {
+      if (menu?.contains(event.target as Node)) return
+      setMoveMenu(null)
+    }
+    const closeOnScroll = (event: Event) => {
+      if (menu?.contains(event.target as Node)) return
+      setMoveMenu(null)
+    }
+    const onMenuKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setMoveMenu(null)
+        return
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+      event.preventDefault()
+      const items = Array.from(menu?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+      if (items.length === 0) return
+      const index = items.indexOf(document.activeElement as HTMLButtonElement)
+      let nextIndex: number
+      if (event.key === 'Home') nextIndex = 0
+      else if (event.key === 'End') nextIndex = items.length - 1
+      else if (index < 0) nextIndex = event.key === 'ArrowDown' ? 0 : items.length - 1
+      else nextIndex = (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+      items[nextIndex]?.focus()
+    }
+    document.addEventListener('pointerdown', closeOnOutside)
+    window.addEventListener('scroll', closeOnScroll, true)
+    window.addEventListener('resize', closeOnScroll)
+    window.addEventListener('keydown', onMenuKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside)
+      window.removeEventListener('scroll', closeOnScroll, true)
+      window.removeEventListener('resize', closeOnScroll)
+      window.removeEventListener('keydown', onMenuKeyDown, true)
+      moveMenuReturnFocus.current?.focus()
+      moveMenuReturnFocus.current = null
+    }
+  }, [moveMenu])
+
   const boardLock = board ? locks.byOther('board', board.id) : undefined
-  const columnData = columns.data ?? []
   const peekTask = peekTaskId ? columnData.flatMap((column) => column.items).find((task) => task.id === peekTaskId) : undefined
   const cardCount = columnData.reduce((sum, column) => sum + column.items.length, 0)
   const outside = !query ? outsideCount.data ?? 0 : 0
   const loadedStatusNames = (column: BoardColumn) =>
     column.statusIds.map((id) => statusById.get(id)?.name ?? '—').join(' · ')
+  const hasPendingMove = Object.keys(moving).length > 0
+
+  const renderCard = (task: TaskListItem, column: BoardColumn, pending: boolean) => {
+    const status = statusById.get(task.statusId)
+    const type = typeById.get(task.typeId)
+    const typeIndex = settings?.taskTypes.findIndex((item) => item.id === task.typeId) ?? -1
+    const typeColor = NATIVE_TAG_COLORS[(Math.max(typeIndex, 0) + 1) % NATIVE_TAG_COLORS.length]
+    const tags = tagsFor(task)
+    const parents = buildParentChains(task, ancestorsById)
+    const isDragging = !pending && drag?.task.id === task.id
+    const isMoving = !pending && moving[task.id] !== undefined
+    const classes = ['board-card']
+    if (pending) classes.push('is-pending')
+    else {
+      if (isDragging) classes.push('is-dragging')
+      if (isMoving) classes.push('is-moving')
+      if (peekTaskId === task.id) classes.push('is-selected')
+    }
+
+    return (
+      <article
+        key={pending ? `pending-${task.id}` : task.id}
+        className={classes.join(' ')}
+        draggable={pending ? false : !isMoving}
+        role={pending ? undefined : 'button'}
+        tabIndex={pending ? undefined : 0}
+        aria-pressed={pending ? undefined : peekTaskId === task.id}
+        aria-busy={pending ? true : undefined}
+        onDragStart={pending ? undefined : (event) => {
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', task.id)
+          setDrag({ task, fromColumnId: column.id })
+        }}
+        onDragEnd={pending ? undefined : () => {
+          setDrag(null)
+          setDragOver(null)
+        }}
+        onClick={pending ? undefined : (event) => {
+          if ((event.target as HTMLElement).closest('a, button, input, select, textarea')) return
+          setPeekTaskId((current) => (current === task.id ? null : task.id))
+        }}
+        onKeyDown={pending ? undefined : (event) => {
+          if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+          event.preventDefault()
+          setPeekTaskId((current) => (current === task.id ? null : task.id))
+        }}
+        onContextMenu={pending ? undefined : (event) => {
+          event.preventDefault()
+          const rect = event.currentTarget.getBoundingClientRect()
+          moveMenuReturnFocus.current = event.currentTarget
+          setMoveMenu({
+            task,
+            fromColumnId: column.id,
+            x: event.clientX || rect.left,
+            y: event.clientY || rect.top,
+          })
+        }}
+      >
+        {parents.chains.length > 0 && (
+          <div className="board-card-parents">
+            {parents.chains.map((chain, chainIndex) => {
+              const nearest = chain[chain.length - 1]
+              const nearestReference = prefixedReference(nearest.seriesNumbers, seriesList)
+              return (
+                <button
+                  key={`${nearest.id}:${chainIndex}`}
+                  type="button"
+                  className="board-card-parent"
+                  title={nearest.title}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setPeekTaskId(nearest.id)
+                  }}
+                >
+                  <span className="board-card-parent-icon" aria-hidden="true" />
+                  {chain.slice(0, -1).map((parent) => {
+                    const parentReference = prefixedReference(parent.seriesNumbers, seriesList)
+                    return (
+                      <Fragment key={parent.id}>
+                        {parentReference && <span className="board-card-parent-ref">{parentReference}</span>}
+                        <span className="board-card-parent-sep" aria-hidden="true">›</span>
+                      </Fragment>
+                    )
+                  })}
+                  {nearestReference && <span className="board-card-parent-ref">{nearestReference}</span>}
+                  <span className="board-card-parent-title">{nearest.title}</span>
+                  {chainIndex === parents.chains.length - 1 && parents.more > 0 && (
+                    <span className="board-card-parent-more">+{parents.more}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        <div className="board-card-top">
+          <StatusGlyph status={status} settings={settings} typeId={task.typeId} size={13} className="board-card-status" color="var(--mut)" />
+          <span className="board-card-ref">{reference(task)}</span>
+          {pending && <span className="board-card-spinner" role="status" aria-label={t('board.dropHint')} />}
+        </div>
+        <span className="board-card-title" title={task.title}>
+          {task.title}
+        </span>
+        <div className="board-card-tags">
+          {tags.map((tag) => (
+            <span
+              key={tag.key}
+              className="tasks-tag"
+              title={tag.label}
+              style={{ color: tag.color, background: `color-mix(in srgb, ${tag.color} 15%, transparent)` }}
+            >
+              {tag.text}
+            </span>
+          ))}
+          <span
+            className="tasks-tag"
+            style={{ color: typeColor, background: `color-mix(in srgb, ${typeColor} 15%, transparent)` }}
+          >
+            {type?.name ?? '—'}
+          </span>
+        </div>
+      </article>
+    )
+  }
 
   const actions = board ? (
     <div className="board-top-actions">
@@ -353,11 +564,11 @@ function BoardsPage() {
 
           {moveError && <div className="error-message boards-error" role="alert">{moveError}</div>}
 
-          {!columns.data && !columns.error && <div className="boards-state"><LoadingState /></div>}
-          {columns.error && <div className="boards-state"><ErrorState message={columns.error} /></div>}
+          {!contents.data && !contents.error && <div className="boards-state"><LoadingState /></div>}
+          {contents.error && <div className="boards-state"><ErrorState message={contents.error} /></div>}
 
-          {columns.data && (
-            <div className="board-canvas" aria-busy={moving ? true : undefined}>
+          {contents.data && (
+            <div className="board-canvas" aria-busy={hasPendingMove ? true : undefined}>
               <div className="board-columns">
                 {columnData.map(({ column, items, total, error }) => (
                   <section
@@ -392,67 +603,10 @@ function BoardsPage() {
                     {error && <p className="board-column-error" role="alert">{error}</p>}
 
                     <div className="board-card-list">
-                      {items.map((task) => {
-                        const status = statusById.get(task.statusId)
-                        const type = typeById.get(task.typeId)
-                        const typeIndex = settings?.taskTypes.findIndex((item) => item.id === task.typeId) ?? -1
-                        const typeColor = NATIVE_TAG_COLORS[(Math.max(typeIndex, 0) + 1) % NATIVE_TAG_COLORS.length]
-                        const tags = tagsFor(task)
-                        return (
-                          <article
-                            key={task.id}
-                            className={`board-card${drag?.task.id === task.id ? ' is-dragging' : ''}${peekTaskId === task.id ? ' is-selected' : ''}`}
-                            draggable={!moving}
-                            role="button"
-                            tabIndex={0}
-                            aria-pressed={peekTaskId === task.id}
-                            onDragStart={(event) => {
-                              event.dataTransfer.effectAllowed = 'move'
-                              event.dataTransfer.setData('text/plain', task.id)
-                              setDrag({ task, fromColumnId: column.id })
-                            }}
-                            onDragEnd={() => {
-                              setDrag(null)
-                              setDragOver(null)
-                            }}
-                            onClick={(event) => {
-                              if ((event.target as HTMLElement).closest('a, button, input, select, textarea')) return
-                              setPeekTaskId((current) => (current === task.id ? null : task.id))
-                            }}
-                            onKeyDown={(event) => {
-                              if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
-                              event.preventDefault()
-                              setPeekTaskId((current) => (current === task.id ? null : task.id))
-                            }}
-                          >
-                            <div className="board-card-top">
-                              <StatusGlyph status={status} settings={settings} typeId={task.typeId} size={13} className="board-card-status" color="var(--mut)" />
-                              <span className="board-card-ref">{reference(task)}</span>
-                            </div>
-                            <span className="board-card-title" title={task.title}>
-                              {task.title}
-                            </span>
-                            <div className="board-card-tags">
-                              {tags.map((tag) => (
-                                <span
-                                  key={tag.key}
-                                  className="tasks-tag"
-                                  title={tag.label}
-                                  style={{ color: tag.color, background: `color-mix(in srgb, ${tag.color} 15%, transparent)` }}
-                                >
-                                  {tag.text}
-                                </span>
-                              ))}
-                              <span
-                                className="tasks-tag"
-                                style={{ color: typeColor, background: `color-mix(in srgb, ${typeColor} 15%, transparent)` }}
-                              >
-                                {type?.name ?? '—'}
-                              </span>
-                            </div>
-                          </article>
-                        )
-                      })}
+                      {Object.values(moving)
+                        .filter((item) => item.toColumnId === column.id && item.fromColumnId !== column.id)
+                        .map((item) => renderCard(item.task, column, true))}
+                      {items.map((task) => renderCard(task, column, false))}
                     </div>
                   </section>
                 ))}
@@ -464,7 +618,9 @@ function BoardsPage() {
             <BoardTaskPeekPanel
               projectId={projectId!}
               taskId={peekTaskId}
-              reference={peekTask ? reference(peekTask) : '—'}
+              series={seriesList}
+              reference={peekTask ? reference(peekTask) : undefined}
+              onOpenTask={setPeekTaskId}
               onClose={() => setPeekTaskId(null)}
             />
           )}
@@ -472,6 +628,38 @@ function BoardsPage() {
       )}
 
       {actionsRoot && actions && createPortal(actions, actionsRoot)}
+
+      {moveMenu && board && createPortal(
+        <div
+          ref={moveMenuRef}
+          className="board-move-menu"
+          role="menu"
+          aria-label={t('board.moveTo')}
+          tabIndex={-1}
+          style={{
+            left: Math.max(8, Math.min(moveMenu.x, window.innerWidth - 242)),
+            top: Math.max(8, Math.min(moveMenu.y, window.innerHeight - 80)),
+          }}
+        >
+          <div className="board-move-menu-label">{t('board.moveTo')}</div>
+          {board.columns.map((column) => (
+            <button
+              key={column.id}
+              type="button"
+              role="menuitem"
+              className="board-move-menu-item"
+              disabled={column.id === moveMenu.fromColumnId || moving[moveMenu.task.id] !== undefined}
+              onClick={() => {
+                setMoveMenu(null)
+                void moveTask(moveMenu.task, moveMenu.fromColumnId, column)
+              }}
+            >
+              {column.name}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
 
       <Dialog open={outsideOpen} title={t('board.outsideTitle')} onClose={() => setOutsideOpen(false)}>
         <div className="board-outside-body">

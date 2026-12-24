@@ -209,6 +209,97 @@
   opacity: 0.3;
 }
 
+.board-card.is-moving,
+.board-card.is-moving:active {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.board-card.is-pending,
+.board-card.is-pending:active {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.board-card-parents {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 7px;
+}
+
+.board-card-parent {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 16px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-card-parent:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+
+.board-card-parent:hover .board-card-parent-title {
+  color: var(--tx);
+}
+
+.board-card-parent-icon {
+  box-sizing: border-box;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--dim);
+  border-radius: 3px;
+}
+
+.board-card-parent-ref {
+  flex: none;
+  color: var(--dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--font-size-caption);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.board-card-parent-sep {
+  flex: none;
+  color: var(--dim);
+  font-size: var(--font-size-caption);
+  line-height: 16px;
+}
+
+.board-card-parent-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mut);
+  font-size: var(--font-size-caption);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-card-parent-more {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: var(--radius-tag);
+  background: var(--hov);
+  color: var(--mut);
+  font-size: var(--font-size-caption);
+  line-height: 16px;
+}
+
 .board-card-top {
   display: flex;
   align-items: center;
@@ -233,6 +324,28 @@
   font-size: 11.5px;
   line-height: 18px;
   white-space: nowrap;
+}
+
+.board-card-spinner {
+  box-sizing: border-box;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  border: 1.5px solid var(--mut);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: board-spin 0.7s linear infinite;
+}
+
+@keyframes board-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-card-spinner {
+    animation: none;
+  }
 }
 
 .board-card-title {
@@ -355,6 +468,56 @@
   height: 1px;
   margin: 5px 4px;
   background: var(--line);
+}
+
+/* Board card context menu: the native "Move to column" submenu. */
+.board-move-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 230px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-popover);
+  background: var(--panel);
+  box-shadow: var(--shadow-popup);
+  outline: none;
+}
+
+.board-move-menu-label {
+  padding: 4px 8px 3px;
+  color: var(--mut);
+  font-size: var(--font-size-caption);
+}
+
+.board-move-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--font-size-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.board-move-menu-item:hover:not(:disabled),
+.board-move-menu-item:focus-visible {
+  background: var(--hov);
+  outline: none;
+}
+
+.board-move-menu-item:disabled {
+  color: var(--dim);
+  cursor: default;
 }
 
 /* Board editor inside the shared wide dialog. */

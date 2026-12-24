@@ -1,6 +1,6 @@
 import { api, apiGet, graphql, graphqlAll } from './api'
 import type { User } from './auth'
-import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskQueryAnalysis, TaskTreePage, TaskType } from './types'
+import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskQueryAnalysis, TaskRef, TaskTreePage, TaskType } from './types'
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
@@ -242,6 +242,22 @@ export async function loadColumnTasks(
     { projectId, boardId, columnId, offset, limit, query: request.query || undefined, sort: request.sort || undefined },
   )
   return found(data.project, projectId).columnTasks
+}
+
+/** Titles, series and parent links of the board cards' parents, read in batches. */
+export async function loadTaskAncestors(projectId: string, ids: string[]): Promise<TaskRef[]> {
+  if (ids.length === 0) return []
+  const ancestors: TaskRef[] = []
+  for (let start = 0; start < ids.length; start += 1000) {
+    const data = await graphql<{ project: { taskAncestors: TaskRef[] } | null }>(
+      `query($projectId: UUID!, $ids: [UUID!]!) { project(id: $projectId) { taskAncestors(ids: $ids) {
+        id title parentIds seriesNumbers { seriesId number }
+      } } }`,
+      { projectId, ids: ids.slice(start, start + 1000) },
+    )
+    ancestors.push(...found(data.project, projectId).taskAncestors)
+  }
+  return ancestors
 }
 
 export async function loadTaskDetail(projectId: string, taskId: string): Promise<TaskDetail | null> {
