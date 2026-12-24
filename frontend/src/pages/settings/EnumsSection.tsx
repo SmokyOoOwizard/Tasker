@@ -5,20 +5,23 @@ import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { EmptyState, IconButton } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
+import { useEditLock } from '../../hooks/useEditLock'
+import { LockBadge } from '../../components/LockBadge'
 import { useT } from '../../i18n'
 import type { FullProjectSettings } from '../../reads'
-import type { FieldEnum } from '../../types'
+import type { FieldEnum, SettingsSectionProps } from '../../types'
 import '../../styles/settings-extra.css'
 
 function parseValues(text: string): string[] {
   return text.split(/\r?\n/).map((value) => value.trim()).filter(Boolean)
 }
 
-function EnumsSection({ base, settings, reload }: { base: string; settings: FullProjectSettings; reload: () => void }) {
+function EnumsSection({ base, settings, reload, locks }: { base: string; settings: FullProjectSettings; reload: () => void; locks: SettingsSectionProps['locks'] }) {
   const t = useT()
   const ask = useConfirm()
   const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
+  const editLock = useEditLock(setError)
   const [name, setName] = useState('')
   const [valuesText, setValuesText] = useState('')
   const [editing, setEditing] = useState<FieldEnum | null>(null)
@@ -33,6 +36,17 @@ function EnumsSection({ base, settings, reload }: { base: string; settings: Full
       seen.add(value)
     }
     return null
+  }
+
+  const startEdit = async (item: FieldEnum) => {
+    const result = await editLock.lock(`${base}/enums/${item.id}`)
+    if ('cancelled' in result) return
+    if (!result.ok) { setEditing(null); setError(result.problem) } else setEditing(item)
+  }
+
+  const stopEdit = () => {
+    editLock.unlock()
+    setEditing(null)
   }
 
   const add = async (event: FormEvent) => {
@@ -75,12 +89,12 @@ function EnumsSection({ base, settings, reload }: { base: string; settings: Full
                 <EnumEditForm
                   item={item}
                   busy={busy}
-                  onCancel={() => setEditing(null)}
+                  onCancel={stopEdit}
                   onSave={async (nextName) => {
                     const problem = validate(nextName, item.values.map((value) => value.name), item.id)
                     if (problem) { setError(problem); return false }
                     const ok = await run(() => api(`${base}/enums/${item.id}`, { method: 'PATCH', body: { name: nextName.trim(), version: item.version } }))
-                    if (ok) { toast(t('settings.enumSaved')); setEditing(null) }
+                    if (ok) { toast(t('settings.enumSaved')); stopEdit() }
                     return ok
                   }}
                 />
@@ -88,9 +102,10 @@ function EnumsSection({ base, settings, reload }: { base: string; settings: Full
                 <>
                   <span className="item-name">{item.name}</span>
                   <span className="item-meta">{item.values.map((value) => value.name).join(' · ') || t('settings.enumEmpty')}</span>
+                  {locks.byOther('enum', item.id) && <LockBadge lock={locks.byOther('enum', item.id)!} />}
                   <span className="item-actions">
-                    <IconButton title={t('web.common.edit')} onClick={() => setEditing(item)}><IconEdit /></IconButton>
-                    <IconButton title={t('web.common.delete')} danger disabled={busy} onClick={() => remove(item)}><IconTrash /></IconButton>
+                    <IconButton title={t('web.common.edit')} disabled={!!locks.byOther('enum', item.id)} onClick={() => void startEdit(item)}><IconEdit /></IconButton>
+                    <IconButton title={t('web.common.delete')} danger disabled={busy || !!locks.byOther('enum', item.id)} onClick={() => remove(item)}><IconTrash /></IconButton>
                   </span>
                 </>
               )}

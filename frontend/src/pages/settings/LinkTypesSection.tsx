@@ -5,21 +5,38 @@ import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { IconButton } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
+import { useEditLock } from '../../hooks/useEditLock'
+import { LockBadge } from '../../components/LockBadge'
 import { useT } from '../../i18n'
 import type { FullProjectSettings } from '../../reads'
-import type { LinkType } from '../../types'
+import type { LinkType, SettingsSectionProps } from '../../types'
 import '../../styles/settings-extra.css'
 
 const emptyDraft = { name: '', outwardName: '', inwardName: '', allowCycles: false, hierarchical: false }
 type LinkDraft = typeof emptyDraft
 
-function LinkTypesSection({ base, settings, reload }: { base: string; settings: FullProjectSettings; reload: () => void }) {
+function LinkTypesSection({ base, settings, reload, locks }: { base: string; settings: FullProjectSettings; reload: () => void; locks: SettingsSectionProps['locks'] }) {
   const t = useT()
   const ask = useConfirm()
   const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
+  const editLock = useEditLock(setError)
   const [draft, setDraft] = useState<LinkDraft>(emptyDraft)
   const [editing, setEditing] = useState<LinkType | null>(null)
+
+  const startEdit = async (item: LinkType) => {
+    const result = await editLock.lock(`${base}/link-types/${item.id}`)
+    if ('cancelled' in result) return
+    if (!result.ok) {
+      setEditing(null)
+      setError(result.problem)
+    } else setEditing(item)
+  }
+
+  const stopEdit = () => {
+    editLock.unlock()
+    setEditing(null)
+  }
 
   const validate = (next: LinkDraft, exceptId?: string) => {
     if (!next.name.trim() || !next.outwardName.trim()) return t('settings.linkRequired')
@@ -66,17 +83,18 @@ function LinkTypesSection({ base, settings, reload }: { base: string; settings: 
       <h2 className="settings-section-title" id="link-types-section-title">{t('settings.page.linkTypes')}</h2>
       <p className="settings-lead">{t('settings.linkTypesLead')}</p>
       <ul className="item-list">
-        {settings.linkTypes.map((item) => (
+        {settings.linkTypes.map((item) => {
+          const other = locks.byOther('linkType', item.id)
+          return (
           <li key={item.id} className={editing?.id === item.id ? 'item-row item-row-editor' : 'item-row'}>
             {editing?.id === item.id ? (
               <LinkEditForm
                 item={item}
                 busy={busy}
-                onCancel={() => setEditing(null)}
+                onCancel={stopEdit}
                 onSave={async (next) => {
                   const problem = validate(next, item.id)
                   if (problem) { setError(problem); return false }
-                  if (item.hierarchical && !next.hierarchical) { setError(t('settings.linkHierarchicalSides')); return false }
                   const ok = await run(() => api(`${base}/link-types/${item.id}`, {
                     method: 'PATCH',
                     body: {
@@ -88,7 +106,7 @@ function LinkTypesSection({ base, settings, reload }: { base: string; settings: 
                       version: item.version,
                     },
                   }))
-                  if (ok) { toast(t('settings.linkTypeSaved')); setEditing(null) }
+                  if (ok) { toast(t('settings.linkTypeSaved')); stopEdit() }
                   return ok
                 }}
               />
@@ -99,14 +117,16 @@ function LinkTypesSection({ base, settings, reload }: { base: string; settings: 
                   {item.isSymmetric ? t('settings.linkUndirected', item.outwardName) : `${item.outwardName} → ${item.inwardName}`}
                 </span>
                 <span className="item-meta">{item.hierarchical ? t('settings.linkHierarchical') : item.allowCycles ? t('settings.linkAllowCycles') : t('settings.linkNoCycles')}</span>
+                {other && <LockBadge lock={other} />}
                 <span className="item-actions">
-                  <IconButton title={t('web.common.edit')} onClick={() => setEditing(item)}><IconEdit /></IconButton>
-                  <IconButton title={t('web.common.delete')} danger disabled={busy} onClick={() => remove(item)}><IconTrash /></IconButton>
+                  <IconButton title={t('web.common.edit')} disabled={!!other} onClick={() => void startEdit(item)}><IconEdit /></IconButton>
+                  <IconButton title={t('web.common.delete')} danger disabled={busy || !!other} onClick={() => remove(item)}><IconTrash /></IconButton>
                 </span>
               </>
             )}
           </li>
-        ))}
+          )
+        })}
       </ul>
       {error && <div className="error-message" role="alert">{error}</div>}
       <UsagesList usages={usages} />
@@ -129,11 +149,11 @@ function LinkForm({ draft, onChange, busy, submit, onSubmit }: {
       <input className="input" value={draft.outwardName} onChange={(event) => onChange({ ...draft, outwardName: event.target.value })} placeholder={t('settings.linkOutward')} aria-label={t('settings.linkOutward')} />
       <input className="input" value={draft.inwardName} onChange={(event) => onChange({ ...draft, inwardName: event.target.value })} placeholder={t('settings.linkInward')} aria-label={t('settings.linkInward')} />
       <label className="settings-checkbox">
-        <input type="checkbox" checked={draft.allowCycles} onChange={(event) => onChange({ ...draft, allowCycles: event.target.checked })} />
+        <input type="checkbox" checked={draft.allowCycles} disabled={draft.hierarchical} onChange={(event) => onChange({ ...draft, allowCycles: event.target.checked })} />
         {t('settings.linkAllowCycles')}
       </label>
       <label className="settings-checkbox">
-        <input type="checkbox" checked={draft.hierarchical} onChange={(event) => onChange({ ...draft, hierarchical: event.target.checked })} />
+        <input type="checkbox" checked={draft.hierarchical} onChange={(event) => { const hierarchical = event.target.checked; onChange({ ...draft, hierarchical, allowCycles: hierarchical ? false : draft.allowCycles }) }} />
         {t('settings.linkHierarchicalLabel')}
       </label>
       <button className="button" type="submit" disabled={busy || !draft.name.trim() || !draft.outwardName.trim()}>{submit}</button>
