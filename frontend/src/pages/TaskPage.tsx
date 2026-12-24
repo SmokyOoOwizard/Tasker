@@ -16,6 +16,7 @@ import { useLoad } from '../hooks/useLoad'
 import { useTaskReferenceResolver } from '../hooks/useTaskReferenceResolver'
 import { useLocale, useT } from '../i18n'
 import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../reads'
+import { taskReference } from '../taskReferences'
 import type { TaskFieldView } from '../types'
 import { isDesktop } from '../workspace'
 import { useTaskTrail } from '../taskTrailContext'
@@ -40,7 +41,19 @@ export default function TaskPage() {
   return <TaskPageView projectId={projectId} taskId={taskId} />
 }
 
-export function TaskPageView({ projectId, taskId, embedded = false }: { projectId: string; taskId: string; embedded?: boolean }) {
+export function TaskPageView({
+  projectId,
+  taskId,
+  embedded = false,
+  onReferenceChange,
+  onDeleted,
+}: {
+  projectId: string
+  taskId: string
+  embedded?: boolean
+  onReferenceChange?: (reference: string) => void
+  onDeleted?: () => void
+}) {
   const t = useT()
   const navigate = useNavigate()
   const locale = useLocale()
@@ -76,6 +89,14 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
   useEffect(() => {
     if (task && taskRef && !embedded) registerLabel(task.id, taskRef)
   }, [task, taskRef, registerLabel, embedded])
+
+  // The compact peek header mirrors native TaskDetailModel.reference (the
+  // first known series prefix, else #id) without fetching the task a second
+  // time just to render it.
+  const shortReference = task && settings.data ? taskReference(task.id, task.seriesNumbers, settings.data.series) : ''
+  useEffect(() => {
+    if (shortReference) onReferenceChange?.(shortReference)
+  }, [shortReference, onReferenceChange])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -251,7 +272,10 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
     if (!ok) return
     if (await run(() => api(`${base}/tasks/${task.id}?version=${encodeURIComponent(task.version)}`, { method: 'DELETE' }))) {
       toast(t('taskDetail.deleted', taskRef))
-      navigate(`${base}/tasks`)
+      // In an embedded peek native closes the panel and stays on the list or
+      // board; a full task page still returns to the task list.
+      if (embedded && onDeleted) onDeleted()
+      else navigate(`${base}/tasks`)
     }
   }
 

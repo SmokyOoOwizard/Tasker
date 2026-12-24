@@ -18,7 +18,7 @@ import { loadBoards, loadColumnTasks, loadPersonPeople, loadProjectSettings, loa
 import type { Board, BoardColumn, ProjectSettings, TaskListItem, TaskRef } from '../types'
 import { prefixedReference, taskReference } from '../taskReferences'
 import BoardEditorDialog from './BoardEditorDialog'
-import BoardTaskPeekPanel from './BoardTaskPeekPanel'
+import TaskPeekPanel from './TaskPeekPanel'
 import { workspaceBase } from '../workspace'
 import { loadBoardQueries, saveBoardQueries } from '../taskViewState'
 import '../styles/settings.css'
@@ -730,13 +730,16 @@ function BoardsPage() {
           )}
           </div>
           {peekTaskId && settings && (
-            <BoardTaskPeekPanel
+            <TaskPeekPanel
               projectId={projectId!}
               taskId={peekTaskId}
-              series={seriesList}
               reference={peekTask ? reference(peekTask) : undefined}
               onOpenTask={setPeekTaskId}
               onClose={() => setPeekTaskId(null)}
+              onDeleted={() => {
+                setPeekTaskId(null)
+                reload()
+              }}
             />
           )}
         </div>

@@ -926,7 +926,7 @@
 }
 
 
-/* Board task peek: native TaskPeekPanel is a right-side 520px pane with a 44px header. */
+/* Shared board/list task peek: native TaskPeekPanel is a right-side 520px pane with a 44px header. */
 .board-layout {
   display: flex;
   align-items: flex-start;
@@ -1048,7 +1048,7 @@
   .board-task-peek { position: static; flex-basis: auto; width: 100%; max-width: none; max-height: none; border-top: 1px solid var(--line); border-left: 0; }
 }
 
-/* Compact editable TaskPage inside the native-like 520px board peek. */
+/* Compact editable TaskPage inside the shared 520px peek. */
 .board-task-peek-body { padding: 0; }
 .board-task-peek-body .task-peek-embedded { min-width: 0; color: var(--tx); }
 .board-task-peek .task-peek-embedded .task-detail {

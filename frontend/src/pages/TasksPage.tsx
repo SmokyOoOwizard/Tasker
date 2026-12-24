@@ -19,7 +19,7 @@ import { loadPersonPeople, loadProjectSettings, loadSeries, loadTaskQueryAnalysi
 import type { TaskListItem, TaskQueryIssue, TaskQuerySuggestion } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
 import { loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView } from '../taskViewState'
-import TaskPeekDialog from './TaskPeekDialog'
+import TaskPeekPanel from './TaskPeekPanel'
 import NewTaskForm, { type NewTaskInput } from './TaskCreateForm'
 import '../styles/forms.css'
 import '../styles/settings.css'
@@ -145,6 +145,7 @@ function TasksPage() {
     setQueryHasSort(/\|\s*sort\b/i.test(saved?.query ?? ''))
     contextAtMount.current = loadTaskListContext(workspaceBase, projectId!)
     setSelectedTaskId(contextAtMount.current.selectedTaskId)
+    setPeekTaskId(null)
     restoredListContext.current = false
     queryAnalysisRequest.current += 1
   }, [projectId])
@@ -225,6 +226,10 @@ function TasksPage() {
     let frame = 0
     const write = () => {
       frame = 0
+      // Router updates the URL before the old list is unmounted. A scroll
+      // reset caused by the next (task) page must not overwrite the context
+      // the list is about to restore when it comes back.
+      if (!window.location.pathname.endsWith(`${base}/tasks`)) return
       const context = loadTaskListContext(workspaceBase, projectId!)
       saveTaskListContext(workspaceBase, projectId!, { ...context, scrollY: scroller.scrollTop })
     }
@@ -236,7 +241,7 @@ function TasksPage() {
       scroller.removeEventListener('scroll', onScroll)
       if (frame !== 0) window.cancelAnimationFrame(frame)
     }
-  }, [projectId])
+  }, [projectId, base])
 
   useEffect(() => {
     // The topbar action slot is owned by Layout and exists after its first commit.
@@ -378,7 +383,15 @@ function TasksPage() {
         queryInputRef.current?.focus()
         return
       }
-      if (document.querySelector('.dialog-panel') || typing || interactive || mod || event.altKey) return
+      const dialogOpen = document.querySelector('.dialog-panel') !== null
+      // Escape closes the side peek from focused controls/links too, but not
+      // while typing in an inline editor or while a modal sits above it.
+      if (!mod && !event.altKey && !event.shiftKey && event.key === 'Escape' && peekTaskId && !dialogOpen && !typing) {
+        event.preventDefault()
+        setPeekTaskId(null)
+        return
+      }
+      if (dialogOpen || typing || interactive || mod || event.altKey) return
       const selected = visibleItems.find((task) => task.id === effectiveSelectedId)
       const key = event.key.toLowerCase()
       if ((key === 'j' || key === 'k') && visibleItems.length > 0) {
@@ -387,7 +400,11 @@ function TasksPage() {
         const nextIndex = key === 'j'
           ? (currentIndex < 0 ? 0 : Math.min(currentIndex + 1, visibleItems.length - 1))
           : (currentIndex < 0 ? 0 : Math.max(currentIndex - 1, 0))
-        setSelectedTaskId(visibleItems[nextIndex].id)
+        const nextId = visibleItems[nextIndex].id
+        setSelectedTaskId(nextId)
+        // Native changes the peeked task when the list selection moves while
+        // the peek is open (TaskListModel.onSelect → TaskNavigator.showPeek).
+        setPeekTaskId((current) => (current !== null ? nextId : current))
         return
       }
       if (key === 'enter' && selected) {
@@ -397,17 +414,13 @@ function TasksPage() {
       }
       if (event.code === 'Space' && selected) {
         event.preventDefault()
-        setPeekTaskId(selected.id)
+        setPeekTaskId((current) => (current === selected.id ? null : selected.id))
         return
       }
       if (key === 's' && selected && !event.shiftKey) {
         event.preventDefault()
         setStatusPickTaskId(selected.id)
         return
-      }
-      if (key === 'escape' && peekTaskId) {
-        event.preventDefault()
-        setPeekTaskId(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -498,6 +511,7 @@ function TasksPage() {
   const items = result?.items ?? []
   const total = result?.total
   const statusPickTask = items.find((task) => task.id === statusPickTaskId)
+  const peekTask = items.find((task) => task.id === peekTaskId)
   const showEmptyQuery = Boolean(query || sortValue || seriesFilterId)
 
   const currentSortLabel = (key: string) =>
@@ -599,6 +613,7 @@ function TasksPage() {
           const target = event.target as HTMLElement
           if (target.closest('a, select, button, label')) return
           setSelectedTaskId(task.id)
+          setPeekTaskId((current) => (current !== null ? task.id : current))
         }}
       >
         {view === 'tree' && (hasChildren ? (
@@ -666,7 +681,8 @@ function TasksPage() {
           </p>
         </div>
       ) : (
-        <>
+        <div className="tasks-layout">
+          <div className="tasks-main">
           {actionsRoot && createPortal(
           <div className="tasks-top-actions">
             <button type="button" className="tasks-action-button" onClick={() => setCreateOpen(true)}>
@@ -890,15 +906,6 @@ function TasksPage() {
               onDirtyChange={setCreateDirty}
             />
           </Dialog>
-          {peekTaskId && data && (
-            <TaskPeekDialog
-              projectId={projectId!}
-              taskId={peekTaskId}
-              title={t('shortcuts.listPeek')}
-              settings={data}
-              onClose={() => setPeekTaskId(null)}
-            />
-          )}
           {statusPickTask && (
             <Dialog
               open
@@ -926,7 +933,23 @@ function TasksPage() {
               </div>
             </Dialog>
           )}
-        </>
+          </div>
+          {peekTaskId && (
+            <TaskPeekPanel
+              projectId={projectId!}
+              taskId={peekTaskId}
+              reference={peekTask ? reference(peekTask) : undefined}
+              onOpenTask={setPeekTaskId}
+              onClose={() => setPeekTaskId(null)}
+              onDeleted={() => {
+                const deletedId = peekTaskId
+                setPeekTaskId(null)
+                setSelectedTaskId((current) => (current === deletedId ? null : current))
+                reload()
+              }}
+            />
+          )}
+        </div>
       )}
     </div>
   )
