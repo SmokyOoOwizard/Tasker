@@ -49,6 +49,8 @@ function Sidebar() {
   const projectId = useCurrentProjectId()
   const base = projectId ? `/projects/${projectId}` : ''
   const onBoards = Boolean(projectId && location.pathname.startsWith(`${base}/boards`))
+  const onSeries = Boolean(projectId && location.pathname.startsWith(`${base}/series/`))
+  const onTaskList = Boolean(projectId && (location.pathname.startsWith(`${base}/tasks`) || onSeries))
   const currentBoardId = new URLSearchParams(location.search).get('board')
 
   const stats = useLoad(() => projectId ? loadProjectStats(projectId) : Promise.resolve(null), [projectId])
@@ -118,12 +120,12 @@ function Sidebar() {
         const mode = listModes[event.key]
         rememberListView(projectId, mode)
         window.dispatchEvent(new CustomEvent('tasker:list-mode', { detail: mode }))
-        if (!location.pathname.startsWith(`${base}/tasks`)) navigate(`${base}/tasks`)
+        if (!location.pathname.startsWith(`${base}/tasks`) && !location.pathname.startsWith(`${base}/series/`)) navigate(`${base}/tasks`)
         return
       }
       if (projectId && mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
         event.preventDefault()
-        navigate(`${base}/tasks?new=1`)
+        navigate(location.pathname.startsWith(`${base}/series/`) ? `${location.pathname}?new=1` : `${base}/tasks?new=1`)
         return
       }
       if (projectId && mod && event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
@@ -179,11 +181,17 @@ function Sidebar() {
       <nav className="sidebar-nav" aria-label={projectId ? t('web.nav.tasks') : undefined}>
         {projectId && (
           <>
-            <NavLink aria-label={t('section.tasks')} title={t('section.tasks')} to={`${base}/tasks`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+            <Link
+              aria-label={t('section.tasks')}
+              title={t('section.tasks')}
+              to={`${base}/tasks`}
+              className={onTaskList ? 'sidebar-item active' : 'sidebar-item'}
+              aria-current={onTaskList ? 'page' : undefined}
+            >
               <span className="sidebar-icon"><IconTasks /></span>
               <span className="sidebar-label">{t('section.tasks')}</span>
               {stats.data && <span className="sidebar-count">{stats.data.tasks}</span>}
-            </NavLink>
+            </Link>
             <NavLink aria-label={t('web.nav.boards')} title={t('web.nav.boards')} to={`${base}/boards`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
               <span className="sidebar-icon"><IconBoards /></span>
               <span className="sidebar-label">{t('web.nav.boards')}</span>

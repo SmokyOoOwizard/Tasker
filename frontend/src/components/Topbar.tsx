@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useMatch } from 'react-router'
 import { useT } from '../i18n'
 import { useProjectId, useProjects } from '../projects'
 import { getWorkspaceConnection, onWorkspaceChange, subscribeWorkspaceConnection } from '../api'
@@ -17,6 +17,7 @@ function Topbar() {
   const sidebarHidden = useSidebarHidden()
 
   const path = location.pathname
+  const seriesRoute = useMatch('/projects/:projectId/series/:seriesId')
   const project = projectId ? projects?.find((item) => item.id === projectId) : undefined
   const query = new URLSearchParams(location.search)
   const section = path === '/new-project'
@@ -32,7 +33,7 @@ function Topbar() {
             ? t('web.nav.boards')
             : path.includes('/problems')
               ? t('admin.page.problems')
-            : path.includes('/tasks')
+            : path.includes('/tasks') || seriesRoute
               ? t('taskList.title')
               : t('web.nav.tasks')
         : ''
@@ -42,7 +43,7 @@ function Topbar() {
   const boards = useLoad(() => (onBoards && projectId ? loadBoards(projectId) : Promise.resolve([])), [projectId, onBoards])
   const board = boards.data?.find((item) => item.id === query.get('board')) ?? boards.data?.[0]
   const boardCrumb = onBoards && query.get('new') !== '1' && board ? board.name : null
-  const seriesId = projectId && path.includes('/tasks') ? query.get('series') : null
+  const seriesId = seriesRoute?.params.seriesId ?? (projectId && path.includes('/tasks') ? query.get('series') : null)
   const series = useLoad(
     () => (seriesId && projectId ? loadSeries(projectId) : Promise.resolve([])),
     [projectId, seriesId],

@@ -693,6 +693,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case seriesMissing = "series.missing"
     case seriesSwitch = "series.switch"
     case seriesNumberConflict = "series.numberConflict"
+    case seriesEmpty = "series.empty"
     case paletteKindBoard = "palette.kindBoard"
     case paletteBoardEdit = "palette.boardEdit"
     case boardTitleNew = "board.titleNew"
