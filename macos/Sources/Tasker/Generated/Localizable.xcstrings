@@ -3359,6 +3359,23 @@
         }
       }
     },
+    "board.deleteModified" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The board was changed while you were editing it. Re-read the latest version and retry the delete."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доску изменили, пока вы её правили. Перечитайте свежую версию и повторите удаление."
+          }
+        }
+      }
+    },
     "board.deleteTitle" : {
       "extractionState" : "manual",
       "localizations" : {
