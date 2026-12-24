@@ -192,9 +192,13 @@
   transition: opacity 0.12s ease, border-color 0.12s ease;
 }
 
-.board-card:hover,
-.board-card:focus-within {
-  border-color: var(--line2);
+.board-card:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.board-card.is-selected {
+  border-color: var(--acc);
 }
 
 .board-card:active {
@@ -231,28 +235,6 @@
   white-space: nowrap;
 }
 
-.board-card-move {
-  max-width: 112px;
-  min-width: 0;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--mut);
-  font: inherit;
-  font-size: 11px;
-  text-overflow: ellipsis;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.board-card:hover .board-card-move,
-.board-card:focus-within .board-card-move,
-.board-card-move:focus-visible {
-  opacity: 1;
-}
-
 .board-card-title {
   display: -webkit-box;
   margin-top: 6px;
@@ -265,12 +247,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
   line-clamp: 4;
-}
-
-.board-card-title:hover {
-  color: var(--acc);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .board-card-tags {
@@ -714,4 +690,127 @@
   height: 12px;
   border: 0;
   border-radius: 0;
+}
+
+
+/* Board task peek: native TaskPeekPanel is a right-side 520px pane with a 44px header. */
+.board-layout {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.board-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.board-task-peek {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex: 0 0 520px;
+  flex-direction: column;
+  width: 520px;
+  max-width: min(520px, 45vw);
+  max-height: calc(100vh - 78px);
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.board-task-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.board-task-peek-ref {
+  color: var(--mut);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+.board-task-peek-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.board-task-peek-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: var(--radius-control);
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  text-decoration: none;
+}
+
+.board-task-peek-open:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.board-task-peek-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--mut);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.board-task-peek-close:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.board-task-peek-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 22px 24px 32px;
+}
+
+.board-task-peek-title {
+  margin: 0;
+  color: var(--tx);
+  font-size: 22px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.board-task-peek .task-peek-description {
+  white-space: pre-wrap;
+  color: var(--tx);
+  line-height: 1.55;
+}
+
+.board-task-peek-placeholder {
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--font-size-base);
+  line-height: 1.55;
+}
+
+@media (max-width: 980px) {
+  .board-layout { flex-direction: column; }
+  .board-task-peek { position: static; flex-basis: auto; width: 100%; max-width: none; max-height: none; border-top: 1px solid var(--line); border-left: 0; }
 }
