@@ -44,7 +44,14 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
   }, [])
 
   useEffect(() => {
-    saveTaskView(workspaceBase, projectId, { queryInput: saved?.queryInput ?? '', query: saved?.query ?? '', sort, view })
+    saveTaskView(workspaceBase, projectId, {
+      queryInput: saved?.queryInput ?? '',
+      query: saved?.query ?? '',
+      sort,
+      view,
+      collapsedGroups: saved?.collapsedGroups ?? [],
+      collapsedTree: saved?.collapsedTree ?? [],
+    })
   }, [projectId, saved, sort, view])
 
   useEffect(() => {

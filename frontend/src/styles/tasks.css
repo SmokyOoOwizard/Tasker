@@ -228,6 +228,10 @@
   box-shadow: none;
 }
 
+.tasks-querybox.is-invalid {
+  border-color: var(--red);
+}
+
 .tasks-query-icon {
   display: grid;
   place-items: center;
@@ -262,6 +266,49 @@
 .tasks-querybox input::placeholder {
   color: var(--dim);
   opacity: 1;
+}
+
+.tasks-query-clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.tasks-query-clear:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.tasks-query-clear svg {
+  width: 11px;
+  height: 11px;
+}
+
+.tasks-query-error {
+  flex: 1 0 100%;
+  color: var(--red);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.tasks-querybar.has-error {
+  position: relative;
+}
+
+.tasks-querybar.has-error .query-input-wrap {
+  position: static;
+}
+
+.tasks-querybar.has-error .query-suggestions {
+  left: 30px;
 }
 
 .tasks-found {
@@ -355,6 +402,9 @@
   font-size: var(--font-size-base);
   text-align: left;
   cursor: pointer;
+  position: sticky;
+  top: 0;
+  z-index: 5;
 }
 
 .tasks-group-header:hover {
@@ -433,6 +483,40 @@
 
 .tasks-status-toggle select:disabled {
   cursor: default;
+}
+
+.tasks-twisty {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.tasks-twisty:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.tasks-twisty svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.12s ease;
+}
+
+.tasks-twisty.is-collapsed svg {
+  transform: rotate(-90deg);
+}
+
+.tasks-twisty-spacer {
+  flex: none;
+  width: 18px;
 }
 
 .tasks-row-ref {
@@ -537,6 +621,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+  max-height: min(72vh, 720px);
+  overflow-y: auto;
 }
 
 .tasks-dialog-field {
@@ -553,6 +639,24 @@
   min-height: 30px;
 }
 
+.tasks-create-dialog .tasks-create-description {
+  min-height: 72px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.45;
+}
+
+.tasks-create-properties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tasks-create-properties .tasks-dialog-field {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
 .tasks-create-dialog .task-create-fields {
   display: flex;
   flex-wrap: wrap;
@@ -562,9 +666,109 @@
 }
 
 .tasks-create-dialog .task-create-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   flex: 1 1 100%;
   max-width: none;
   min-width: 0;
+}
+
+.tasks-create-dialog .task-field-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tasks-create-dialog .task-field-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tasks-create-dialog .task-field-editor .task-field-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px 7px;
+  font-size: var(--font-size-small);
+}
+
+.tasks-create-dialog .task-field-editor .task-field-input[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.tasks-create-dialog .task-field-editor-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.tasks-create-dialog .task-field-editor-remove:hover:not(:disabled) {
+  background: var(--hov);
+  color: var(--red);
+}
+
+.tasks-create-dialog .task-field-editor-remove:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tasks-create-dialog .task-field-editor-remove svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tasks-create-dialog .task-field-editor-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tasks-create-dialog .task-field-editor-actions:empty {
+  display: none;
+}
+
+.tasks-create-dialog .task-field-editor-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--mut);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.tasks-create-dialog .task-field-editor-add:hover:not(:disabled) {
+  color: var(--tx);
+  background: var(--hov);
+}
+
+.tasks-create-dialog .task-field-editor-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tasks-create-dialog .task-field-editor-add svg {
+  width: 11px;
+  height: 11px;
 }
 
 .tasks-create-dialog .dialog-footer {
@@ -618,6 +822,12 @@
   box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
   overflow-y: auto;
   cursor: default;
+}
+
+@media (max-width: 900px) {
+  .tasks-querybar.has-error .query-suggestions {
+    left: 24px;
+  }
 }
 
 .query-suggestion {

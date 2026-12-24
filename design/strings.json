@@ -412,6 +412,8 @@
     "taskList.view.flat": {"ru": "Плоский", "en": "Flat"},
     "taskList.view.tree": {"ru": "Дерево", "en": "Tree"},
     "taskList.view": {"ru": "Вид", "en": "View"},
+    "taskList.treeExpand": {"ru": "Развернуть", "en": "Expand"},
+    "taskList.treeCollapse": {"ru": "Свернуть", "en": "Collapse"},
     "taskList.sort": {"ru": "Сортировка", "en": "Sort"},
     "taskList.sort.hint": {"ru": "Сортировка: клик добавляет ↑, затем ↓, затем убирает", "en": "Sorting: a click adds ↑, then ↓, then removes"},
     "taskList.sort.search": {"ru": "Начните вводить…", "en": "Start typing…"},
