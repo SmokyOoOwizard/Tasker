@@ -413,6 +413,8 @@ enum L10nKey: String, CaseIterable, Sendable {
     case taskListViewFlat = "taskList.view.flat"
     case taskListViewTree = "taskList.view.tree"
     case taskListView = "taskList.view"
+    case taskListTreeExpand = "taskList.treeExpand"
+    case taskListTreeCollapse = "taskList.treeCollapse"
     case taskListSort = "taskList.sort"
     case taskListSortHint = "taskList.sort.hint"
     case taskListSortSearch = "taskList.sort.search"

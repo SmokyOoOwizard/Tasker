@@ -1,34 +1,32 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { IconPlus, IconTrash } from '../components/Icons'
 import { useT } from '../i18n'
 import type { FieldEnum, TaskFieldView } from '../types'
 
-function TaskFieldEditor({ field, enums, busy, invalid, errorId, onSave }: {
+/**
+ * The editable controls of one task field. The task page keeps a local draft and
+ * saves it with the button; the create-task dialog owns the draft itself and
+ * passes `onChange` for every keystroke.
+ */
+export function TaskFieldInputs({ field, enums, busy, invalid, errorId, value, onChange, action }: {
   field: TaskFieldView
   enums: FieldEnum[]
   busy: boolean
   invalid: boolean
   errorId?: string
-  onSave: (values: string[]) => void
+  value: string[]
+  onChange: (next: string[]) => void
+  action?: ReactNode
 }) {
   const t = useT()
-  const [draft, setDraft] = useState<string[]>(() =>
-    field.multiple ? (field.values.length > 0 ? [...field.values] : ['']) : [field.values[0] ?? ''],
-  )
   const enumValues = field.type === 'enum' ? (enums.find((item) => item.id === field.enumId)?.values ?? []) : []
-  const normalized = draft.map((value) => value.trim()).filter(Boolean)
-  const dirty = JSON.stringify(normalized) !== JSON.stringify(field.values)
+  const draft = field.multiple ? (value.length > 0 ? value : ['']) : [value[0] ?? '']
 
-  const setAt = (index: number, value: string) =>
-    setDraft((previous) => previous.map((item, itemIndex) => (itemIndex === index ? value : item)))
+  const setAt = (index: number, next: string) =>
+    onChange(draft.map((item, itemIndex) => (itemIndex === index ? next : item)))
   const removeAt = (index: number) =>
-    setDraft((previous) => previous.length <= 1 ? [''] : previous.filter((_, itemIndex) => itemIndex !== index))
-  const add = () => setDraft((previous) => [...previous, ''])
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    if (!dirty) return
-    onSave(normalized)
-  }
+    onChange(draft.length <= 1 ? [''] : draft.filter((_, itemIndex) => itemIndex !== index))
+  const add = () => onChange([...draft, ''])
 
   const inputProps = (index: number) => ({
     id: index === 0 ? `task-field-${field.fieldId}` : undefined,
@@ -39,11 +37,10 @@ function TaskFieldEditor({ field, enums, busy, invalid, errorId, onSave }: {
     'aria-label': field.multiple ? `${field.name} ${index + 1}` : field.name,
   })
 
-  const control = (value: string, index: number) => {
-    const onChange = (next: string) => setAt(index, next)
+  const control = (entry: string, index: number) => {
     if (field.type === 'bool') {
       return (
-        <select {...inputProps(index)} className="select task-field-input" value={value} onChange={(event) => onChange(event.target.value)}>
+        <select {...inputProps(index)} className="select task-field-input" value={entry} onChange={(event) => setAt(index, event.target.value)}>
           <option value="">—</option>
           <option value="true">{t('taskDetail.yes')}</option>
           <option value="false">{t('taskDetail.no')}</option>
@@ -52,14 +49,14 @@ function TaskFieldEditor({ field, enums, busy, invalid, errorId, onSave }: {
     }
     if (field.type === 'enum') {
       return (
-        <select {...inputProps(index)} className="select task-field-input" value={value} onChange={(event) => onChange(event.target.value)}>
+        <select {...inputProps(index)} className="select task-field-input" value={entry} onChange={(event) => setAt(index, event.target.value)}>
           <option value="">—</option>
           {enumValues.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
         </select>
       )
     }
     if (field.type === 'date') {
-      return <input {...inputProps(index)} type="date" value={value} onChange={(event) => onChange(event.target.value)} />
+      return <input {...inputProps(index)} type="date" value={entry} onChange={(event) => setAt(index, event.target.value)} />
     }
     if (field.type === 'int' || field.type === 'float') {
       return (
@@ -67,8 +64,8 @@ function TaskFieldEditor({ field, enums, busy, invalid, errorId, onSave }: {
           {...inputProps(index)}
           type="text"
           inputMode={field.type === 'int' ? 'numeric' : 'decimal'}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
+          value={entry}
+          onChange={(event) => setAt(index, event.target.value)}
           placeholder={field.type === 'int' ? '0' : '0.0'}
         />
       )
@@ -78,18 +75,18 @@ function TaskFieldEditor({ field, enums, busy, invalid, errorId, onSave }: {
         {...inputProps(index)}
         type="text"
         maxLength={2000}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
+        value={entry}
+        onChange={(event) => setAt(index, event.target.value)}
         placeholder={t('taskDetail.value')}
       />
     )
   }
 
   return (
-    <form className="task-field-editor" onSubmit={submit}>
-      {draft.map((value, index) => (
+    <>
+      {draft.map((entry, index) => (
         <div key={index} className="task-field-editor-row">
-          {control(value, index)}
+          {control(entry, index)}
           {field.multiple && (
             <button
               type="button"
@@ -104,19 +101,58 @@ function TaskFieldEditor({ field, enums, busy, invalid, errorId, onSave }: {
           )}
         </div>
       ))}
-      <div className="task-field-editor-actions">
-        {field.multiple && (
-          <button type="button" className="task-field-editor-add" onClick={add} disabled={busy}>
-            <IconPlus />
-            {t('taskDetail.addValue')}
-          </button>
-        )}
-        {dirty && (
+      {(field.multiple || action) && (
+        <div className="task-field-editor-actions">
+          {field.multiple && (
+            <button type="button" className="task-field-editor-add" onClick={add} disabled={busy}>
+              <IconPlus />
+              {t('taskDetail.addValue')}
+            </button>
+          )}
+          {action}
+        </div>
+      )}
+    </>
+  )
+}
+
+function TaskFieldEditor({ field, enums, busy, invalid, errorId, onSave }: {
+  field: TaskFieldView
+  enums: FieldEnum[]
+  busy: boolean
+  invalid: boolean
+  errorId?: string
+  onSave: (values: string[]) => void
+}) {
+  const t = useT()
+  const [draft, setDraft] = useState<string[]>(() =>
+    field.multiple ? (field.values.length > 0 ? [...field.values] : ['']) : [field.values[0] ?? ''],
+  )
+  const normalized = draft.map((value) => value.trim()).filter(Boolean)
+  const dirty = JSON.stringify(normalized) !== JSON.stringify(field.values)
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!dirty) return
+    onSave(normalized)
+  }
+
+  return (
+    <form className="task-field-editor" onSubmit={submit}>
+      <TaskFieldInputs
+        field={field}
+        enums={enums}
+        busy={busy}
+        invalid={invalid}
+        errorId={errorId}
+        value={draft}
+        onChange={setDraft}
+        action={dirty ? (
           <button className="button button-small" type="submit" disabled={busy}>
             {t('web.common.save')}
           </button>
-        )}
-      </div>
+        ) : undefined}
+      />
     </form>
   )
 }

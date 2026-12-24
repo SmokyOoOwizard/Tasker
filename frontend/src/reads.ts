@@ -1,6 +1,6 @@
 import { api, apiGet, graphql, graphqlAll } from './api'
 import type { User } from './auth'
-import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskTreePage, TaskType } from './types'
+import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskQueryAnalysis, TaskTreePage, TaskType } from './types'
 import { isDesktop } from './workspace'
 
 const projectFields = 'id name createdAt version'
@@ -215,6 +215,14 @@ export async function loadTaskTree(projectId: string, offset: number, limit: num
     taskListVariables(projectId, offset, limit, request),
   )
   return found(data.project, projectId).taskTree
+}
+
+export async function loadTaskQueryAnalysis(projectId: string, text: string, cursor?: number): Promise<TaskQueryAnalysis> {
+  const data = await graphql<{ project: { taskQueryAnalysis: TaskQueryAnalysis } | null }>(
+    `query($projectId: UUID!, $text: String!, $cursor: Int) { project(id: $projectId) { taskQueryAnalysis(text: $text, cursor: $cursor) { valid hasSort errors { code message params { name value } start end } suggestions { kind label insert start end caret detail } } } }`,
+    { projectId, text, cursor },
+  )
+  return found(data.project, projectId).taskQueryAnalysis
 }
 
 export function loadSeries(projectId: string): Promise<Series[]> {
