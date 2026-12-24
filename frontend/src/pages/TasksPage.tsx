@@ -33,17 +33,12 @@ type SortKey = { key: string; descending: boolean }
 type TaskListView = 'groups' | 'flat' | 'tree'
 
 const builtInSortKeys = ['status', 'type', 'title', 'created', 'updated', 'series'] as const
-const tagColors = ['#5b8def', '#2fa36b', '#a06de8', '#c78b2e', '#cf6575', '#2d9da7']
+const NATIVE_TAG_COLORS = ['#8993a4', '#2684ff', '#f5a623', '#de350b', '#9b59b6', '#36b37e', '#e0568a', '#17a2b8']
 
 function sortString(sort: SortKey[]): string {
   return sort.map((item) => `${item.descending ? '-' : ''}${item.key}`).join(',')
 }
 
-function tagColor(text: string): string {
-  let hash = 0
-  for (let index = 0; index < text.length; index += 1) hash = (hash * 31 + text.charCodeAt(index)) | 0
-  return tagColors[Math.abs(hash) % tagColors.length]
-}
 
 function cycleSort(current: SortKey[], key: string): SortKey[] {
   const index = current.findIndex((item) => item.key === key)
@@ -272,10 +267,8 @@ function TasksPage() {
   const typeById = new Map(data.taskTypes.map((item) => [item.id, item]))
   const setById = new Map(data.statusSets.map((item) => [item.id, item]))
   const statusById = new Map(data.statuses.map((item) => [item.id, item]))
-  const fieldById = new Map(data.fields.map((field) => [field.id, field]))
   const enumById = new Map((data.enums ?? []).map((item) => [item.id, item]))
   const seriesById = new Map((series.data ?? []).map((item) => [item.id, item]))
-  const peopleById = new Map((people.data ?? []).map((person) => [person.id, person]))
   const statusesOf = (typeId: string) =>
     (setById.get(typeById.get(typeId)?.statusSetId ?? '')?.statusIds ?? []).flatMap((id) => statusById.get(id) ?? [])
 
@@ -321,17 +314,24 @@ function TasksPage() {
   }
 
   const tagsFor = (task: TaskListItem) => {
-    const values: { text: string; label: string; key: string }[] = []
-    for (const field of task.fields) {
-      const definition = field.own ?? fieldById.get(field.fieldId)
-      const label = definition?.name ?? ''
-      for (const value of field.values) {
+    const values: { text: string; label: string; key: string; color: string }[] = []
+    for (const field of data.fields) {
+      if (field.type !== 'enum') continue
+      const taskField = task.fields.find((item) => item.fieldId === field.id)
+      if (!taskField) continue
+      const options = enumById.get(field.enumId ?? '')?.values ?? []
+      for (const value of taskField.values) {
         if (!value) continue
-        let text = value
-        if (definition?.type === 'person') text = peopleById.get(value)?.username ?? value
-        else if (definition?.type === 'enum') text = enumById.get(definition.enumId ?? '')?.values.find((item) => item.id === value)?.name ?? value
-        values.push({ text, label, key: `${field.fieldId}:${value}` })
+        const index = options.findIndex((item) => item.id.toLowerCase() === value.toLowerCase())
+        const text = index >= 0 ? options[index].name : value
+        values.push({
+          text,
+          label: field.name,
+          key: `${field.id}:${value}`,
+          color: NATIVE_TAG_COLORS[(Math.max(index, 0) + 1) % NATIVE_TAG_COLORS.length],
+        })
       }
+      if (values.length >= 3) break
     }
     return { shown: values.slice(0, 3), extra: Math.max(0, values.length - 3) }
   }
@@ -394,7 +394,7 @@ function TasksPage() {
               className="tasks-tag"
               key={tag.key}
               title={tag.label}
-              style={{ color: tagColor(tag.label || tag.text), background: `color-mix(in srgb, ${tagColor(tag.label || tag.text)} 15%, transparent)` }}
+              style={{ color: tag.color, background: `color-mix(in srgb, ${tag.color} 15%, transparent)` }}
             >
               {tag.text}
             </span>
