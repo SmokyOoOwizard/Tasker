@@ -20,6 +20,7 @@ import '../styles/settings.css'
 
 const tabs: { key: string; label: StringKey }[] = [
   { key: 'statuses', label: 'settings.page.statuses' },
+  { key: 'status-sets', label: 'settings.page.statusSets' },
   { key: 'task-types', label: 'settings.page.types' },
   { key: 'series', label: 'settings.page.series' },
   { key: 'link-types', label: 'settings.page.linkTypes' },
@@ -81,11 +82,10 @@ function WorkflowTab({ projectId, tab }: { projectId: string; tab: string }) {
     <FieldsSection base={base} projectId={projectId} settings={data} reload={reload} locks={locks} />
   ) : tab === 'enums' ? (
     <EnumsSection base={base} projectId={projectId} settings={data} reload={reload} locks={locks} />
+  ) : tab === 'status-sets' ? (
+    <StatusSetsSection base={base} projectId={projectId} settings={data} reload={reload} locks={locks} />
   ) : (
-    <>
-      <StatusesSection base={base} settings={data} reload={reload} locks={locks} />
-      <StatusSetsSection base={base} settings={data} reload={reload} locks={locks} />
-    </>
+    <StatusesSection base={base} settings={data} reload={reload} locks={locks} />
   )
 }
 

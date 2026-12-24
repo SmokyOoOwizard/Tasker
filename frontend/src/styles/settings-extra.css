@@ -279,12 +279,28 @@
 
 .enum-edit-form > .input {
   width: 100%;
+  flex: 0 0 auto;
 }
 
 .enum-edit-values-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
+}
+
+.enum-edit-form .enum-edit-search {
+  flex: 0 1 190px;
+  min-width: 120px;
+  margin-left: auto;
+}
+
+.enum-edit-fields {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .enum-edit-values-label {
@@ -326,6 +342,13 @@
   text-align: right;
 }
 
+.enum-edit-value-count {
+  flex: none;
+  color: var(--dim);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
 .enum-edit-add {
   display: flex;
   align-items: center;
@@ -342,4 +365,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.enum-row-meta {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.enum-row-count {
+  color: var(--dim);
 }

@@ -4,21 +4,23 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useSession } from '../auth'
 import { api } from '../api'
 import { Dialog } from '../components/Feedback.tsx'
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconPlus, IconSearch, IconX } from '../components/Icons'
+import { IconAlert, IconArrowDown, IconArrowUp, IconChevronDown, IconPlus, IconSearch, IconX } from '../components/Icons'
 import { LockBadge } from '../components/LockBadge'
 import QueryInput from '../components/QueryInput'
 import StatusGlyph from '../components/StatusGlyph'
-import { useConfirm } from '../components/feedback'
+import TaskRowContextMenu from '../components/TaskRowContextMenu'
+import TaskStatusPickerDialog from '../components/TaskStatusPickerDialog'
+import { useConfirm, useToast } from '../components/feedback'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui'
 import { errorText, queryIssueText } from '../errors'
 import { useT, useLocale } from '../i18n'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
-import { loadPersonPeople, loadProjectSettings, loadSeries, loadTaskQueryAnalysis, loadTaskTree, loadTasks } from '../reads'
+import { loadLinkTypes, loadPersonPeople, loadProjectHealth, loadProjectSettings, loadSeries, loadTaskQueryAnalysis, loadTaskTree, loadTasks } from '../reads'
 import type { TaskListItem, TaskQueryIssue, TaskQuerySuggestion } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
-import { loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView } from '../taskViewState'
+import { defaultTaskListColumns, loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView, type TaskListColumns } from '../taskViewState'
 import SeriesPageHeader from './SeriesPageHeader'
 import TaskPeekPanel from './TaskPeekPanel'
 import NewTaskForm, { type NewTaskInput } from './TaskCreateForm'
@@ -76,6 +78,21 @@ function visibleTreeItems(items: TaskListItem[], collapsed: Set<string>): TaskLi
   return visible
 }
 
+type ReferenceSeries = { id: string; prefix: string }
+
+/** Same reference text as native TaskListVocabulary.reference: known prefixes else #id. */
+function referenceText(task: TaskListItem, seriesList: readonly ReferenceSeries[] | undefined): string {
+  if (task.seriesNumbers.length === 0) return `#${task.id.slice(0, 8)}`
+  return task.seriesNumbers
+    .map((entry) => {
+      const prefix = seriesList?.find((item) => item.id === entry.seriesId)?.prefix
+      return prefix ? `${prefix}-${entry.number}` : `#${entry.number}`
+    })
+    .join(' ')
+}
+
+type TaskChip = { text: string; label: string; key: string; color: string }
+
 function TasksPage() {
   const t = useT()
   const locale = useLocale()
@@ -99,6 +116,8 @@ function TasksPage() {
   const [sortSearch, setSortSearch] = useState('')
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set(savedInitialView?.collapsedGroups ?? []))
   const [collapsedTree, setCollapsedTree] = useState<Set<string>>(() => new Set(savedInitialView?.collapsedTree ?? []))
+  const [columns, setColumns] = useState<TaskListColumns>(() => savedInitialView?.columns ?? defaultTaskListColumns())
+  const [rowMenu, setRowMenu] = useState<{ taskId: string; x: number; y: number } | null>(null)
   const [queryIssues, setQueryIssues] = useState<TaskQueryIssue[]>([])
   const [queryHints, setQueryHints] = useState<TaskQuerySuggestion[]>([])
   const [queryCursor, setQueryCursor] = useState<number | null>(null)
@@ -117,10 +136,13 @@ function TasksPage() {
   const locks = useLocks(projectId!)
   const me = useSession()?.user
   const confirm = useConfirm()
+  const toast = useToast()
 
   const settings = useLoad(() => loadProjectSettings(projectId!), [projectId])
   const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
   const series = useLoad(() => loadSeries(projectId!), [projectId])
+  const linkTypes = useLoad(() => loadLinkTypes(projectId!), [projectId])
+  const health = useLoad(() => loadProjectHealth(projectId!), [projectId])
   const seriesPage = seriesPageId ? series.data?.find((item) => item.id === seriesPageId) : undefined
   const seriesFilter = seriesFilterId ? series.data?.find((item) => item.id === seriesFilterId) : undefined
   const seriesFilterMissing = Boolean(seriesFilterId && series.data && !seriesFilter)
@@ -142,6 +164,8 @@ function TasksPage() {
     createClosingRef.current = false
     setCollapsedGroups(new Set(saved?.collapsedGroups ?? []))
     setCollapsedTree(new Set(saved?.collapsedTree ?? []))
+    setColumns(saved?.columns ?? defaultTaskListColumns())
+    setRowMenu(null)
     setQueryIssues([])
     setQueryHints([])
     setQueryCursor(null)
@@ -200,8 +224,9 @@ function TasksPage() {
       view,
       collapsedGroups: [...collapsedGroups],
       collapsedTree: [...collapsedTree],
+      columns,
     })
-  }, [queryInput, query, sort, view, projectId, viewProjectId, collapsedGroups, collapsedTree])
+  }, [queryInput, query, sort, view, projectId, viewProjectId, collapsedGroups, collapsedTree, columns])
 
   useEffect(() => {
     // A new query, sort or view starts a new page.
@@ -341,6 +366,8 @@ function TasksPage() {
     settings.reload()
     people.reload()
     series.reload()
+    linkTypes.reload()
+    health.reload()
   }
   const { busy, error, run } = useAction(reload)
 
@@ -363,6 +390,11 @@ function TasksPage() {
   const effectiveSelectedId = visibleItems.some((task) => task.id === selectedTaskId)
     ? selectedTaskId
     : (visibleItems[0]?.id ?? null)
+  const conflictedTaskIds = useMemo(
+    () => new Set(health.data?.seriesHealth.numberConflicts.flatMap((conflict) => conflict.taskIds) ?? []),
+    [health.data],
+  )
+  const reference = (task: TaskListItem) => referenceText(task, series.data)
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -371,14 +403,57 @@ function TasksPage() {
       const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
       const interactive = Boolean(target && typeof target.closest === 'function' && target.closest('button, a, input, textarea, select, [contenteditable="true"]') !== null)
       const mod = event.metaKey || event.ctrlKey
-      if (mod && event.altKey && ['1', '2', '3'].includes(event.key)) {
+      // Option changes KeyboardEvent.key on macOS («⌥1» is «¡»); the physical
+      // digit/letter code keeps the native shortcuts working.
+      const digit = event.code?.startsWith('Digit') ? event.code.slice(5) : event.key
+      const letter = event.code?.startsWith('Key') ? event.code.slice(3).toLowerCase() : event.key.toLowerCase()
+      if (mod && event.altKey && ['1', '2', '3'].includes(digit)) {
         event.preventDefault()
-        setView(event.key === '1' ? 'groups' : event.key === '2' ? 'flat' : 'tree')
+        setView(digit === '1' ? 'groups' : digit === '2' ? 'flat' : 'tree')
         return
       }
       if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
         event.preventDefault()
         setCreateOpen(true)
+        return
+      }
+      // Native commandTask = peek ?? list selection. With the peek open its
+      // embedded task card owns these commands (it has fresh detail data);
+      // otherwise they target the selected list row.
+      const commandTask = allItems.find((task) => task.id === (peekTaskId ?? effectiveSelectedId))
+      if (mod && event.altKey && !event.shiftKey && letter === 's') {
+        if (peekTaskId || !commandTask) return
+        event.preventDefault()
+        setStatusPickTaskId(commandTask.id)
+        return
+      }
+      if (mod && !event.altKey && !event.shiftKey && letter === 'l') {
+        if (peekTaskId || !commandTask) return
+        event.preventDefault()
+        navigate(`${base}/tasks/${commandTask.id}`, { state: { taskAction: 'link' } })
+        return
+      }
+      if (mod && event.altKey && !event.shiftKey && letter === 'p') {
+        if (peekTaskId || !commandTask) return
+        event.preventDefault()
+        if (!linkTypes.data?.some((item) => item.hierarchical)) return
+        navigate(`${base}/tasks/${commandTask.id}`, { state: { taskAction: 'parent' } })
+        return
+      }
+      if (mod && event.altKey && !event.shiftKey && letter === 'c') {
+        if (peekTaskId || !commandTask) return
+        event.preventDefault()
+        if (navigator.clipboard) {
+          void navigator.clipboard.writeText(referenceText(commandTask, series.data)).then(() => toast(t('web.agents.copied')), () => {})
+        }
+        return
+      }
+      if (mod && event.shiftKey && !event.altKey && letter === 'c') {
+        if (peekTaskId || !commandTask) return
+        event.preventDefault()
+        if (navigator.clipboard) {
+          void navigator.clipboard.writeText(`${window.location.origin}${workspaceBase}${base}/tasks/${commandTask.id}`).then(() => toast(t('web.agents.copied')), () => {})
+        }
         return
       }
       if (!mod && !event.altKey && event.key === '/' && !typing) {
@@ -428,7 +503,36 @@ function TasksPage() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [visibleItems, effectiveSelectedId, peekTaskId, base, navigate])
+  }, [visibleItems, allItems, effectiveSelectedId, peekTaskId, base, navigate, series.data, linkTypes.data, t, toast])
+
+  useEffect(() => {
+    const onTaskAction = (event: Event) => {
+      // The embedded task card handles commands for the peeked task itself.
+      if (peekTaskId) return
+      const action = (event as CustomEvent<string>).detail
+      const task = allItems.find((item) => item.id === effectiveSelectedId)
+      if (!task) return
+      if (action === 'status') {
+        setStatusPickTaskId(task.id)
+      } else if (action === 'link') {
+        navigate(`${base}/tasks/${task.id}`, { state: { taskAction: 'link' } })
+      } else if (action === 'parent') {
+        if (linkTypes.data?.some((item) => item.hierarchical)) {
+          navigate(`${base}/tasks/${task.id}`, { state: { taskAction: 'parent' } })
+        }
+      } else if (action === 'copyKey') {
+        if (navigator.clipboard) {
+          void navigator.clipboard.writeText(referenceText(task, series.data)).then(() => toast(t('web.agents.copied')), () => {})
+        }
+      } else if (action === 'copyLink') {
+        if (navigator.clipboard) {
+          void navigator.clipboard.writeText(`${window.location.origin}${workspaceBase}${base}/tasks/${task.id}`).then(() => toast(t('web.agents.copied')), () => {})
+        }
+      }
+    }
+    window.addEventListener('tasker:task-action', onTaskAction)
+    return () => window.removeEventListener('tasker:task-action', onTaskAction)
+  }, [peekTaskId, effectiveSelectedId, allItems, base, navigate, linkTypes.data, series.data, t, toast])
 
   useEffect(() => {
     if (!effectiveSelectedId) return
@@ -482,7 +586,10 @@ function TasksPage() {
   const setById = new Map(data.statusSets.map((item) => [item.id, item]))
   const statusById = new Map(data.statuses.map((item) => [item.id, item]))
   const enumById = new Map((data.enums ?? []).map((item) => [item.id, item]))
-  const seriesById = new Map((series.data ?? []).map((item) => [item.id, item]))
+  const fieldById = new Map(data.fields.map((item) => [item.id, item]))
+  const peopleById = new Map((people.data ?? []).map((item) => [item.id, item.username]))
+  const defaultChipFieldIds = data.fields.filter((field) => field.type === 'enum').map((field) => field.id)
+  const chipFieldIds = columns.fieldIds ?? defaultChipFieldIds
   const statusesOf = (typeId: string) =>
     (setById.get(typeById.get(typeId)?.statusSetId ?? '')?.statusIds ?? []).flatMap((id) => statusById.get(id) ?? [])
 
@@ -548,33 +655,41 @@ function TasksPage() {
   const allSortKeys = [...builtInSortKeys, ...(data?.fields.map((field) => field.name).filter((name) => /^[\p{L}\p{N}]+$/u.test(name)) ?? [])]
   const visibleSortKeys = allSortKeys.filter((key) => !sortSearchText || currentSortLabel(key).toLowerCase().includes(sortSearchText) || key.toLowerCase().includes(sortSearchText))
 
-  const reference = (task: TaskListItem) => {
-    if (task.seriesNumbers.length === 0) return `#${task.id.slice(0, 8)}`
-    return task.seriesNumbers
-      .map((entry) => {
-        const prefix = seriesById.get(entry.seriesId)?.prefix
-        return prefix ? `${prefix}-${entry.number}` : `#${entry.number}`
-      })
-      .join(' ')
-  }
-
-  const tagsFor = (task: TaskListItem) => {
-    const values: { text: string; label: string; key: string; color: string }[] = []
-    for (const field of data.fields) {
-      if (field.type !== 'enum') continue
-      const taskField = task.fields.find((item) => item.fieldId === field.id)
+  /** Native TaskListVocabulary.chips: default = every enum field, selected fields can be any type. */
+  const chipsFor = (task: TaskListItem) => {
+    if (!columns.fields) return { shown: [] as TaskChip[], extra: 0 }
+    const values: TaskChip[] = []
+    const taskFields = new Map(task.fields.map((item) => [item.fieldId, item]))
+    for (const fieldId of chipFieldIds) {
+      const taskField = taskFields.get(fieldId)
       if (!taskField) continue
-      const options = enumById.get(field.enumId ?? '')?.values ?? []
+      const definition = fieldById.get(fieldId)
+      const type = definition?.type ?? taskField.own?.type
+      const name = definition?.name ?? taskField.own?.name ?? ''
+      const enumId = definition?.enumId ?? taskField.own?.enumId ?? null
+      if (!type) continue
       for (const value of taskField.values) {
         if (!value) continue
-        const index = options.findIndex((item) => item.id.toLowerCase() === value.toLowerCase())
-        const text = index >= 0 ? options[index].name : value
-        values.push({
-          text,
-          label: field.name,
-          key: `${field.id}:${value}`,
-          color: NATIVE_TAG_COLORS[(Math.max(index, 0) + 1) % NATIVE_TAG_COLORS.length],
-        })
+        let text = value
+        let color = NATIVE_TAG_COLORS[0]
+        if (type === 'enum') {
+          const options = enumById.get(enumId ?? '')?.values ?? []
+          const index = options.findIndex((item) => item.id.toLowerCase() === value.toLowerCase())
+          text = index >= 0 ? options[index].name : value
+          color = NATIVE_TAG_COLORS[(Math.max(index, 0) + 1) % NATIVE_TAG_COLORS.length]
+        } else if (type === 'bool') {
+          if (value !== 'true') continue
+          text = name
+        } else if (type === 'date') {
+          const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value)
+          if (Number.isNaN(parsed.getTime())) continue
+          text = parsed.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+        } else if (type === 'int' || type === 'float') {
+          text = `${name} ${value}`
+        } else if (type === 'person') {
+          text = peopleById.get(value) ?? value
+        }
+        values.push({ text, label: name, key: `${fieldId}:${values.length}`, color })
       }
       if (values.length >= 3) break
     }
@@ -623,7 +738,8 @@ function TasksPage() {
     const status = statusById.get(task.statusId)
     const typeName = typeById.get(task.typeId)?.name ?? '—'
     const statuses = statusesOf(task.typeId)
-    const tags = tagsFor(task)
+    const tags = chipsFor(task)
+    const conflict = columns.key && conflictedTaskIds.has(task.id)
     const depth = view === 'tree' ? (task.depth ?? 0) : 0
     const hasChildren = view === 'tree' && (task.treeChildCount ?? 0) > 0
     const treeCollapsed = hasChildren && collapsedTree.has(task.id)
@@ -639,6 +755,12 @@ function TasksPage() {
           if (target.closest('a, select, button, label')) return
           setSelectedTaskId(task.id)
           setPeekTaskId((current) => (current !== null ? task.id : current))
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setSelectedTaskId(task.id)
+          setPeekTaskId((current) => (current !== null ? task.id : current))
+          setRowMenu({ taskId: task.id, x: event.clientX, y: event.clientY })
         }}
       >
         {view === 'tree' && (hasChildren ? (
@@ -670,7 +792,16 @@ function TasksPage() {
             ))}
           </select>
         </label>
-        <span className="tasks-row-ref">{reference(task)}</span>
+        {columns.key && (
+          <span className="tasks-row-ref">
+            <span className="tasks-row-ref-text">{reference(task)}</span>
+            {conflict && (
+              <span className="tasks-row-conflict" role="img" aria-label={t('series.numberConflict')} title={t('series.numberConflict')}>
+                <IconAlert />
+              </span>
+            )}
+          </span>
+        )}
         <span className="tasks-row-title-wrap">
           <Link className="tasks-row-title" to={`${base}/tasks/${task.id}`} title={task.title}>
             {task.title}
@@ -678,20 +809,25 @@ function TasksPage() {
           {task.repeated && <span className="tasks-row-repeated" title={t('taskList.repeatedHint')}>{t('taskList.repeated')}</span>}
           {other && <LockBadge lock={other} />}
         </span>
-        <span className="tasks-row-tags">
-          {tags.shown.map((tag) => (
-            <span
-              className="tasks-tag"
-              key={tag.key}
-              title={tag.label}
-              style={{ color: tag.color, background: `color-mix(in srgb, ${tag.color} 15%, transparent)` }}
-            >
-              {tag.text}
-            </span>
-          ))}
-          {tags.extra > 0 && <span className="tasks-tag tasks-tag-more">+{tags.extra}</span>}
-        </span>
-        <span className="tasks-row-date" title={typeName}>{new Date(task.updatedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}</span>
+        {columns.fields && (
+          <span className="tasks-row-tags">
+            {tags.shown.map((tag) => (
+              <span
+                className="tasks-tag"
+                key={tag.key}
+                title={tag.label}
+                style={{ color: tag.color, background: `color-mix(in srgb, ${tag.color} 15%, transparent)` }}
+              >
+                {tag.text}
+              </span>
+            ))}
+            {tags.extra > 0 && <span className="tasks-tag tasks-tag-more">+{tags.extra}</span>}
+          </span>
+        )}
+        {columns.type && <span className="tasks-row-type">{typeName}</span>}
+        {columns.updated && (
+          <span className="tasks-row-date">{new Date(task.updatedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}</span>
+        )}
       </div>
     )
   }
@@ -953,34 +1089,20 @@ function TasksPage() {
             />
           </Dialog>
           {statusPickTask && (
-            <Dialog
-              open
-              title={t('taskDetail.status')}
+            <TaskStatusPickerDialog
+              title={t('taskList.statusTitle', reference(statusPickTask))}
+              statuses={statusesOf(statusPickTask.typeId)}
+              currentStatusId={statusPickTask.statusId}
+              typeId={statusPickTask.typeId}
+              settings={data}
+              busy={busy}
+              onChoose={(statusId) => {
+                void changeStatus(statusPickTask, statusId).then((ok) => {
+                  if (ok) setStatusPickTaskId(null)
+                })
+              }}
               onClose={() => setStatusPickTaskId(null)}
-              footer={<button type="button" className="button button-secondary" onClick={() => setStatusPickTaskId(null)}>{t('web.common.cancel')}</button>}
-            >
-              <div className="tasks-status-picker">
-                <button type="button" className="tasks-status-pick tasks-status-picker-head" disabled>
-                  {t('taskList.statusTitle', reference(statusPickTask))}
-                </button>
-                {statusesOf(statusPickTask.typeId).map((status) => (
-                  <button
-                    key={status.id}
-                    type="button"
-                    className={status.id === statusPickTask.statusId ? 'tasks-status-pick is-current' : 'tasks-status-pick'}
-                    disabled={busy}
-                    onClick={() => {
-                      void changeStatus(statusPickTask, status.id).then((ok) => {
-                        if (ok) setStatusPickTaskId(null)
-                      })
-                    }}
-                  >
-                    <StatusGlyph status={status} settings={data} typeId={statusPickTask.typeId} size={14} />
-                    <span>{status.name}</span>
-                  </button>
-                ))}
-              </div>
-            </Dialog>
+            />
           )}
           </div>
           {peekTaskId && (
@@ -1000,6 +1122,37 @@ function TasksPage() {
           )}
         </div>
       )}
+      {rowMenu && (() => {
+        const task = items.find((item) => item.id === rowMenu.taskId)
+        if (!task) return null
+        return (
+          <TaskRowContextMenu
+            x={rowMenu.x}
+            y={rowMenu.y}
+            reference={reference(task)}
+            statuses={statusesOf(task.typeId)}
+            currentStatusId={task.statusId}
+            typeId={task.typeId}
+            settings={data}
+            fields={data.fields}
+            columns={columns}
+            onStatus={(statusId) => { void changeStatus(task, statusId) }}
+            onToggleColumn={(column) => setColumns((current) => ({ ...current, [column]: !current[column] }))}
+            onToggleField={(fieldId) => setColumns((current) => {
+              const chosen = current.fieldIds ?? defaultChipFieldIds
+              return {
+                ...current,
+                fields: true,
+                fieldIds: chosen.includes(fieldId)
+                  ? chosen.filter((id) => id !== fieldId)
+                  : [...chosen, fieldId],
+              }
+            })}
+            onResetFields={() => setColumns((current) => ({ ...current, fieldIds: null }))}
+            onClose={() => setRowMenu(null)}
+          />
+        )
+      })()}
     </div>
   )
 }

@@ -7,11 +7,12 @@ import UsagesList from '../../components/UsagesList'
 import { EmptyState, IconButton } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useEditLock } from '../../hooks/useEditLock'
+import { useLoad } from '../../hooks/useLoad'
 import { LockBadge } from '../../components/LockBadge'
 import { useT } from '../../i18n'
 import type { FullProjectSettings } from '../../reads'
 import type { FieldEnum, FieldEnumValue, SettingsSectionProps } from '../../types'
-import { countRemovedEnumUsage } from './settingsUsage'
+import { countRemovedEnumUsage, scanEnumValueUsage } from './settingsUsage'
 import '../../styles/settings-extra.css'
 
 type EnumDraft = { key: string; id: string | null; name: string }
@@ -188,32 +189,43 @@ function EnumsSection({ base, projectId, settings, reload, locks }: {
         <EmptyState>{t('web.settings.enumsEmpty')}</EmptyState>
       ) : (
         <ul className="item-list">
-          {settings.enums.map((item) => (
-            <li key={item.id} className={editing?.id === item.id ? 'item-row item-row-editor' : 'item-row'}>
-              {editing?.id === item.id ? (
-                <EnumEditForm
-                  item={item}
-                  busy={busy}
-                  onCancel={stopEdit}
-                  onSave={async (nextName, drafts) => {
-                    const problem = validate(nextName, drafts.map((draft) => draft.name), item.id)
-                    if (problem) { setError(problem); return false }
-                    return saveEnum(item, nextName, drafts)
-                  }}
-                />
-              ) : (
-                <>
-                  <span className="item-name">{item.name}</span>
-                  <span className="item-meta">{item.values.map((value) => value.name).join(' · ') || t('settings.enumEmpty')}</span>
-                  {locks.byOther('enum', item.id) && <LockBadge lock={locks.byOther('enum', item.id)!} />}
-                  <span className="item-actions">
-                    <IconButton title={t('web.common.edit')} disabled={!!locks.byOther('enum', item.id)} onClick={() => void startEdit(item)}><IconEdit /></IconButton>
-                    <IconButton title={t('web.common.delete')} danger disabled={busy || !!locks.byOther('enum', item.id)} onClick={() => remove(item)}><IconTrash /></IconButton>
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
+          {settings.enums.map((item) => {
+            const fields = settings.fields.filter((field) => field.enumId === item.id)
+            return (
+              <li key={item.id} className={editing?.id === item.id ? 'item-row item-row-editor' : 'item-row'}>
+                {editing?.id === item.id ? (
+                  <EnumEditForm
+                    item={item}
+                    projectId={projectId}
+                    settings={settings}
+                    busy={busy}
+                    onCancel={stopEdit}
+                    onSave={async (nextName, drafts) => {
+                      const problem = validate(nextName, drafts.map((draft) => draft.name), item.id)
+                      if (problem) { setError(problem); return false }
+                      return saveEnum(item, nextName, drafts)
+                    }}
+                  />
+                ) : (
+                  <>
+                    <span className="item-name">{item.name}</span>
+                    <span className="item-meta enum-row-meta">
+                      <span className="enum-row-count">{t('settings.enumValuesCount', item.values.length)}</span>
+                      <span className="enum-row-values">{item.values.map((value) => value.name).join(' · ') || t('settings.enumEmpty')}</span>
+                      {fields.length > 0 && (
+                        <span className="enum-row-fields">{t('settings.enumFields', fields.map((field) => field.name).join(', '))}</span>
+                      )}
+                    </span>
+                    {locks.byOther('enum', item.id) && <LockBadge lock={locks.byOther('enum', item.id)!} />}
+                    <span className="item-actions">
+                      <IconButton title={t('web.common.edit')} disabled={!!locks.byOther('enum', item.id)} onClick={() => void startEdit(item)}><IconEdit /></IconButton>
+                      <IconButton title={t('web.common.delete')} danger disabled={busy || !!locks.byOther('enum', item.id)} onClick={() => remove(item)}><IconTrash /></IconButton>
+                    </span>
+                  </>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
       {error && !pending && <div className="error-message" role="alert">{error}</div>}
@@ -302,8 +314,10 @@ function EnumRemovalDialog({ pending, busy, error, onCancel, onApply }: {
   )
 }
 
-function EnumEditForm({ item, busy, onSave, onCancel }: {
+function EnumEditForm({ item, projectId, settings, busy, onSave, onCancel }: {
   item: FieldEnum
+  projectId: string
+  settings: FullProjectSettings
   busy: boolean
   onSave: (name: string, drafts: EnumDraft[]) => Promise<boolean>
   onCancel: () => void
@@ -313,6 +327,17 @@ function EnumEditForm({ item, busy, onSave, onCancel }: {
   const [name, setName] = useState(item.name)
   const [values, setValues] = useState<EnumDraft[]>(() => item.values.map(draftFromValue))
   const [newValue, setNewValue] = useState('')
+  const [query, setQuery] = useState('')
+  const { data: usage } = useLoad(
+    () => scanEnumValueUsage(projectId, settings.fields, item),
+    [projectId, item.id, item.version, settings.fields],
+  )
+  const fields = settings.fields.filter((field) => field.enumId === item.id)
+  const needle = query.trim().toLocaleLowerCase()
+  const filtering = needle.length > 0
+  const visible = values
+    .map((value, index) => ({ value, index }))
+    .filter(({ value }) => !needle || value.name.toLocaleLowerCase().includes(needle))
 
   const addValues = (text: string) => {
     const names = parseValues(text)
@@ -350,28 +375,47 @@ function EnumEditForm({ item, busy, onSave, onCancel }: {
       <div className="enum-edit-values-head">
         <span className="enum-edit-values-label">{t('settings.enumValues')}</span>
         <span className="item-meta">{values.length}</span>
+        {values.length > 6 && (
+          <input
+            className="input enum-edit-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('settings.enumSearch')}
+            aria-label={t('settings.enumSearch')}
+            disabled={busy}
+          />
+        )}
       </div>
+      {fields.length > 0 && (
+        <p className="enum-edit-fields">{t('settings.enumFields', fields.map((field) => field.name).join(', '))}</p>
+      )}
       {values.length === 0 ? (
         <p className="settings-lead">{t('settings.enumEmpty')}</p>
+      ) : visible.length === 0 ? (
+        <p className="settings-lead">{t('settings.enumNoMatch')}</p>
       ) : (
         <ol className="enum-edit-values">
-          {values.map((value, index) => (
-            <li key={value.key} className="enum-edit-value">
-              <span className="enum-edit-value-index">{index + 1}</span>
-              <input
-                className="input"
-                value={value.name}
-                onChange={(event) => setValues((current) => current.map((draft) => (
-                  draft.key === value.key ? { ...draft, name: event.target.value } : draft
-                )))}
-                aria-label={t('settings.enumValues')}
-                disabled={busy}
-              />
-              <IconButton title={t('settings.enumUp')} disabled={busy || index === 0} onClick={() => move(index, -1)}><IconArrowUp /></IconButton>
-              <IconButton title={t('settings.enumDown')} disabled={busy || index === values.length - 1} onClick={() => move(index, 1)}><IconArrowDown /></IconButton>
-              <IconButton title={t('settings.enumRemove')} danger disabled={busy} onClick={() => setValues((current) => current.filter((draft) => draft.key !== value.key))}><IconX /></IconButton>
-            </li>
-          ))}
+          {visible.map(({ value, index }) => {
+            const count = value.id ? (usage?.counts[value.id.toLocaleLowerCase()] ?? 0) : 0
+            return (
+              <li key={value.key} className="enum-edit-value">
+                <span className="enum-edit-value-index">{index + 1}</span>
+                <input
+                  className="input"
+                  value={value.name}
+                  onChange={(event) => setValues((current) => current.map((draft) => (
+                    draft.key === value.key ? { ...draft, name: event.target.value } : draft
+                  )))}
+                  aria-label={t('settings.enumValues')}
+                  disabled={busy}
+                />
+                {count > 0 && <span className="enum-edit-value-count">{t('count.tasks', count)}</span>}
+                <IconButton title={t('settings.enumUp')} disabled={busy || filtering || index === 0} onClick={() => move(index, -1)}><IconArrowUp /></IconButton>
+                <IconButton title={t('settings.enumDown')} disabled={busy || filtering || index === values.length - 1} onClick={() => move(index, 1)}><IconArrowDown /></IconButton>
+                <IconButton title={t('settings.enumRemove')} danger disabled={busy} onClick={() => setValues((current) => current.filter((draft) => draft.key !== value.key))}><IconX /></IconButton>
+              </li>
+            )
+          })}
         </ol>
       )}
       <div className="enum-edit-add">

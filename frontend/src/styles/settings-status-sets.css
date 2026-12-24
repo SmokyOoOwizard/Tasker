@@ -148,6 +148,9 @@
 .status-sets-section .status-sets-editor-status {
   display: flex;
   flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -156,6 +159,14 @@
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: left;
+}
+
+.status-sets-section .status-sets-editor-desc {
+  min-width: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .status-sets-section .status-sets-editor-itemactions {
@@ -187,18 +198,74 @@
   line-height: 1.4;
 }
 
-.status-sets-section .status-sets-editor-addchips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.status-sets-section .status-sets-editor-search {
+  width: 100%;
   min-width: 0;
 }
 
-.status-sets-section .status-sets-addchip {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.status-sets-section .status-sets-editor-options {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  overflow: auto;
+}
+
+.status-sets-section .status-sets-editor-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
+}
+
+.status-sets-section .status-sets-editor-options li:first-child .status-sets-editor-option {
+  border-top: 0;
+}
+
+.status-sets-section .status-sets-editor-option:hover,
+.status-sets-section .status-sets-editor-option:focus-visible {
+  background: var(--hov);
+}
+
+.status-sets-section .status-sets-editor-option:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.status-sets-section .status-sets-editor-optionname {
+  font-weight: var(--font-weight-medium);
+}
+
+.status-sets-section .status-sets-editor-optiondesc {
+  min-width: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.status-sets-section .status-sets-editor-usage {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .status-sets-section .status-sets-editor-actions {

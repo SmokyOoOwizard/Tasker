@@ -1,3 +1,32 @@
+/** Which task-row columns are visible. Mirrors the native TaskListColumns. */
+export type TaskListColumns = {
+  key: boolean
+  type: boolean
+  fields: boolean
+  updated: boolean
+  /** `null` means the native default set: every enum field, in catalog order. */
+  fieldIds: string[] | null
+}
+
+export function defaultTaskListColumns(): TaskListColumns {
+  return { key: true, type: false, fields: true, updated: true, fieldIds: null }
+}
+
+function loadTaskListColumns(value: unknown): TaskListColumns {
+  const defaults = defaultTaskListColumns()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults
+  const stored = value as Partial<Record<keyof TaskListColumns, unknown>>
+  return {
+    key: typeof stored.key === 'boolean' ? stored.key : defaults.key,
+    type: typeof stored.type === 'boolean' ? stored.type : defaults.type,
+    fields: typeof stored.fields === 'boolean' ? stored.fields : defaults.fields,
+    updated: typeof stored.updated === 'boolean' ? stored.updated : defaults.updated,
+    fieldIds: Array.isArray(stored.fieldIds)
+      ? stored.fieldIds.filter((id): id is string => typeof id === 'string')
+      : null,
+  }
+}
+
 export type SavedTaskView = {
   queryInput: string
   query: string
@@ -5,6 +34,7 @@ export type SavedTaskView = {
   view: 'groups' | 'flat' | 'tree'
   collapsedGroups: string[]
   collapsedTree: string[]
+  columns: TaskListColumns
 }
 
 const prefix = 'tasker.taskView.v1'
@@ -34,15 +64,26 @@ export function loadTaskView(workspace: string, projectId: string): SavedTaskVie
       view,
       collapsedGroups: stringList(value.collapsedGroups),
       collapsedTree: stringList(value.collapsedTree),
+      columns: loadTaskListColumns(value.columns),
     }
   } catch {
     return null
   }
 }
 
-export function saveTaskView(workspace: string, projectId: string, view: SavedTaskView): void {
+/**
+ * Writers that only change the query/sort/view (sidebar, topbar switch, palette)
+ * may omit `columns`; the saved column selection is kept. This mirrors the
+ * native settings object where sort/mode updates keep the columns field.
+ */
+export function saveTaskView(workspace: string, projectId: string, view: Omit<SavedTaskView, 'columns'> & { columns?: TaskListColumns }): void {
   try {
-    localStorage.setItem(storageKey(workspace, projectId), JSON.stringify(view))
+    const saved = loadTaskView(workspace, projectId)
+    const value: SavedTaskView = {
+      ...view,
+      columns: view.columns ?? saved?.columns ?? defaultTaskListColumns(),
+    }
+    localStorage.setItem(storageKey(workspace, projectId), JSON.stringify(value))
   } catch {
     // Storage may be unavailable in private mode; the in-memory view still works.
   }

@@ -66,6 +66,7 @@ const listModes: { view: TaskListView; label: StringKey; shortcut: string; keywo
 function settingsPages(): { key: string; label: StringKey }[] {
   const pages: { key: string; label: StringKey }[] = [
     { key: 'statuses', label: 'settings.page.statuses' },
+    { key: 'status-sets', label: 'settings.page.statusSets' },
     { key: 'task-types', label: 'settings.page.types' },
     { key: 'series', label: 'settings.page.series' },
     { key: 'link-types', label: 'settings.page.linkTypes' },
