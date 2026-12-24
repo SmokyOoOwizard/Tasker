@@ -1,4 +1,5 @@
 import { ApiError, type Usage } from './auth'
+import type { TaskQueryIssue } from './types'
 import { errorParams, strings } from './generated/strings'
 import { currentLanguage, format, hasKey, translateIn, type Arg, type Language } from './i18n'
 
@@ -39,4 +40,10 @@ export function isConflict(err: unknown): boolean {
 
 export function errorUsages(err: unknown): Usage[] {
   return err instanceof ApiError ? err.usages : []
+}
+
+/** The server's TaskQueryAnalysis issue rendered through the same localized error catalog as the task list. */
+export function queryIssueText(issue: TaskQueryIssue): string {
+  const params = Object.fromEntries(issue.params.map((param) => [param.name, param.value]))
+  return errorText(new ApiError(400, issue.message, issue.code, params))
 }

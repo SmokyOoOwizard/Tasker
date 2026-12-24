@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { useT, type StringKey } from '../i18n'
 import type { TaskQuerySuggestion } from '../types'
 
@@ -37,7 +37,7 @@ type QueryChoice = {
   caret?: number
 }
 
-function QueryInput({ value, onChange, onApply, inputRef, hints, invalid, describedBy, onCursorChange }: {
+function QueryInput({ value, onChange, onApply, inputRef, hints, invalid, describedBy, onCursorChange, disabled, className, ariaLabel }: {
   value: string
   onChange: (value: string) => void
   onApply: () => void
@@ -46,14 +46,21 @@ function QueryInput({ value, onChange, onApply, inputRef, hints, invalid, descri
   invalid?: boolean
   describedBy?: string
   onCursorChange?: (cursor: number) => void
+  disabled?: boolean
+  className?: string
+  ariaLabel?: string
 }) {
   const t = useT()
+  const instanceId = useId()
+  const suggestionsId = `${instanceId}-suggestions`
+  const suggestionId = (index: number) => `${instanceId}-suggestion-${index}`
   const wrapRef = useRef<HTMLSpanElement>(null)
   const dismissedRef = useRef(false)
   const [open, setOpen] = useState(false)
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState(false)
   const token = value.trim().split(/\s+/).at(-1) ?? ''
+  const inputElement = () => inputRef?.current ?? wrapRef.current?.querySelector<HTMLInputElement>('input') ?? null
   const staticChoices: QueryChoice[] = suggestions
     .filter((item) => !token || item.insert.toLowerCase().includes(token.toLowerCase()))
     .slice(0, 10)
@@ -88,12 +95,12 @@ function QueryInput({ value, onChange, onApply, inputRef, hints, invalid, descri
 
   useEffect(() => {
     // Server hints appear when the analysis for the text the user is typing arrives.
-    if (dismissedRef.current || (hints?.length ?? 0) === 0 || document.activeElement !== inputRef?.current) return
+    if (disabled || dismissedRef.current || (hints?.length ?? 0) === 0 || !wrapRef.current?.contains(document.activeElement)) return
     // oxlint-disable-next-line react/set-state-in-effect
     setOpen(true)
     setIndex(0)
     setPicked(false)
-  }, [hints, inputRef])
+  }, [hints, inputRef, disabled])
 
   const reportCursor = (input: HTMLInputElement) => {
     onCursorChange?.(input.selectionStart ?? input.value.length)
@@ -110,7 +117,7 @@ function QueryInput({ value, onChange, onApply, inputRef, hints, invalid, descri
       onCursorChange?.(caret)
       setOpen(false)
       window.requestAnimationFrame(() => {
-        const input = inputRef?.current
+        const input = inputElement()
         if (!input) return
         input.focus()
         input.setSelectionRange(caret, caret)
@@ -121,14 +128,16 @@ function QueryInput({ value, onChange, onApply, inputRef, hints, invalid, descri
     onChange(choice.insert)
     onCursorChange?.(choice.insert.length)
     setOpen(false)
-    inputRef?.current?.focus()
+    inputElement()?.focus()
   }
 
   return (
     <span className="query-input-wrap" ref={wrapRef}>
       <input
         ref={inputRef}
+        className={className}
         value={value}
+        disabled={disabled}
         onChange={(event) => {
           dismissedRef.current = false
           onChange(event.target.value)
@@ -181,24 +190,24 @@ function QueryInput({ value, onChange, onApply, inputRef, hints, invalid, descri
           }
         }}
         placeholder={t('query.placeholder')}
-        aria-label={t('query.label')}
+        aria-label={ariaLabel ?? t('query.label')}
         aria-expanded={open}
-        aria-controls={open ? 'query-suggestions' : undefined}
+        aria-controls={open ? suggestionsId : undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? describedBy : undefined}
         role="combobox"
         aria-autocomplete="list"
-        aria-activedescendant={open && choices[active] ? `query-suggestion-${active}` : undefined}
+        aria-activedescendant={open && choices[active] ? suggestionId(active) : undefined}
         spellCheck={false}
       />
       {open && (
-        <span className="query-suggestions" id="query-suggestions" role="listbox" aria-label={t('query.hint')}>
+        <span className="query-suggestions" id={suggestionsId} role="listbox" aria-label={t('query.hint')}>
           {choices.length === 0 ? (
             <span className="query-suggestion-empty">{t('query.hint')}</span>
           ) : choices.map((choice, itemIndex) => (
             <button
               key={choice.key}
-              id={`query-suggestion-${itemIndex}`}
+              id={suggestionId(itemIndex)}
               type="button"
               role="option"
               aria-selected={itemIndex === active}

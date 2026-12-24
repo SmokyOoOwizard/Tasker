@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ApiError, useSession } from '../auth'
+import { useSession } from '../auth'
 import { api } from '../api'
 import { Dialog } from '../components/Feedback.tsx'
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconPlus, IconSearch, IconX } from '../components/Icons'
@@ -10,7 +10,7 @@ import QueryInput from '../components/QueryInput'
 import StatusGlyph from '../components/StatusGlyph'
 import { useConfirm } from '../components/feedback'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui'
-import { errorText } from '../errors'
+import { errorText, queryIssueText } from '../errors'
 import { useT, useLocale } from '../i18n'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
@@ -73,11 +73,6 @@ function visibleTreeItems(items: TaskListItem[], collapsed: Set<string>): TaskLi
     if ((item.treeChildCount ?? 0) > 0 && collapsed.has(item.id)) hiddenDepths.push(depth)
   }
   return visible
-}
-
-function queryIssueText(issue: TaskQueryIssue): string {
-  const params = Object.fromEntries(issue.params.map((param) => [param.name, param.value]))
-  return errorText(new ApiError(400, issue.message, issue.code, params))
 }
 
 function TasksPage() {
