@@ -115,6 +115,7 @@ function TasksPage() {
   const navigate = useNavigate()
   const base = `/projects/${projectId}`
   const newTaskRequested = searchParams.get('new') === '1'
+  const seriesFilterId = searchParams.get('series') || null
   const [savedInitialView] = useState(() => loadTaskView(workspaceBase, projectId!))
   const [shown, setShown] = useState(pageSize)
   const [queryInput, setQueryInput] = useState(savedInitialView?.queryInput ?? '')
@@ -148,6 +149,8 @@ function TasksPage() {
   const settings = useLoad(() => loadProjectSettings(projectId!), [projectId])
   const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
   const series = useLoad(() => loadSeries(projectId!), [projectId])
+  const seriesFilter = seriesFilterId ? series.data?.find((item) => item.id === seriesFilterId) : undefined
+  const seriesFilterMissing = Boolean(seriesFilterId && series.data && !seriesFilter)
   const sortValue = sortString(sort)
 
   useEffect(() => {
@@ -227,7 +230,7 @@ function TasksPage() {
     // A new query, sort or view starts a new page.
     // oxlint-disable-next-line react/set-state-in-effect
     setShown(pageSize)
-  }, [query, sortValue, view])
+  }, [query, sortValue, view, seriesFilterId])
 
   useEffect(() => {
     // The topbar action slot is owned by Layout and exists after its first commit.
@@ -258,10 +261,14 @@ function TasksPage() {
 
   const data = settings.data
   const statusIdsKey = data?.statuses.map((status) => status.id).join(',') ?? ''
-  const listKey = `${projectId!}\u0000${query}\u0000${sortValue}\u0000${view}\u0000${statusIdsKey}`
+  const listKey = `${projectId!}\u0000${query}\u0000${sortValue}\u0000${view}\u0000${statusIdsKey}\u0000${seriesFilterId ?? ''}`
 
   const tasks = useLoad<TaskListData>(async () => {
-    const request = { query: query || undefined, sort: sortValue || undefined }
+    const request = {
+      query: query || undefined,
+      sort: sortValue || undefined,
+      seriesIds: seriesFilterId ? [seriesFilterId] : undefined,
+    }
     if (view === 'tree') {
       const page = await loadTaskTree(projectId!, 0, shown, request)
       return { items: page.data, total: page.totalCount, topLevelCount: page.topLevelCount }
@@ -290,7 +297,7 @@ function TasksPage() {
       if (page.data.length === 0) break
     } while (items.length < Math.min(shown, total))
     return { items, total, topLevelCount: total }
-  }, [projectId, shown, query, sortValue, view, statusIdsKey])
+  }, [projectId, shown, query, sortValue, view, statusIdsKey, seriesFilterId])
 
   // Keep the current page on screen while a "load more" request is in flight,
   // so the scroll position does not jump to the top when the list is replaced.
@@ -471,7 +478,7 @@ function TasksPage() {
   const items = result?.items ?? []
   const total = result?.total
   const statusPickTask = items.find((task) => task.id === statusPickTaskId)
-  const showEmptyQuery = Boolean(query || sortValue)
+  const showEmptyQuery = Boolean(query || sortValue || seriesFilterId)
 
   const currentSortLabel = (key: string) =>
     (builtInSortKeys as readonly string[]).includes(key)
@@ -532,6 +539,14 @@ function TasksPage() {
     setQueryHasSort(false)
     setQuery('')
     queryInputRef.current?.focus()
+  }
+
+  const clearSeriesFilter = () => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('series')
+      return next
+    })
   }
 
   const applyQueryInput = () => {
@@ -732,6 +747,22 @@ function TasksPage() {
                 </button>
               )}
             </label>
+            {seriesFilterId && (
+              <span className={`tasks-series-filter${seriesFilterMissing ? ' is-missing' : ''}`}>
+                <span className="tasks-series-filter-value" title={seriesFilter?.name}>
+                  {seriesFilter ? t('palette.series', seriesFilter.prefix, seriesFilter.name) : seriesFilterId.slice(0, 8)}
+                </span>
+                <button
+                  type="button"
+                  className="tasks-series-filter-clear"
+                  aria-label={t('taskList.filter.clear')}
+                  title={t('taskList.filter.clear')}
+                  onClick={clearSeriesFilter}
+                >
+                  <IconX />
+                </button>
+              </span>
+            )}
             {!sortLocked && sort.length > 0 && (
               <div className="tasks-sort-pills">
                 {sort.map((item) => (
@@ -761,6 +792,9 @@ function TasksPage() {
             {total !== undefined && <span className="tasks-found">{t('taskList.found', total)}</span>}
             {queryIssues.length > 0 && (
               <div className="tasks-query-error" id="tasks-query-error" role="alert">{queryIssueText(queryIssues[0])}</div>
+            )}
+            {seriesFilterMissing && (
+              <div className="tasks-series-filter-missing" role="alert">{t('series.missing')}</div>
             )}
           </div>
 

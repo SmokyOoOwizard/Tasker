@@ -1,15 +1,18 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { api } from '../../api'
 import { IconAlert, IconCheck, IconEdit, IconTrash } from '../../components/Icons'
+import { LockBadge } from '../../components/LockBadge'
 import SeriesResolveDialog, { type SeriesConflictAction } from '../../components/SeriesResolveDialog'
 import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { EmptyState, IconButton } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
+import { useEditLock } from '../../hooks/useEditLock'
 import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n'
 import { loadProjectHealth, loadSeriesStats, type FullProjectSettings, type WorkspaceHealth } from '../../reads'
-import type { Series } from '../../types'
+import type { LockIndex, Series } from '../../types'
 import '../../styles/settings-extra.css'
 
 const seriesPrefix = /^[A-Za-z0-9]{1,20}$/
@@ -84,7 +87,13 @@ function SeriesHealthBlock({ health, onResolve }: {
   )
 }
 
-function SeriesSection({ projectId, base, settings, reload }: { projectId: string; base: string; settings: FullProjectSettings; reload: () => void }) {
+function SeriesSection({ projectId, base, settings, reload, locks }: {
+  projectId: string
+  base: string
+  settings: FullProjectSettings
+  reload: () => void
+  locks: LockIndex
+}) {
   const t = useT()
   const ask = useConfirm()
   const toast = useToast()
@@ -99,6 +108,7 @@ function SeriesSection({ projectId, base, settings, reload }: { projectId: strin
     stats.reload()
   }
   const { busy, error, usages, setError, run } = useAction(refresh)
+  const editLock = useEditLock(setError)
   const [name, setName] = useState('')
   const [prefix, setPrefix] = useState('')
   const [editing, setEditing] = useState<Series | null>(null)
@@ -137,6 +147,20 @@ function SeriesSection({ projectId, base, settings, reload }: { projectId: strin
     }
   }
 
+  const startEdit = async (series: Series) => {
+    const result = await editLock.lock(`${base}/series/${series.id}`)
+    if ('cancelled' in result) return
+    if (!result.ok) {
+      setEditing(null)
+      setError(result.problem)
+    } else setEditing(series)
+  }
+
+  const stopEdit = () => {
+    editLock.unlock()
+    setEditing(null)
+  }
+
   const openResolve = (seriesId: string, prefix: string) => {
     if (!health.data) return
     setResolving({ projectId, projectName: health.data.projectName, seriesId, prefix })
@@ -152,39 +176,46 @@ function SeriesSection({ projectId, base, settings, reload }: { projectId: strin
         <EmptyState>{t('web.settings.seriesEmpty')}</EmptyState>
       ) : (
         <ul className="item-list">
-          {settings.series.map((series) => (
-            <li key={series.id} className={editing?.id === series.id ? 'item-row item-row-editor' : 'item-row'}>
-              {editing?.id === series.id ? (
-                <SeriesEditForm
-                  series={series}
-                  busy={busy}
-                  onCancel={() => setEditing(null)}
-                  onSave={async (nextName, nextPrefix) => {
-                    const problem = validate(nextName, nextPrefix, series.id)
-                    if (problem) { setError(problem); return false }
-                    const ok = await run(() => api(`${base}/series/${series.id}`, {
-                      method: 'PATCH',
-                      body: { name: nextName.trim(), prefix: nextPrefix.trim().toUpperCase(), version: series.version },
-                    }))
-                    if (ok) { toast(t('settings.seriesSaved')); setEditing(null) }
-                    return ok
-                  }}
-                />
-              ) : (
-                <>
-                  <span className="item-name">{series.name}</span>
-                  <code className="settings-code">{series.prefix}</code>
-                  <span className="item-meta settings-series-meta">
-                    {t('settings.seriesMeta', stats.data?.[series.id]?.count ?? 0, stats.data?.[series.id] ? stats.data[series.id].maxNumber + 1 : 1)}
-                  </span>
-                  <span className="item-actions settings-series-actions">
-                    <IconButton title={t('web.common.edit')} onClick={() => setEditing(series)}><IconEdit /></IconButton>
-                    <IconButton title={t('web.common.delete')} danger disabled={busy} onClick={() => remove(series)}><IconTrash /></IconButton>
-                  </span>
-                </>
-              )}
-            </li>
-          ))}
+          {settings.series.map((series) => {
+            const other = locks.byOther('series', series.id)
+            const tasksLink = `${base}/tasks?series=${series.id}`
+            return (
+              <li key={series.id} className={editing?.id === series.id ? 'item-row item-row-editor' : 'item-row'}>
+                {editing?.id === series.id ? (
+                  <SeriesEditForm
+                    series={series}
+                    busy={busy}
+                    onCancel={stopEdit}
+                    onSave={async (nextName, nextPrefix) => {
+                      const problem = validate(nextName, nextPrefix, series.id)
+                      if (problem) { setError(problem); return false }
+                      const ok = await run(() => api(`${base}/series/${series.id}`, {
+                        method: 'PATCH',
+                        body: { name: nextName.trim(), prefix: nextPrefix.trim().toUpperCase(), version: series.version },
+                      }))
+                      if (ok) { toast(t('settings.seriesSaved')); stopEdit() }
+                      return ok
+                    }}
+                  />
+                ) : (
+                  <>
+                    <Link className="settings-series-open" to={tasksLink} title={t('settings.seriesOpen')}>
+                      <span className="item-name">{series.name}</span>
+                      <code className="settings-code">{series.prefix}</code>
+                    </Link>
+                    {other && <LockBadge lock={other} />}
+                    <Link className="item-meta settings-series-meta settings-series-count" to={tasksLink} title={t('settings.seriesOpen')}>
+                      {t('settings.seriesMeta', stats.data?.[series.id]?.count ?? 0, stats.data?.[series.id] ? stats.data[series.id].maxNumber + 1 : 1)}
+                    </Link>
+                    <span className="item-actions settings-series-actions">
+                      <IconButton title={t('web.common.edit')} disabled={!!other} onClick={() => startEdit(series)}><IconEdit /></IconButton>
+                      <IconButton title={t('web.common.delete')} danger disabled={busy || !!other} onClick={() => remove(series)}><IconTrash /></IconButton>
+                    </span>
+                  </>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
       {error && <div className="error-message" role="alert">{error}</div>}
