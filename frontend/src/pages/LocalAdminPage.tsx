@@ -17,6 +17,7 @@ import {
   type LocalWhoami,
 } from '../reads'
 import { ErrorState, LoadingState } from '../components/ui'
+import AdminProblemsBadge from '../components/AdminProblemsBadge'
 import { useConfirm, useToast } from '../components/feedback'
 import { errorText } from '../errors'
 import ProblemsPage from './ProblemsPage'
@@ -341,6 +342,7 @@ function LocalAdminPage({ tab }: { tab?: string }) {
         {tabs.map((item) => (
           <NavLink key={item} to={`/admin/${item}`} className={({ isActive }) => isActive ? 'admin-local-nav-link active' : 'admin-local-nav-link'}>
             {t(labels[item])}
+            {item === 'problems' && <AdminProblemsBadge projectId={projectId} />}
           </NavLink>
         ))}
       </nav>

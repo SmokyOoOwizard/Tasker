@@ -1,6 +1,7 @@
 import { NavLink, Navigate, useParams } from 'react-router'
 import { useSession } from '../auth'
 import { ErrorState } from '../components/ui'
+import AdminProblemsBadge from '../components/AdminProblemsBadge'
 import { useT } from '../i18n'
 import { isDesktop } from '../workspace'
 import AdminProblemsSection from './AdminProblemsSection'
@@ -42,6 +43,7 @@ function AdminPage() {
           </NavLink>
           <NavLink to="/admin/problems" className={({ isActive }) => (isActive ? 'profile-tab active' : 'profile-tab')}>
             {t('admin.page.problems')}
+            <AdminProblemsBadge allProjects />
           </NavLink>
           <NavLink to="/admin/profile" className={({ isActive }) => (isActive ? 'profile-tab active' : 'profile-tab')}>
             {t('admin.page.profile')}

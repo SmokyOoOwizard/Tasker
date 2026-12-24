@@ -1,25 +1,108 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api'
-import { IconEdit, IconTrash } from '../../components/Icons'
+import { IconAlert, IconCheck, IconEdit, IconTrash } from '../../components/Icons'
+import SeriesResolveDialog, { type SeriesConflictAction } from '../../components/SeriesResolveDialog'
 import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { EmptyState, IconButton } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
+import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n'
-import type { FullProjectSettings } from '../../reads'
+import { loadProjectHealth, loadSeriesStats, type FullProjectSettings, type WorkspaceHealth } from '../../reads'
 import type { Series } from '../../types'
 import '../../styles/settings-extra.css'
 
 const seriesPrefix = /^[A-Za-z0-9]{1,20}$/
 
-function SeriesSection({ base, settings, reload }: { base: string; settings: FullProjectSettings; reload: () => void }) {
+function SeriesHealthBlock({ health, onResolve }: {
+  health: WorkspaceHealth
+  onResolve: (seriesId: string, prefix: string) => void
+}) {
+  const t = useT()
+  const { numberConflicts, prefixConflicts, tasksWithInvalidSeries, unreadableSeriesFiles } = health.seriesHealth
+  const clean = numberConflicts.length === 0 && prefixConflicts.length === 0 && tasksWithInvalidSeries === 0 && unreadableSeriesFiles === 0
+  const conflictSeries = [...new Set(numberConflicts.map((conflict) => conflict.seriesId))]
+    .sort((a, b) => (health.seriesPrefixes[a] ?? '').localeCompare(health.seriesPrefixes[b] ?? ''))
+
+  return (
+    <div className={clean ? 'settings-series-health' : 'settings-series-health is-problem'}>
+      {clean ? (
+        <div className="settings-series-health-row settings-series-health-clean" role="status">
+          <IconCheck />
+          <span>{t('settings.seriesHealthClean')}</span>
+        </div>
+      ) : (
+        <>
+          {numberConflicts.length > 0 && (
+            <>
+              <div className="settings-series-health-row settings-series-health-title">
+                <IconAlert />
+                <span>{t('settings.seriesConflicts', numberConflicts.length)}</span>
+              </div>
+              <ul className="settings-series-conflicts">
+                {numberConflicts.map((conflict) => (
+                  <li key={`${conflict.seriesId}:${conflict.number}`} className="settings-series-conflict-row">
+                    <code className="settings-code">{`${health.seriesPrefixes[conflict.seriesId] ?? ''}-${conflict.number}`}</code>
+                    <span className="settings-series-conflict-count">{t('count.tasks', conflict.taskIds.length)}</span>
+                  </li>
+                ))}
+              </ul>
+              {conflictSeries.length > 0 && (
+                <div className="settings-series-health-actions">
+                  {conflictSeries.map((seriesId) => (
+                    <button
+                      key={seriesId}
+                      type="button"
+                      className="button button-secondary button-small"
+                      onClick={() => onResolve(seriesId, health.seriesPrefixes[seriesId] ?? '')}
+                    >
+                      {t('settings.seriesResolve', health.seriesPrefixes[seriesId] ?? '')}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          {prefixConflicts.length > 0 && (
+            <p className="settings-series-health-note">
+              {t('settings.seriesPrefixConflicts', prefixConflicts.map((conflict) => conflict.prefix).join(', '))}
+            </p>
+          )}
+          {tasksWithInvalidSeries > 0 && (
+            <p className="settings-series-health-note">
+              {t('settings.seriesInvalidTasks', tasksWithInvalidSeries)}
+            </p>
+          )}
+          {unreadableSeriesFiles > 0 && (
+            <p className="settings-series-health-note">
+              {t('settings.seriesUnreadable', unreadableSeriesFiles)}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function SeriesSection({ projectId, base, settings, reload }: { projectId: string; base: string; settings: FullProjectSettings; reload: () => void }) {
   const t = useT()
   const ask = useConfirm()
   const toast = useToast()
-  const { busy, error, usages, setError, run } = useAction(reload)
+  const health = useLoad(() => loadProjectHealth(projectId), [projectId])
+  const stats = useLoad(
+    () => loadSeriesStats(projectId, settings.series.map((series) => series.id)),
+    [projectId, settings.series.map((series) => series.id)],
+  )
+  const refresh = () => {
+    reload()
+    health.reload()
+    stats.reload()
+  }
+  const { busy, error, usages, setError, run } = useAction(refresh)
   const [name, setName] = useState('')
   const [prefix, setPrefix] = useState('')
   const [editing, setEditing] = useState<Series | null>(null)
+  const [resolving, setResolving] = useState<SeriesConflictAction | null>(null)
 
   const validate = (nextName: string, nextPrefix: string, exceptId?: string) => {
     if (!nextName.trim()) return t('settings.seriesNameRequired')
@@ -40,9 +123,10 @@ function SeriesSection({ base, settings, reload }: { base: string; settings: Ful
   }
 
   const remove = async (series: Series) => {
+    const count = stats.data?.[series.id]?.count ?? 0
     const ok = await ask({
       title: t('settings.seriesDeleteTitle'),
-      description: t('settings.seriesDeleteSimpleBody', series.name),
+      description: t('settings.seriesDeleteBody', series.prefix, count),
       confirmLabel: t('web.common.delete'),
       cancelLabel: t('web.common.cancel'),
       danger: true,
@@ -53,10 +137,17 @@ function SeriesSection({ base, settings, reload }: { base: string; settings: Ful
     }
   }
 
+  const openResolve = (seriesId: string, prefix: string) => {
+    if (!health.data) return
+    setResolving({ projectId, projectName: health.data.projectName, seriesId, prefix })
+  }
+
   return (
     <section className="settings-section" aria-labelledby="series-section-title">
       <h2 className="settings-section-title" id="series-section-title">{t('settings.page.series')}</h2>
       <p className="settings-lead">{t('settings.seriesLead')}</p>
+      {health.data && <SeriesHealthBlock health={health.data} onResolve={openResolve} />}
+      {health.error && <div className="error-message" role="alert">{health.error}</div>}
       {settings.series.length === 0 ? (
         <EmptyState>{t('web.settings.seriesEmpty')}</EmptyState>
       ) : (
@@ -83,7 +174,10 @@ function SeriesSection({ base, settings, reload }: { base: string; settings: Ful
                 <>
                   <span className="item-name">{series.name}</span>
                   <code className="settings-code">{series.prefix}</code>
-                  <span className="item-actions">
+                  <span className="item-meta settings-series-meta">
+                    {t('settings.seriesMeta', stats.data?.[series.id]?.count ?? 0, stats.data?.[series.id] ? stats.data[series.id].maxNumber + 1 : 1)}
+                  </span>
+                  <span className="item-actions settings-series-actions">
                     <IconButton title={t('web.common.edit')} onClick={() => setEditing(series)}><IconEdit /></IconButton>
                     <IconButton title={t('web.common.delete')} danger disabled={busy} onClick={() => remove(series)}><IconTrash /></IconButton>
                   </span>
@@ -100,6 +194,17 @@ function SeriesSection({ base, settings, reload }: { base: string; settings: Ful
         <input className="input settings-prefix-input" value={prefix} onChange={(event) => setPrefix(event.target.value)} placeholder={t('settings.seriesPrefix')} aria-label={t('settings.seriesPrefix')} maxLength={20} />
         <button className="button" type="submit" disabled={busy || !name.trim() || !prefix.trim()}>{t('web.common.add')}</button>
       </form>
+      {resolving && (
+        <SeriesResolveDialog
+          action={resolving}
+          onClose={() => setResolving(null)}
+          onApplied={(count) => {
+            toast(t('series.resolveDone', count))
+            setResolving(null)
+            refresh()
+          }}
+        />
+      )}
     </section>
   )
 }
