@@ -841,3 +841,8 @@
 .board-task-peek .task-peek-embedded .task-comments { margin-top: 22px; }
 .board-task-peek .task-peek-embedded .task-description { font-size: var(--font-size-base); }
 .board-task-peek .task-peek-embedded .error-message { margin: 12px 0 0; }
+
+
+/* Keep the peek header fixed; only the embedded task page scrolls. */
+.board-task-peek { overflow: hidden; }
+.board-task-peek-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

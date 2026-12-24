@@ -426,7 +426,7 @@ function BoardsPage() {
                             }}
                           >
                             <div className="board-card-top">
-                              <StatusGlyph status={status} settings={settings} typeId={task.typeId} size={12} className="board-card-status" />
+                              <StatusGlyph status={status} settings={settings} typeId={task.typeId} size={13} className="board-card-status" color="var(--mut)" />
                               <span className="board-card-ref">{reference(task)}</span>
                             </div>
                             <span className="board-card-title" title={task.title}>

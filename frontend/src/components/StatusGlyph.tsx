@@ -59,7 +59,7 @@ function ProgressShape({ fill, fraction }: { fill?: boolean; fraction?: number }
   return <path d={`M7 7 L7 1.5 A5.5 5.5 0 ${f > 0.5 ? 1 : 0} 1 ${x.toFixed(3)} ${y.toFixed(3)} Z`} fill="currentColor" />
 }
 
-export default function StatusGlyph({ status, settings, typeId, statusSetId, statusIds, size = 14, className }: {
+export default function StatusGlyph({ status, settings, typeId, statusSetId, statusIds, size = 14, className, color }: {
   status: Status | undefined
   settings?: GlyphSettings
   typeId?: string
@@ -67,11 +67,12 @@ export default function StatusGlyph({ status, settings, typeId, statusSetId, sta
   statusIds?: string[]
   size?: number
   className?: string
+  color?: string
 }) {
   const glyph = resolveStatusGlyph(status, settings, typeId, statusSetId, statusIds)
   const list = primitivesFor(glyph.kind)
   return (
-    <svg className={`status-glyph${className ? ` ${className}` : ''}`} width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" focusable="false" style={{ color: status?.color ?? 'var(--dim)' }}>
+    <svg className={`status-glyph${className ? ` ${className}` : ''}`} width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" focusable="false" style={{ color: color ?? status?.color ?? 'var(--dim)' }}>
       {list.map((primitive, index) => {
         if (primitive.shape === 'pie') {
           const fraction = glyph.kind === 'quarter' ? 0.25 : glyph.kind === 'half' ? 0.5 : glyph.kind === 'three' ? 0.75 : glyph.fraction
