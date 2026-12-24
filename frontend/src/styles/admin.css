@@ -237,3 +237,26 @@
   color: var(--mut);
   font-size: var(--font-size-caption);
 }
+
+/* TSK: native AdminCountBadge on the Problems admin tab. */
+.admin-problem-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  min-height: 16px;
+  margin-left: 5px;
+  padding: 0 6px;
+  border-radius: var(--radius-badge);
+  background: var(--amber);
+  color: var(--on-acc);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.admin-local-nav-link .admin-problem-count {
+  margin-left: auto;
+}

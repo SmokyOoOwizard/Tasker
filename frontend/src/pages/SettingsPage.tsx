@@ -74,7 +74,7 @@ function WorkflowTab({ projectId, tab }: { projectId: string; tab: string }) {
   return tab === 'task-types' ? (
     <TaskTypesSection base={base} settings={data} reload={reload} locks={locks} />
   ) : tab === 'series' ? (
-    <SeriesSection base={base} settings={data} reload={reload} />
+    <SeriesSection projectId={projectId} base={base} settings={data} reload={reload} />
   ) : tab === 'link-types' ? (
     <LinkTypesSection base={base} settings={data} reload={reload} locks={locks} />
   ) : tab === 'fields' ? (

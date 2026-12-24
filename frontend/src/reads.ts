@@ -297,6 +297,44 @@ export type SeriesHealth = {
   unreadableSeriesFiles: number
   needsAttention: boolean
 }
+export type SeriesStat = { count: number; maxNumber: number }
+
+/** Per-series task counts and highest number, read from the series numbers of every task. */
+export async function loadSeriesStats(projectId: string, seriesIds: string[]): Promise<Record<string, SeriesStat>> {
+  const stats: Record<string, SeriesStat> = Object.fromEntries(seriesIds.map((id) => [id, { count: 0, maxNumber: 0 }]))
+  if (seriesIds.length === 0) return stats
+
+  const limit = 200
+  const cap = 20_000
+  let offset = 0
+  while (offset < cap) {
+    const data = await graphql<{
+      project: { tasks: Page<{ id: string; seriesNumbers: { seriesId: string; number: number }[] }> } | null
+    }>(
+      `query($projectId: UUID!, $seriesIds: [UUID!], $offset: Int, $limit: Int) {
+        project(id: $projectId) {
+          tasks(seriesIds: $seriesIds, offset: $offset, limit: $limit, descriptionLength: 0) {
+            totalCount
+            data { id seriesNumbers { seriesId number } }
+          }
+        }
+      }`,
+      { projectId, seriesIds, offset, limit },
+    )
+    const page = found(data.project, projectId).tasks
+    for (const task of page.data) {
+      for (const number of task.seriesNumbers) {
+        const stat = stats[number.seriesId]
+        if (!stat) continue
+        stat.count += 1
+        stat.maxNumber = Math.max(stat.maxNumber, number.number)
+      }
+    }
+    offset += page.data.length
+    if (page.data.length === 0 || offset >= page.totalCount) break
+  }
+  return stats
+}
 export type LinkHealth = {
   tasksWithInvalidLinks: number
   unreadableFiles: number

@@ -108,3 +108,89 @@
 .settings-section .item-meta {
   overflow-wrap: anywhere;
 }
+
+/* Series health block: clean and conflict states from the native settings page. */
+.settings-series-health {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+  font-size: var(--font-size-base);
+  line-height: 1.45;
+}
+
+.settings-series-health.is-problem {
+  border-color: color-mix(in srgb, var(--amber) 50%, var(--line));
+}
+
+.settings-series-health-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-series-health-row svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.settings-series-health-clean {
+  color: var(--green);
+}
+
+.settings-series-health-title {
+  color: var(--amber);
+  font-weight: var(--font-weight-semibold);
+}
+
+.settings-series-conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-series-conflict-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-series-conflict-count {
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.settings-series-health-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-series-health-note {
+  margin: 0;
+  color: var(--amber);
+  font-size: var(--font-size-small);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.settings-section .settings-series-meta {
+  margin-left: auto;
+  text-align: right;
+}
+
+.settings-section .settings-series-meta + .settings-series-actions {
+  margin-left: 0;
+}
