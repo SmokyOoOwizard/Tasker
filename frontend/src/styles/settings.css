@@ -696,3 +696,19 @@
 .status-icon-choice.is-active { border-color: var(--acc); background: var(--accbg); color: var(--tx); }
 .status-icon-choice .status-glyph { flex: none; }
 .status-icon-help { margin: 4px 0 0; color: var(--dim); font-size: var(--font-size-caption); line-height: 1.35; }
+
+/* Native status color swatches + live tag preview. */
+.status-color-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 18px; min-width: 0; }
+.status-color-picker { margin: 0; padding: 0; border: 0; min-width: 0; }
+.status-color-picker legend { margin-bottom: 4px; padding: 0; color: var(--mut); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.status-color-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-height: 26px; }
+.status-color-choice { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; flex: none; cursor: pointer; }
+.status-color-choice:hover { outline: 2px solid var(--line2); outline-offset: 2px; }
+.status-color-choice.is-active { outline: 2px solid var(--tx); outline-offset: 2px; }
+.status-color-choice:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.status-color-custom { width: 24px; height: 24px; margin-left: 2px; }
+.status-preview-field { display: flex; flex-direction: column; min-width: 0; }
+.status-preview-label { margin-bottom: 4px; color: var(--mut); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.status-preview { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; max-width: 100%; min-height: 19px; padding: 2px 7px; border-radius: var(--radius-tag); color: var(--tx); line-height: 1.35; }
+.status-preview .status-glyph { flex: none; }
+.status-preview-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -20,7 +20,7 @@
 - [x] `npm run lint` — 0 warnings/errors; `npm run build` — успешно.
 - [x] `python3 -I scripts/gen-strings.py --check` — 1357 ключей; `python3 -I scripts/gen-design-tokens.py --check` — OK.
 - [x] `window.confirm`/`confirm(` в `frontend/src` не используются: удаление/отзыв идут через общий `ConfirmDialog`.
-- [x] Временные CSS-алиасы (`--surface-glass-*`, `--text-*`, `--radius-md` и т.п.) и старые glass-стили `.card` удалены; в CSS нет hex-цветов. В TS остаётся только палитра `nextColor` в `StatusesSection.tsx` — это данные цвета нового статуса для `<input type="color">`, не стили.
+- [x] Временные CSS-алиасы (`--surface-glass-*`, `--text-*`, `--radius-md` и т.п.) и старые glass-стили `.card` удалены; в CSS нет hex-цветов. В TS остаётся только палитра цветов статусов в `StatusesSection.tsx` — это данные для свотчей и `<input type="color">`, не стили.
 - [x] Горизонтального скролла нет: на 1280×800 и 1024×768 (dark EN и light RU) `document.scrollWidth == innerWidth`, `appContent.scrollWidth == appContent.clientWidth`; за пределы viewport не выходит ни один элемент. На ≤1100px — компактный сайдбар 64px.
 - [x] Поповеры/диалоги на 1024×768 внутри viewport: ProjectSwitcher 240px, PersonCombobox 288px, LanguageSelect 280px, ConfirmDialog 460px.
 - [x] Видимый фокус: глобальный `:focus-visible` (2px `--acc`) + 14 компонентных `:focus-visible` правил; проверены ссылка «Назад», вкладки настроек/профиля, карточки досок, поля и пункты меню.

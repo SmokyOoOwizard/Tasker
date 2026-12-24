@@ -1,13 +1,5 @@
 /* Status sets settings screen. Every selector is scoped to .status-sets-section. */
 
-.status-sets-section .status-sets-lead {
-  margin: 0;
-  color: var(--mut);
-  font-size: var(--font-size-small);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
 .status-sets-section .status-sets-list {
   list-style: none;
   display: flex;

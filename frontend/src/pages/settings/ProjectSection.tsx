@@ -31,7 +31,7 @@ function ProjectSection({ projectId }: { projectId: string }) {
         <h2 className="settings-section-title" id="settings-project-title">
           {t('web.settings.project')}
         </h2>
-        <p className="settings-project-created">{t('web.agents.created', created)}</p>
+        <p className="settings-project-created">{t('settings.projectCreated', created)}</p>
       </div>
       <RenameProject
         key={project.version}
