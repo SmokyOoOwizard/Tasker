@@ -379,6 +379,59 @@
   height: 10px;
 }
 
+.tasks-series-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 2px 0 9px;
+  border: 1px solid color-mix(in srgb, var(--acc) 45%, var(--line2));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--acc) 10%, var(--panel));
+  color: var(--tx);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+
+.tasks-series-filter.is-missing {
+  border-color: var(--line2);
+  background: var(--panel);
+}
+
+.tasks-series-filter-value {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tasks-series-filter-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.tasks-series-filter-clear:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.tasks-series-filter-clear svg {
+  width: 10px;
+  height: 10px;
+}
+
+.tasks-series-filter-missing {
+  flex: 1 0 100%;
+  color: var(--amber);
+  font-size: var(--font-size-small);
+}
+
 .tasks-list {
   width: 100%;
 }

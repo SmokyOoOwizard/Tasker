@@ -133,6 +133,16 @@ html.web-sidebar-hidden .app-main {
   font-weight: var(--font-weight-regular);
 }
 
+.app-topbar-crumb-link {
+  color: var(--tx);
+  font-weight: var(--font-weight-emphasis);
+  text-decoration: none;
+}
+
+.app-topbar-crumb-link:hover {
+  text-decoration: underline;
+}
+
 .live-status-label {
   display: inline-flex;
   align-items: center;
