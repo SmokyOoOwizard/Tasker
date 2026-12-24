@@ -39,7 +39,8 @@ function TaskPeekDialog({ projectId, taskId, title, settings, onClose }: {
       )}
     >
       {detail.error && !task && <ErrorState message={detail.error} />}
-      {!task && !detail.error && <LoadingState />}
+      {detail.data === null && <ErrorState message={t('taskDetail.missing')} />}
+      {!task && !detail.error && detail.data !== null && <LoadingState />}
       {task && (
         <div className="task-peek">
           <div className="task-peek-meta">
