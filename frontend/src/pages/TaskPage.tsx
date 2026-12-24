@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useSession } from '../auth'
@@ -13,6 +13,7 @@ import { ErrorState, LoadingState } from '../components/ui'
 import { useConfirm, useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
+import { useTaskReferenceResolver } from '../hooks/useTaskReferenceResolver'
 import { useLocale, useT } from '../i18n'
 import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../reads'
 import type { TaskFieldView } from '../types'
@@ -54,6 +55,10 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
   const detail = useLoad(() => loadTaskDetail(projectId, taskId), [projectId, taskId])
   const settings = useLoad(() => loadFullProjectSettings(projectId), [projectId])
   const people = useLoad(() => loadPersonPeople(projectId), [projectId])
+  const referencePrefixes = useMemo(() => settings.data?.series.map((series) => series.prefix) ?? [], [settings.data])
+  const description = detail.data?.description ?? ''
+  const descriptionTexts = useMemo(() => [description], [description])
+  const resolveDescriptionReference = useTaskReferenceResolver(projectId, base, descriptionTexts, referencePrefixes)
   const reload = () => {
     detail.reload()
     settings.reload()
@@ -230,7 +235,11 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
               }}
               title={t('web.common.edit')}
             >
-              <MarkdownView text={task.description} />
+              <MarkdownView
+                text={task.description}
+                referencePrefixes={referencePrefixes}
+                resolveTaskReference={resolveDescriptionReference}
+              />
             </div>
           ) : (
             <div className="task-description task-description-empty task-editable" onClick={() => setEditing(true)}>
@@ -240,7 +249,7 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
 
           {settings.data && <TaskHierarchySection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
           {settings.data && <TaskLinksSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
-          <TaskCommentsSection base={base} projectId={projectId!} taskId={task.id} />
+          <TaskCommentsSection base={base} projectId={projectId!} taskId={task.id} referencePrefixes={referencePrefixes} />
         </section>
 
         <aside className="task-properties" aria-label={t('web.tasks.propertiesTitle')}>

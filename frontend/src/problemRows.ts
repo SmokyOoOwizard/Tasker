@@ -25,6 +25,7 @@ export function buildRows(health: WorkspaceHealth, t: Translate): ProblemRow[] {
     rows.push({
       key: `number:${conflict.seriesId}:${conflict.number}`,
       title: t('admin.problem.number', `${prefix}-${conflict.number}`, health.projectName),
+      detail: t('count.tasks', conflict.taskIds.length),
     })
   }
   for (const conflict of health.seriesHealth.prefixConflicts) {

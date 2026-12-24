@@ -11,6 +11,20 @@ import type { TaskDetail, TaskLinkView } from '../types'
 import { reference } from '../taskReferences'
 import TaskLinkStatus from '../components/TaskLinkStatus'
 
+type LinkSide = { id: string; typeId: string; outward: boolean; name: string }
+
+function linkSides(settings: FullProjectSettings): LinkSide[] {
+  const sides: LinkSide[] = []
+  for (const type of settings.linkTypes) {
+    if (type.hierarchical) continue
+    sides.push({ id: `${type.id}:out`, typeId: type.id, outward: true, name: type.outwardName || type.name })
+    if (!type.isSymmetric && type.inwardName && type.inwardName !== type.outwardName) {
+      sides.push({ id: `${type.id}:in`, typeId: type.id, outward: false, name: type.inwardName })
+    }
+  }
+  return sides
+}
+
 function TaskLinksSection({ base, task, settings, onChanged }: {
   base: string
   task: TaskDetail
@@ -20,7 +34,10 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
   const t = useT()
   const toast = useToast()
   const { busy, error, run } = useAction(onChanged)
-  const [typeId, setTypeId] = useState(settings.linkTypes.find((type) => !type.hierarchical)?.id ?? settings.linkTypes[0]?.id ?? '')
+  const sides = linkSides(settings)
+  const [sideId, setSideId] = useState(() => sides[0]?.id ?? '')
+  const side = sides.find((candidate) => candidate.id === sideId) ?? sides[0]
+  const typeId = side?.typeId ?? ''
   const [adding, setAdding] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
@@ -31,6 +48,8 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
   const hierarchicalIds = new Set(settings.linkTypes.filter((type) => type.hierarchical).map((type) => type.id))
   const links = task.linkViews.filter((link) => !hierarchicalIds.has(link.typeId))
   const groupNames = Array.from(new Set(links.map((link) => link.name)))
+  const connectedIds = new Set(task.linkViews.filter((link) => link.typeId === typeId).map((link) => link.task.id))
+  const results = hits.filter((hit) => hit.task.id !== task.id && !connectedIds.has(hit.task.id))
 
   useEffect(() => {
     const needle = search.trim()
@@ -55,7 +74,7 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
     const onOpen = (event: Event) => {
       setAdding(true)
       const detail = (event as CustomEvent<{ typeId?: string }>).detail
-      if (detail?.typeId) setTypeId(detail.typeId)
+      if (detail?.typeId) setSideId(`${detail.typeId}:out`)
     }
     window.addEventListener('tasker:task-link-form', onOpen)
     return () => window.removeEventListener('tasker:task-link-form', onOpen)
@@ -72,8 +91,10 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
 
   const add = async (event: FormEvent) => {
     event.preventDefault()
-    if (!typeId || !target) return
-    if (await run(() => api(`${base}/tasks/${task.id}/links`, { method: 'POST', body: { typeId, targetId: target.task.id } }))) {
+    if (!side || !target) return
+    const sourceId = side.outward ? task.id : target.task.id
+    const targetId = side.outward ? target.task.id : task.id
+    if (await run(() => api(`${base}/tasks/${sourceId}/links`, { method: 'POST', body: { typeId: side.typeId, targetId } }))) {
       setSearch('')
       setHits([])
       setTarget(null)
@@ -106,7 +127,7 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
     <section className="task-card-section task-links" aria-labelledby="task-links-title">
       <div className="task-section-head">
         <h2 className="task-section-title" id="task-links-title">{t('taskDetail.links')}</h2>
-        {settings.linkTypes.length > 0 && (
+        {sides.length > 0 && (
           <button type="button" className="task-ghost-button" onClick={() => setAdding((open) => !open)} aria-expanded={adding}>
             <IconPlus />
             {t('taskDetail.link')}
@@ -131,11 +152,20 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
           </ul>
         </div>
       ))}
-      {adding && settings.linkTypes.length > 0 && (
+      {adding && sides.length > 0 && (
         <form className="task-link-add" onSubmit={add}>
           <div className="task-link-fields">
-            <select className="select" value={typeId} onChange={(event) => setTypeId(event.target.value)} aria-label={t('taskDetail.linkType')} disabled={busy}>
-              {settings.linkTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+            <select
+              className="select"
+              value={side?.id ?? ''}
+              onChange={(event) => {
+                setSideId(event.target.value)
+                setTarget(null)
+              }}
+              aria-label={t('taskDetail.linkType')}
+              disabled={busy}
+            >
+              {sides.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
             </select>
             <input
               ref={inputRef}
@@ -154,10 +184,10 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
           </div>
           {searching && <p className="task-card-muted">{t('palette.searching')}</p>}
           {searchFailed && <p className="task-card-error" role="alert">{t('palette.searchFailed')}</p>}
-          {!searching && !searchFailed && search.trim() && hits.length === 0 && <p className="task-card-muted">{t('taskDetail.linkNothing')}</p>}
-          {hits.length > 0 && !target && (
+          {!searching && !searchFailed && search.trim() && results.length === 0 && <p className="task-card-muted">{t('taskDetail.linkNothing')}</p>}
+          {results.length > 0 && !target && (
             <div className="task-link-results" role="listbox" aria-label={t('taskDetail.linkSearch')}>
-              {hits.slice(0, 6).map((hit) => (
+              {results.slice(0, 6).map((hit) => (
                 <button key={hit.task.id} type="button" className="task-link-result" onClick={() => { setTarget(hit); setHits([]); setSearch(hit.task.title) }}>
                   <span className="task-link-ref">{reference(hit.task.seriesNumbers, settings)}</span>
                   <span>{hit.task.title}</span>
@@ -171,7 +201,7 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
               <button type="button" className="task-link-target-clear" onClick={() => { setTarget(null); setSearch('') }}>{t('web.common.cancel')}</button>
             </p>
           )}
-          <button className="button button-small task-link-submit" type="submit" disabled={busy || !typeId || !target}>{t('taskDetail.link')}</button>
+          <button className="button button-small task-link-submit" type="submit" disabled={busy || !side || !target}>{t('taskDetail.link')}</button>
         </form>
       )}
       {error && <div className="task-card-error" role="alert">{error}</div>}

@@ -48,6 +48,11 @@ function resolveStatusGlyph(status: Status | undefined, settings: GlyphSettings 
   return { kind: 'progress', fraction: index / Math.max(1, last) }
 }
 
+// oxlint-disable-next-line react/only-export-components
+export function isDoneStatus(status: Status | undefined, settings?: GlyphSettings): boolean {
+  return resolveStatusGlyph(status, settings).kind === 'done'
+}
+
 function ProgressShape({ fill, fraction }: { fill?: boolean; fraction?: number }) {
   if (!fill) return <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
   const f = Math.max(0, Math.min(1, fraction ?? 0))

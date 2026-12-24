@@ -1,4 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { findTaskReferences, type TaskReferenceLinkResolver } from '../taskReferences'
 
 type Block =
   | { kind: 'heading'; level: number; text: string }
@@ -118,40 +120,65 @@ function parseBlocks(source: string): Block[] {
   return blocks
 }
 
-function inline(text: string): ReactNode[] {
+type InlineReferences = {
+  prefixes: ReadonlySet<string>
+  resolve: TaskReferenceLinkResolver
+}
+
+function linkedText(text: string, references?: InlineReferences): ReactNode[] {
+  if (!references) return [text]
+  const matches = findTaskReferences(text, references.prefixes)
+  if (matches.length === 0) return [text]
+  const nodes: ReactNode[] = []
+  let cursor = 0
+  for (const match of matches) {
+    if (match.start > cursor) nodes.push(text.slice(cursor, match.start))
+    const to = references.resolve(match)
+    if (to) {
+      nodes.push(<Link key={`reference-${match.start}`} className="task-reference" to={to}>{match.text}</Link>)
+    } else {
+      nodes.push(match.text)
+    }
+    cursor = match.end
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor))
+  return nodes
+}
+
+function inline(text: string, references?: InlineReferences): ReactNode[] {
   const pattern = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|~~[^~]+~~|\[[^\]]+\]\([^)]+\))/g
   const nodes: ReactNode[] = []
   let cursor = 0
   let match: RegExpExecArray | null
   let key = 0
   while ((match = pattern.exec(text)) !== null) {
-    if (match.index > cursor) nodes.push(text.slice(cursor, match.index))
+    if (match.index > cursor) nodes.push(...linkedText(text.slice(cursor, match.index), references))
     const token = match[0]
     const tokenKey = key++
     if (token.startsWith('`')) nodes.push(<code key={tokenKey}>{token.slice(1, -1)}</code>)
-    else if (token.startsWith('**') || token.startsWith('__')) nodes.push(<strong key={tokenKey}>{inline(token.slice(2, -2))}</strong>)
-    else if (token.startsWith('~~')) nodes.push(<del key={tokenKey}>{inline(token.slice(2, -2))}</del>)
+    else if (token.startsWith('**') || token.startsWith('__')) nodes.push(<strong key={tokenKey}>{inline(token.slice(2, -2), references)}</strong>)
+    else if (token.startsWith('~~')) nodes.push(<del key={tokenKey}>{inline(token.slice(2, -2), references)}</del>)
     else if (token.startsWith('[')) {
       const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token)
       if (link) nodes.push(<a key={tokenKey} href={link[2]} target="_blank" rel="noreferrer">{inline(link[1])}</a>)
       else nodes.push(token)
-    } else nodes.push(<em key={tokenKey}>{inline(token.slice(1, -1))}</em>)
+    } else nodes.push(<em key={tokenKey}>{inline(token.slice(1, -1), references)}</em>)
     cursor = match.index + token.length
   }
-  if (cursor < text.length) nodes.push(text.slice(cursor))
+  if (cursor < text.length) nodes.push(...linkedText(text.slice(cursor), references))
   return nodes
 }
 
-function TableBlock({ header, rows }: { header: string[]; rows: string[][] }) {
+function TableBlock({ header, rows, references }: { header: string[]; rows: string[][]; references?: InlineReferences }) {
   return (
     <div className="task-md-table-wrap">
       <table className="task-md-table">
         <thead>
-          <tr>{header.map((cell, index) => <th key={index}>{inline(cell)}</th>)}</tr>
+          <tr>{header.map((cell, index) => <th key={index}>{inline(cell, references)}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr key={rowIndex}>{row.map((cell, index) => <td key={index}>{inline(cell)}</td>)}</tr>
+            <tr key={rowIndex}>{row.map((cell, index) => <td key={index}>{inline(cell, references)}</td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -159,28 +186,37 @@ function TableBlock({ header, rows }: { header: string[]; rows: string[][] }) {
   )
 }
 
-function MarkdownView({ text }: { text: string }) {
+function MarkdownView({ text, referencePrefixes, resolveTaskReference }: {
+  text: string
+  /** Series prefixes from the current project settings. References with another prefix stay plain text. */
+  referencePrefixes?: readonly string[]
+  /** Resolves a recognized task reference to an internal route. Without it references stay plain text. */
+  resolveTaskReference?: TaskReferenceLinkResolver
+}) {
   const blocks = parseBlocks(text)
+  const references = referencePrefixes && referencePrefixes.length > 0 && resolveTaskReference
+    ? { prefixes: new Set(referencePrefixes), resolve: resolveTaskReference }
+    : undefined
   return (
     <div className="task-markdown">
       {blocks.map((block, index) => {
         if (block.kind === 'heading') {
           const Tag = `h${Math.min(6, block.level + 2)}` as 'h3' | 'h4' | 'h5' | 'h6'
-          return <Tag key={index} className={`task-md-heading task-md-heading-${Math.min(block.level, 3)}`}>{inline(block.text)}</Tag>
+          return <Tag key={index} className={`task-md-heading task-md-heading-${Math.min(block.level, 3)}`}>{inline(block.text, references)}</Tag>
         }
-        if (block.kind === 'paragraph') return <p key={index}>{inline(block.text)}</p>
+        if (block.kind === 'paragraph') return <p key={index}>{inline(block.text, references)}</p>
         if (block.kind === 'list') {
           return (
             <div key={index} className="task-md-list-item" style={{ paddingLeft: block.level * 16 + 4 }}>
               <span className="task-md-marker">{block.marker}</span>
-              <span>{inline(block.text)}</span>
+              <span>{inline(block.text, references)}</span>
             </div>
           )
         }
-        if (block.kind === 'quote') return <blockquote key={index}>{inline(block.text)}</blockquote>
+        if (block.kind === 'quote') return <blockquote key={index}>{inline(block.text, references)}</blockquote>
         if (block.kind === 'code') return <pre key={index}><code>{block.text}</code></pre>
         if (block.kind === 'rule') return <hr key={index} />
-        if (block.kind === 'table') return <TableBlock key={index} header={block.header} rows={block.rows} />
+        if (block.kind === 'table') return <TableBlock key={index} header={block.header} rows={block.rows} references={references} />
         return <Fragment key={index} />
       })}
     </div>
