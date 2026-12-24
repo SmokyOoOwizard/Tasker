@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useSession } from '../auth'
 import { api } from '../api'
 import PersonCombobox from '../components/PersonCombobox'
 import Avatar from '../components/Avatar'
 import MarkdownView from '../components/MarkdownView'
 import StatusGlyph from '../components/StatusGlyph'
+import TaskStatusPickerDialog from '../components/TaskStatusPickerDialog'
 import { IconPlus, IconTrash } from '../components/Icons'
-import { Dialog } from '../components/Feedback.tsx'
 import { ErrorState, LoadingState } from '../components/ui'
 import { useConfirm, useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
@@ -18,7 +18,7 @@ import { useLocale, useT } from '../i18n'
 import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../reads'
 import { taskReference } from '../taskReferences'
 import type { TaskFieldView } from '../types'
-import { isDesktop } from '../workspace'
+import { isDesktop, workspaceBase } from '../workspace'
 import { useTaskTrail } from '../taskTrailContext'
 import TaskCommentsSection from './TaskCommentsSection'
 import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
@@ -56,6 +56,7 @@ export function TaskPageView({
 }) {
   const t = useT()
   const navigate = useNavigate()
+  const location = useLocation()
   const locale = useLocale()
   const base = `/projects/${projectId}`
   const me = useSession()?.user
@@ -65,6 +66,7 @@ export function TaskPageView({
   const [editing, setEditing] = useState(false)
   const [addFieldOpen, setAddFieldOpen] = useState(false)
   const [statusPickerOpen, setStatusPickerOpen] = useState(false)
+  const requestedTaskAction = (location.state as { taskAction?: string } | null)?.taskAction ?? null
 
   const detail = useLoad(() => loadTaskDetail(projectId, taskId), [projectId, taskId])
   const settings = useLoad(() => loadFullProjectSettings(projectId), [projectId])
@@ -94,6 +96,10 @@ export function TaskPageView({
   // first known series prefix, else #id) without fetching the task a second
   // time just to render it.
   const shortReference = task && settings.data ? taskReference(task.id, task.seriesNumbers, settings.data.series) : ''
+  const taskLink = `${window.location.origin}${workspaceBase}${base}/tasks/${taskId}`
+  // The peek keeps the list URL in window.location; a copied link must still
+  // point at the task, like native TaskerLink.target(.task).
+  const linkToCopy = embedded ? taskLink : window.location.href
   useEffect(() => {
     if (shortReference) onReferenceChange?.(shortReference)
   }, [shortReference, onReferenceChange])
@@ -102,23 +108,26 @@ export function TaskPageView({
     const onKeyDown = (event: KeyboardEvent) => {
       if (!task || event.defaultPrevented) return
       const mod = event.metaKey || event.ctrlKey
-      if (mod && event.altKey && event.key.toLowerCase() === 's' && !event.shiftKey) {
+      // Option changes KeyboardEvent.key on macOS (Option+S is «ß»); the
+      // physical code keeps the native shortcuts working.
+      const letter = event.code?.startsWith('Key') ? event.code.slice(3).toLowerCase() : event.key.toLowerCase()
+      if (mod && event.altKey && letter === 's' && !event.shiftKey) {
         event.preventDefault()
         setStatusPickerOpen(true)
         return
       }
-      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
+      if (mod && !event.altKey && !event.shiftKey && letter === 'l') {
         event.preventDefault()
         window.dispatchEvent(new Event('tasker:task-link-form'))
         return
       }
-      if (mod && event.altKey && event.key.toLowerCase() === 'p' && !event.shiftKey) {
+      if (mod && event.altKey && letter === 'p' && !event.shiftKey) {
         event.preventDefault()
         if (!settings.data?.linkTypes.some((item) => item.hierarchical)) return
         window.dispatchEvent(new CustomEvent('tasker:task-hierarchy-form', { detail: { mode: 'parent' } }))
         return
       }
-      if (mod && event.altKey && event.key.toLowerCase() === 'c' && !event.shiftKey) {
+      if (mod && event.altKey && letter === 'c' && !event.shiftKey) {
         event.preventDefault()
         const prefixById = new Map((settings.data?.series ?? []).map((series) => [series.id, series.prefix]))
         const reference = task.seriesNumbers
@@ -127,9 +136,9 @@ export function TaskPageView({
         if (navigator.clipboard) void navigator.clipboard.writeText(reference).then(() => toast(t('web.agents.copied')), () => {})
         return
       }
-      if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'c') {
+      if (mod && event.shiftKey && !event.altKey && letter === 'c') {
         event.preventDefault()
-        if (navigator.clipboard) void navigator.clipboard.writeText(window.location.href).then(() => toast(t('web.agents.copied')), () => {})
+        if (navigator.clipboard) void navigator.clipboard.writeText(linkToCopy).then(() => toast(t('web.agents.copied')), () => {})
         return
       }
       if (!embedded && event.key === 'Escape' && !mod && !event.altKey && !event.shiftKey) {
@@ -145,10 +154,10 @@ export function TaskPageView({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [task, settings.data, t, toast, goBack, embedded])
+  }, [task, settings.data, t, toast, goBack, embedded, linkToCopy])
 
   useEffect(() => {
-    if (!task || embedded) return
+    if (!task) return
     const onTaskAction = (event: Event) => {
       const action = (event as CustomEvent<string>).detail
       if (action === 'status') {
@@ -162,7 +171,7 @@ export function TaskPageView({
       } else if (action === 'copyKey' || action === 'copyLink') {
         if (!navigator.clipboard) return
         if (action === 'copyLink') {
-          void navigator.clipboard.writeText(window.location.href).then(() => toast(t('web.agents.copied')), () => {})
+          void navigator.clipboard.writeText(linkToCopy).then(() => toast(t('web.agents.copied')), () => {})
           return
         }
         const prefixById = new Map((settings.data?.series ?? []).map((series) => [series.id, series.prefix]))
@@ -174,7 +183,24 @@ export function TaskPageView({
     }
     window.addEventListener('tasker:task-action', onTaskAction)
     return () => window.removeEventListener('tasker:task-action', onTaskAction)
-  }, [task, embedded, settings.data, t, toast])
+  }, [task, settings.data, t, toast, linkToCopy])
+
+  // The list commands "Link to…" and "Set parent…" open the task card first
+  // (native TaskNavigator.open) and then the matching form. The route carries
+  // the request in history state; it is consumed once the card and its
+  // sections have mounted.
+  useEffect(() => {
+    if (!task || !settings.data || !requestedTaskAction) return
+    const timer = window.setTimeout(() => {
+      if (requestedTaskAction === 'link') {
+        window.dispatchEvent(new Event('tasker:task-link-form'))
+      } else if (requestedTaskAction === 'parent' && settings.data?.linkTypes.some((item) => item.hierarchical)) {
+        window.dispatchEvent(new CustomEvent('tasker:task-hierarchy-form', { detail: { mode: 'parent' } }))
+      }
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [task, settings.data, requestedTaskAction, location.pathname, location.search, navigate])
 
   const loadError = detail.error ?? settings.error
   if (!task) {
@@ -479,27 +505,16 @@ export function TaskPageView({
         />
       )}
       {statusPickerOpen && (
-        <Dialog
-          open
+        <TaskStatusPickerDialog
           title={t('taskDetail.status')}
+          statuses={statusOptions}
+          currentStatusId={task.statusId}
+          typeId={task.typeId}
+          settings={settings.data!}
+          busy={busy}
+          onChoose={(statusId) => void chooseStatus(statusId)}
           onClose={() => setStatusPickerOpen(false)}
-          footer={<button type="button" className="button button-secondary" onClick={() => setStatusPickerOpen(false)}>{t('web.common.cancel')}</button>}
-        >
-          <div className="tasks-status-picker">
-            {statusOptions.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={item.id === task.statusId ? 'tasks-status-pick is-current' : 'tasks-status-pick'}
-                disabled={busy}
-                onClick={() => void chooseStatus(item.id)}
-              >
-                <StatusGlyph status={item} settings={settings.data} typeId={task.typeId} size={14} />
-                <span>{item.name}</span>
-              </button>
-            ))}
-          </div>
-        </Dialog>
+        />
       )}
     </div>
   )
