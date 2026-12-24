@@ -63,7 +63,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
       <h2 className="settings-section-title" id="status-sets-section-title">
         {t('web.statusSets.title')}
       </h2>
-      <p className="status-sets-lead">{t('web.statusSets.hint')}</p>
+      <p className="settings-lead">{t('settings.statusSetsLead')}</p>
 
       {settings.statusSets.length === 0 && editing !== 'new' && (
         <div className="status-sets-empty">

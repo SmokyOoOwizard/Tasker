@@ -11,8 +11,9 @@ import { useT } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
 import type { SettingsSectionProps, Status } from '../../types'
 
-const palette = ['#64748b', '#6366f1', '#f59e0b', '#14b8a6', '#e11d48', '#8b5cf6', '#0ea5e9', '#22c55e']
-const nextColor = (count: number) => palette[count % palette.length]
+// Same ten swatches and fallback the native StatusSwatch/ColorPicker use.
+const statusSwatches = ['#8993a4', '#2684ff', '#7b83f5', '#9b59b6', '#f5a623', '#e8590c', '#36b37e', '#0ca678', '#de350b', '#e64980']
+const defaultStatusColor = '#7b83f5'
 const statusIcons = ['dashed', 'empty', 'quarter', 'half', 'three', 'review', 'pause', 'blocked', 'done', 'cancel', 'flag', 'star'] as const
 const statusIconNames = {
   dashed: 'settings.statusIconName.dashed',
@@ -37,7 +38,7 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
   const editLock = useEditLock(setError)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [color, setColor] = useState(nextColor(settings.statuses.length))
+  const [color, setColor] = useState(defaultStatusColor)
   const [icon, setIcon] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
 
@@ -46,7 +47,7 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
     if (await run(() => api(`${base}/statuses`, { method: 'POST', body: { name, color, description, icon } }))) {
       setName('')
       setDescription('')
-      setColor(nextColor(settings.statuses.length + 1))
+      setColor(defaultStatusColor)
       setIcon('')
       toast(t('settings.statusSaved'))
     }
@@ -140,14 +141,6 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
       <form className="statuses-add" onSubmit={add} aria-busy={busy || undefined}>
         <div className="statuses-add-row">
           <input
-            type="color"
-            className="color-input statuses-add-color"
-            title={t('web.statuses.color')}
-            aria-label={t('web.statuses.color')}
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-          />
-          <input
             className="input statuses-add-name"
             placeholder={t('web.statuses.newPlaceholder')}
             aria-label={t('web.statuses.newPlaceholder')}
@@ -158,6 +151,14 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
             {t('web.common.add')}
           </button>
         </div>
+        <StatusColorRow
+          status={{ id: '__new__', projectId: '', name: '', description: '', color, icon, version: '' }}
+          settings={settings}
+          name={name}
+          color={color}
+          icon={icon}
+          onChangeColor={setColor}
+        />
         <StatusIconPicker
           status={{ id: '__new__', projectId: '', name: name || '…', description: '', color, icon, version: '' }}
           settings={settings}
@@ -206,18 +207,11 @@ function StatusEditForm({
           onChange={(e) => setName(e.target.value)}
           autoFocus
         />
-        <DescriptionInput value={description} onChange={setDescription} placeholder={t('web.statuses.descriptionOptional')} />
+        <StatusColorRow status={status} settings={settings} name={name} color={color} icon={icon} onChangeColor={setColor} />
         <StatusIconPicker status={status} settings={settings} value={icon} onChange={setIcon} color={color} />
+        <DescriptionInput value={description} onChange={setDescription} placeholder={t('web.statuses.descriptionOptional')} />
       </div>
       <div className="status-edit-actions">
-        <input
-          type="color"
-          className="color-input"
-          title={t('web.statuses.color')}
-          aria-label={t('web.statuses.color')}
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-        />
         <button className="button button-small" type="submit" disabled={busy || !name.trim()}>
           {t('web.common.save')}
         </button>
@@ -226,6 +220,64 @@ function StatusEditForm({
         </button>
       </div>
     </form>
+  )
+}
+
+function StatusColorRow({
+  status,
+  settings,
+  name,
+  color,
+  icon,
+  onChangeColor,
+}: {
+  status: Status
+  settings: import('../../types').ProjectSettings
+  name: string
+  color: string
+  icon: string
+  onChangeColor: (color: string) => void
+}) {
+  const t = useT()
+  const preview = { ...status, name, color, icon }
+  return (
+    <div className="status-color-row">
+      <fieldset className="status-color-picker">
+        <legend>{t('settings.statusColor')}</legend>
+        <div className="status-color-choices">
+          {statusSwatches.map((swatch) => {
+            const active = color.toLowerCase() === swatch
+            return (
+              <button
+                key={swatch}
+                type="button"
+                className={active ? 'status-color-choice is-active' : 'status-color-choice'}
+                style={{ backgroundColor: swatch }}
+                title={swatch}
+                aria-label={swatch}
+                aria-pressed={active}
+                onClick={() => onChangeColor(swatch)}
+              />
+            )
+          })}
+          <input
+            type="color"
+            className="color-input status-color-custom"
+            title={t('settings.statusColor')}
+            aria-label={t('settings.statusColor')}
+            value={color}
+            onChange={(e) => onChangeColor(e.target.value)}
+          />
+        </div>
+      </fieldset>
+      <div className="status-preview-field">
+        <span className="status-preview-label">{t('settings.statusPreview')}</span>
+        <span className="status-preview" style={{ backgroundColor: `color-mix(in srgb, ${color} 17%, transparent)` }}>
+          <StatusGlyph status={preview} settings={settings} size={14} />
+          <span className="status-preview-name">{name.trim() || t('settings.statusName')}</span>
+        </span>
+      </div>
+    </div>
   )
 }
 
