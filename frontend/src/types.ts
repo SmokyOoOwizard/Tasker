@@ -113,6 +113,13 @@ export type TaskListItem = Task & {
   treeChildCount?: number
 }
 
+export type TaskRef = {
+  id: string
+  title: string
+  seriesNumbers: TaskSeriesNumber[]
+  parentIds: string[]
+}
+
 export type TaskTreePage = {
   totalCount: number
   topLevelCount: number
