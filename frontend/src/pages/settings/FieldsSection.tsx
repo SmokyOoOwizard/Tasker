@@ -5,19 +5,22 @@ import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { EmptyState, IconButton } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
+import { useEditLock } from '../../hooks/useEditLock'
+import { LockBadge } from '../../components/LockBadge'
 import { useT } from '../../i18n'
 import type { FullProjectSettings } from '../../reads'
-import type { FieldDefinition, FieldType } from '../../types'
+import type { FieldDefinition, FieldType, SettingsSectionProps } from '../../types'
 import '../../styles/settings-extra.css'
 
 const fieldName = /^[\p{L}\p{N}]+$/u
 const fieldTypes: FieldType[] = ['string', 'int', 'float', 'bool', 'date', 'enum', 'person']
 
-function FieldsSection({ base, settings, reload }: { base: string; settings: FullProjectSettings; reload: () => void }) {
+function FieldsSection({ base, settings, reload, locks }: { base: string; settings: FullProjectSettings; reload: () => void; locks: SettingsSectionProps['locks'] }) {
   const t = useT()
   const ask = useConfirm()
   const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
+  const editLock = useEditLock(setError)
   const [editing, setEditing] = useState<FieldDefinition | null>(null)
   const [name, setName] = useState('')
   const [type, setType] = useState<FieldType>('string')
@@ -30,6 +33,17 @@ function FieldsSection({ base, settings, reload }: { base: string; settings: Ful
     if (settings.fields.some((item) => item.id !== exceptId && item.name.toLowerCase() === nextName.trim().toLowerCase())) return t('settings.fieldNameTaken')
     if (nextType === 'enum' && !nextEnumId) return t('settings.fieldEnumRequired')
     return null
+  }
+
+  const startEdit = async (field: FieldDefinition) => {
+    const result = await editLock.lock(`${base}/fields/${field.id}`)
+    if ('cancelled' in result) return
+    if (!result.ok) { setEditing(null); setError(result.problem) } else setEditing(field)
+  }
+
+  const stopEdit = () => {
+    editLock.unlock()
+    setEditing(null)
   }
 
   const add = async (event: FormEvent) => {
@@ -80,7 +94,7 @@ function FieldsSection({ base, settings, reload }: { base: string; settings: Ful
                   field={field}
                   enums={settings.enums}
                   busy={busy}
-                  onCancel={() => setEditing(null)}
+                  onCancel={stopEdit}
                   onSave={async (nextName, nextType, nextMultiple, nextEnumId) => {
                     const problem = validate(nextName, nextType, nextEnumId, field.id)
                     if (problem) { setError(problem); return false }
@@ -88,7 +102,7 @@ function FieldsSection({ base, settings, reload }: { base: string; settings: Ful
                       method: 'PATCH',
                       body: { name: nextName.trim(), type: nextType, multiple: nextMultiple, enumId: nextType === 'enum' ? nextEnumId : null, version: field.version },
                     }))
-                    if (ok) { toast(t('settings.fieldSaved')); setEditing(null) }
+                    if (ok) { toast(t('settings.fieldSaved')); stopEdit() }
                     return ok
                   }}
                 />
@@ -97,9 +111,10 @@ function FieldsSection({ base, settings, reload }: { base: string; settings: Ful
                   <span className="item-name">{field.name}</span>
                   <span className="item-meta">{field.type}{field.multiple ? ` · ${t('settings.fieldMultiple')}` : ''}</span>
                   {field.enumId && <span className="item-meta">{t('settings.fieldEnumOf', enumById.get(field.enumId)?.name ?? '—')}</span>}
+                  {locks.byOther('field', field.id) && <LockBadge lock={locks.byOther('field', field.id)!} />}
                   <span className="item-actions">
-                    <IconButton title={t('web.common.edit')} onClick={() => setEditing(field)}><IconEdit /></IconButton>
-                    <IconButton title={t('web.common.delete')} danger disabled={busy} onClick={() => remove(field)}><IconTrash /></IconButton>
+                    <IconButton title={t('web.common.edit')} disabled={!!locks.byOther('field', field.id)} onClick={() => void startEdit(field)}><IconEdit /></IconButton>
+                    <IconButton title={t('web.common.delete')} danger disabled={busy || !!locks.byOther('field', field.id)} onClick={() => remove(field)}><IconTrash /></IconButton>
                   </span>
                 </>
               )}
