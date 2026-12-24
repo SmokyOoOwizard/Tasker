@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { errorText } from '../errors'
 import { useT } from '../i18n'
@@ -78,11 +78,13 @@ function BoardsPage() {
   const t = useT()
   const toast = useToast()
   const { projectId } = useParams()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const base = `/projects/${projectId}`
   const locks = useLocks(projectId!)
   const requestedBoardId = searchParams.get('board')
   const newBoardRequested = searchParams.get('new') === '1'
+  const editBoardId = searchParams.get('edit')
   const [editor, setEditor] = useState<{ board: Board | null } | null>(() => newBoardRequested ? { board: null } : null)
   const [queryInput, setQueryInput] = useState('')
   const [query, setQuery] = useState('')
@@ -156,6 +158,22 @@ function BoardsPage() {
       return next
     }, { replace: true })
   }, [newBoardRequested, setSearchParams])
+
+  useEffect(() => {
+    if (!editBoardId || !data) return
+    // The command palette's per-board Edit action arrives as ?board=<id>&edit=<id>.
+    const target = data.boards.find((item) => item.id === editBoardId)
+    if (!target) return
+    // oxlint-disable-next-line react/set-state-in-effect
+    setEditor((current) => (current?.board?.id === target.id ? current : { board: target }))
+    setSearchParams((current) => {
+      if (current.get('edit') !== editBoardId) return current
+      const next = new URLSearchParams(current)
+      next.set('board', target.id)
+      next.delete('edit')
+      return next
+    }, { replace: true })
+  }, [editBoardId, data, setSearchParams])
 
   const contents = useLoad(async (): Promise<BoardContents> => {
     const epoch = ++contentsEpoch.current
@@ -556,6 +574,8 @@ function BoardsPage() {
   }, [moveMenu])
 
   const boardLock = board ? locks.byOther('board', board.id) : undefined
+  const boardTaskLink = (taskId: string, boardId: string) =>
+    `${base}/tasks/${taskId}?from=boards&board=${encodeURIComponent(boardId)}`
   const peekTask = peekTaskId ? columnData.flatMap((column) => column.items).find((task) => task.id === peekTaskId) : undefined
   const cardCount = columnData.reduce((sum, column) => sum + column.items.length, 0)
   const outside = !query ? outsideCount.data ?? 0 : 0
@@ -601,6 +621,10 @@ function BoardsPage() {
         onClick={pending ? undefined : (event) => {
           if ((event.target as HTMLElement).closest('a, button, input, select, textarea')) return
           setPeekTaskId((current) => (current === task.id ? null : task.id))
+        }}
+        onDoubleClick={pending ? undefined : (event) => {
+          if ((event.target as HTMLElement).closest('a, button, input, select, textarea')) return
+          navigate(boardTaskLink(task.id, board!.id))
         }}
         onKeyDown={pending ? undefined : (event) => {
           if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return

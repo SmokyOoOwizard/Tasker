@@ -1192,6 +1192,17 @@
   background: var(--hov);
 }
 
+.tasks-status-picker-head,
+.tasks-status-picker-head:disabled {
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--mut);
+  font-weight: var(--font-weight-semibold);
+  opacity: 1;
+  cursor: default;
+}
+
 .tasks-status-pick.is-current {
   background: var(--sel);
   font-weight: var(--font-weight-semibold);

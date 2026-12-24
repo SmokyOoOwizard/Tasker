@@ -40,3 +40,17 @@ export function lastProject(projects: Project[]): Project | undefined {
   }
   return projects.find((p) => p.id === id) ?? projects[0]
 }
+
+/**
+ * The project-relative route to open after a project switch: keep the
+ * section and, for settings, the selected tab. Detail pages and the series
+ * list belong to the old project, so they fall back to the task list.
+ */
+export function projectSwitchTarget(pathname: string): string {
+  const match = /^\/projects\/[^/]+\/([^/]+)(?:\/([^/]+))?/.exec(pathname)
+  if (!match) return 'tasks'
+  const [, section, tab] = match
+  if (section === 'settings') return tab ? `settings/${tab}` : 'settings'
+  if (section === 'tasks' || section === 'boards' || section === 'problems') return section
+  return 'tasks'
+}
