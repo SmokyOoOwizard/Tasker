@@ -18,7 +18,7 @@ import { useLocks } from '../hooks/useLocks'
 import { loadPersonPeople, loadProjectSettings, loadSeries, loadTaskQueryAnalysis, loadTaskTree, loadTasks } from '../reads'
 import type { TaskListItem, TaskQueryIssue, TaskQuerySuggestion } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
-import { loadTaskView, saveTaskView } from '../taskViewState'
+import { loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView } from '../taskViewState'
 import TaskPeekDialog from './TaskPeekDialog'
 import NewTaskForm, { type NewTaskInput } from './TaskCreateForm'
 import '../styles/forms.css'
@@ -107,7 +107,7 @@ function TasksPage() {
   const [queryCursor, setQueryCursor] = useState<number | null>(null)
   const [queryHasSort, setQueryHasSort] = useState(() => /\|\s*sort\b/i.test(savedInitialView?.query ?? ''))
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(() => loadTaskListContext(workspaceBase, projectId!).selectedTaskId)
   const [peekTaskId, setPeekTaskId] = useState<string | null>(null)
   const [statusPickTaskId, setStatusPickTaskId] = useState<string | null>(null)
   const sortBoxRef = useRef<HTMLDivElement>(null)
@@ -115,6 +115,8 @@ function TasksPage() {
   const pagerRef = useRef<HTMLDivElement>(null)
   const queryAnalysisRequest = useRef(0)
   const createClosingRef = useRef(false)
+  const restoredListContext = useRef(false)
+  const contextAtMount = useRef(loadTaskListContext(workspaceBase, projectId!))
   const locks = useLocks(projectId!)
   const me = useSession()?.user
   const confirm = useConfirm()
@@ -146,6 +148,9 @@ function TasksPage() {
     setQueryHints([])
     setQueryCursor(null)
     setQueryHasSort(/\|\s*sort\b/i.test(saved?.query ?? ''))
+    contextAtMount.current = loadTaskListContext(workspaceBase, projectId!)
+    setSelectedTaskId(contextAtMount.current.selectedTaskId)
+    restoredListContext.current = false
     queryAnalysisRequest.current += 1
   }, [projectId])
 
@@ -204,6 +209,39 @@ function TasksPage() {
     // oxlint-disable-next-line react/set-state-in-effect
     setShown(pageSize)
   }, [query, sortValue, view, seriesFilterId])
+
+  useEffect(() => {
+    const onListMode = (event: Event) => {
+      const mode = (event as CustomEvent<string>).detail
+      if (mode === 'groups' || mode === 'flat' || mode === 'tree') setView(mode)
+    }
+    window.addEventListener('tasker:list-mode', onListMode)
+    return () => window.removeEventListener('tasker:list-mode', onListMode)
+  }, [])
+
+  useEffect(() => {
+    const context = loadTaskListContext(workspaceBase, projectId!)
+    saveTaskListContext(workspaceBase, projectId!, { ...context, selectedTaskId })
+  }, [projectId, selectedTaskId])
+
+  useEffect(() => {
+    const scroller = document.querySelector('.app-content')
+    if (!scroller) return
+    let frame = 0
+    const write = () => {
+      frame = 0
+      const context = loadTaskListContext(workspaceBase, projectId!)
+      saveTaskListContext(workspaceBase, projectId!, { ...context, scrollY: scroller.scrollTop })
+    }
+    const onScroll = () => {
+      if (frame === 0) frame = window.requestAnimationFrame(write)
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      scroller.removeEventListener('scroll', onScroll)
+      if (frame !== 0) window.cancelAnimationFrame(frame)
+    }
+  }, [projectId])
 
   useEffect(() => {
     // The topbar action slot is owned by Layout and exists after its first commit.
@@ -280,6 +318,20 @@ function TasksPage() {
     if (tasks.data) setPageCache({ key: listKey, value: tasks.data })
   }, [tasks.data, listKey])
   const result = tasks.data ?? (pageCache?.key === listKey ? pageCache.value : undefined)
+
+  useEffect(() => {
+    if (restoredListContext.current || tasks.data === undefined) return
+    restoredListContext.current = true
+    const scroller = document.querySelector('.app-content')
+    const context = contextAtMount.current
+    if (!scroller || context.scrollY <= 0) return
+    // Wait for the restored rows to have height before scrolling them back.
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => { scroller.scrollTop = context.scrollY })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [tasks.data, projectId])
+
 
   const reload = () => {
     tasks.reload()

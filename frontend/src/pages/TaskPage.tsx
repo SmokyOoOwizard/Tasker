@@ -18,6 +18,7 @@ import { useLocale, useT } from '../i18n'
 import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../reads'
 import type { TaskFieldView } from '../types'
 import { isDesktop } from '../workspace'
+import { useTaskTrail } from '../taskTrailContext'
 import TaskCommentsSection from './TaskCommentsSection'
 import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
 import TaskFieldAddDialog, { type OwnFieldInput } from './TaskFieldAddDialog'
@@ -65,6 +66,16 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
   }
   const { busy, error, run } = useAction(reload)
   const task = detail.data
+  const { trail, registerLabel, goBack, jump } = useTaskTrail()
+  const taskRef = task
+    ? task.seriesNumbers
+        .map((number) => `${settings.data?.series.find((series) => series.id === number.seriesId)?.prefix ?? '#'}-${number.number}`)
+        .join(' ') || `#${task.id.slice(0, 8)}`
+    : ''
+
+  useEffect(() => {
+    if (task && taskRef && !embedded) registerLabel(task.id, taskRef)
+  }, [task, taskRef, registerLabel, embedded])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -98,11 +109,51 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
       if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'c') {
         event.preventDefault()
         if (navigator.clipboard) void navigator.clipboard.writeText(window.location.href).then(() => toast(t('web.agents.copied')), () => {})
+        return
+      }
+      if (!embedded && event.key === 'Escape' && !mod && !event.altKey && !event.shiftKey) {
+        const target = event.target instanceof HTMLElement ? event.target : null
+        if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+        // Dialog and palette handlers run at the document level and mark the
+        // event default-prevented (or stop it); here only the task itself is
+        // left, so Escape walks back through the task history like native.
+        if (document.querySelector('.dialog-backdrop, .palette-backdrop')) return
+        event.preventDefault()
+        goBack()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [task, settings.data, t, toast])
+  }, [task, settings.data, t, toast, goBack, embedded])
+
+  useEffect(() => {
+    if (!task || embedded) return
+    const onTaskAction = (event: Event) => {
+      const action = (event as CustomEvent<string>).detail
+      if (action === 'status') {
+        setStatusPickerOpen(true)
+      } else if (action === 'link') {
+        window.dispatchEvent(new Event('tasker:task-link-form'))
+      } else if (action === 'parent') {
+        if (settings.data?.linkTypes.some((item) => item.hierarchical)) {
+          window.dispatchEvent(new CustomEvent('tasker:task-hierarchy-form', { detail: { mode: 'parent' } }))
+        }
+      } else if (action === 'copyKey' || action === 'copyLink') {
+        if (!navigator.clipboard) return
+        if (action === 'copyLink') {
+          void navigator.clipboard.writeText(window.location.href).then(() => toast(t('web.agents.copied')), () => {})
+          return
+        }
+        const prefixById = new Map((settings.data?.series ?? []).map((series) => [series.id, series.prefix]))
+        const reference = task.seriesNumbers
+          .map((number) => `${prefixById.get(number.seriesId) ?? '#'}-${number.number}`)
+          .join(' ') || `#${task.id.slice(0, 8)}`
+        void navigator.clipboard.writeText(reference).then(() => toast(t('web.agents.copied')), () => {})
+      }
+    }
+    window.addEventListener('tasker:task-action', onTaskAction)
+    return () => window.removeEventListener('tasker:task-action', onTaskAction)
+  }, [task, embedded, settings.data, t, toast])
 
   const loadError = detail.error ?? settings.error
   if (!task) {
@@ -118,9 +169,6 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
   const type = settings.data?.taskTypes.find((item) => item.id === task.typeId)
   const typeIndex = settings.data?.taskTypes.findIndex((item) => item.id === task.typeId) ?? 0
   const typeTagColor = TASK_TAG_COLORS[(Math.max(typeIndex, 0) + 1) % TASK_TAG_COLORS.length]
-  const taskRef = task.seriesNumbers
-    .map((number) => `${settings.data?.series.find((series) => series.id === number.seriesId)?.prefix ?? '#'}-${number.number}`)
-    .join(' ') || `#${task.id.slice(0, 8)}`
   const statusOptions = settings.data
     ? (settings.data.statusSets.find((item) => item.id === type?.statusSetId)?.statusIds ?? [])
         .flatMap((id) => settings.data?.statuses.find((item) => item.id === id) ?? [])
@@ -211,9 +259,15 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
     <div className={embedded ? 'task-page task-peek-embedded' : 'page page-wide task-page'}>
       {!embedded && (
         <nav className="task-breadcrumb">
-          <Link className="task-breadcrumb-back" to={`${base}/tasks`}>← {t('taskDetail.back')}</Link>
+          <button type="button" className="task-breadcrumb-back" onClick={goBack}>← {t('taskDetail.back')}</button>
           <span className="task-breadcrumb-trail">
             <Link to={`${base}/tasks`}>{t('web.tasks.title')}</Link>
+            {trail.map((entry, index) => (
+              <span key={entry.id} className="task-breadcrumb-history">
+                <span aria-hidden="true">/</span>
+                <button type="button" className="task-breadcrumb-link" onClick={() => jump(index)} title={entry.label}>{entry.label}</button>
+              </span>
+            ))}
             <span aria-hidden="true">/</span>
             <span>{taskRef}</span>
           </span>

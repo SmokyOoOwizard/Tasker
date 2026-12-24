@@ -25,6 +25,36 @@
   background: var(--bg);
 }
 
+.app-topbar-sidebar-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.app-topbar-sidebar-toggle:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
+
+.app-topbar-sidebar-toggle:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+
+.app-topbar-sidebar-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
 .app-topbar-crumbs {
   min-width: 0;
   display: flex;

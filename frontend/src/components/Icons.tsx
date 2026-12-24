@@ -171,3 +171,13 @@ export function IconShield() {
     </svg>
   )
 }
+
+export function IconSidebar() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M9.5 4v16" />
+      <path d="M5.6 8.2h1.6M5.6 11.2h1.6" />
+    </svg>
+  )
+}

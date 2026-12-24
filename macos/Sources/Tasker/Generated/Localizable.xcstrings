@@ -23067,6 +23067,23 @@
         }
       }
     },
+    "web.task.copyLink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy reference"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать ссылку"
+          }
+        }
+      }
+    },
     "web.taskTypes.confirmDelete" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1044,10 +1044,41 @@
   border-bottom: 1px solid transparent;
 }
 
+.task-page .task-breadcrumb-back,
+.task-page .task-breadcrumb-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--mut);
+  font: inherit;
+  cursor: pointer;
+}
+
 .task-page .task-breadcrumb-back {
   flex: none;
-  color: var(--mut);
   font-size: 12px;
+}
+
+.task-page .task-breadcrumb-back:hover,
+.task-page .task-breadcrumb-back:focus-visible,
+.task-page .task-breadcrumb-link:hover,
+.task-page .task-breadcrumb-link:focus-visible {
+  color: var(--tx);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.task-page .task-breadcrumb-back:focus-visible,
+.task-page .task-breadcrumb-link:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.task-page .task-breadcrumb-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 
 .task-page .task-breadcrumb-trail {

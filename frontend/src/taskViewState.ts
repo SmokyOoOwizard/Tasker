@@ -77,3 +77,36 @@ export function saveBoardQueries(workspace: string, projectId: string, queries: 
     // Storage may be unavailable in private mode; the in-memory filter still works.
   }
 }
+
+// Selection and scroll belong to the list context the native TaskNavigator
+// keeps while a task card is open. They are stored separately from the view
+// settings so topbar sort/view writes cannot drop them.
+export type TaskListContext = { selectedTaskId: string | null; scrollY: number }
+
+const contextPrefix = 'tasker.taskListContext.v1'
+
+function contextStorageKey(workspace: string, projectId: string): string {
+  return `${contextPrefix}:${workspace || 'server'}:${projectId}`
+}
+
+export function loadTaskListContext(workspace: string, projectId: string): TaskListContext {
+  try {
+    const raw = localStorage.getItem(contextStorageKey(workspace, projectId))
+    if (!raw) return { selectedTaskId: null, scrollY: 0 }
+    const value = JSON.parse(raw) as Partial<TaskListContext>
+    return {
+      selectedTaskId: typeof value.selectedTaskId === 'string' ? value.selectedTaskId : null,
+      scrollY: typeof value.scrollY === 'number' && Number.isFinite(value.scrollY) ? Math.max(0, value.scrollY) : 0,
+    }
+  } catch {
+    return { selectedTaskId: null, scrollY: 0 }
+  }
+}
+
+export function saveTaskListContext(workspace: string, projectId: string, context: TaskListContext): void {
+  try {
+    localStorage.setItem(contextStorageKey(workspace, projectId), JSON.stringify(context))
+  } catch {
+    // Private mode or embedded WebView may refuse storage; the in-memory context still works.
+  }
+}

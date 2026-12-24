@@ -503,7 +503,13 @@ export type TaskReferenceTarget = {
   seriesNumbers: { seriesId: string; number: number }[]
 }
 
-export type TaskSearchHit = { task: TaskReferenceTarget; score: number }
+export type TaskSearchSnippet = { text: string; ranges: { start: number; length: number }[] }
+
+export type TaskSearchHit = {
+  task: TaskReferenceTarget
+  score: number
+  snippet?: TaskSearchSnippet | null
+}
 
 /**
  * Resolves task references (for example `TSK-42`) through the project's native
@@ -536,6 +542,7 @@ export async function searchTasks(projectId: string, query: string, limit = 20):
       project(id: $projectId) {
         taskSearch(query: $query, limit: $limit) {
           score
+          snippet { text ranges { start length } }
           task { id title statusId typeId seriesNumbers { seriesId number } }
         }
       }
