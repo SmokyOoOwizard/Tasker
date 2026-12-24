@@ -86,7 +86,7 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
         const prefixById = new Map((settings.data?.series ?? []).map((series) => [series.id, series.prefix]))
         const reference = task.seriesNumbers
           .map((number) => `${prefixById.get(number.seriesId) ?? '#'}-${number.number}`)
-          .join(' ') || task.id
+          .join(' ') || `#${task.id.slice(0, 8)}`
         if (navigator.clipboard) void navigator.clipboard.writeText(reference).then(() => toast(t('web.agents.copied')), () => {})
         return
       }
@@ -115,7 +115,7 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
   const typeTagColor = TASK_TAG_COLORS[(Math.max(typeIndex, 0) + 1) % TASK_TAG_COLORS.length]
   const taskRef = task.seriesNumbers
     .map((number) => `${settings.data?.series.find((series) => series.id === number.seriesId)?.prefix ?? '#'}-${number.number}`)
-    .join(' ') || task.id.slice(0, 8)
+    .join(' ') || `#${task.id.slice(0, 8)}`
   const statusOptions = settings.data
     ? (settings.data.statusSets.find((item) => item.id === type?.statusSetId)?.statusIds ?? [])
         .flatMap((id) => settings.data?.statuses.find((item) => item.id === id) ?? [])

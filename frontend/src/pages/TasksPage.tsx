@@ -304,7 +304,7 @@ function TasksPage() {
   const visibleSortKeys = allSortKeys.filter((key) => !sortSearchText || currentSortLabel(key).toLowerCase().includes(sortSearchText) || key.toLowerCase().includes(sortSearchText))
 
   const reference = (task: TaskListItem) => {
-    if (task.seriesNumbers.length === 0) return '—'
+    if (task.seriesNumbers.length === 0) return `#${task.id.slice(0, 8)}`
     return task.seriesNumbers
       .map((entry) => {
         const prefix = seriesById.get(entry.seriesId)?.prefix

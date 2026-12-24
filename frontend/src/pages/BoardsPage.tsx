@@ -181,7 +181,7 @@ function BoardsPage() {
   const seriesById = new Map((data?.series ?? []).map((series) => [series.id, series]))
 
   const reference = (task: TaskListItem) => {
-    if (task.seriesNumbers.length === 0) return '—'
+    if (task.seriesNumbers.length === 0) return `#${task.id.slice(0, 8)}`
     return task.seriesNumbers
       .map((entry) => {
         const prefix = seriesById.get(entry.seriesId)?.prefix
