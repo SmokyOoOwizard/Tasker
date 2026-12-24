@@ -28,14 +28,18 @@ function rightsSummary(rights: AgentRights, t: Translate): string {
   return t('admin.rights.limited', count)
 }
 
-function MemberRightsEditor({ member, busy, onCancel, onSave }: {
+const fullRights: AgentRights = { editTasks: true, deleteTasks: true, configureProject: true, manageSeries: true }
+
+function MemberRightsEditor({ member, initialRights, submitLabel, busy, onCancel, onSave }: {
   member: User
+  initialRights?: AgentRights
+  submitLabel?: string
   busy: boolean
   onCancel: () => void
   onSave: (rights: AgentRights) => void
 }) {
   const t = useT()
-  const [rights, setRights] = useState<AgentRights>(member.rights ?? {
+  const [rights, setRights] = useState<AgentRights>(initialRights ?? member.rights ?? {
     editTasks: false,
     deleteTasks: false,
     configureProject: false,
@@ -71,7 +75,7 @@ function MemberRightsEditor({ member, busy, onCancel, onSave }: {
           {t('web.common.cancel')}
         </button>
         <button type="submit" className="button button-primary button-small" disabled={busy}>
-          {t('web.common.save')}
+          {submitLabel ?? t('web.common.save')}
         </button>
       </div>
     </form>
@@ -94,6 +98,7 @@ function MembersSection({ projectId }: { projectId: string }) {
   const { busy, error, setError, run } = useAction(reload)
   const [userId, setUserId] = useState('')
   const [rightsMemberId, setRightsMemberId] = useState<string | null>(null)
+  const [addAgent, setAddAgent] = useState<User | null>(null)
 
   if (!data || !me)
     return (
@@ -113,10 +118,27 @@ function MembersSection({ projectId }: { projectId: string }) {
   const humans = data.members.filter((member) => member.kind === 'human').length
   const rightsMember = data.members.find((member) => member.id === rightsMemberId && member.kind === 'agent')
 
+  const addMember = async (id: string, rights?: AgentRights) => {
+    const ok = await run(() => api(`${base}/members`, {
+      method: 'POST',
+      body: rights ? { userId: id, rights } : { userId: id },
+    }))
+    if (ok) {
+      toast(t('settings.memberAdded'))
+      setAddAgent(null)
+    }
+  }
+
   const add = async (e: FormEvent) => {
     e.preventDefault()
-    if (await run(() => api(`${base}/members`, { method: 'POST', body: { userId: selected } })))
-      toast(t('settings.memberAdded'))
+    const user = candidates.find((candidate) => candidate.id === selected)
+    if (!user) return
+    if (user.kind === 'agent') {
+      setRightsMemberId(null)
+      setAddAgent(user)
+      return
+    }
+    await addMember(user.id)
   }
 
   const remove = async (member: User) => {
@@ -152,62 +174,77 @@ function MembersSection({ projectId }: { projectId: string }) {
   }
 
   const problem = error ?? loadError
+  const ownerOf = (member: User): User | undefined => {
+    if (!member.ownerId) return undefined
+    return data.users.find((user) => user.id === member.ownerId)
+      ?? data.members.find((candidate) => candidate.id === member.ownerId)
+  }
 
   return (
     <section className="settings-section members-section" aria-labelledby={titleId}>
       <h2 className="settings-section-title" id={titleId}>
         {t('web.settings.members')}
       </h2>
+      <p className="settings-lead">{t('settings.membersLead')}</p>
       <p className="members-hint">{t('web.members.hint')}</p>
 
       <ul className="members-list" aria-label={t('web.settings.members')}>
-        {data.members.map((member) => (
-          <li key={member.id} className="members-row">
-            <Avatar
-              name={member.username}
-              className={member.kind === 'agent' ? 'members-avatar members-avatar-agent' : 'members-avatar'}
-            />
-            <span className="members-main">
-              <span className="members-name">
-                <span className="members-username">{member.username}</span>
-                {member.id === me.id && (
-                  <span className="badge members-badge members-badge-you">{t('web.members.you')}</span>
+        {data.members.map((member) => {
+          const owner = member.kind === 'agent' ? ownerOf(member) : undefined
+          return (
+            <li key={member.id} className="members-row">
+              <Avatar
+                name={member.username}
+                className={member.kind === 'agent' ? 'members-avatar members-avatar-agent' : 'members-avatar'}
+              />
+              <span className="members-main">
+                <span className="members-name">
+                  <span className="members-username">{member.username}</span>
+                  {member.id === me.id && (
+                    <span className="badge members-badge members-badge-you">{t('web.members.you')}</span>
+                  )}
+                  {member.kind === 'agent' && (
+                    <span className="badge members-badge members-badge-agent">{t('web.members.agent')}</span>
+                  )}
+                  {member.isAdmin && (
+                    <span className="badge members-badge members-badge-admin">{t('web.members.admin')}</span>
+                  )}
+                </span>
+                {member.email && <span className="members-email">{member.email}</span>}
+                {owner && (
+                  <span className="members-email members-owner">{t('settings.memberAgentOf', owner.username)}</span>
                 )}
-                {member.kind === 'agent' && (
-                  <span className="badge members-badge members-badge-agent">{t('web.members.agent')}</span>
-                )}
-                {member.isAdmin && (
-                  <span className="badge members-badge members-badge-admin">{t('web.members.admin')}</span>
+                {member.kind === 'agent' && member.rights && (
+                  <span className="members-email members-rights-summary">{rightsSummary(member.rights, t)}</span>
                 )}
               </span>
-              {member.email && <span className="members-email">{member.email}</span>}
-              {member.kind === 'agent' && member.rights && (
-                <span className="members-email members-rights-summary">{rightsSummary(member.rights, t)}</span>
-              )}
-            </span>
-            <span className="members-actions">
-              {member.kind === 'agent' && member.rights && (
-                <button
-                  type="button"
-                  className="button button-secondary button-small members-rights-open"
-                  aria-expanded={rightsMemberId === member.id}
-                  onClick={() => setRightsMemberId(rightsMemberId === member.id ? null : member.id)}
+              <span className="members-actions">
+                {member.kind === 'agent' && member.rights && (
+                  <button
+                    type="button"
+                    className="button button-secondary button-small members-rights-open"
+                    aria-expanded={rightsMemberId === member.id}
+                    onClick={() => {
+                      setAddAgent(null)
+                      setRightsMemberId(rightsMemberId === member.id ? null : member.id)
+                    }}
+                    disabled={busy}
+                  >
+                    {t('admin.rights.edit')}
+                  </button>
+                )}
+                <IconButton
+                  title={member.id === me.id ? t('web.members.leave') : t('web.members.remove')}
+                  danger
                   disabled={busy}
+                  onClick={() => remove(member)}
                 >
-                  {t('admin.rights.edit')}
-                </button>
-              )}
-              <IconButton
-                title={member.id === me.id ? t('web.members.leave') : t('web.members.remove')}
-                danger
-                disabled={busy}
-                onClick={() => remove(member)}
-              >
-                <IconTrash />
-              </IconButton>
-            </span>
-          </li>
-        ))}
+                  <IconTrash />
+                </IconButton>
+              </span>
+            </li>
+          )
+        })}
       </ul>
 
       {rightsMember && (
@@ -220,13 +257,25 @@ function MembersSection({ projectId }: { projectId: string }) {
         />
       )}
 
+      {addAgent && (
+        <MemberRightsEditor
+          key={`add:${addAgent.id}`}
+          member={addAgent}
+          initialRights={fullRights}
+          submitLabel={t('settings.memberAdd')}
+          busy={busy}
+          onCancel={() => setAddAgent(null)}
+          onSave={(rights) => void addMember(addAgent.id, rights)}
+        />
+      )}
+
       {problem && (
         <div className="error-message members-error" role="alert">
           {problem}
         </div>
       )}
 
-      {candidates.length === 0 ? (
+      {addAgent ? null : candidates.length === 0 ? (
         <div className="members-empty">
           <EmptyState>{t('web.members.nobody')}</EmptyState>
         </div>
