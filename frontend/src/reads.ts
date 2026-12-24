@@ -431,9 +431,39 @@ export async function loadWorkspaceMcp(): Promise<LocalMcp> {
   ).workspaceMcp
 }
 
-export type TaskSearchHit = {
-  task: { id: string; title: string; statusId: string; typeId: string; seriesNumbers: { seriesId: string; number: number }[] }
-  score: number
+export type TaskReferenceTarget = {
+  id: string
+  title: string
+  statusId: string
+  typeId: string
+  seriesNumbers: { seriesId: string; number: number }[]
+}
+
+export type TaskSearchHit = { task: TaskReferenceTarget; score: number }
+
+/**
+ * Resolves task references (for example `TSK-42`) through the project's native
+ * `resolveTasks` query. References are batched into aliased fields; several
+ * tasks per reference are possible after a series number conflict.
+ */
+export async function resolveTaskReferences(projectId: string, references: readonly string[]): Promise<Map<string, TaskReferenceTarget[]>> {
+  const unique = Array.from(new Set(references))
+  const results = new Map<string, TaskReferenceTarget[]>()
+  const batchSize = 50
+  for (let start = 0; start < unique.length; start += batchSize) {
+    const batch = unique.slice(start, start + batchSize)
+    const definitions = ['$projectId: UUID!', ...batch.map((_, index) => `$ref${index}: String!`)].join(', ')
+    const fields = batch.map((_, index) => `ref${index}: resolveTasks(ref: $ref${index}) { id title statusId typeId seriesNumbers { seriesId number } }`).join(' ')
+    const variables: Record<string, string> = { projectId }
+    batch.forEach((reference, index) => { variables[`ref${index}`] = reference })
+    const data = await graphql<{ project: Record<string, TaskReferenceTarget[]> | null }>(
+      `query(${definitions}) { project(id: $projectId) { ${fields} } }`,
+      variables,
+    )
+    const project = found(data.project, projectId)
+    batch.forEach((reference, index) => results.set(reference, project[`ref${index}`] ?? []))
+  }
+  return results
 }
 
 export async function searchTasks(projectId: string, query: string, limit = 20): Promise<TaskSearchHit[]> {

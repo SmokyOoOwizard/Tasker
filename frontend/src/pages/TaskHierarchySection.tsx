@@ -10,6 +10,7 @@ import type { FullProjectSettings } from '../reads'
 import type { TaskDetail, TaskLinkView } from '../types'
 import { reference } from '../taskReferences'
 import TaskLinkStatus from '../components/TaskLinkStatus'
+import { isDoneStatus } from '../components/StatusGlyph'
 
 function TaskHierarchySection({ base, task, settings, onChanged }: {
   base: string
@@ -25,6 +26,10 @@ function TaskHierarchySection({ base, task, settings, onChanged }: {
   const hierarchyLinks = task.linkViews.filter((link) => hierarchicalIds.has(link.typeId))
   const parents = hierarchyLinks.filter((link) => link.direction === 'inward')
   const children = hierarchyLinks.filter((link) => link.direction === 'outward')
+  const doneChildren = children.filter((link) => isDoneStatus(
+    settings.statuses.find((status) => status.id === link.task.statusId),
+    settings,
+  )).length
   const [mode, setMode] = useState<'parent' | 'subtask' | null>(null)
   const [search, setSearch] = useState('')
   const [hits, setHits] = useState<TaskSearchHit[]>([])
@@ -149,7 +154,20 @@ function TaskHierarchySection({ base, task, settings, onChanged }: {
       )}
       {children.length > 0 && (
         <div className="task-link-group">
-          <div className="task-link-group-name">{t('taskDetail.includes')}</div>
+          <div className="task-hierarchy-progress">
+            <span>{t('taskDetail.includes')}</span>
+            <div
+              className="task-hierarchy-progress-bar"
+              role="progressbar"
+              aria-label={t('taskDetail.progress', doneChildren, children.length)}
+              aria-valuemin={0}
+              aria-valuemax={children.length}
+              aria-valuenow={doneChildren}
+            >
+              <span style={{ width: `${children.length > 0 ? (doneChildren / children.length) * 100 : 0}%` }} />
+            </div>
+            <span className="task-hierarchy-progress-label">{t('taskDetail.progress', doneChildren, children.length)}</span>
+          </div>
           <ul className="task-links-list">{children.map(row)}</ul>
         </div>
       )}
