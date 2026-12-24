@@ -3,12 +3,14 @@ import { Link } from 'react-router'
 import { api } from '../api'
 import { IconPlus, IconX } from '../components/Icons'
 import { useToast } from '../components/feedback'
-import { useAction } from '../hooks/useAction'
+import { useTaskEditAction } from '../hooks/useTaskEditAction'
 import { useT } from '../i18n'
 import { searchTasks, type TaskSearchHit } from '../reads'
 import type { FullProjectSettings } from '../reads'
 import type { TaskDetail, TaskLinkView } from '../types'
 import { reference } from '../taskReferences'
+import { originSearch } from '../taskOrigin'
+import { useTaskTrail } from '../taskTrailContext'
 import TaskLinkStatus from '../components/TaskLinkStatus'
 
 type LinkSide = { id: string; typeId: string; outward: boolean; name: string }
@@ -33,7 +35,9 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
 }) {
   const t = useT()
   const toast = useToast()
-  const { busy, error, run } = useAction(onChanged)
+  const { origin } = useTaskTrail()
+  const { busy, error, run } = useTaskEditAction(onChanged)
+  const taskSearch = originSearch(origin)
   const sides = linkSides(settings)
   const [sideId, setSideId] = useState(() => sides[0]?.id ?? '')
   const side = sides.find((candidate) => candidate.id === sideId) ?? sides[0]
@@ -94,7 +98,10 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
     if (!side || !target) return
     const sourceId = side.outward ? task.id : target.task.id
     const targetId = side.outward ? target.task.id : task.id
-    if (await run(() => api(`${base}/tasks/${sourceId}/links`, { method: 'POST', body: { typeId: side.typeId, targetId } }))) {
+    if (await run((version) => api(`${base}/tasks/${sourceId}/links`, {
+      method: 'POST',
+      body: { typeId: side.typeId, targetId, ...(side.outward ? { version } : {}) },
+    }))) {
       setSearch('')
       setHits([])
       setTarget(null)
@@ -106,8 +113,11 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
   const remove = async (link: TaskLinkView) => {
     const sourceId = link.direction === 'outward' ? task.id : link.task.id
     const targetId = link.direction === 'outward' ? link.task.id : task.id
-    const query = new URLSearchParams({ typeId: link.typeId, targetId })
-    await run(() => api(`${base}/tasks/${sourceId}/links?${query.toString()}`, { method: 'DELETE' }))
+    await run((version) => {
+      const query = new URLSearchParams({ typeId: link.typeId, targetId })
+      if (link.direction === 'outward') query.set('version', version)
+      return api(`${base}/tasks/${sourceId}/links?${query.toString()}`, { method: 'DELETE' })
+    })
   }
 
   const removeButton = (link: TaskLinkView) => (
@@ -142,7 +152,7 @@ function TaskLinksSection({ base, task, settings, onChanged }: {
             {links.filter((link) => link.name === name).map((link) => (
               <li key={`${link.typeId}:${link.task.id}:${link.direction}`} className="task-link-row">
                 <TaskLinkStatus statusId={link.task.statusId} settings={settings} />
-                <Link className="task-link-task" to={`${base}/tasks/${link.task.id}`} title={link.task.title}>
+                <Link className="task-link-task" to={`${base}/tasks/${link.task.id}${taskSearch}`} title={link.task.title}>
                   <span className="task-link-ref">{reference(link.task.seriesNumbers, settings)}</span>
                   <span className="task-link-title">{link.task.title}</span>
                 </Link>

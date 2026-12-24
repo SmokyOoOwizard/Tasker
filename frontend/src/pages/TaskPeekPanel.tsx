@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { useT } from '../i18n'
+import { taskRoute, type TaskOrigin } from '../taskOrigin'
 import { TaskPageView } from './TaskPage'
 
 const NARROW_PEEK_QUERY = '(max-width: 980px)'
@@ -54,6 +55,7 @@ function TaskPeekPanel({
   onOpenTask,
   onDeleted,
   onClose,
+  origin,
 }: {
   projectId: string
   taskId: string
@@ -61,6 +63,8 @@ function TaskPeekPanel({
   onOpenTask: (taskId: string) => void
   onDeleted?: () => void
   onClose: () => void
+  /** The full route should return to the section the peek belongs to. */
+  origin?: TaskOrigin
 }) {
   const t = useT()
   const panelRef = useRef<HTMLElement>(null)
@@ -196,7 +200,7 @@ function TaskPeekPanel({
       <header className="board-task-peek-head">
         <span className="board-task-peek-ref">{shownReference}</span>
         <div className="board-task-peek-actions">
-          <Link className="board-task-peek-open" to={`/projects/${projectId}/tasks/${taskId}`}>
+          <Link className="board-task-peek-open" to={taskRoute(projectId, taskId, origin)}>
             {t('taskDetail.open')} ↵
           </Link>
           <button type="button" className="board-task-peek-close" aria-label={t('taskDetail.close')} title={t('taskDetail.close')} onClick={onClose}>

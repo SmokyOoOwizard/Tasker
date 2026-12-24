@@ -38,6 +38,11 @@ export function isConflict(err: unknown): boolean {
   return err instanceof ApiError && err.code !== undefined && conflictCodes.has(err.code)
 }
 
+/** The entity was edited by someone else: the caller can re-read it and retry. */
+export function isModifiedConflict(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'entity.modified'
+}
+
 export function errorUsages(err: unknown): Usage[] {
   return err instanceof ApiError ? err.usages : []
 }
