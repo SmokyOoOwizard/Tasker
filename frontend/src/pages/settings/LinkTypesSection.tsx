@@ -76,7 +76,6 @@ function LinkTypesSection({ base, settings, reload }: { base: string; settings: 
                 onSave={async (next) => {
                   const problem = validate(next, item.id)
                   if (problem) { setError(problem); return false }
-                  if (item.hierarchical && !next.hierarchical) { setError(t('settings.linkHierarchicalSides')); return false }
                   const ok = await run(() => api(`${base}/link-types/${item.id}`, {
                     method: 'PATCH',
                     body: {
@@ -129,11 +128,11 @@ function LinkForm({ draft, onChange, busy, submit, onSubmit }: {
       <input className="input" value={draft.outwardName} onChange={(event) => onChange({ ...draft, outwardName: event.target.value })} placeholder={t('settings.linkOutward')} aria-label={t('settings.linkOutward')} />
       <input className="input" value={draft.inwardName} onChange={(event) => onChange({ ...draft, inwardName: event.target.value })} placeholder={t('settings.linkInward')} aria-label={t('settings.linkInward')} />
       <label className="settings-checkbox">
-        <input type="checkbox" checked={draft.allowCycles} onChange={(event) => onChange({ ...draft, allowCycles: event.target.checked })} />
+        <input type="checkbox" checked={draft.allowCycles} disabled={draft.hierarchical} onChange={(event) => onChange({ ...draft, allowCycles: event.target.checked })} />
         {t('settings.linkAllowCycles')}
       </label>
       <label className="settings-checkbox">
-        <input type="checkbox" checked={draft.hierarchical} onChange={(event) => onChange({ ...draft, hierarchical: event.target.checked })} />
+        <input type="checkbox" checked={draft.hierarchical} onChange={(event) => { const hierarchical = event.target.checked; onChange({ ...draft, hierarchical, allowCycles: hierarchical ? false : draft.allowCycles }) }} />
         {t('settings.linkHierarchicalLabel')}
       </label>
       <button className="button" type="submit" disabled={busy || !draft.name.trim() || !draft.outwardName.trim()}>{submit}</button>

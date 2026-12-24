@@ -88,6 +88,7 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
       <h2 className="settings-section-title" id="statuses-section-title">
         {t('web.settings.statuses')}
       </h2>
+      <p className="settings-lead">{t('settings.statusesLead')}</p>
 
       {settings.statuses.length === 0 ? (
         <div className="statuses-empty">

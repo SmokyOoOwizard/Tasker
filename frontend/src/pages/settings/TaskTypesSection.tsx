@@ -78,6 +78,7 @@ function TaskTypesSection({ base, settings, reload, locks }: SettingsSectionProp
       <h2 className="settings-section-title" id="task-types-section-title">
         {t('web.settings.taskTypes')}
       </h2>
+      <p className="settings-lead">{t('settings.typesLead')}</p>
 
       {sets.length === 0 ? (
         <div className="task-types-empty">
