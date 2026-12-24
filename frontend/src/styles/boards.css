@@ -749,6 +749,29 @@
   font-size: 12px !important;
 }
 
+.board-editor-field > .query-input-wrap {
+  flex: none;
+  width: 100%;
+}
+
+.board-editor-query-error {
+  color: var(--red);
+  font-size: var(--font-size-small);
+  line-height: 1.35;
+}
+
+.board-editor-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.board-editor-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .board-editor-hint {
   color: var(--dim);
   font-size: var(--font-size-small);

@@ -291,15 +291,29 @@ type BoardData = Omit<Board, 'columns'> & {
   columns: (Omit<Board['columns'][number], 'dropStatuses'> & { dropStatuses: { statusSetId: string; statusId: string }[] })[]
 }
 
-export async function loadBoards(projectId: string): Promise<Board[]> {
-  const boards = await inProject<'boards', BoardData>('boards', projectId, boardFields)
-  return boards.map((board) => ({
+function fromBoardData(board: BoardData): Board {
+  return {
     ...board,
     columns: board.columns.map((column) => ({
       ...column,
       dropStatuses: Object.fromEntries(column.dropStatuses.map((drop) => [drop.statusSetId, drop.statusId])),
     })),
-  }))
+  }
+}
+
+export async function loadBoards(projectId: string): Promise<Board[]> {
+  const boards = await inProject<'boards', BoardData>('boards', projectId, boardFields)
+  return boards.map(fromBoardData)
+}
+
+/** One board with its current version; used to re-read the latest version after a save conflict. */
+export async function loadBoard(projectId: string, boardId: string): Promise<Board | null> {
+  const data = await graphql<{ project: { board: BoardData | null } | null }>(
+    `query($projectId: UUID!, $boardId: UUID!) { project(id: $projectId) { board(id: $boardId) { ${boardFields} } } }`,
+    { projectId, boardId },
+  )
+  const board = found(data.project, projectId).board
+  return board ? fromBoardData(board) : null
 }
 
 export function loadLocks(projectId: string): Promise<EditLock[]> {

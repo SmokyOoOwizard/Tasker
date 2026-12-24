@@ -1,13 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { api } from '../api'
-import { errorText } from '../errors'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { api, ApiError } from '../api'
+import { errorText, queryIssueText } from '../errors'
 import { useT } from '../i18n'
 import { useConfirm, useToast } from '../components/feedback'
 import { LockBadge } from '../components/LockBadge'
 import { Dialog } from '../components/Feedback.tsx'
+import QueryInput from '../components/QueryInput'
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '../components/Icons'
 import { useEditLock } from '../hooks/useEditLock'
-import type { Board, EditLock, ProjectSettings } from '../types'
+import { loadBoard, loadTaskQueryAnalysis } from '../reads'
+import type { Board, EditLock, ProjectSettings, TaskQueryAnalysis, TaskQueryIssue } from '../types'
 
 type ColumnDraft = {
   key: string
@@ -22,6 +24,13 @@ type BoardDraft = {
   name: string
   statusSetIds: string[]
   columns: ColumnDraft[]
+}
+
+type ColumnQueryCheck = {
+  text: string
+  cursor: number
+  analysis: TaskQueryAnalysis | null
+  unavailable: string | null
 }
 
 let draftSequence = 0
@@ -60,6 +69,26 @@ function initialDraft(board: Board | null, settings: ProjectSettings): BoardDraf
   }
 }
 
+function sameIdSet(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) return false
+  const ids = new Set(left)
+  return right.every((id) => ids.has(id))
+}
+
+/** Compares drafts semantically: display order of columns matters, order inside a set of ids does not. */
+function sameDraft(left: BoardDraft, right: BoardDraft): boolean {
+  if (left.name !== right.name || !sameIdSet(left.statusSetIds, right.statusSetIds)) return false
+  if (left.columns.length !== right.columns.length) return false
+  return left.columns.every((column, index) => {
+    const other = right.columns[index]
+    if (column.id !== other.id || column.name !== other.name || column.query !== other.query) return false
+    if (!sameIdSet(column.statusIds, other.statusIds)) return false
+    const keys = Object.keys(column.dropStatuses)
+    return keys.length === Object.keys(other.dropStatuses).length
+      && keys.every((key) => column.dropStatuses[key] === other.dropStatuses[key])
+  })
+}
+
 function BoardEditorDialog({
   board,
   settings,
@@ -81,11 +110,25 @@ function BoardEditorDialog({
   const confirm = useConfirm()
   const toast = useToast()
   const base = `/projects/${projectId}`
-  const [draft, setDraft] = useState<BoardDraft>(() => initialDraft(board, settings))
+  const [baseline, setBaseline] = useState<BoardDraft>(() => initialDraft(board, settings))
+  const [draft, setDraft] = useState<BoardDraft>(baseline)
+  const [record, setRecord] = useState<Board | null>(() => board)
   const [error, setError] = useState<string | null>(null)
+  const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [queryChecks, setQueryChecks] = useState<Record<string, ColumnQueryCheck>>({})
+  const queryChecksRef = useRef<Record<string, ColumnQueryCheck>>({})
+  const [queryCursors, setQueryCursors] = useState<Record<string, number>>({})
+  const querySequences = useRef<Record<string, number>>({})
+  const closingRef = useRef(false)
   const [lockReady, setLockReady] = useState(board === null)
   const { lock, unlock } = useEditLock(setError)
+
+  const storeQueryCheck = (key: string, check: ColumnQueryCheck) => {
+    const next = { ...queryChecksRef.current, [key]: check }
+    queryChecksRef.current = next
+    setQueryChecks(next)
+  }
 
   useEffect(() => {
     if (!board) return
@@ -104,7 +147,36 @@ function BoardEditorDialog({
     }
   }, [board, projectId, lock, unlock])
 
+  // The same TaskQueryAnalysis as the task list, per column and debounced while typing.
+  useEffect(() => {
+    const timers: number[] = []
+    for (const column of draft.columns) {
+      if (!column.query.trim()) continue
+      const cursor = queryCursors[column.key] ?? column.query.length
+      const current = queryChecksRef.current[column.key]
+      if (current && current.text === column.query && current.cursor === cursor) continue
+      const sequence = (querySequences.current[column.key] ?? 0) + 1
+      querySequences.current[column.key] = sequence
+      timers.push(window.setTimeout(() => {
+        void loadTaskQueryAnalysis(projectId, column.query, cursor).then(
+          (analysis) => {
+            if (querySequences.current[column.key] !== sequence) return
+            storeQueryCheck(column.key, { text: column.query, cursor, analysis, unavailable: null })
+          },
+          (cause: unknown) => {
+            if (querySequences.current[column.key] !== sequence) return
+            storeQueryCheck(column.key, { text: column.query, cursor, analysis: null, unavailable: errorText(cause) })
+          },
+        )
+      }, 250))
+    }
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer)
+    }
+  }, [draft.columns, queryCursors, projectId])
+
   const blocked = busy || !lockReady || !!lockedBy
+  const dirty = !sameDraft(draft, baseline)
 
   const setById = new Map(settings.statusSets.map((set) => [set.id, set]))
   const statusById = new Map(settings.statuses.map((status) => [status.id, status]))
@@ -117,6 +189,10 @@ function BoardEditorDialog({
       ...current,
       columns: current.columns.map((column) => (column.key === key ? { ...column, ...patch } : column)),
     }))
+  }
+
+  const setQueryCursor = (key: string, cursor: number) => {
+    setQueryCursors((current) => (current[key] === cursor ? current : { ...current, [key]: cursor }))
   }
 
   const toggleSet = (id: string) => {
@@ -199,15 +275,49 @@ function BoardEditorDialog({
     return null
   }
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const validation = validate()
-    if (validation) {
-      setError(validation)
-      return
-    }
-    setBusy(true)
-    setError(null)
+  const queryCheckOf = (column: ColumnDraft): ColumnQueryCheck | undefined => {
+    const check = queryChecks[column.key]
+    return check?.text === column.query ? check : undefined
+  }
+
+  const queryIssuesOf = (column: ColumnDraft): TaskQueryIssue[] => queryCheckOf(column)?.analysis?.errors ?? []
+
+  /** Runs the analysis for queries that have not been checked yet, so a quick Save cannot skip validation. */
+  const analyzeQueriesNow = async (): Promise<Record<string, ColumnQueryCheck>> => {
+    const results: Record<string, ColumnQueryCheck> = {}
+    await Promise.all(draft.columns.map(async (column) => {
+      if (!column.query.trim()) return
+      const current = queryChecksRef.current[column.key]
+      if (current && current.text === column.query && current.unavailable === null) {
+        results[column.key] = current
+        return
+      }
+      const cursor = queryCursors[column.key] ?? column.query.length
+      const sequence = (querySequences.current[column.key] ?? 0) + 1
+      querySequences.current[column.key] = sequence
+      try {
+        const analysis = await loadTaskQueryAnalysis(projectId, column.query, cursor)
+        const check = { text: column.query, cursor, analysis, unavailable: null }
+        results[column.key] = check
+        storeQueryCheck(column.key, check)
+      } catch (cause) {
+        const check = { text: column.query, cursor, analysis: null, unavailable: errorText(cause) }
+        results[column.key] = check
+        storeQueryCheck(column.key, check)
+      }
+    }))
+    return results
+  }
+
+  const queriesValid = async (): Promise<boolean> => {
+    const results = await analyzeQueriesNow()
+    const invalid = draft.columns.find((column) => (results[column.key]?.analysis?.errors.length ?? 0) > 0)
+    if (!invalid) return true
+    setError(queryIssueText(results[invalid.key]!.analysis!.errors[0]))
+    return false
+  }
+
+  const persistDraft = async (target: Board | null) => {
     const columns = draft.columns.map((column) => ({
       ...(column.id ? { id: column.id } : {}),
       name: column.name.trim(),
@@ -216,14 +326,14 @@ function BoardEditorDialog({
       query: column.query.trim() || null,
     }))
     try {
-      const saved = board
-        ? await api<Board>(`${base}/boards/${board.id}`, {
+      const saved = target
+        ? await api<Board>(`${base}/boards/${target.id}`, {
             method: 'PATCH',
             body: {
               name: draft.name.trim(),
               statusSetIds: draft.statusSetIds,
               columns,
-              version: board.version,
+              version: target.version,
             },
           })
         : await api<Board>(`${base}/boards`, {
@@ -233,17 +343,96 @@ function BoardEditorDialog({
       toast(t('board.saved'))
       onSaved(saved)
     } catch (err) {
-      setError(board ? t('board.saveFailed', errorText(err)) : t('board.saveFailed', errorText(err)))
+      if (err instanceof ApiError && err.code === 'entity.modified') {
+        // The server rejected our stale version. Keep the draft and let the user decide what to do next.
+        setConflict(true)
+        setError(null)
+        return
+      }
+      setConflict(false)
+      setError(t('board.saveFailed', errorText(err)))
+    }
+  }
+
+  const reloadLatest = async (retry: boolean) => {
+    if (!record || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const fresh = await loadBoard(projectId, record.id)
+      if (!fresh) {
+        setError(t('board.missing'))
+        return
+      }
+      setRecord(fresh)
+      if (!retry) {
+        const next = initialDraft(fresh, settings)
+        setDraft(next)
+        setBaseline(next)
+        queryChecksRef.current = {}
+        setQueryChecks({})
+        setQueryCursors({})
+        querySequences.current = {}
+        setConflict(false)
+        return
+      }
+      const validation = validate()
+      if (validation) {
+        setError(validation)
+        return
+      }
+      if (!(await queriesValid())) return
+      await persistDraft(fresh)
+    } catch (err) {
+      setError(t('board.saveFailed', errorText(err)))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const requestClose = async () => {
+    if (busy || closingRef.current) return
+    closingRef.current = true
+    try {
+      if (dirty) {
+        const discard = await confirm({
+          title: t('taskCreate.discardTitle'),
+          description: t('board.discardBody'),
+          confirmLabel: t('taskCreate.discard'),
+          cancelLabel: t('taskCreate.keepEditing'),
+          danger: true,
+        })
+        if (!discard) return
+      }
+      onClose()
+    } finally {
+      closingRef.current = false
+    }
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    const validation = validate()
+    if (validation) {
+      setError(validation)
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      if (!(await queriesValid())) return
+      await persistDraft(record)
     } finally {
       setBusy(false)
     }
   }
 
   const remove = async () => {
-    if (!board) return
+    if (!board || !record) return
     const confirmed = await confirm({
       title: t('board.deleteTitle'),
-      description: t('board.deleteBody', board.name),
+      description: t('board.deleteBody', record.name),
       confirmLabel: t('web.common.delete'),
       cancelLabel: t('web.common.cancel'),
       danger: true,
@@ -252,9 +441,9 @@ function BoardEditorDialog({
     setBusy(true)
     setError(null)
     try {
-      await api(`${base}/boards/${board.id}?version=${encodeURIComponent(board.version)}`, { method: 'DELETE' })
-      toast(t('board.deleted', board.name))
-      onDeleted(board)
+      await api(`${base}/boards/${record.id}?version=${encodeURIComponent(record.version)}`, { method: 'DELETE' })
+      toast(t('board.deleted', record.name))
+      onDeleted(record)
     } catch (err) {
       setError(t('board.deleteFailed', errorText(err)))
     } finally {
@@ -263,9 +452,32 @@ function BoardEditorDialog({
   }
 
   return (
-    <Dialog open title={board ? t('board.titleEdit') : t('board.titleNew')} onClose={onClose} wide>
+    <Dialog open title={board ? t('board.titleEdit') : t('board.titleNew')} onClose={() => void requestClose()} wide>
       <form className="board-editor" onSubmit={submit}>
         {error && <div className="error-message" role="alert">{error}</div>}
+        {conflict && (
+          <div className="error-message board-editor-conflict" role="alert">
+            <span>{t('board.modified')}</span>
+            <div className="board-editor-conflict-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void reloadLatest(true)}
+                disabled={blocked}
+              >
+                {t('board.retry')}
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => void reloadLatest(false)}
+                disabled={blocked}
+              >
+                {t('board.reload')}
+              </button>
+            </div>
+          </div>
+        )}
         {lockedBy && <div className="board-editor-lock"><LockBadge lock={lockedBy} /></div>}
 
         <label className="board-editor-field">
@@ -302,118 +514,135 @@ function BoardEditorDialog({
         </fieldset>
 
         <div className="board-editor-columns">
-          {draft.columns.map((column, index) => (
-            <section className="board-editor-column" key={column.key}>
-              <div className="board-editor-column-head">
-                <input
-                  className="input"
-                  value={column.name}
-                  aria-label={t('board.columnName')}
-                  placeholder={t('board.columnName')}
-                  onChange={(event) => updateColumn(column.key, { name: event.target.value })}
-                  disabled={blocked}
-                />
-                <button
-                  type="button"
-                  className="board-editor-icon"
-                  title={t('board.columnMoveUp')}
-                  aria-label={t('board.columnMoveUp')}
-                  disabled={blocked || index === 0}
-                  onClick={() => moveColumn(column.key, -1)}
-                >
-                  <IconArrowUp />
-                </button>
-                <button
-                  type="button"
-                  className="board-editor-icon"
-                  title={t('board.columnMoveDown')}
-                  aria-label={t('board.columnMoveDown')}
-                  disabled={blocked || index === draft.columns.length - 1}
-                  onClick={() => moveColumn(column.key, 1)}
-                >
-                  <IconArrowDown />
-                </button>
-                <button
-                  type="button"
-                  className="board-editor-icon is-danger"
-                  title={t('board.columnRemove')}
-                  aria-label={t('board.columnRemove')}
-                  disabled={blocked}
-                  onClick={() => setDraft((current) => ({ ...current, columns: current.columns.filter((entry) => entry.key !== column.key) }))}
-                >
-                  <IconTrash />
-                </button>
-              </div>
+          {draft.columns.map((column, index) => {
+            const queryCheck = queryCheckOf(column)
+            const queryIssues = queryIssuesOf(column)
+            const queryErrorId = `board-editor-query-error-${column.key}`
+            return (
+              <section className="board-editor-column" key={column.key}>
+                <div className="board-editor-column-head">
+                  <input
+                    className="input"
+                    value={column.name}
+                    aria-label={t('board.columnName')}
+                    placeholder={t('board.columnName')}
+                    onChange={(event) => updateColumn(column.key, { name: event.target.value })}
+                    disabled={blocked}
+                  />
+                  <button
+                    type="button"
+                    className="board-editor-icon"
+                    title={t('board.columnMoveUp')}
+                    aria-label={t('board.columnMoveUp')}
+                    disabled={blocked || index === 0}
+                    onClick={() => moveColumn(column.key, -1)}
+                  >
+                    <IconArrowUp />
+                  </button>
+                  <button
+                    type="button"
+                    className="board-editor-icon"
+                    title={t('board.columnMoveDown')}
+                    aria-label={t('board.columnMoveDown')}
+                    disabled={blocked || index === draft.columns.length - 1}
+                    onClick={() => moveColumn(column.key, 1)}
+                  >
+                    <IconArrowDown />
+                  </button>
+                  <button
+                    type="button"
+                    className="board-editor-icon is-danger"
+                    title={t('board.columnRemove')}
+                    aria-label={t('board.columnRemove')}
+                    disabled={blocked}
+                    onClick={() => setDraft((current) => ({ ...current, columns: current.columns.filter((entry) => entry.key !== column.key) }))}
+                  >
+                    <IconTrash />
+                  </button>
+                </div>
 
-              <div className="board-editor-field">
-                <span>{t('board.columnStatuses')}</span>
-                {allowedStatuses.length === 0 ? (
-                  <span className="board-editor-hint">{t('board.noStatuses')}</span>
-                ) : (
-                  <div className="board-editor-checks">
-                    {allowedStatuses.map((status) => {
-                      const active = column.statusIds.includes(status.id)
-                      return (
-                        <button
-                          key={status.id}
-                          type="button"
-                          className={`board-editor-status${active ? ' is-active' : ''}`}
-                          aria-pressed={active}
-                          disabled={blocked}
-                          onClick={() => toggleStatus(column.key, status.id)}
-                        >
-                          <span className="board-editor-status-dot" style={{ background: status.color }} />
-                          {status.name}
-                        </button>
-                      )
-                    })}
+                <div className="board-editor-field">
+                  <span>{t('board.columnStatuses')}</span>
+                  {allowedStatuses.length === 0 ? (
+                    <span className="board-editor-hint">{t('board.noStatuses')}</span>
+                  ) : (
+                    <div className="board-editor-checks">
+                      {allowedStatuses.map((status) => {
+                        const active = column.statusIds.includes(status.id)
+                        return (
+                          <button
+                            key={status.id}
+                            type="button"
+                            className={`board-editor-status${active ? ' is-active' : ''}`}
+                            aria-pressed={active}
+                            disabled={blocked}
+                            onClick={() => toggleStatus(column.key, status.id)}
+                          >
+                            <span className="board-editor-status-dot" style={{ background: status.color }} />
+                            {status.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {draft.statusSetIds.length > 0 && (
+                  <div className="board-editor-field">
+                    <span>{t('board.drop')}</span>
+                    <div className="board-editor-drops">
+                      {draft.statusSetIds.map((setId) => {
+                        const set = setById.get(setId)
+                        if (!set) return null
+                        const options = column.statusIds.filter((id) => set.statusIds.includes(id))
+                        return (
+                          <label key={setId} className="board-editor-drop">
+                            <span>{set.name}:</span>
+                            <select
+                              className="select"
+                              value={column.dropStatuses[setId] ?? ''}
+                              onChange={(event) => setDrop(column.key, setId, event.target.value)}
+                              disabled={blocked}
+                            >
+                              <option value="">{t('board.dropAuto')}</option>
+                              {options.map((id) => (
+                                <option key={id} value={id}>{statusById.get(id)?.name ?? '—'}</option>
+                              ))}
+                            </select>
+                          </label>
+                        )
+                      })}
+                    </div>
                   </div>
                 )}
-              </div>
 
-              {draft.statusSetIds.length > 0 && (
-                <div className="board-editor-field">
-                  <span>{t('board.drop')}</span>
-                  <div className="board-editor-drops">
-                    {draft.statusSetIds.map((setId) => {
-                      const set = setById.get(setId)
-                      if (!set) return null
-                      const options = column.statusIds.filter((id) => set.statusIds.includes(id))
-                      return (
-                        <label key={setId} className="board-editor-drop">
-                          <span>{set.name}:</span>
-                          <select
-                            className="select"
-                            value={column.dropStatuses[setId] ?? ''}
-                            onChange={(event) => setDrop(column.key, setId, event.target.value)}
-                            disabled={blocked}
-                          >
-                            <option value="">{t('board.dropAuto')}</option>
-                            {options.map((id) => (
-                              <option key={id} value={id}>{statusById.get(id)?.name ?? '—'}</option>
-                            ))}
-                          </select>
-                        </label>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <label className="board-editor-field">
-                <span>{t('board.query')}</span>
-                <input
-                  className="input board-editor-query"
-                  value={column.query}
-                  placeholder={t('query.placeholder')}
-                  onChange={(event) => updateColumn(column.key, { query: event.target.value })}
-                  disabled={blocked}
-                  spellCheck={false}
-                />
-                <span className="board-editor-hint board-editor-caption">{t('board.queryHint')}</span>
-              </label>
-            </section>
-          ))}
+                <label className="board-editor-field">
+                  <span>{t('board.query')}</span>
+                  <QueryInput
+                    value={column.query}
+                    onChange={(value) => updateColumn(column.key, { query: value })}
+                    onApply={() => undefined}
+                    hints={queryCheck?.analysis?.suggestions}
+                    invalid={queryIssues.length > 0}
+                    describedBy={queryErrorId}
+                    onCursorChange={(cursor) => setQueryCursor(column.key, cursor)}
+                    disabled={blocked}
+                    className="input board-editor-query"
+                    ariaLabel={t('board.query')}
+                  />
+                  {queryIssues.length > 0 && (
+                    <span className="board-editor-query-error" id={queryErrorId} role="alert">
+                      {queryIssueText(queryIssues[0])}
+                    </span>
+                  )}
+                  {queryCheck?.unavailable && (
+                    <span className="board-editor-query-error">{queryCheck.unavailable}</span>
+                  )}
+                  <span className="board-editor-hint board-editor-caption">{t('board.queryHint')}</span>
+                </label>
+              </section>
+            )
+          })}
         </div>
 
         <button type="button" className="button button-secondary board-editor-add" onClick={addColumn} disabled={blocked || settings.statusSets.length === 0}>
@@ -429,8 +658,8 @@ function BoardEditorDialog({
             </button>
           )}
           <span className="board-editor-spacer" />
-          <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
-            {t('web.common.cancel')}
+          <button type="button" className="button button-secondary" onClick={() => void requestClose()} disabled={busy}>
+            {dirty ? t('web.common.cancel') : t('board.close')}
           </button>
           <button type="submit" className="button button-primary" disabled={blocked}>
             {t('web.common.save')}
