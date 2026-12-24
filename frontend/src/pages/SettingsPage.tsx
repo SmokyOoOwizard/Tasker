@@ -78,9 +78,9 @@ function WorkflowTab({ projectId, tab }: { projectId: string; tab: string }) {
   ) : tab === 'link-types' ? (
     <LinkTypesSection base={base} settings={data} reload={reload} locks={locks} />
   ) : tab === 'fields' ? (
-    <FieldsSection base={base} settings={data} reload={reload} locks={locks} />
+    <FieldsSection base={base} projectId={projectId} settings={data} reload={reload} locks={locks} />
   ) : tab === 'enums' ? (
-    <EnumsSection base={base} settings={data} reload={reload} locks={locks} />
+    <EnumsSection base={base} projectId={projectId} settings={data} reload={reload} locks={locks} />
   ) : (
     <>
       <StatusesSection base={base} settings={data} reload={reload} locks={locks} />
