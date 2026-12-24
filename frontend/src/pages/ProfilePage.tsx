@@ -9,6 +9,7 @@ import { useLocale, useT } from '../i18n'
 import { loadMe } from '../reads'
 import { isDesktop, workspaceBase } from '../workspace'
 import AgentsSection from './profile/AgentsSection'
+import AppSettingsCard from './profile/AppSettingsCard'
 import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/profile-page.css'
@@ -41,6 +42,7 @@ function ProfilePage() {
         <div className="profile-content">
           {isDesktop || !user ? <LocalProfile /> : <ServerProfile user={user} />}
           <LanguageCard />
+          <AppSettingsCard />
         </div>
       )}
     </div>

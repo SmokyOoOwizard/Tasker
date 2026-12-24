@@ -20885,6 +20885,176 @@
         }
       }
     },
+    "web.appSettings.localNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings are stored in this browser."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки хранятся в этом браузере."
+          }
+        }
+      }
+    },
+    "web.appSettings.notificationsAllow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow browser notifications"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить уведомления браузера"
+          }
+        }
+      }
+    },
+    "web.appSettings.notificationsBlocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browser notifications are blocked for this site. Allow them in the browser’s site settings."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления браузера запрещены для этого сайта. Разрешите их в настройках сайта в браузере."
+          }
+        }
+      }
+    },
+    "web.appSettings.notificationsGranted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browser notifications are allowed."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления браузера разрешены."
+          }
+        }
+      }
+    },
+    "web.appSettings.notificationsHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browser notifications appear only while the Tasker tab is in the background."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления браузера показываются, только когда вкладка Tasker не активна."
+          }
+        }
+      }
+    },
+    "web.appSettings.notificationsUnsupported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This browser does not support notifications."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот браузер не поддерживает уведомления."
+          }
+        }
+      }
+    },
+    "web.appSettings.serverLimit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live changes and launch mode are available only in the local web interface: server mode does not subscribe to workspace changes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Живые изменения и режим запуска доступны только в локальном веб-интерфейсе: серверный режим не подписывается на изменения рабочей области."
+          }
+        }
+      }
+    },
+    "web.appSettings.startupMap" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the browser, “empty window” starts the current workspace at its regular tasks page without restoring tabs or the last page; “only the last opened folder” keeps just the current workspace tab."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В браузере «пустое окно» — старт текущей рабочей области с обычной страницы задач без восстановления вкладок и последней страницы; «только последняя папка» оставляет одну вкладку текущей рабочей области."
+          }
+        }
+      }
+    },
+    "web.appSettings.startupSaved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Launch mode saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Режим запуска сохранён"
+          }
+        }
+      }
+    },
+    "web.appSettings.startupWebNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the web interface this mode only controls restoring workspace tabs and the last page in this browser: the native app manages OS windows and autostart."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В веб-интерфейсе режим управляет только восстановлением вкладок рабочих областей и последней страницы в этом браузере: окнами ОС и автозапуском управляет нативное приложение."
+          }
+        }
+      }
+    },
     "web.boards.conditions" : {
       "extractionState" : "manual",
       "localizations" : {

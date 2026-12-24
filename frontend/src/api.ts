@@ -1,6 +1,7 @@
 import { accessToken, ApiError, dropSession, toApiError, type ErrorParams, type Usage } from './auth'
 import type { Page } from './types'
 import { apiUrl, isDesktop, workspaceBase } from './workspace'
+import { parseWorkspaceChange, workspaceChangesQuery, type WorkspaceChange } from './live/liveChanges'
 
 export { apiUrl } from './workspace'
 export { ApiError } from './auth'
@@ -81,7 +82,7 @@ export async function graphqlAll<T, R = unknown>(
   }
 }
 
-export type WorkspaceChange = { entity: string; projectId: string | null; id: string | null }
+export type { WorkspaceChange } from './live/liveChanges'
 
 export type WorkspaceConnectionState = 'connecting' | 'live' | 'offline'
 
@@ -108,7 +109,7 @@ const resyncListeners = new Set<() => void>()
 let changeStream: AbortController | null = null
 
 const reconnectDelayMs = 3_000
-const changesQuery = 'subscription { workspaceChanges { entity projectId id } }'
+const changesQuery = workspaceChangesQuery
 
 export function onWorkspaceChange(listener: (change: WorkspaceChange) => void): () => void {
   if (!workspaceBase) return () => {}
@@ -174,7 +175,7 @@ async function readEvents(body: ReadableStream<BufferSource>, signal: AbortSigna
       const lines = block.split('\n')
       if (!lines.includes('event: next')) continue
       const data = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice('data:'.length).trimStart()).join('\n')
-      const change = (JSON.parse(data) as { data?: { workspaceChanges?: WorkspaceChange } }).data?.workspaceChanges
+      const change = parseWorkspaceChange(data)
       if (change) changeListeners.forEach((l) => l(change))
     }
   }

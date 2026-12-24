@@ -5,6 +5,7 @@ import ProjectsProvider from './components/ProjectsProvider'
 import Sidebar from './components/Sidebar'
 import ThemeBadge from './components/ThemeBadge'
 import Topbar from './components/Topbar'
+import LiveNotifications from './live/LiveNotifications'
 import WorkspaceTabBar from './components/WorkspaceTabBar'
 import { ErrorState, LoadingState } from './components/ui'
 import AdminPage from './pages/AdminPage'
@@ -39,6 +40,7 @@ function Layout() {
           </main>
         </div>
         {!isDesktop && <ThemeBadge />}
+        <LiveNotifications />
       </div>
     </ProjectsProvider>
   )
