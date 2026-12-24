@@ -162,12 +162,75 @@
   max-width: 100%;
 }
 
+.task-types-section .task-types-edit-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .task-types-section .task-types-edit-field-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  min-width: 0;
+}
+
+.task-types-section .task-types-edit-field {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.task-types-section .task-types-edit-field:last-child {
+  border-bottom: none;
+}
+
+.task-types-section .task-types-edit-field-name {
+  font-weight: var(--font-weight-emphasis);
+  overflow-wrap: anywhere;
+}
+
+.task-types-section .task-types-edit-field-type {
+  color: var(--mut);
+  font-size: var(--font-size-small);
+}
+
+.task-types-section .task-types-edit-required {
+  margin-left: auto;
+}
+
+.task-types-section .task-types-edit-nofields {
+  margin: 0;
+  color: var(--mut);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.task-types-section .task-types-edit-add-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-edit-add-field .select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.task-types-section .task-types-edit-add-field svg {
+  width: 14px;
+  height: 14px;
 }
 
 .task-types-section .task-types-edit-actions {
