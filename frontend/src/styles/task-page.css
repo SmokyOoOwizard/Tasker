@@ -1480,6 +1480,7 @@
 .task-page .task-links .task-link-add { margin-top: 6px; }
 .task-page .task-hierarchy .task-hierarchy-input { width: 100%; min-height: 28px; font-size: var(--font-size-small); }
 .task-page .task-hierarchy .task-link-results { margin-top: 3px; }
+.task-page .task-hierarchy .task-hierarchy-create svg { flex: none; width: 11px; height: 11px; color: var(--acc); }
 
 .task-page .task-comments {
   gap: 8px;

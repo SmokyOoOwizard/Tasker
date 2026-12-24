@@ -247,7 +247,17 @@ export function TaskPageView({ projectId, taskId, embedded = false }: { projectI
             </div>
           )}
 
-          {settings.data && <TaskHierarchySection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
+          {settings.data && (
+            <TaskHierarchySection
+              base={base}
+              task={task}
+              settings={settings.data}
+              onChanged={detail.reload}
+              people={people.data ?? []}
+              currentUserId={me?.id}
+              catalogLabel={catalogLabel}
+            />
+          )}
           {settings.data && <TaskLinksSection base={base} task={task} settings={settings.data} onChanged={detail.reload} />}
           <TaskCommentsSection base={base} projectId={projectId!} taskId={task.id} referencePrefixes={referencePrefixes} />
         </section>

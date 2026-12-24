@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import type { User } from '../auth'
 import { api } from '../api'
+import { Dialog } from '../components/Feedback.tsx'
 import { IconPlus, IconX } from '../components/Icons'
-import { useToast } from '../components/feedback'
+import { useConfirm, useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
 import { useT } from '../i18n'
 import { searchTasks, type TaskSearchHit } from '../reads'
@@ -11,16 +13,23 @@ import type { TaskDetail, TaskLinkView } from '../types'
 import { reference } from '../taskReferences'
 import TaskLinkStatus from '../components/TaskLinkStatus'
 import { isDoneStatus } from '../components/StatusGlyph'
+import NewTaskForm, { type NewTaskInput } from './TaskCreateForm'
+import '../styles/tasks.css'
 
-function TaskHierarchySection({ base, task, settings, onChanged }: {
+function TaskHierarchySection({ base, task, settings, onChanged, people, currentUserId, catalogLabel }: {
   base: string
   task: TaskDetail
   settings: FullProjectSettings
   onChanged: () => void
+  people: User[]
+  currentUserId?: string
+  catalogLabel: string
 }) {
   const t = useT()
   const toast = useToast()
+  const confirm = useConfirm()
   const { busy, error, run } = useAction(onChanged)
+  const createAction = useAction(onChanged)
   const hierarchical = settings.linkTypes.find((type) => type.hierarchical)
   const hierarchicalIds = new Set(settings.linkTypes.filter((type) => type.hierarchical).map((type) => type.id))
   const hierarchyLinks = task.linkViews.filter((link) => hierarchicalIds.has(link.typeId))
@@ -35,6 +44,9 @@ function TaskHierarchySection({ base, task, settings, onChanged }: {
   const [hits, setHits] = useState<TaskSearchHit[]>([])
   const [searching, setSearching] = useState(false)
   const [searchFailed, setSearchFailed] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createDirty, setCreateDirty] = useState(false)
+  const createClosingRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -100,6 +112,60 @@ function TaskHierarchySection({ base, task, settings, onChanged }: {
       setSearch('')
       setHits([])
       toast(t('taskDetail.link'))
+    }
+  }
+
+  const openCreateSubtask = () => {
+    if (!hierarchical) return
+    createAction.setError(null)
+    setCreateDirty(false)
+    setCreateOpen(true)
+    setMode(null)
+    setSearch('')
+    setHits([])
+    setSearchFailed(false)
+  }
+
+  const createSubtask = async (input: NewTaskInput) => {
+    if (!hierarchical) return false
+    const result = await createAction.runWithResult(() => api<TaskDetail>(`${base}/tasks`, {
+      method: 'POST',
+      body: {
+        title: input.title,
+        ...(input.description ? { description: input.description } : {}),
+        typeId: input.typeId,
+        ...(input.statusId ? { statusId: input.statusId } : {}),
+        ...(input.fieldValues.length > 0 ? { fields: { values: input.fieldValues } } : {}),
+        // The new task is the child: an inward link means "this task is part of the current one".
+        links: [{ typeId: hierarchical.id, taskId: task.id, direction: 'inward' }],
+      },
+    }))
+    if (!result.ok) return false
+    setCreateDirty(false)
+    setCreateOpen(false)
+    const createdReference = reference(result.value.seriesNumbers, settings) || `#${result.value.id.slice(0, 8)}`
+    toast(t('taskCreate.created', createdReference))
+    return true
+  }
+
+  const requestCloseCreate = async () => {
+    if (createClosingRef.current) return
+    createClosingRef.current = true
+    try {
+      if (createDirty) {
+        const discard = await confirm({
+          title: t('taskCreate.discardTitle'),
+          description: t('taskCreate.discardMessage'),
+          confirmLabel: t('taskCreate.discard'),
+          cancelLabel: t('taskCreate.keepEditing'),
+          danger: true,
+        })
+        if (!discard) return
+      }
+      setCreateDirty(false)
+      setCreateOpen(false)
+    } finally {
+      createClosingRef.current = false
     }
   }
 
@@ -189,8 +255,14 @@ function TaskHierarchySection({ base, task, settings, onChanged }: {
           {searching && <p className="task-card-muted">{t('palette.searching')}</p>}
           {searchFailed && <p className="task-card-error" role="alert">{t('palette.searchFailed')}</p>}
           {!searching && !searchFailed && search.trim() && hits.length === 0 && <p className="task-card-muted">{t('taskDetail.linkNothing')}</p>}
-          {hits.length > 0 && (
+          {(hits.length > 0 || mode === 'subtask') && (
             <div className="task-link-results" role="listbox" aria-label={t('taskDetail.linkSearch')}>
+              {mode === 'subtask' && (
+                <button type="button" className="task-link-result task-hierarchy-create" onClick={openCreateSubtask}>
+                  <IconPlus />
+                  <span>{t('taskCreate.newSubtask')}</span>
+                </button>
+              )}
               {hits.slice(0, 6).map((hit) => (
                 <button key={hit.task.id} type="button" className="task-link-result" onClick={() => void connect(hit)}>
                   <span className="task-link-ref">{reference(hit.task.seriesNumbers, settings)}</span>
@@ -202,6 +274,22 @@ function TaskHierarchySection({ base, task, settings, onChanged }: {
         </div>
       )}
       {error && <div className="task-card-error" role="alert">{error}</div>}
+      <Dialog open={createOpen} title={t('taskCreate.title')} onClose={requestCloseCreate} wide>
+        <NewTaskForm
+          types={settings.taskTypes}
+          fields={settings.fields}
+          settings={settings}
+          people={people}
+          currentUserId={currentUserId}
+          catalogLabel={catalogLabel}
+          busy={createAction.busy}
+          error={createAction.error}
+          onCreate={createSubtask}
+          onCancel={requestCloseCreate}
+          onDirtyChange={setCreateDirty}
+          idPrefix="task-subtask-field"
+        />
+      </Dialog>
     </section>
   )
 }
