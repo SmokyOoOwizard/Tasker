@@ -761,6 +761,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case boardDeleteBody = "board.deleteBody"
     case boardDeleteFailed = "board.deleteFailed"
     case boardDeleted = "board.deleted"
+    case boardDeleteModified = "board.deleteModified"
     case paletteBoardOpen = "palette.boardOpen"
     case paletteSettingsPage = "palette.settingsPage"
     case settingsLoading = "settings.loading"

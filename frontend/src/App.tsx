@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams, useSearchParams } from 'react-router'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams, useSearchParams } from 'react-router'
 import { updateSessionUser, useSession } from './auth'
 import ProjectsProvider from './components/ProjectsProvider'
 import Sidebar from './components/Sidebar'
@@ -101,31 +101,41 @@ function App() {
 
   if (!isDesktop && !signedIn) return <LoginPage />
 
-  return (
-    <BrowserRouter basename={workspaceBase || undefined}>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<DefaultRoute />} />
-          <Route path="profile" element={<ProfilePage />} />
-          <Route path="profile/:tab" element={<ProfilePage />} />
-          <Route path="admin" element={<AdminPage />} />
-          <Route path="admin/:tab" element={<AdminPage />} />
-          <Route path="new-project" element={<NewProjectPage />} />
-          <Route path="projects/:projectId" element={<ProjectRoute />}>
-            <Route index element={<Navigate to="tasks" replace />} />
-            <Route path="tasks" element={<TasksRoute />} />
-            <Route path="tasks/:taskId" element={<TaskPage />} />
-            <Route path="series/:seriesId" element={<TasksPage />} />
-            <Route path="boards" element={<BoardsPage />} />
-            <Route path="problems" element={<ProblemsPage />} />
-            <Route path="settings" element={<Navigate to="statuses" replace />} />
-            <Route path="settings/:tab" element={<SettingsPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  )
+  return <RouterProvider router={router} />
 }
+
+// A data router is required for useBlocker, which the board editor uses to guard
+// in-app navigation while its draft is dirty.
+const router = createBrowserRouter(
+  [
+    {
+      element: <Layout />,
+      children: [
+        { index: true, element: <DefaultRoute /> },
+        { path: 'profile', element: <ProfilePage /> },
+        { path: 'profile/:tab', element: <ProfilePage /> },
+        { path: 'admin', element: <AdminPage /> },
+        { path: 'admin/:tab', element: <AdminPage /> },
+        { path: 'new-project', element: <NewProjectPage /> },
+        {
+          path: 'projects/:projectId',
+          element: <ProjectRoute />,
+          children: [
+            { index: true, element: <Navigate to="tasks" replace /> },
+            { path: 'tasks', element: <TasksRoute /> },
+            { path: 'tasks/:taskId', element: <TaskPage /> },
+            { path: 'series/:seriesId', element: <TasksPage /> },
+            { path: 'boards', element: <BoardsPage /> },
+            { path: 'problems', element: <ProblemsPage /> },
+            { path: 'settings', element: <Navigate to="statuses" replace /> },
+            { path: 'settings/:tab', element: <SettingsPage /> },
+          ],
+        },
+        { path: '*', element: <Navigate to="/" replace /> },
+      ],
+    },
+  ],
+  { basename: workspaceBase || '/' },
+)
 
 export default App

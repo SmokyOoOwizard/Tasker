@@ -765,6 +765,7 @@ public static class L10nKeys
     public const string BoardDeleteBody = "board.deleteBody";
     public const string BoardDeleteFailed = "board.deleteFailed";
     public const string BoardDeleted = "board.deleted";
+    public const string BoardDeleteModified = "board.deleteModified";
     public const string PaletteBoardOpen = "palette.boardOpen";
     public const string PaletteSettingsPage = "palette.settingsPage";
     public const string SettingsLoading = "settings.loading";
@@ -2146,6 +2147,7 @@ internal static class L10nData
         [L10nKeys.BoardDeleteBody] = "Доска «{0}» и её колонки будут удалены. Задачи не удаляются.",
         [L10nKeys.BoardDeleteFailed] = "Не удалось удалить доску: {0}",
         [L10nKeys.BoardDeleted] = "Доска «{0}» удалена",
+        [L10nKeys.BoardDeleteModified] = "Доску изменили, пока вы её правили. Перечитайте свежую версию и повторите удаление.",
         [L10nKeys.PaletteBoardOpen] = "Доска: {0}",
         [L10nKeys.PaletteSettingsPage] = "Настройки: {0}",
         [L10nKeys.SettingsLoading] = "Загружаю настройки…",
@@ -3525,6 +3527,7 @@ internal static class L10nData
         [L10nKeys.BoardDeleteBody] = "The board “{0}” and its columns will be deleted. Tasks are not deleted.",
         [L10nKeys.BoardDeleteFailed] = "Could not delete the board: {0}",
         [L10nKeys.BoardDeleted] = "Board “{0}” deleted",
+        [L10nKeys.BoardDeleteModified] = "The board was changed while you were editing it. Re-read the latest version and retry the delete.",
         [L10nKeys.PaletteBoardOpen] = "Board: {0}",
         [L10nKeys.PaletteSettingsPage] = "Settings: {0}",
         [L10nKeys.SettingsLoading] = "Loading settings…",
