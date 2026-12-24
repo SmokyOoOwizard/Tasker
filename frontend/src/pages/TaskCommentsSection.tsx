@@ -11,6 +11,7 @@ import { useTaskReferenceResolver } from '../hooks/useTaskReferenceResolver'
 import { useLocale, useT } from '../i18n'
 import { loadTaskComments } from '../reads'
 import type { TaskComment } from '../types'
+import { useTaskTrail } from '../taskTrailContext'
 
 function CommentAvatar({ name, kind, mine = false }: { name?: string; kind?: 'human' | 'agent'; mine?: boolean }) {
   const className = mine ? 'task-comment-avatar is-mine' : 'task-comment-avatar'
@@ -33,6 +34,7 @@ function TaskCommentsSection({ base, projectId, taskId, referencePrefixes }: {
   const t = useT()
   const locale = useLocale()
   const ask = useConfirm()
+  const { taskSearch } = useTaskTrail()
   const comments = useLoad(() => loadTaskComments(projectId, taskId), [projectId, taskId])
   const { busy, error, run } = useAction(comments.reload)
   const [body, setBody] = useState('')
@@ -47,7 +49,7 @@ function TaskCommentsSection({ base, projectId, taskId, referencePrefixes }: {
     () => (comments.data ?? []).filter((comment) => !comment.deleted).map((comment) => comment.body),
     [comments.data],
   )
-  const resolveTaskReference = useTaskReferenceResolver(projectId, base, referenceTexts, referencePrefixes)
+  const resolveTaskReference = useTaskReferenceResolver(projectId, base, referenceTexts, referencePrefixes, taskSearch)
 
   const addRoot = async () => {
     if (busy || !body.trim()) return

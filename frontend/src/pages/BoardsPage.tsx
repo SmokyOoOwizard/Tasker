@@ -21,6 +21,8 @@ import BoardEditorDialog from './BoardEditorDialog'
 import TaskPeekPanel from './TaskPeekPanel'
 import { workspaceBase } from '../workspace'
 import { loadBoardQueries, saveBoardQueries } from '../taskViewState'
+import { loadBoardTaskContext, saveBoardTaskContext } from '../taskNavigationState'
+import { taskRoute } from '../taskOrigin'
 import '../styles/settings.css'
 import '../styles/tasks.css'
 import '../styles/boards.css'
@@ -94,7 +96,9 @@ function BoardsPage() {
   const [expandedByBoard, setExpandedByBoard] = useState<Record<string, BoardExpansion>>({})
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const [outsideOpen, setOutsideOpen] = useState(false)
-  const [peekTaskId, setPeekTaskId] = useState<string | null>(null)
+  const [peekTaskId, setPeekTaskId] = useState<string | null>(
+    () => loadBoardTaskContext(workspaceBase, projectId!).peekTaskId,
+  )
   const pickerRef = useRef<HTMLDivElement>(null)
   const queryInputRef = useRef<HTMLInputElement>(null)
   const moveMenuRef = useRef<HTMLDivElement>(null)
@@ -118,6 +122,28 @@ function BoardsPage() {
   const data = source.data
   const board = source.data?.boards.find((item) => item.id === requestedBoardId) ?? source.data?.boards[0]
   const boardId = board?.id
+
+  useEffect(() => {
+    const saved = loadBoardTaskContext(workspaceBase, projectId!)
+    // oxlint-disable-next-line react/set-state-in-effect
+    setPeekTaskId(saved.peekTaskId)
+  }, [projectId])
+
+  useEffect(() => {
+    if (!data || requestedBoardId || newBoardRequested) return
+    const saved = loadBoardTaskContext(workspaceBase, projectId!)
+    if (!saved.boardId || !data.boards.some((item) => item.id === saved.boardId)) return
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('board', saved.boardId!)
+      return next
+    }, { replace: true })
+  }, [data, requestedBoardId, newBoardRequested, projectId, setSearchParams])
+
+  useEffect(() => {
+    if (!data) return
+    saveBoardTaskContext(workspaceBase, projectId!, { boardId: boardId ?? null, peekTaskId })
+  }, [data, boardId, peekTaskId, projectId])
 
   useEffect(() => {
     if (!newBoardRequested) return
@@ -815,6 +841,7 @@ function BoardsPage() {
                 setPeekTaskId(null)
                 reload()
               }}
+              origin={{ section: 'boards', boardId: board.id }}
             />
           )}
         </div>
@@ -865,7 +892,12 @@ function BoardsPage() {
           ) : (
             <div className="board-outside-list">
               {outsideRows.data.map((task) => (
-                <Link key={task.id} className="board-outside-row" to={`${base}/tasks/${task.id}`} onClick={() => setOutsideOpen(false)}>
+                <Link
+                  key={task.id}
+                  className="board-outside-row"
+                  to={taskRoute(projectId!, task.id, { section: 'boards', boardId: board?.id })}
+                  onClick={() => setOutsideOpen(false)}
+                >
                   <span className="board-outside-ref">{reference(task)}</span>
                   <span className="board-outside-title">{task.title}</span>
                   <span className="board-outside-status">{statusById.get(task.statusId)?.name ?? '—'}</span>

@@ -6,11 +6,14 @@ import { Dialog } from '../components/Feedback.tsx'
 import { IconPlus, IconX } from '../components/Icons'
 import { useConfirm, useToast } from '../components/feedback'
 import { useAction } from '../hooks/useAction'
+import { useTaskEditAction } from '../hooks/useTaskEditAction'
 import { useT } from '../i18n'
 import { searchTasks, type TaskSearchHit } from '../reads'
 import type { FullProjectSettings } from '../reads'
 import type { TaskDetail, TaskLinkView } from '../types'
 import { reference } from '../taskReferences'
+import { originSearch } from '../taskOrigin'
+import { useTaskTrail } from '../taskTrailContext'
 import TaskLinkStatus from '../components/TaskLinkStatus'
 import { isDoneStatus } from '../components/StatusGlyph'
 import NewTaskForm, { type NewTaskInput } from './TaskCreateForm'
@@ -28,7 +31,9 @@ function TaskHierarchySection({ base, task, settings, onChanged, people, current
   const t = useT()
   const toast = useToast()
   const confirm = useConfirm()
-  const { busy, error, run } = useAction(onChanged)
+  const { origin } = useTaskTrail()
+  const taskSearch = originSearch(origin)
+  const { busy, error, run } = useTaskEditAction(onChanged)
   const createAction = useAction(onChanged)
   const hierarchical = settings.linkTypes.find((type) => type.hierarchical)
   const hierarchicalIds = new Set(settings.linkTypes.filter((type) => type.hierarchical).map((type) => type.id))
@@ -99,9 +104,9 @@ function TaskHierarchySection({ base, task, settings, onChanged, people, current
   const connect = async (hit: TaskSearchHit) => {
     if (!mode || !hierarchical) return
     const ok = mode === 'subtask'
-      ? await run(() => api(`${base}/tasks/${task.id}/links`, {
+      ? await run((version) => api(`${base}/tasks/${task.id}/links`, {
           method: 'POST',
-          body: { typeId: hierarchical.id, targetId: hit.task.id },
+          body: { typeId: hierarchical.id, targetId: hit.task.id, version },
         }))
       : await run(() => api(`${base}/tasks/${hit.task.id}/links`, {
           method: 'POST',
@@ -173,14 +178,17 @@ function TaskHierarchySection({ base, task, settings, onChanged, people, current
   const remove = async (link: TaskLinkView) => {
     const sourceId = link.direction === 'outward' ? task.id : link.task.id
     const targetId = link.direction === 'outward' ? link.task.id : task.id
-    const query = new URLSearchParams({ typeId: link.typeId, targetId })
-    await run(() => api(`${base}/tasks/${sourceId}/links?${query.toString()}`, { method: 'DELETE' }))
+    await run((version) => {
+      const query = new URLSearchParams({ typeId: link.typeId, targetId })
+      if (link.direction === 'outward') query.set('version', version)
+      return api(`${base}/tasks/${sourceId}/links?${query.toString()}`, { method: 'DELETE' })
+    })
   }
 
   const row = (link: TaskLinkView) => (
     <li key={`${link.typeId}:${link.task.id}:${link.direction}`} className="task-link-row">
       <TaskLinkStatus statusId={link.task.statusId} settings={settings} />
-      <Link className="task-link-task" to={`${base}/tasks/${link.task.id}`} title={link.task.title}>
+      <Link className="task-link-task" to={`${base}/tasks/${link.task.id}${taskSearch}`} title={link.task.title}>
         <span className="task-link-ref">{reference(link.task.seriesNumbers, settings)}</span>
         <span className="task-link-title">{link.task.title}</span>
       </Link>
