@@ -9973,6 +9973,23 @@
         }
       }
     },
+    "series.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tasks in this series yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В серии пока нет задач"
+          }
+        }
+      }
+    },
     "series.loadFailed" : {
       "extractionState" : "manual",
       "localizations" : {

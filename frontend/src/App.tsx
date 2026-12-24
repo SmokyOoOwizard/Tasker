@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams } from 'react-router'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams, useSearchParams } from 'react-router'
 import { updateSessionUser, useSession } from './auth'
 import ProjectsProvider from './components/ProjectsProvider'
 import Sidebar from './components/Sidebar'
@@ -75,6 +75,23 @@ function ProjectRoute() {
   return <Outlet />
 }
 
+/** `/tasks?series=<id>` from older links is the series page now. */
+function TasksRoute() {
+  const { projectId } = useParams()
+  const [searchParams] = useSearchParams()
+  const seriesId = searchParams.get('series')
+  if (!seriesId) return <TasksPage />
+  const rest = new URLSearchParams(searchParams)
+  rest.delete('series')
+  const query = rest.toString()
+  return (
+    <Navigate
+      to={`/projects/${projectId}/series/${encodeURIComponent(seriesId)}${query ? `?${query}` : ''}`}
+      replace
+    />
+  )
+}
+
 function App() {
   const signedIn = useSession() !== null
 
@@ -105,8 +122,9 @@ const router = createBrowserRouter(
           element: <ProjectRoute />,
           children: [
             { index: true, element: <Navigate to="tasks" replace /> },
-            { path: 'tasks', element: <TasksPage /> },
+            { path: 'tasks', element: <TasksRoute /> },
             { path: 'tasks/:taskId', element: <TaskPage /> },
+            { path: 'series/:seriesId', element: <TasksPage /> },
             { path: 'boards', element: <BoardsPage /> },
             { path: 'problems', element: <ProblemsPage /> },
             { path: 'settings', element: <Navigate to="statuses" replace /> },

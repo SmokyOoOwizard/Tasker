@@ -692,6 +692,7 @@
     "series.missing": {"ru": "Такой серии нет", "en": "There is no such series"},
     "series.switch": {"ru": "Серия {0}", "en": "Series {0}"},
     "series.numberConflict": {"ru": "Конфликт номера", "en": "Number conflict"},
+    "series.empty": {"ru": "В серии пока нет задач", "en": "No tasks in this series yet"},
     "palette.kindBoard": {"ru": "доска", "en": "board"},
     "palette.boardEdit": {"ru": "Настроить доску: {0}", "en": "Edit board: {0}"},
     "board.titleNew": {"ru": "Новая доска", "en": "New board"},

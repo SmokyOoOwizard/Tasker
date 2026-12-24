@@ -697,6 +697,7 @@ public static class L10nKeys
     public const string SeriesMissing = "series.missing";
     public const string SeriesSwitch = "series.switch";
     public const string SeriesNumberConflict = "series.numberConflict";
+    public const string SeriesEmpty = "series.empty";
     public const string PaletteKindBoard = "palette.kindBoard";
     public const string PaletteBoardEdit = "palette.boardEdit";
     public const string BoardTitleNew = "board.titleNew";
@@ -2078,6 +2079,7 @@ internal static class L10nData
         [L10nKeys.SeriesMissing] = "Такой серии нет",
         [L10nKeys.SeriesSwitch] = "Серия {0}",
         [L10nKeys.SeriesNumberConflict] = "Конфликт номера",
+        [L10nKeys.SeriesEmpty] = "В серии пока нет задач",
         [L10nKeys.PaletteKindBoard] = "доска",
         [L10nKeys.PaletteBoardEdit] = "Настроить доску: {0}",
         [L10nKeys.BoardTitleNew] = "Новая доска",
@@ -3457,6 +3459,7 @@ internal static class L10nData
         [L10nKeys.SeriesMissing] = "There is no such series",
         [L10nKeys.SeriesSwitch] = "Series {0}",
         [L10nKeys.SeriesNumberConflict] = "Number conflict",
+        [L10nKeys.SeriesEmpty] = "No tasks in this series yet",
         [L10nKeys.PaletteKindBoard] = "board",
         [L10nKeys.PaletteBoardEdit] = "Edit board: {0}",
         [L10nKeys.BoardTitleNew] = "New board",

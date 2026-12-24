@@ -206,6 +206,7 @@ function CommandPalette({
   const currentView: TaskListView | null = projectId ? (loadTaskView(workspaceBase, projectId)?.view ?? 'groups') : null
   const taskMatch = /^\/projects\/[^/]+\/tasks\/([^/]+)\/?$/.exec(location.pathname)
   const currentTaskId = taskMatch?.[1] ?? null
+  const currentSeriesId = /^\/projects\/[^/]+\/series\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? null
 
   const commands: PaletteItem[] = []
   if (projectId) {
@@ -217,7 +218,7 @@ function CommandPalette({
         icon: <IconPlus />,
         keywords: 'create new task',
         shortcut: '⌘N',
-        to: `${base}/tasks?new=1`,
+        to: currentSeriesId ? `${base}/series/${currentSeriesId}?new=1` : `${base}/tasks?new=1`,
       },
       {
         key: 'create-board',
@@ -295,7 +296,7 @@ function CommandPalette({
               collapsedTree: current?.collapsedTree ?? [],
             })
             window.dispatchEvent(new CustomEvent('tasker:list-mode', { detail: mode.view }))
-            if (!location.pathname.startsWith(`${base}/tasks`)) navigate(`${base}/tasks`)
+            if (!location.pathname.startsWith(`${base}/tasks`) && !location.pathname.startsWith(`${base}/series/`)) navigate(`${base}/tasks`)
           },
         })
       }
@@ -318,6 +319,16 @@ function CommandPalette({
         icon: <IconBoards />,
         keywords: `board open kanban ${board.name}`,
         to: `${base}/boards?board=${board.id}`,
+      })
+    }
+    for (const series of settings.data?.series ?? []) {
+      commands.push({
+        key: `series:${series.id}`,
+        label: t('palette.series', series.prefix, series.name),
+        detail: t('palette.kindSeries'),
+        icon: <IconTasks />,
+        keywords: `series ${series.prefix} ${series.name}`,
+        to: `${base}/series/${series.id}`,
       })
     }
   }

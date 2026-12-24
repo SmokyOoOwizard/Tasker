@@ -19,6 +19,7 @@ import { loadPersonPeople, loadProjectSettings, loadSeries, loadTaskQueryAnalysi
 import type { TaskListItem, TaskQueryIssue, TaskQuerySuggestion } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
 import { loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView } from '../taskViewState'
+import SeriesPageHeader from './SeriesPageHeader'
 import TaskPeekPanel from './TaskPeekPanel'
 import NewTaskForm, { type NewTaskInput } from './TaskCreateForm'
 import '../styles/forms.css'
@@ -78,12 +79,13 @@ function visibleTreeItems(items: TaskListItem[], collapsed: Set<string>): TaskLi
 function TasksPage() {
   const t = useT()
   const locale = useLocale()
-  const { projectId } = useParams()
+  const { projectId, seriesId: routeSeriesId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const base = `/projects/${projectId}`
   const newTaskRequested = searchParams.get('new') === '1'
-  const seriesFilterId = searchParams.get('series') || null
+  const seriesPageId = routeSeriesId ?? null
+  const seriesFilterId = seriesPageId ?? (searchParams.get('series') || null)
   const [savedInitialView] = useState(() => loadTaskView(workspaceBase, projectId!))
   const [shown, setShown] = useState(pageSize)
   const [queryInput, setQueryInput] = useState(savedInitialView?.queryInput ?? '')
@@ -119,6 +121,7 @@ function TasksPage() {
   const settings = useLoad(() => loadProjectSettings(projectId!), [projectId])
   const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
   const series = useLoad(() => loadSeries(projectId!), [projectId])
+  const seriesPage = seriesPageId ? series.data?.find((item) => item.id === seriesPageId) : undefined
   const seriesFilter = seriesFilterId ? series.data?.find((item) => item.id === seriesFilterId) : undefined
   const seriesFilterMissing = Boolean(seriesFilterId && series.data && !seriesFilter)
   const sortValue = sortString(sort)
@@ -454,6 +457,27 @@ function TasksPage() {
     )
   }
 
+  if (seriesPageId && !seriesPage) {
+    if (series.data) {
+      return (
+        <div className="page tasks-page">
+          <ErrorState message={t('series.missing')}>
+            <Link className="button button-secondary" to={`${base}/tasks`}>{t('taskList.title')}</Link>
+          </ErrorState>
+        </div>
+      )
+    }
+    return (
+      <div className="page tasks-page">
+        {series.error ? (
+          <ErrorState message={t('series.loadFailed', series.error)}>
+            <button type="button" className="button button-secondary" onClick={series.reload}>{t('taskList.retry')}</button>
+          </ErrorState>
+        ) : <LoadingState />}
+      </div>
+    )
+  }
+
   const typeById = new Map(data.taskTypes.map((item) => [item.id, item]))
   const setById = new Map(data.statusSets.map((item) => [item.id, item]))
   const statusById = new Map(data.statuses.map((item) => [item.id, item]))
@@ -674,6 +698,15 @@ function TasksPage() {
 
   return (
     <div className="page tasks-page">
+      {seriesPage && (
+        <SeriesPageHeader
+          key={seriesPage.id}
+          projectId={projectId!}
+          series={seriesPage}
+          allSeries={series.data ?? []}
+          onChanged={reload}
+        />
+      )}
       {data.taskTypes.length === 0 ? (
         <div className="tasks-setup">
           <p>
@@ -784,7 +817,7 @@ function TasksPage() {
                 </button>
               )}
             </label>
-            {seriesFilterId && (
+            {seriesFilterId && !seriesPageId && (
               <span className={`tasks-series-filter${seriesFilterMissing ? ' is-missing' : ''}`}>
                 <span className="tasks-series-filter-value" title={seriesFilter?.name}>
                   {seriesFilter ? t('palette.series', seriesFilter.prefix, seriesFilter.name) : seriesFilterId.slice(0, 8)}
@@ -846,7 +879,16 @@ function TasksPage() {
           ) : !result ? (
             <div className="tasks-state"><LoadingState /></div>
           ) : items.length === 0 ? (
-            <EmptyState>{showEmptyQuery ? t('taskList.empty') : t('taskList.emptyProject')}</EmptyState>
+            <EmptyState>
+              {seriesPageId && !query ? (
+                <>
+                  {t('series.empty')}
+                  <button type="button" className="series-empty-action" onClick={() => setCreateOpen(true)}>
+                    {t('taskCreate.action')}
+                  </button>
+                </>
+              ) : showEmptyQuery ? t('taskList.empty') : t('taskList.emptyProject')}
+            </EmptyState>
           ) : view === 'groups' ? (
             <div className="tasks-list">
               {grouped.map((group) => {
@@ -899,6 +941,7 @@ function TasksPage() {
               settings={data}
               projectId={projectId!}
               series={series.data ?? []}
+              presetSeriesId={seriesPageId}
               people={people.data ?? []}
               currentUserId={me?.id}
               catalogLabel={isDesktop ? t('web.person.localUsers') : t('web.person.members')}

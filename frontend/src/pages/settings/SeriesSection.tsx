@@ -178,7 +178,7 @@ function SeriesSection({ projectId, base, settings, reload, locks }: {
         <ul className="item-list">
           {settings.series.map((series) => {
             const other = locks.byOther('series', series.id)
-            const tasksLink = `${base}/tasks?series=${series.id}`
+            const tasksLink = `${base}/series/${series.id}`
             return (
               <li key={series.id} className={editing?.id === series.id ? 'item-row item-row-editor' : 'item-row'}>
                 {editing?.id === series.id ? (

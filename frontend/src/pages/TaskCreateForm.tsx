@@ -58,6 +58,7 @@ export default function NewTaskForm({
   onCreate,
   onCancel,
   onDirtyChange,
+  presetSeriesId = null,
   idPrefix = 'task-field',
 }: {
   types: TaskType[]
@@ -73,6 +74,7 @@ export default function NewTaskForm({
   onCreate: (input: NewTaskInput) => Promise<boolean>
   onCancel: () => void
   onDirtyChange: (dirty: boolean) => void
+  presetSeriesId?: string | null
   idPrefix?: string
 }) {
   const t = useT()
@@ -87,9 +89,11 @@ export default function NewTaskForm({
   const [values, setValues] = useState<Record<string, string[]>>({})
   const [attempted, setAttempted] = useState(false)
   // Native starts with the first series and lets you add or remove any number
-  // of them. `null` means "untouched": the first series stays the default even
-  // if the series list finishes loading after the form opened.
-  const defaultSeriesIds = series.length > 0 ? [series[0].id] : []
+  // of them. A create request from a series page presets that series instead.
+  // `null` means "untouched": the default stays even if the series list
+  // finishes loading after the form opened.
+  const presetSeries = presetSeriesId ? series.find((item) => item.id === presetSeriesId) : undefined
+  const defaultSeriesIds = presetSeries ? [presetSeries.id] : series.length > 0 ? [series[0].id] : []
   const [seriesChoice, setSeriesChoice] = useState<string[] | null>(null)
   const seriesIds = seriesChoice ?? defaultSeriesIds
   const seriesDirty = !sameIds(seriesIds, defaultSeriesIds)
