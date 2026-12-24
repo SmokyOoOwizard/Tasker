@@ -7,19 +7,31 @@ import { LockBadge } from '../../components/LockBadge'
 import { EmptyState, IconButton, StatusChip } from '../../components/ui'
 import StatusGlyph from '../../components/StatusGlyph'
 import { useAction } from '../../hooks/useAction'
+import { useLoad } from '../../hooks/useLoad'
 import { useT } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
+import { loadBoards } from '../../reads'
 import type { ProjectSettings, SettingsSectionProps, Status, StatusSet } from '../../types'
 import '../../styles/settings-status-sets.css'
 
-function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionProps) {
+function StatusSetsSection({ base, projectId, settings, reload, locks }: SettingsSectionProps & { projectId: string }) {
   const t = useT()
   const ask = useConfirm()
   const toast = useToast()
   const { busy, error, usages, setError, run } = useAction(reload)
   const editLock = useEditLock(setError)
+  const { data: boards } = useLoad(() => loadBoards(projectId), [projectId])
   const [editing, setEditing] = useState<string | null>(null)
   const statusById = new Map(settings.statuses.map((s) => [s.id, s]))
+
+  const usedBy = (set: StatusSet) => [
+    ...settings.taskTypes
+      .filter((type) => type.statusSetId === set.id)
+      .map((type) => t('settings.statusSetUsedType', type.name)),
+    ...(boards ?? [])
+      .filter((board) => board.statusSetIds.includes(set.id))
+      .map((board) => t('settings.statusSetUsedBoard', board.name)),
+  ]
 
   const startEdit = async (set: StatusSet) => {
     const result = await editLock.lock(`${base}/status-sets/${set.id}`)
@@ -82,6 +94,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
                   settings={settings}
                   initialName={set.name}
                   initialStatusIds={set.statusIds}
+                  usedBy={usedBy(set)}
                   busy={busy}
                   onSave={(name, ids) => save(set, name, ids)}
                   onCancel={stopEdit}
@@ -126,6 +139,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
             settings={settings}
             initialName=""
             initialStatusIds={[]}
+            usedBy={[]}
             busy={busy}
             onSave={(name, ids) => save(null, name, ids)}
             onCancel={stopEdit}
@@ -152,6 +166,7 @@ function StatusSetEditor({
   settings,
   initialName,
   initialStatusIds,
+  usedBy,
   busy,
   onSave,
   onCancel,
@@ -160,6 +175,7 @@ function StatusSetEditor({
   settings: ProjectSettings
   initialName: string
   initialStatusIds: string[]
+  usedBy: string[]
   busy: boolean
   onSave: (name: string, statusIds: string[]) => void
   onCancel: () => void
@@ -167,8 +183,13 @@ function StatusSetEditor({
   const t = useT()
   const [name, setName] = useState(initialName)
   const [ids, setIds] = useState(initialStatusIds)
+  const [query, setQuery] = useState('')
   const statusById = new Map(statuses.map((s) => [s.id, s]))
   const available = statuses.filter((s) => !ids.includes(s.id))
+  const needle = query.trim().toLocaleLowerCase()
+  const visible = needle
+    ? available.filter((s) => s.name.toLocaleLowerCase().includes(needle) || s.description.toLocaleLowerCase().includes(needle))
+    : available
 
   const move = (index: number, delta: number) => {
     const next = [...ids]
@@ -207,6 +228,9 @@ function StatusSetEditor({
                 </span>
                 <span className="status-sets-editor-status">
                   <StatusChip status={statusById.get(id)} settings={settings} statusIds={ids} />
+                  {statusById.get(id)?.description && (
+                    <span className="status-sets-editor-desc">{statusById.get(id)!.description}</span>
+                  )}
                 </span>
               </span>
               <span className="status-sets-editor-itemactions">
@@ -229,21 +253,42 @@ function StatusSetEditor({
 
       {available.length > 0 && (
         <div className="status-sets-editor-add">
-          <span className="status-sets-editor-caption">{t('web.statusSets.addLabel')}</span>
-          <div className="status-sets-editor-addchips">
-            {available.map((status) => (
-              <button
-                key={status.id}
-                type="button"
-                className="chip chip-button status-sets-addchip"
-                onClick={() => setIds([...ids, status.id])}
-              >
-                <StatusGlyph status={status} settings={settings} statusIds={[...ids, status.id]} size={12} />
-                {status.name}
-              </button>
-            ))}
-          </div>
+          <span className="status-sets-editor-caption">{t('settings.statusSetAdd')}</span>
+          <input
+            className="input status-sets-editor-search"
+            placeholder={t('settings.statusSetSearch')}
+            aria-label={t('settings.statusSetSearch')}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            disabled={busy}
+          />
+          {visible.length > 0 ? (
+            <ul className="status-sets-editor-options">
+              {visible.map((status) => (
+                <li key={status.id}>
+                  <button
+                    type="button"
+                    className="status-sets-editor-option"
+                    disabled={busy}
+                    onClick={() => setIds([...ids, status.id])}
+                  >
+                    <StatusGlyph status={status} settings={settings} statusIds={[...ids, status.id]} size={12} />
+                    <span className="status-sets-editor-optionname">{status.name}</span>
+                    {status.description && (
+                      <span className="status-sets-editor-optiondesc">{status.description}</span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="status-sets-editor-empty">{t('settings.enumNoMatch')}</p>
+          )}
         </div>
+      )}
+
+      {usedBy.length > 0 && (
+        <p className="status-sets-editor-usage">{t('settings.statusSetUsedBy', usedBy.join(', '))}</p>
       )}
 
       <div className="status-sets-editor-actions">
