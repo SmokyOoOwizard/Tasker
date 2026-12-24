@@ -1,11 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Link } from 'react-router'
-import { useLoad } from '../hooks/useLoad'
 import { useT } from '../i18n'
-import { loadTaskDetail } from '../reads'
-import { taskReference } from '../taskReferences'
-import type { Series } from '../types'
 import { TaskPageView } from './TaskPage'
 
 function linkedTaskId(anchor: HTMLAnchorElement, projectId: string): string | null {
@@ -26,33 +22,36 @@ function linkedTaskId(anchor: HTMLAnchorElement, projectId: string): string | nu
 }
 
 /**
- * Right-side task panel shown when a board card is clicked.
- * Mirrors native BoardWorkArea → TaskPeekPanel: the same editable task detail
- * as the full task page, in a 520px compact pane next to the board.
+ * Right-side 520px task panel shared by the board and the task list.
+ * Mirrors native TaskPeekPanel: the same editable TaskPageView as the full
+ * task page stays next to the list/board. Task links inside the page switch
+ * the peeked task in place; the header "Open" link pushes the full task route.
  */
-function BoardTaskPeekPanel({
+function TaskPeekPanel({
   projectId,
   taskId,
-  series,
   reference,
   onOpenTask,
+  onDeleted,
   onClose,
 }: {
   projectId: string
   taskId: string
-  series: Series[]
   reference?: string
   onOpenTask: (taskId: string) => void
+  onDeleted?: () => void
   onClose: () => void
 }) {
   const t = useT()
   const bodyRef = useRef<HTMLDivElement>(null)
-  const detail = useLoad(() => loadTaskDetail(projectId, taskId), [projectId, taskId])
-  const task = detail.data
-  const shownReference = task ? taskReference(task.id, task.seriesNumbers, series) : reference ?? `#${taskId.slice(0, 8).toLowerCase()}`
+  const [loadedReference, setLoadedReference] = useState<{ taskId: string; value: string } | null>(null)
 
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: 0 })
+  }, [taskId])
+
+  const recordReference = useCallback((value: string) => {
+    setLoadedReference((current) => (current?.taskId === taskId && current.value === value ? current : { taskId, value }))
   }, [taskId])
 
   const openLinkedTask = (event: MouseEvent<HTMLDivElement>) => {
@@ -65,8 +64,12 @@ function BoardTaskPeekPanel({
     if (linked !== taskId) onOpenTask(linked)
   }
 
+  const shownReference = loadedReference?.taskId === taskId
+    ? loadedReference.value
+    : reference ?? `#${taskId.slice(0, 8).toLowerCase()}`
+
   return (
-    <aside className="board-task-peek" aria-label={t('shortcuts.listPeek')}>
+    <aside className="task-peek-panel board-task-peek" aria-label={t('shortcuts.listPeek')}>
       <header className="board-task-peek-head">
         <span className="board-task-peek-ref">{shownReference}</span>
         <div className="board-task-peek-actions">
@@ -79,10 +82,17 @@ function BoardTaskPeekPanel({
         </div>
       </header>
       <div className="board-task-peek-body" ref={bodyRef} onClickCapture={openLinkedTask}>
-        <TaskPageView key={taskId} projectId={projectId} taskId={taskId} embedded />
+        <TaskPageView
+          key={taskId}
+          projectId={projectId}
+          taskId={taskId}
+          embedded
+          onReferenceChange={recordReference}
+          onDeleted={onDeleted ?? onClose}
+        />
       </div>
     </aside>
   )
 }
 
-export default BoardTaskPeekPanel
+export default TaskPeekPanel
