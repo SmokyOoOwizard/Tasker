@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
+import { useLoad } from '../hooks/useLoad'
+import { loadProjectSettings } from '../reads'
 import { useT } from '../i18n'
 import { loadTaskView, saveTaskView } from '../taskViewState'
 import { workspaceBase } from '../workspace'
@@ -27,9 +29,13 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
   const [sortSearch, setSortSearch] = useState('')
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const sortBoxRef = useRef<HTMLDivElement>(null)
+  const settings = useLoad(() => loadProjectSettings(projectId), [projectId])
   const sortLocked = /\|\s*sort\b/i.test(saved?.query ?? '')
   const sortSearchText = sortSearch.trim().toLowerCase()
-  const visibleSortKeys = builtInSortKeys.filter((key) => !sortSearchText || t(`taskList.sort.${key}` as 'taskList.sort.status').toLowerCase().includes(sortSearchText))
+  const sortLabel = (key: string) =>
+    (builtInSortKeys as readonly string[]).includes(key) ? t(`taskList.sort.${key}` as 'taskList.sort.status') : key
+  const allSortKeys = [...builtInSortKeys, ...(settings.data?.fields.map((field) => field.name).filter((name) => /^[\p{L}\p{N}]+$/u.test(name)) ?? [])]
+  const visibleSortKeys = allSortKeys.filter((key) => !sortSearchText || sortLabel(key).toLowerCase().includes(sortSearchText) || key.toLowerCase().includes(sortSearchText))
 
   useEffect(() => {
     // The topbar slot is owned by Layout and exists after its first commit.
@@ -92,7 +98,7 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
                     onClick={() => setSort((current) => cycleSort(current, key))}
                   >
                     <span className="tasks-sort-option-icon" aria-hidden="true">{active ? (sort[index].descending ? '↓' : '↑') : null}</span>
-                    <span>{t(`taskList.sort.${key}` as 'taskList.sort.status')}</span>
+                    <span>{sortLabel(key)}</span>
                     {active && sort.length > 1 && <span className="tasks-sort-option-index">{index + 1}</span>}
                   </button>
                 )

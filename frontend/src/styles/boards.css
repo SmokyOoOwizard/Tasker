@@ -814,3 +814,35 @@
   .board-layout { flex-direction: column; }
   .board-task-peek { position: static; flex-basis: auto; width: 100%; max-width: none; max-height: none; border-top: 1px solid var(--line); border-left: 0; }
 }
+
+/* Compact editable TaskPage inside the native-like 520px board peek. */
+.board-task-peek-body { padding: 0; }
+.board-task-peek-body .task-peek-embedded { min-width: 0; color: var(--tx); }
+.board-task-peek .task-peek-embedded .task-detail {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.board-task-peek .task-peek-embedded .task-properties {
+  order: -1;
+  width: 100%;
+  padding: 14px 18px 12px;
+  border-left: 0;
+  border-bottom: 1px solid var(--line);
+}
+.board-task-peek .task-peek-embedded .task-main {
+  width: 100%;
+  max-width: none;
+  padding: 18px 18px 40px;
+}
+.board-task-peek .task-peek-embedded .task-title { font-size: 17px; }
+.board-task-peek .task-peek-embedded .task-property-label { flex-basis: 82px; }
+.board-task-peek .task-peek-embedded .task-main .task-card-section { margin-top: 18px; }
+.board-task-peek .task-peek-embedded .task-main .task-links { margin-top: 18px; }
+.board-task-peek .task-peek-embedded .task-comments { margin-top: 22px; }
+.board-task-peek .task-peek-embedded .task-description { font-size: var(--font-size-base); }
+.board-task-peek .task-peek-embedded .error-message { margin: 12px 0 0; }
+
+
+/* Keep the peek header fixed; only the embedded task page scrolls. */
+.board-task-peek { overflow: hidden; }
+.board-task-peek-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }

@@ -33,8 +33,13 @@ import '../styles/task-page.css'
 const TASK_TAG_COLORS = ['#8993a4', '#2684ff', '#f5a623', '#de350b', '#9b59b6', '#36b37e', '#e0568a', '#17a2b8']
 
 export default function TaskPage() {
-  const t = useT()
   const { projectId, taskId } = useParams()
+  if (!projectId || !taskId) return null
+  return <TaskPageView projectId={projectId} taskId={taskId} />
+}
+
+export function TaskPageView({ projectId, taskId, embedded = false }: { projectId: string; taskId: string; embedded?: boolean }) {
+  const t = useT()
   const navigate = useNavigate()
   const locale = useLocale()
   const base = `/projects/${projectId}`
@@ -46,9 +51,9 @@ export default function TaskPage() {
   const [addFieldOpen, setAddFieldOpen] = useState(false)
   const [statusPickerOpen, setStatusPickerOpen] = useState(false)
 
-  const detail = useLoad(() => loadTaskDetail(projectId!, taskId!), [projectId, taskId])
-  const settings = useLoad(() => loadFullProjectSettings(projectId!), [projectId])
-  const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
+  const detail = useLoad(() => loadTaskDetail(projectId, taskId), [projectId, taskId])
+  const settings = useLoad(() => loadFullProjectSettings(projectId), [projectId])
+  const people = useLoad(() => loadPersonPeople(projectId), [projectId])
   const reload = () => {
     detail.reload()
     settings.reload()
@@ -81,7 +86,7 @@ export default function TaskPage() {
         const prefixById = new Map((settings.data?.series ?? []).map((series) => [series.id, series.prefix]))
         const reference = task.seriesNumbers
           .map((number) => `${prefixById.get(number.seriesId) ?? '#'}-${number.number}`)
-          .join(' ') || task.id
+          .join(' ') || `#${task.id.slice(0, 8)}`
         if (navigator.clipboard) void navigator.clipboard.writeText(reference).then(() => toast(t('web.agents.copied')), () => {})
         return
       }
@@ -97,9 +102,9 @@ export default function TaskPage() {
   const loadError = detail.error ?? settings.error
   if (!task) {
     return (
-      <div className="page page-wide task-page">
-        <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>
-        {loadError ? <ErrorState message={loadError} /> : <LoadingState />}
+      <div className={embedded ? 'task-page task-peek-embedded' : 'page page-wide task-page'}>
+        {!embedded && <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>}
+        {loadError ? <ErrorState message={loadError} /> : detail.data === null ? <ErrorState message={t('taskDetail.missing')} /> : <LoadingState />}
       </div>
     )
   }
@@ -110,7 +115,7 @@ export default function TaskPage() {
   const typeTagColor = TASK_TAG_COLORS[(Math.max(typeIndex, 0) + 1) % TASK_TAG_COLORS.length]
   const taskRef = task.seriesNumbers
     .map((number) => `${settings.data?.series.find((series) => series.id === number.seriesId)?.prefix ?? '#'}-${number.number}`)
-    .join(' ') || task.id.slice(0, 8)
+    .join(' ') || `#${task.id.slice(0, 8)}`
   const statusOptions = settings.data
     ? (settings.data.statusSets.find((item) => item.id === type?.statusSetId)?.statusIds ?? [])
         .flatMap((id) => settings.data?.statuses.find((item) => item.id === id) ?? [])
@@ -198,17 +203,19 @@ export default function TaskPage() {
   }
 
   return (
-    <div className="page page-wide task-page">
-      <nav className="task-breadcrumb">
-        <Link className="task-breadcrumb-back" to={`${base}/tasks`}>← {t('taskDetail.back')}</Link>
-        <span className="task-breadcrumb-trail">
-          <Link to={`${base}/tasks`}>{t('web.tasks.title')}</Link>
-          <span aria-hidden="true">/</span>
-          <span>{taskRef}</span>
-        </span>
-      </nav>
+    <div className={embedded ? 'task-page task-peek-embedded' : 'page page-wide task-page'}>
+      {!embedded && (
+        <nav className="task-breadcrumb">
+          <Link className="task-breadcrumb-back" to={`${base}/tasks`}>← {t('taskDetail.back')}</Link>
+          <span className="task-breadcrumb-trail">
+            <Link to={`${base}/tasks`}>{t('web.tasks.title')}</Link>
+            <span aria-hidden="true">/</span>
+            <span>{taskRef}</span>
+          </span>
+        </nav>
+      )}
       {error && !editing && !addFieldOpen && <div className="error-message" role="alert">{error}</div>}
-      <TaskListTopbarActions projectId={projectId!} base={base} />
+      {!embedded && <TaskListTopbarActions projectId={projectId} base={base} />}
 
       <div className="task-detail">
         <section className="task-main">

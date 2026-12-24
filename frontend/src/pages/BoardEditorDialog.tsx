@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api'
 import { errorText } from '../errors'
 import { useT } from '../i18n'
 import { useConfirm, useToast } from '../components/feedback'
+import { LockBadge } from '../components/LockBadge'
 import { Dialog } from '../components/Feedback.tsx'
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '../components/Icons'
-import type { Board, ProjectSettings } from '../types'
+import { useEditLock } from '../hooks/useEditLock'
+import type { Board, EditLock, ProjectSettings } from '../types'
 
 type ColumnDraft = {
   key: string
@@ -65,10 +67,12 @@ function BoardEditorDialog({
   onClose,
   onSaved,
   onDeleted,
+  lockedBy,
 }: {
   board: Board | null
   settings: ProjectSettings
   projectId: string
+  lockedBy?: EditLock
   onClose: () => void
   onSaved: (board: Board) => void
   onDeleted: (board: Board) => void
@@ -80,6 +84,27 @@ function BoardEditorDialog({
   const [draft, setDraft] = useState<BoardDraft>(() => initialDraft(board, settings))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [lockReady, setLockReady] = useState(board === null)
+  const { lock, unlock } = useEditLock(setError)
+
+  useEffect(() => {
+    if (!board) return
+    let cancelled = false
+    void lock(`/projects/${projectId}/boards/${board.id}`).then((result) => {
+      if (cancelled || 'cancelled' in result) return
+      if (!result.ok) {
+        setError(result.problem)
+        return
+      }
+      setLockReady(true)
+    })
+    return () => {
+      cancelled = true
+      unlock()
+    }
+  }, [board, projectId, lock, unlock])
+
+  const blocked = busy || !lockReady || !!lockedBy
 
   const setById = new Map(settings.statusSets.map((set) => [set.id, set]))
   const statusById = new Map(settings.statuses.map((status) => [status.id, status]))
@@ -241,6 +266,7 @@ function BoardEditorDialog({
     <Dialog open title={board ? t('board.titleEdit') : t('board.titleNew')} onClose={onClose} wide>
       <form className="board-editor" onSubmit={submit}>
         {error && <div className="error-message" role="alert">{error}</div>}
+        {lockedBy && <div className="board-editor-lock"><LockBadge lock={lockedBy} /></div>}
 
         <label className="board-editor-field">
           <span>{t('board.name')}</span>
@@ -249,7 +275,7 @@ function BoardEditorDialog({
             value={draft.name}
             placeholder={t('board.namePlaceholder')}
             onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
-            disabled={busy}
+            disabled={blocked}
             autoFocus
           />
         </label>
@@ -266,7 +292,7 @@ function BoardEditorDialog({
                     type="checkbox"
                     checked={draft.statusSetIds.includes(set.id)}
                     onChange={() => toggleSet(set.id)}
-                    disabled={busy}
+                    disabled={blocked}
                   />
                   <span>{set.name}</span>
                 </label>
@@ -285,14 +311,14 @@ function BoardEditorDialog({
                   aria-label={t('board.columnName')}
                   placeholder={t('board.columnName')}
                   onChange={(event) => updateColumn(column.key, { name: event.target.value })}
-                  disabled={busy}
+                  disabled={blocked}
                 />
                 <button
                   type="button"
                   className="board-editor-icon"
                   title={t('board.columnMoveUp')}
                   aria-label={t('board.columnMoveUp')}
-                  disabled={busy || index === 0}
+                  disabled={blocked || index === 0}
                   onClick={() => moveColumn(column.key, -1)}
                 >
                   <IconArrowUp />
@@ -302,7 +328,7 @@ function BoardEditorDialog({
                   className="board-editor-icon"
                   title={t('board.columnMoveDown')}
                   aria-label={t('board.columnMoveDown')}
-                  disabled={busy || index === draft.columns.length - 1}
+                  disabled={blocked || index === draft.columns.length - 1}
                   onClick={() => moveColumn(column.key, 1)}
                 >
                   <IconArrowDown />
@@ -312,7 +338,7 @@ function BoardEditorDialog({
                   className="board-editor-icon is-danger"
                   title={t('board.columnRemove')}
                   aria-label={t('board.columnRemove')}
-                  disabled={busy}
+                  disabled={blocked}
                   onClick={() => setDraft((current) => ({ ...current, columns: current.columns.filter((entry) => entry.key !== column.key) }))}
                 >
                   <IconTrash />
@@ -333,7 +359,7 @@ function BoardEditorDialog({
                           type="button"
                           className={`board-editor-status${active ? ' is-active' : ''}`}
                           aria-pressed={active}
-                          disabled={busy}
+                          disabled={blocked}
                           onClick={() => toggleStatus(column.key, status.id)}
                         >
                           <span className="board-editor-status-dot" style={{ background: status.color }} />
@@ -360,7 +386,7 @@ function BoardEditorDialog({
                             className="select"
                             value={column.dropStatuses[setId] ?? ''}
                             onChange={(event) => setDrop(column.key, setId, event.target.value)}
-                            disabled={busy}
+                            disabled={blocked}
                           >
                             <option value="">{t('board.dropAuto')}</option>
                             {options.map((id) => (
@@ -381,7 +407,7 @@ function BoardEditorDialog({
                   value={column.query}
                   placeholder={t('query.placeholder')}
                   onChange={(event) => updateColumn(column.key, { query: event.target.value })}
-                  disabled={busy}
+                  disabled={blocked}
                   spellCheck={false}
                 />
                 <span className="board-editor-hint board-editor-caption">{t('board.queryHint')}</span>
@@ -390,14 +416,14 @@ function BoardEditorDialog({
           ))}
         </div>
 
-        <button type="button" className="button button-secondary board-editor-add" onClick={addColumn} disabled={busy || settings.statusSets.length === 0}>
+        <button type="button" className="button button-secondary board-editor-add" onClick={addColumn} disabled={blocked || settings.statusSets.length === 0}>
           <IconPlus />
           {t('board.addColumnButton')}
         </button>
 
         <div className="dialog-footer">
           {board && (
-            <button type="button" className="button board-editor-delete" onClick={remove} disabled={busy}>
+            <button type="button" className="button board-editor-delete" onClick={remove} disabled={blocked}>
               <IconTrash />
               {t('board.delete')}
             </button>
@@ -406,7 +432,7 @@ function BoardEditorDialog({
           <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>
             {t('web.common.cancel')}
           </button>
-          <button type="submit" className="button button-primary" disabled={busy}>
+          <button type="submit" className="button button-primary" disabled={blocked}>
             {t('web.common.save')}
           </button>
         </div>

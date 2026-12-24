@@ -224,8 +224,8 @@
 }
 
 .tasks-querybox:focus-within {
-  border-color: var(--acc);
-  box-shadow: 0 0 0 3px var(--accbg);
+  border-color: var(--line2);
+  box-shadow: none;
 }
 
 .tasks-query-icon {
@@ -238,7 +238,7 @@
 }
 
 .tasks-querybox:focus-within .tasks-query-icon {
-  color: var(--acc);
+  color: var(--dim);
 }
 
 .tasks-query-icon svg {
@@ -841,9 +841,32 @@
 }
 
 .tasks-sort-search::placeholder { color: var(--mut); }
-.tasks-sort-search:focus-visible { box-shadow: inset 0 0 0 2px var(--acc); }
+.tasks-sort-search:focus-visible { box-shadow: none; }
 .tasks-sort-divider { height: 1px; background: var(--line); margin-bottom: 4px; }
 .tasks-sort-options { padding: 0 6px; gap: 0; }
 .tasks-sort-option { height: 28px; padding: 0 10px; border-radius: 0; }
 .tasks-sort-reset { margin: 4px 0 0; padding: 7px 16px 4px; }
 .tasks-sort-popover { padding-bottom: 30px; }
+
+/* TSK-565: native TaskCreate title/type are plain, not boxed inputs. */
+.tasks-create-dialog .tasks-create-title,
+.tasks-create-dialog .tasks-create-type {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.tasks-create-dialog .tasks-create-title {
+  padding: 2px 0;
+  font-size: 22px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+}
+.tasks-create-dialog .tasks-create-title:hover:not(:disabled),
+.tasks-create-dialog .tasks-create-title:focus,
+.tasks-create-dialog .tasks-create-type:hover:not(:disabled),
+.tasks-create-dialog .tasks-create-type:focus {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.tasks-create-dialog .tasks-create-title:focus-visible { outline: 0; }

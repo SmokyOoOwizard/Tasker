@@ -163,21 +163,22 @@
   padding: 2px 6px;
   border: 1px solid var(--line2);
   border-radius: var(--radius-control);
-  background: var(--bg);
+  background: var(--panel);
   cursor: text;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 
 .person-control:hover {
   border-color: var(--dim);
+  background: var(--hov);
 }
 
 .person-field.is-open .person-control,
 .person-control:focus-visible {
   outline: none;
   border-color: var(--acc);
-  background: var(--bg);
-  box-shadow: 0 0 0 2px var(--accbg);
+  background: var(--panel);
+  box-shadow: none;
 }
 
 .person-field.is-invalid .person-control {
