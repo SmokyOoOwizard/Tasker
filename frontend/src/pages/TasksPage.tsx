@@ -462,7 +462,7 @@ function TasksPage() {
   const statusesOf = (typeId: string) =>
     (setById.get(typeById.get(typeId)?.statusSetId ?? '')?.statusIds ?? []).flatMap((id) => statusById.get(id) ?? [])
 
-  const create = async ({ title, description, typeId, statusId, fieldValues }: NewTaskInput) => {
+  const create = async ({ title, description, typeId, statusId, fieldValues, seriesIds }: NewTaskInput) => {
     const ok = await run(() =>
       api(`${base}/tasks`, {
         method: 'POST',
@@ -472,6 +472,7 @@ function TasksPage() {
           ...(description ? { description } : {}),
           ...(statusId ? { statusId } : {}),
           ...(fieldValues.length > 0 ? { fields: { values: fieldValues } } : {}),
+          ...(seriesIds.length > 0 ? { seriesIds } : {}),
         },
       }),
     )
@@ -896,6 +897,8 @@ function TasksPage() {
               types={data.taskTypes}
               fields={data.fields}
               settings={data}
+              projectId={projectId!}
+              series={series.data ?? []}
               people={people.data ?? []}
               currentUserId={me?.id}
               catalogLabel={isDesktop ? t('web.person.localUsers') : t('web.person.members')}
