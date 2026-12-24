@@ -1447,3 +1447,17 @@
   .task-page .task-markdown p { margin-bottom: 6px; }
   .task-page .task-markdown .task-md-list-item { margin-bottom: 5px; }
 }
+
+/* TSK-565: native field editors are plain at rest; edge + fill only while editing. */
+.task-page .task-field-editor .task-field-input {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.task-page .task-field-editor .task-field-input:hover:not(:disabled) { border-color: var(--line2); }
+.task-page .task-field-editor .task-field-input:focus {
+  border-color: var(--acc);
+  background: var(--panel);
+  box-shadow: none;
+}
+.task-page .task-field-editor .task-field-input[aria-invalid="true"] { border-color: var(--red); }

@@ -5,10 +5,11 @@ import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { LockBadge } from '../../components/LockBadge'
 import { EmptyState, IconButton, StatusChip } from '../../components/ui'
+import StatusGlyph from '../../components/StatusGlyph'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
-import type { SettingsSectionProps, Status, StatusSet } from '../../types'
+import type { ProjectSettings, SettingsSectionProps, Status, StatusSet } from '../../types'
 import '../../styles/settings-status-sets.css'
 
 function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionProps) {
@@ -78,6 +79,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
               <li key={set.id} className="status-sets-row status-sets-row-editing">
                 <StatusSetEditor
                   statuses={settings.statuses}
+                  settings={settings}
                   initialName={set.name}
                   initialStatusIds={set.statusIds}
                   busy={busy}
@@ -91,7 +93,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
                   <span className="status-sets-name">{set.name}</span>
                   <span className="chips status-sets-chips">
                     {set.statusIds.map((id) => (
-                      <StatusChip key={id} status={statusById.get(id)} />
+                      <StatusChip key={id} status={statusById.get(id)} settings={settings} statusSetId={set.id} />
                     ))}
                   </span>
                 </div>
@@ -121,6 +123,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
         <div className="status-sets-editor-wrap">
           <StatusSetEditor
             statuses={settings.statuses}
+            settings={settings}
             initialName=""
             initialStatusIds={[]}
             busy={busy}
@@ -146,6 +149,7 @@ function StatusSetsSection({ base, settings, reload, locks }: SettingsSectionPro
 
 function StatusSetEditor({
   statuses,
+  settings,
   initialName,
   initialStatusIds,
   busy,
@@ -153,6 +157,7 @@ function StatusSetEditor({
   onCancel,
 }: {
   statuses: Status[]
+  settings: ProjectSettings
   initialName: string
   initialStatusIds: string[]
   busy: boolean
@@ -201,7 +206,7 @@ function StatusSetEditor({
                   {index + 1}
                 </span>
                 <span className="status-sets-editor-status">
-                  <StatusChip status={statusById.get(id)} />
+                  <StatusChip status={statusById.get(id)} settings={settings} statusIds={ids} />
                 </span>
               </span>
               <span className="status-sets-editor-itemactions">
@@ -233,7 +238,7 @@ function StatusSetEditor({
                 className="chip chip-button status-sets-addchip"
                 onClick={() => setIds([...ids, status.id])}
               >
-                <span className="color-dot" style={{ background: status.color }} />
+                <StatusGlyph status={status} settings={settings} statusIds={[...ids, status.id]} size={12} />
                 {status.name}
               </button>
             ))}

@@ -686,3 +686,13 @@
     transition: none;
   }
 }
+
+/* TSK-565: native status glyph and icon chooser in Settings → Statuses. */
+.status-icon-picker { margin: 0; padding: 0; border: 0; min-width: 0; }
+.status-icon-picker legend { margin-bottom: 4px; padding: 0; color: var(--mut); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.status-icon-choices { display: flex; flex-wrap: wrap; gap: 5px; }
+.status-icon-choice { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 2px 7px; border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: var(--mut); font: inherit; font-size: var(--font-size-caption); cursor: pointer; }
+.status-icon-choice:hover { background: var(--hov); color: var(--tx); }
+.status-icon-choice.is-active { border-color: var(--acc); background: var(--accbg); color: var(--tx); }
+.status-icon-choice .status-glyph { flex: none; }
+.status-icon-help { margin: 4px 0 0; color: var(--dim); font-size: var(--font-size-caption); line-height: 1.35; }

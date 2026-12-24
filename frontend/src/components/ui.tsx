@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useT } from '../i18n'
 import type { Status } from '../types'
+import StatusGlyph, { type GlyphSettings } from './StatusGlyph'
 
 export function LoadingState() {
   const t = useT()
@@ -20,11 +21,23 @@ export function ErrorState({ message, children }: { message: string; children?: 
   )
 }
 
-export function StatusChip({ status }: { status: Status | undefined }) {
+export function StatusChip({
+  status,
+  settings,
+  typeId,
+  statusSetId,
+  statusIds,
+}: {
+  status: Status | undefined
+  settings?: GlyphSettings
+  typeId?: string
+  statusSetId?: string
+  statusIds?: string[]
+}) {
   if (!status) return <span className="chip muted">—</span>
   return (
     <span className="chip" title={status.description || undefined}>
-      <span className="color-dot" style={{ background: status.color }} />
+      <StatusGlyph status={status} settings={settings} typeId={typeId} statusSetId={statusSetId} statusIds={statusIds} size={12} />
       {status.name}
     </span>
   )

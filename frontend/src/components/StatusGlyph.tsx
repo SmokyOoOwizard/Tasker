@@ -1,6 +1,6 @@
 import type { Status } from '../types'
 
-type GlyphSettings = {
+export type GlyphSettings = {
   statuses: Status[]
   statusSets: { id: string; statusIds: string[] }[]
   taskTypes: { id: string; statusSetId: string }[]
@@ -30,13 +30,17 @@ function primitivesFor(name: string): Primitive[] {
   }
 }
 
-function resolveStatusGlyph(status: Status | undefined, settings: GlyphSettings | undefined, typeId?: string): { kind: string; fraction?: number } {
+function resolveStatusGlyph(status: Status | undefined, settings: GlyphSettings | undefined, typeId?: string, statusSetId?: string, statusIds?: string[]): { kind: string; fraction?: number } {
   const icons = new Set(['dashed', 'empty', 'quarter', 'half', 'three', 'review', 'pause', 'blocked', 'done', 'cancel', 'flag', 'star'])
   if (status?.icon && icons.has(status.icon)) return { kind: status.icon }
   if (!status || !settings) return { kind: 'dashed' }
   const type = typeId ? settings.taskTypes.find((item) => item.id === typeId) : undefined
-  const set = type ? settings.statusSets.find((item) => item.id === type.statusSetId) : settings.statusSets.find((item) => item.statusIds.includes(status.id))
-  const ids = set?.statusIds ?? settings.statuses.map((item) => item.id)
+  const set = statusSetId
+    ? settings.statusSets.find((item) => item.id === statusSetId)
+    : type
+      ? settings.statusSets.find((item) => item.id === type.statusSetId)
+      : settings.statusSets.find((item) => item.statusIds.includes(status.id))
+  const ids = statusIds ?? set?.statusIds ?? settings.statuses.map((item) => item.id)
   const index = ids.indexOf(status.id)
   if (index <= 0) return { kind: 'dashed' }
   const last = ids.length - 1
@@ -55,14 +59,16 @@ function ProgressShape({ fill, fraction }: { fill?: boolean; fraction?: number }
   return <path d={`M7 7 L7 1.5 A5.5 5.5 0 ${f > 0.5 ? 1 : 0} 1 ${x.toFixed(3)} ${y.toFixed(3)} Z`} fill="currentColor" />
 }
 
-export default function StatusGlyph({ status, settings, typeId, size = 14, className }: {
+export default function StatusGlyph({ status, settings, typeId, statusSetId, statusIds, size = 14, className }: {
   status: Status | undefined
   settings?: GlyphSettings
   typeId?: string
+  statusSetId?: string
+  statusIds?: string[]
   size?: number
   className?: string
 }) {
-  const glyph = resolveStatusGlyph(status, settings, typeId)
+  const glyph = resolveStatusGlyph(status, settings, typeId, statusSetId, statusIds)
   const list = primitivesFor(glyph.kind)
   return (
     <svg className={`status-glyph${className ? ` ${className}` : ''}`} width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" focusable="false" style={{ color: status?.color ?? 'var(--dim)' }}>

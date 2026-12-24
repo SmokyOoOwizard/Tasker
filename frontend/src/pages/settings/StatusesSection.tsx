@@ -4,6 +4,7 @@ import { IconEdit, IconTrash } from '../../components/Icons'
 import { useConfirm, useToast } from '../../components/feedback'
 import UsagesList from '../../components/UsagesList'
 import { LockBadge } from '../../components/LockBadge'
+import StatusGlyph from '../../components/StatusGlyph'
 import { DescriptionInput, EmptyState, IconButton, ItemDescription } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
 import { useT } from '../../i18n'
@@ -12,6 +13,21 @@ import type { SettingsSectionProps, Status } from '../../types'
 
 const palette = ['#64748b', '#6366f1', '#f59e0b', '#14b8a6', '#e11d48', '#8b5cf6', '#0ea5e9', '#22c55e']
 const nextColor = (count: number) => palette[count % palette.length]
+const statusIcons = ['dashed', 'empty', 'quarter', 'half', 'three', 'review', 'pause', 'blocked', 'done', 'cancel', 'flag', 'star'] as const
+const statusIconNames = {
+  dashed: 'settings.statusIconName.dashed',
+  empty: 'settings.statusIconName.empty',
+  quarter: 'settings.statusIconName.quarter',
+  half: 'settings.statusIconName.half',
+  three: 'settings.statusIconName.three',
+  review: 'settings.statusIconName.review',
+  pause: 'settings.statusIconName.pause',
+  blocked: 'settings.statusIconName.blocked',
+  done: 'settings.statusIconName.done',
+  cancel: 'settings.statusIconName.cancel',
+  flag: 'settings.statusIconName.flag',
+  star: 'settings.statusIconName.star',
+} as const
 
 function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps) {
   const t = useT()
@@ -22,14 +38,16 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [color, setColor] = useState(nextColor(settings.statuses.length))
+  const [icon, setIcon] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
 
   const add = async (e: FormEvent) => {
     e.preventDefault()
-    if (await run(() => api(`${base}/statuses`, { method: 'POST', body: { name, color, description } }))) {
+    if (await run(() => api(`${base}/statuses`, { method: 'POST', body: { name, color, description, icon } }))) {
       setName('')
       setDescription('')
       setColor(nextColor(settings.statuses.length + 1))
+      setIcon('')
       toast(t('settings.statusSaved'))
     }
   }
@@ -48,7 +66,7 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
     setEditingId(null)
   }
 
-  const update = async (status: Status, changes: { name?: string; color?: string; description?: string }) => {
+  const update = async (status: Status, changes: { name?: string; color?: string; description?: string; icon?: string }) => {
     const ok = await run(() => api(`${base}/statuses/${status.id}`, { method: 'PATCH', body: { ...changes, version: status.version } }))
     if (ok) toast(t('settings.statusSaved'))
     return ok
@@ -85,18 +103,14 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
                 {editing ? (
                   <StatusEditForm
                     status={status}
+                    settings={settings}
                     busy={busy}
                     onCancel={stopEdit}
                     onSave={async (changes) => (await update(status, changes)) && stopEdit()}
                   />
                 ) : (
                   <>
-                    <span className="status-mark" style={{ color: status.color }} aria-hidden="true">
-                      <svg className="status-icon" viewBox="0 0 14 14" width="14" height="14" focusable="false">
-                        <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                        <circle cx="7" cy="7" r="2.1" fill="currentColor" />
-                      </svg>
-                    </span>
+                    <span className="status-mark"><StatusGlyph status={status} settings={settings} size={15} /></span>
                     <span className="status-text">
                       <span className="status-name">{status.name}</span>
                       <ItemDescription text={status.description} />
@@ -143,6 +157,12 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
             {t('web.common.add')}
           </button>
         </div>
+        <StatusIconPicker
+          status={{ id: '__new__', projectId: '', name: name || '…', description: '', color, icon, version: '' }}
+          settings={settings}
+          value={icon}
+          onChange={setIcon}
+        />
         <DescriptionInput value={description} onChange={setDescription} placeholder={t('web.statuses.descriptionPlaceholder')} />
       </form>
     </section>
@@ -151,25 +171,28 @@ function StatusesSection({ base, settings, reload, locks }: SettingsSectionProps
 
 function StatusEditForm({
   status,
+  settings,
   busy,
   onSave,
   onCancel,
 }: {
   status: Status
+  settings: import('../../types').ProjectSettings
   busy: boolean
-  onSave: (changes: { name: string; description: string; color: string }) => void
+  onSave: (changes: { name: string; description: string; color: string; icon: string }) => void
   onCancel: () => void
 }) {
   const t = useT()
   const [name, setName] = useState(status.name)
   const [description, setDescription] = useState(status.description)
   const [color, setColor] = useState(status.color)
+  const [icon, setIcon] = useState(status.icon)
   return (
     <form
       className="status-edit"
       onSubmit={(e) => {
         e.preventDefault()
-        onSave({ name, description, color })
+        onSave({ name, description, color, icon })
       }}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
     >
@@ -183,6 +206,7 @@ function StatusEditForm({
           autoFocus
         />
         <DescriptionInput value={description} onChange={setDescription} placeholder={t('web.statuses.descriptionOptional')} />
+        <StatusIconPicker status={status} settings={settings} value={icon} onChange={setIcon} color={color} />
       </div>
       <div className="status-edit-actions">
         <input
@@ -201,6 +225,46 @@ function StatusEditForm({
         </button>
       </div>
     </form>
+  )
+}
+
+function StatusIconPicker({
+  status,
+  settings,
+  value,
+  onChange,
+  color,
+}: {
+  status: Status
+  settings: import('../../types').ProjectSettings
+  value: string
+  onChange: (icon: string) => void
+  color?: string
+}) {
+  const t = useT()
+  const preview = { ...status, icon: value, color: color ?? status.color }
+  const choices = [{ icon: '', label: t('settings.statusIconAuto'), title: t('settings.statusIconAutoHelp') }, ...statusIcons.map((name) => ({ icon: name, label: t(statusIconNames[name]), title: t(statusIconNames[name]) }))]
+  return (
+    <fieldset className="status-icon-picker">
+      <legend>{t('settings.statusIcon')}</legend>
+      <div className="status-icon-choices" role="radiogroup" aria-label={t('settings.statusIcon')}>
+        {choices.map((choice) => (
+          <button
+            key={choice.icon || 'auto'}
+            type="button"
+            role="radio"
+            aria-checked={value === choice.icon}
+            className={value === choice.icon ? 'status-icon-choice is-active' : 'status-icon-choice'}
+            title={choice.title}
+            onClick={() => onChange(choice.icon)}
+          >
+            <StatusGlyph status={{ ...preview, icon: choice.icon }} settings={settings} size={15} />
+            <span>{choice.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="status-icon-help">{t('settings.statusIconAutoHelp')}</p>
+    </fieldset>
   )
 }
 
