@@ -417,6 +417,8 @@ public static class L10nKeys
     public const string TaskListViewFlat = "taskList.view.flat";
     public const string TaskListViewTree = "taskList.view.tree";
     public const string TaskListView = "taskList.view";
+    public const string TaskListTreeExpand = "taskList.treeExpand";
+    public const string TaskListTreeCollapse = "taskList.treeCollapse";
     public const string TaskListSort = "taskList.sort";
     public const string TaskListSortHint = "taskList.sort.hint";
     public const string TaskListSortSearch = "taskList.sort.search";
@@ -1794,6 +1796,8 @@ internal static class L10nData
         [L10nKeys.TaskListViewFlat] = "Плоский",
         [L10nKeys.TaskListViewTree] = "Дерево",
         [L10nKeys.TaskListView] = "Вид",
+        [L10nKeys.TaskListTreeExpand] = "Развернуть",
+        [L10nKeys.TaskListTreeCollapse] = "Свернуть",
         [L10nKeys.TaskListSort] = "Сортировка",
         [L10nKeys.TaskListSortHint] = "Сортировка: клик добавляет ↑, затем ↓, затем убирает",
         [L10nKeys.TaskListSortSearch] = "Начните вводить…",
@@ -3169,6 +3173,8 @@ internal static class L10nData
         [L10nKeys.TaskListViewFlat] = "Flat",
         [L10nKeys.TaskListViewTree] = "Tree",
         [L10nKeys.TaskListView] = "View",
+        [L10nKeys.TaskListTreeExpand] = "Expand",
+        [L10nKeys.TaskListTreeCollapse] = "Collapse",
         [L10nKeys.TaskListSort] = "Sort",
         [L10nKeys.TaskListSortHint] = "Sorting: a click adds ↑, then ↓, then removes",
         [L10nKeys.TaskListSortSearch] = "Start typing…",

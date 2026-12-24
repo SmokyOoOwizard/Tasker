@@ -3,12 +3,18 @@ export type SavedTaskView = {
   query: string
   sort: { key: string; descending: boolean }[]
   view: 'groups' | 'flat' | 'tree'
+  collapsedGroups: string[]
+  collapsedTree: string[]
 }
 
 const prefix = 'tasker.taskView.v1'
 
 function storageKey(workspace: string, projectId: string): string {
   return `${prefix}:${workspace || 'server'}:${projectId}`
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
 export function loadTaskView(workspace: string, projectId: string): SavedTaskView | null {
@@ -26,6 +32,8 @@ export function loadTaskView(workspace: string, projectId: string): SavedTaskVie
       query: typeof value.query === 'string' ? value.query : '',
       sort,
       view,
+      collapsedGroups: stringList(value.collapsedGroups),
+      collapsedTree: stringList(value.collapsedTree),
     }
   } catch {
     return null

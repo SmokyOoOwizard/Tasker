@@ -128,6 +128,33 @@ export type TaskTreePage = {
   data: TaskListItem[]
 }
 
+export type TaskQueryParam = { name: string; value: string }
+
+export type TaskQueryIssue = {
+  code: string
+  message: string
+  params: TaskQueryParam[]
+  start: number
+  end: number
+}
+
+export type TaskQuerySuggestion = {
+  kind: 'property' | 'field' | 'link' | 'function' | 'operator' | 'value' | 'keyword'
+  label: string
+  insert: string
+  start: number
+  end: number
+  caret: number
+  detail: string | null
+}
+
+export type TaskQueryAnalysis = {
+  valid: boolean
+  hasSort: boolean
+  errors: TaskQueryIssue[]
+  suggestions: TaskQuerySuggestion[]
+}
+
 export type Series = { id: string; projectId: string; name: string; prefix: string; version: string }
 
 export type BoardColumn = {
