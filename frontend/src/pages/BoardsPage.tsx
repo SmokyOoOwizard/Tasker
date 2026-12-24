@@ -30,11 +30,21 @@ type LoadedColumn = {
   items: TaskListItem[]
   total: number
   error: string | null
+  loadingAll: boolean
+  allError: string | null
+}
+
+type BoardContents = {
+  epoch: number
+  columns: LoadedColumn[]
+  ancestors: TaskRef[]
 }
 
 const NATIVE_TAG_COLORS = ['#8993a4', '#2684ff', '#f5a623', '#de350b', '#9b59b6', '#36b37e', '#e0568a', '#17a2b8']
 const BOARD_PARENT_CHAINS = 2
 const BOARD_PARENT_DEPTH = 10
+const BOARD_PAGE_SIZE = 50
+const BOARD_FETCH_SIZE = 200
 
 /** The same two-chains-of-ten build as native BoardViewModel.parentChains. */
 function buildParentChains(task: TaskListItem, refs: Map<string, TaskRef>): { chains: TaskRef[][]; more: number } {
@@ -85,6 +95,9 @@ function BoardsPage() {
   const queryInputRef = useRef<HTMLInputElement>(null)
   const moveMenuRef = useRef<HTMLDivElement>(null)
   const moveMenuReturnFocus = useRef<HTMLElement | null>(null)
+  const contentsEpoch = useRef(0)
+  const latestContents = useRef<BoardContents | undefined>(undefined)
+  const loadingAllColumns = useRef(new Set<string>())
 
   const source = useLoad(async () => {
     const [boards, settings, series, people, stats] = await Promise.all([
@@ -113,24 +126,21 @@ function BoardsPage() {
     }, { replace: true })
   }, [newBoardRequested, setSearchParams])
 
-  const contents = useLoad(async () => {
-    if (!board || queryBoardId !== board.id) return { columns: [] as LoadedColumn[], ancestors: [] as TaskRef[] }
+  const contents = useLoad(async (): Promise<BoardContents> => {
+    const epoch = ++contentsEpoch.current
+    if (!board || queryBoardId !== board.id) return { epoch, columns: [], ancestors: [] }
     const results = await Promise.all(board.columns.map(async (column): Promise<LoadedColumn> => {
-      const items: TaskListItem[] = []
-      let total = 0
+      const failed = (error: string): LoadedColumn => ({
+        column, items: [], total: 0, error, loadingAll: false, allError: null,
+      })
       try {
-        do {
-          const page = await loadColumnTasks(projectId!, board.id, column.id, items.length, 200, {
-            query: query || undefined,
-          })
-          if (!page) return { column, items: [], total: 0, error: t('board.missing') }
-          items.push(...page.data)
-          total = page.totalCount
-          if (page.data.length === 0) break
-        } while (items.length < total)
-        return { column, items, total, error: null }
+        const page = await loadColumnTasks(projectId!, board.id, column.id, 0, BOARD_PAGE_SIZE, {
+          query: query || undefined,
+        })
+        if (!page) return failed(t('board.missing'))
+        return { column, items: page.data, total: page.totalCount, error: null, loadingAll: false, allError: null }
       } catch (err) {
-        return { column, items: [], total: 0, error: errorText(err) }
+        return failed(errorText(err))
       }
     }))
     const parentIds = Array.from(new Set(
@@ -145,13 +155,16 @@ function BoardsPage() {
         ancestors = []
       }
     }
-    return { columns: results, ancestors }
+    return { epoch, columns: results, ancestors }
   }, [projectId, board?.id, board?.version, query, refreshKey, queryBoardId])
+
+  useEffect(() => {
+    latestContents.current = contents.data
+  }, [contents.data])
 
   const columnData = contents.data?.columns ?? []
   const ancestorsById = new Map((contents.data?.ancestors ?? []).map((ancestor) => [ancestor.id, ancestor]))
-  const outsideIds = columnData.flatMap((column) => column.items.map((task) => task.id))
-  const outsideIdsKey = outsideIds.join(',')
+  const columnTotal = columnData.reduce((sum, column) => sum + column.total, 0)
   const outsideTypeIds = board && data
     ? data.settings.taskTypes.filter((type) => board.statusSetIds.includes(type.statusSetId)).map((type) => type.id)
     : []
@@ -159,10 +172,21 @@ function BoardsPage() {
   const outsideCount = useLoad(async () => {
     if (!contents.data || !board || !outsideTypeIds.length || query) return 0
     const page = await loadTasks(projectId!, 0, 1, { typeIds: outsideTypeIds })
-    return Math.max(0, page.totalCount - new Set(outsideIds).size)
-  }, [projectId, board?.id, board?.statusSetIds.join(','), outsideTypeKey, outsideIdsKey, query, refreshKey])
+    return Math.max(0, page.totalCount - columnTotal)
+  }, [projectId, board?.id, board?.statusSetIds.join(','), outsideTypeKey, columnTotal, query, refreshKey])
   const outsideRows = useLoad(async () => {
-    if (!outsideOpen || !outsideTypeIds.length) return [] as TaskListItem[]
+    if (!outsideOpen || !outsideTypeIds.length || !board) return [] as TaskListItem[]
+    const inColumns = new Set<string>()
+    await Promise.all(board.columns.map(async (column) => {
+      let offset = 0
+      while (true) {
+        const page = await loadColumnTasks(projectId!, board.id, column.id, offset, BOARD_FETCH_SIZE)
+        if (!page) throw new Error(t('board.missing'))
+        for (const task of page.data) inColumns.add(task.id)
+        offset += page.data.length
+        if (page.data.length === 0 || offset >= page.totalCount) break
+      }
+    }))
     const rows: TaskListItem[] = []
     let total = 0
     do {
@@ -171,9 +195,8 @@ function BoardsPage() {
       total = page.totalCount
       if (page.data.length === 0) break
     } while (rows.length < total)
-    const inColumns = new Set(outsideIdsKey ? outsideIdsKey.split(',') : [])
     return rows.filter((task) => !inColumns.has(task.id))
-  }, [outsideOpen, projectId, outsideIdsKey, outsideTypeKey, refreshKey])
+  }, [outsideOpen, projectId, board?.id, board?.version, outsideTypeKey, refreshKey])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(queryInput.trim()), 250)
@@ -264,6 +287,84 @@ function BoardsPage() {
       return next
     })
     if (ok) toast(t('board.moved', reference(task), toColumn.name))
+  }
+
+  const loadAllColumn = (columnId: string) => {
+    const contentsNow = contents.data
+    const target = contentsNow?.columns.find((item) => item.column.id === columnId)
+    if (!contentsNow || !target || !board || !projectId || target.error || target.loadingAll) return
+    const epoch = contentsNow.epoch
+    const loadingKey = `${epoch}:${columnId}`
+    if (target.items.length >= target.total || loadingAllColumns.current.has(loadingKey)) return
+    loadingAllColumns.current.add(loadingKey)
+    const boardId = board.id
+    const queryText = query || undefined
+
+    contents.mutate((value) => ({
+      ...value,
+      columns: value.columns.map((item) => (item.column.id === columnId ? { ...item, loadingAll: true, allError: null } : item)),
+    }))
+
+    void (async () => {
+      try {
+        let offset = target.items.length
+        let total = target.total
+        const known = new Set(target.items.map((task) => task.id))
+        while (offset < total) {
+          const page = await loadColumnTasks(projectId, boardId, columnId, offset, BOARD_FETCH_SIZE, { query: queryText })
+          if (latestContents.current?.epoch !== epoch) return
+          if (!page) throw new Error(t('board.missing'))
+          const fresh = page.data.filter((task) => !known.has(task.id))
+          for (const task of page.data) known.add(task.id)
+          total = page.totalCount
+          let ancestors: TaskRef[] = []
+          const parentIds = Array.from(new Set(
+            page.data.filter((task) => task.parentIds.length > 0).map((task) => task.id),
+          ))
+          if (parentIds.length > 0) {
+            try {
+              ancestors = await loadTaskAncestors(projectId, parentIds)
+            } catch {
+              // Parent chains are decoration: a failed lookup must not stop the page from rendering.
+              ancestors = []
+            }
+            if (latestContents.current?.epoch !== epoch) return
+          }
+          contents.mutate((value) => {
+            const column = value.columns.find((item) => item.column.id === columnId)
+            // A reload of the board (first pages only) wins over a show-all request still in flight.
+            if (!column || !column.loadingAll) return value
+            const loaded = new Set(column.items.map((task) => task.id))
+            const knownAncestors = new Set(value.ancestors.map((ancestor) => ancestor.id))
+            return {
+              ...value,
+              ancestors: [...value.ancestors, ...ancestors.filter((ancestor) => !knownAncestors.has(ancestor.id))],
+              columns: value.columns.map((item) => (item.column.id === columnId
+                ? { ...item, items: [...item.items, ...fresh.filter((task) => !loaded.has(task.id))], total }
+                : item)),
+            }
+          })
+          if (latestContents.current?.epoch !== epoch) return
+          if (page.data.length === 0) break
+          offset += page.data.length
+        }
+        if (latestContents.current?.epoch !== epoch) return
+        contents.mutate((value) => ({
+          ...value,
+          columns: value.columns.map((item) => (item.column.id === columnId && item.loadingAll ? { ...item, loadingAll: false } : item)),
+        }))
+      } catch (err) {
+        if (latestContents.current?.epoch !== epoch) return
+        contents.mutate((value) => ({
+          ...value,
+          columns: value.columns.map((item) => (item.column.id === columnId && item.loadingAll
+            ? { ...item, loadingAll: false, allError: errorText(err) }
+            : item)),
+        }))
+      } finally {
+        loadingAllColumns.current.delete(loadingKey)
+      }
+    })()
   }
 
   const chooseBoard = (id: string) => {
@@ -570,11 +671,12 @@ function BoardsPage() {
           {contents.data && (
             <div className="board-canvas" aria-busy={hasPendingMove ? true : undefined}>
               <div className="board-columns">
-                {columnData.map(({ column, items, total, error }) => (
+                {columnData.map(({ column, items, total, error, loadingAll, allError }) => (
                   <section
                     key={column.id}
                     className={`board-column${dragOver === column.id ? ' is-over' : ''}`}
                     aria-label={column.name}
+                    aria-busy={loadingAll ? true : undefined}
                     onDragOver={(event) => {
                       if (!drag || drag.fromColumnId === column.id) return
                       event.preventDefault()
@@ -608,6 +710,19 @@ function BoardsPage() {
                         .map((item) => renderCard(item.task, column, true))}
                       {items.map((task) => renderCard(task, column, false))}
                     </div>
+
+                    {allError && <p className="board-column-error" role="alert">{allError}</p>}
+
+                    {loadingAll ? (
+                      <div className="board-column-more board-column-more-loading" role="status">
+                        <span className="board-column-more-spinner" aria-hidden="true" />
+                        {t('web.common.loading')}
+                      </div>
+                    ) : !error && total > items.length ? (
+                      <button type="button" className="board-column-more" onClick={() => loadAllColumn(column.id)}>
+                        {t('board.showAll', total)}
+                      </button>
+                    ) : null}
                   </section>
                 ))}
               </div>
