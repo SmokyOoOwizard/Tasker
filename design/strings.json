@@ -1037,6 +1037,7 @@
     "web.login.register": {"ru": "Создать и войти", "en": "Create and log in"},
     "web.login.signIn": {"ru": "Войти", "en": "Log in"},
     "web.tasks.title": {"ru": "Задачи", "en": "Tasks"},
+    "web.task.copyLink": {"ru": "Скопировать ссылку", "en": "Copy reference"},
     "web.tasks.setupBefore": {"ru": "Чтобы создавать задачи, настройте проект: статусы, наборы статусов и типы задач — ", "en": "To create tasks, set up statuses, status sets and task types "},
     "web.tasks.setupLink": {"ru": "в настройках", "en": "in the project settings"},
     "web.tasks.colTask": {"ru": "Задача", "en": "Task"},

@@ -20,6 +20,7 @@ import { lastProject, rememberProject, useProjects } from './projects'
 import { loadMe } from './reads'
 import { isDesktop, workspaceBase } from './workspace'
 import { savedWorkspaceSnapshot } from './workspaceTabs'
+import { TaskTrailProvider } from './taskTrail'
 import './styles/pages.css'
 import './styles/shell.css'
 
@@ -32,7 +33,9 @@ function Layout() {
         <div className="app-main">
           <Topbar />
           <main className="app-content">
-            <Outlet />
+            <TaskTrailProvider>
+              <Outlet />
+            </TaskTrailProvider>
           </main>
         </div>
         {!isDesktop && <ThemeBadge />}

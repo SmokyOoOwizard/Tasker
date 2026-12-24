@@ -34,6 +34,7 @@ export function Dialog({
   const titleId = useId()
   const descriptionId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   useEffect(() => {
     closeRef.current = onClose
@@ -51,7 +52,13 @@ export function Dialog({
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // Several dialogs can be mounted at once (a dialog above a confirm).
+        // Only the topmost one closes; stop the event so page shortcuts
+        // (for example the task page Escape handler) do not also react.
+        const backdrops = document.querySelectorAll('.dialog-backdrop')
+        if (backdrops[backdrops.length - 1] !== backdropRef.current) return
         event.preventDefault()
+        event.stopImmediatePropagation()
         closeRef.current()
         return
       }
@@ -92,6 +99,7 @@ export function Dialog({
 
   return createPortal(
     <div
+      ref={backdropRef}
       className="dialog-backdrop"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) closeRef.current()

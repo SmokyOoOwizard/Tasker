@@ -5,7 +5,9 @@ import { setLanguagePreference, useLanguage, useLanguagePreference, useT, type L
 import { useCurrentProjectId } from '../projects'
 import { useLoad } from '../hooks/useLoad'
 import { loadBoards, loadProjectStats, loadWorkspaceHealth, loadWorkspaceMcp, workspaceProblemCount } from '../reads'
-import { isDesktop } from '../workspace'
+import { isDesktop, workspaceBase } from '../workspace'
+import { toggleSidebar } from '../sidebarState'
+import { loadTaskView, saveTaskView } from '../taskViewState'
 import Avatar from './Avatar'
 import CommandPalette from './CommandPalette'
 import SelectMenu from './SelectMenu'
@@ -15,6 +17,22 @@ import { IconAgent, IconAlert, IconBoards, IconLogout, IconPlus, IconSearch, Ico
 import '../styles/sidebar.css'
 
 const closeDelayMs = 150
+const listModes: Record<string, 'groups' | 'flat' | 'tree'> = { '1': 'groups', '2': 'flat', '3': 'tree' }
+
+// The native list-mode commands only change the current task list view; they
+// do not close the task card. Persist the choice so TasksPage picks it up when
+// it is mounted (or on its next mount) and notify the mounted list.
+function rememberListView(projectId: string, mode: 'groups' | 'flat' | 'tree') {
+  const current = loadTaskView(workspaceBase, projectId)
+  saveTaskView(workspaceBase, projectId, {
+    queryInput: current?.queryInput ?? '',
+    query: current?.query ?? '',
+    sort: current?.sort ?? [],
+    view: mode,
+    collapsedGroups: current?.collapsedGroups ?? [],
+    collapsedTree: current?.collapsedTree ?? [],
+  })
+}
 const languageLabels: Record<LanguagePreference, StringKey> = {
   system: 'web.language.system',
   ru: 'web.language.ru',
@@ -69,14 +87,6 @@ function Sidebar() {
   useEffect(() => cancelClose, [])
 
   useEffect(() => {
-    try {
-      document.documentElement.classList.toggle('web-sidebar-hidden', localStorage.getItem('tasker.sidebarHidden') === '1')
-    } catch {
-      // Storage may be unavailable; the shortcut still toggles the class for this session.
-    }
-  }, [])
-
-  useEffect(() => {
     const openShortcuts = () => setShortcutsOpen(true)
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
@@ -90,19 +100,25 @@ function Sidebar() {
         navigate(event.key === '1' ? `${base}/tasks` : event.key === '2' ? `${base}/boards` : `${base}/settings/statuses`)
         return
       }
-      if (!isDesktop && user?.isAdmin && mod && !event.altKey && !event.shiftKey && event.key === '4') {
+      // Native AppSection gives Admin shortcut 4 and keeps .go global: on a
+      // local desktop the admin panel is always available (also without the
+      // sidebar); on a server it exists only for administrators.
+      if (mod && !event.altKey && !event.shiftKey && event.key === '4' && (isDesktop || user?.isAdmin)) {
         event.preventDefault()
-        navigate('/admin/users')
+        navigate('/admin')
         return
       }
-      if (mod && !event.altKey && !event.shiftKey && event.key === '0') {
+      if (mod && !event.altKey && !event.shiftKey && (event.key === '0' || event.key === '\\' || event.code === 'Backslash')) {
         event.preventDefault()
-        const hidden = document.documentElement.classList.toggle('web-sidebar-hidden')
-        try {
-          localStorage.setItem('tasker.sidebarHidden', hidden ? '1' : '0')
-        } catch {
-          // The toggled class still applies for this page view.
-        }
+        toggleSidebar()
+        return
+      }
+      if (projectId && mod && event.altKey && !event.shiftKey && ['1', '2', '3'].includes(event.key)) {
+        event.preventDefault()
+        const mode = listModes[event.key]
+        rememberListView(projectId, mode)
+        window.dispatchEvent(new CustomEvent('tasker:list-mode', { detail: mode }))
+        if (!location.pathname.startsWith(`${base}/tasks`)) navigate(`${base}/tasks`)
         return
       }
       if (projectId && mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
@@ -133,7 +149,7 @@ function Sidebar() {
       window.removeEventListener('tasker:show-shortcuts', openShortcuts)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [projectId, base, navigate, user?.isAdmin])
+  }, [projectId, base, navigate, user?.isAdmin, location.pathname])
 
   const handleLogout = async () => {
     navigate('/', { replace: true })

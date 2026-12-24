@@ -15,6 +15,7 @@ const groups: Group[] = [
       { title: 'web.nav.settings', keys: ['⌘', '3'] },
       { title: 'section.admin', keys: ['⌘', '4'] },
       { title: 'sidebar.hide', keys: ['⌘', '0'] },
+      { title: 'sidebar.hide', keys: ['⌘', '\\'] },
     ],
   },
   {
@@ -24,6 +25,7 @@ const groups: Group[] = [
       { title: 'task.link', keys: ['⌘', 'L'] },
       { title: 'task.setParent', keys: ['⌥', '⌘', 'P'] },
       { title: 'task.copyKey', keys: ['⌥', '⌘', 'C'] },
+      { title: 'web.task.copyLink', keys: ['⇧', '⌘', 'C'] },
     ],
   },
   {

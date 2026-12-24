@@ -1042,6 +1042,7 @@ public static class L10nKeys
     public const string WebLoginRegister = "web.login.register";
     public const string WebLoginSignIn = "web.login.signIn";
     public const string WebTasksTitle = "web.tasks.title";
+    public const string WebTaskCopyLink = "web.task.copyLink";
     public const string WebTasksSetupBefore = "web.tasks.setupBefore";
     public const string WebTasksSetupLink = "web.tasks.setupLink";
     public const string WebTasksColTask = "web.tasks.colTask";
@@ -2421,6 +2422,7 @@ internal static class L10nData
         [L10nKeys.WebLoginRegister] = "Создать и войти",
         [L10nKeys.WebLoginSignIn] = "Войти",
         [L10nKeys.WebTasksTitle] = "Задачи",
+        [L10nKeys.WebTaskCopyLink] = "Скопировать ссылку",
         [L10nKeys.WebTasksSetupBefore] = "Чтобы создавать задачи, настройте проект: статусы, наборы статусов и типы задач — ",
         [L10nKeys.WebTasksSetupLink] = "в настройках",
         [L10nKeys.WebTasksColTask] = "Задача",
@@ -3798,6 +3800,7 @@ internal static class L10nData
         [L10nKeys.WebLoginRegister] = "Create and log in",
         [L10nKeys.WebLoginSignIn] = "Log in",
         [L10nKeys.WebTasksTitle] = "Tasks",
+        [L10nKeys.WebTaskCopyLink] = "Copy reference",
         [L10nKeys.WebTasksSetupBefore] = "To create tasks, set up statuses, status sets and task types ",
         [L10nKeys.WebTasksSetupLink] = "in the project settings",
         [L10nKeys.WebTasksColTask] = "Task",

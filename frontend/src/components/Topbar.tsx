@@ -6,12 +6,15 @@ import { getWorkspaceConnection, onWorkspaceChange, subscribeWorkspaceConnection
 import { useLoad } from '../hooks/useLoad'
 import { loadBoards } from '../reads'
 import { isDesktop } from '../workspace'
+import { toggleSidebar, useSidebarHidden } from '../sidebarState'
+import { IconSidebar } from './Icons'
 
 function Topbar() {
   const t = useT()
   const location = useLocation()
   const projectId = useProjectId()
   const { data: projects } = useProjects()
+  const sidebarHidden = useSidebarHidden()
 
   const path = location.pathname
   const project = projectId ? projects?.find((item) => item.id === projectId) : undefined
@@ -42,6 +45,17 @@ function Topbar() {
 
   return (
     <header className="app-topbar">
+      {sidebarHidden && (
+        <button
+          type="button"
+          className="app-topbar-sidebar-toggle"
+          onClick={toggleSidebar}
+          title={t('sidebar.show')}
+          aria-label={t('sidebar.show')}
+        >
+          <IconSidebar />
+        </button>
+      )}
       <div className="app-topbar-crumbs">
         {rootName && (
           <>

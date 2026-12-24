@@ -1038,6 +1038,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case webLoginRegister = "web.login.register"
     case webLoginSignIn = "web.login.signIn"
     case webTasksTitle = "web.tasks.title"
+    case webTaskCopyLink = "web.task.copyLink"
     case webTasksSetupBefore = "web.tasks.setupBefore"
     case webTasksSetupLink = "web.tasks.setupLink"
     case webTasksColTask = "web.tasks.colTask"
