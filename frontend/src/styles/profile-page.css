@@ -187,6 +187,60 @@
   min-width: 0;
 }
 
+.profile-page .profile-app-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.profile-page .profile-app-legend {
+  margin: 0 0 2px;
+  padding: 0;
+  color: var(--tx);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.35;
+}
+
+.profile-page .profile-app-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-page .profile-app-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--tx);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.profile-page .profile-app-check input {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--acc);
+}
+
+.profile-page .profile-app-check:has(input:disabled) {
+  color: var(--mut);
+  cursor: default;
+}
+
+.profile-page .profile-app-kind {
+  padding-left: 20px;
+}
+
+.profile-page .profile-app-warn {
+  color: var(--amber);
+}
+
 @media (max-width: 640px) {
   .profile-page .profile-card {
     padding: 12px;

@@ -1,3 +1,5 @@
+import { getStartupBehavior } from './startup'
+
 export type WorkspaceTabsState = {
   tabs: string[]
   active: string | null
@@ -34,22 +36,31 @@ export function loadWorkspaceTabs(currentBase: string, currentSnapshot: string):
   } catch {
     stored = null
   }
-  const tabs = Array.isArray(stored?.tabs) ? stored.tabs.filter(validBase) : []
+  const behavior = getStartupBehavior()
+  const savedTabs = Array.isArray(stored?.tabs) ? stored.tabs.filter(validBase) : []
+  // restore — all saved tabs; lastFolder/empty — only the current folder's tab.
+  const tabs = behavior === 'restore' ? [...savedTabs] : []
   if (!tabs.includes(currentBase)) tabs.push(currentBase)
   const snapshots: Record<string, string> = {}
-  if (stored?.snapshots && typeof stored.snapshots === 'object') {
+  // empty — do not reopen the last page either.
+  if (behavior !== 'empty' && stored?.snapshots && typeof stored.snapshots === 'object') {
     for (const [key, value] of Object.entries(stored.snapshots)) {
       if (validBase(key)) snapshots[key] = normalizeSnapshot(value)
     }
   }
   if (currentSnapshot !== '/' || !snapshots[currentBase]) snapshots[currentBase] = normalizeSnapshot(currentSnapshot)
-  const recents = (Array.isArray(stored?.recents) ? stored.recents.filter(validBase) : [])
-    .filter((base) => !tabs.includes(base) && base !== currentBase)
+  // Tabs that were not reopened (lastFolder/empty) stay in Recents, like the native app says.
+  const recents = [
+    ...(Array.isArray(stored?.recents) ? stored.recents.filter(validBase) : []),
+    ...savedTabs.filter((base) => !tabs.includes(base)),
+  ]
+    .filter((base, index, all) => !tabs.includes(base) && base !== currentBase && all.indexOf(base) === index)
     .slice(-maxRecents)
   return { tabs, active: currentBase, recents, snapshots }
 }
 
 export function savedWorkspaceSnapshot(base: string): string | null {
+  if (getStartupBehavior() === 'empty') return null
   try {
     const raw = localStorage.getItem(storageKey)
     if (!raw) return null

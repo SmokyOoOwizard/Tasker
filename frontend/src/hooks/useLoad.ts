@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { onWorkspaceChange, onWorkspaceResync } from '../api'
 import { errorText } from '../errors'
 import { useLanguage } from '../i18n'
+import { rememberLiveSnapshots } from '../live/liveSnapshots'
 
 export type Loaded<T> = {
   data: T | undefined
@@ -28,6 +29,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
     loadRef.current().then(
       (result) => {
         if (cancelled) return
+        rememberLiveSnapshots(result)
         setLoaded({ key, value: result })
         setError(null)
       },
