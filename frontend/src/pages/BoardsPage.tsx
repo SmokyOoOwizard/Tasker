@@ -40,6 +40,9 @@ type BoardContents = {
   ancestors: TaskRef[]
 }
 
+/** A column's show-all choice belongs to one board and one applied query. */
+type BoardExpansion = { query: string; columns: string[] }
+
 const NATIVE_TAG_COLORS = ['#8993a4', '#2684ff', '#f5a623', '#de350b', '#9b59b6', '#36b37e', '#e0568a', '#17a2b8']
 const BOARD_PARENT_CHAINS = 2
 const BOARD_PARENT_DEPTH = 10
@@ -88,6 +91,7 @@ function BoardsPage() {
   const [moveMenu, setMoveMenu] = useState<{ task: TaskListItem; fromColumnId: string; x: number; y: number } | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [expandedByBoard, setExpandedByBoard] = useState<Record<string, BoardExpansion>>({})
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const [outsideOpen, setOutsideOpen] = useState(false)
   const [peekTaskId, setPeekTaskId] = useState<string | null>(null)
@@ -98,6 +102,7 @@ function BoardsPage() {
   const contentsEpoch = useRef(0)
   const latestContents = useRef<BoardContents | undefined>(undefined)
   const loadingAllColumns = useRef(new Set<string>())
+  const lastQueryRef = useRef<{ boardId: string; query: string } | null>(null)
 
   const source = useLoad(async () => {
     const [boards, settings, series, people, stats] = await Promise.all([
@@ -129,6 +134,8 @@ function BoardsPage() {
   const contents = useLoad(async (): Promise<BoardContents> => {
     const epoch = ++contentsEpoch.current
     if (!board || queryBoardId !== board.id) return { epoch, columns: [], ancestors: [] }
+    const expansion = expandedByBoard[board.id]
+    const expandedColumns = expansion?.query === query ? new Set(expansion.columns) : new Set<string>()
     const results = await Promise.all(board.columns.map(async (column): Promise<LoadedColumn> => {
       const failed = (error: string): LoadedColumn => ({
         column, items: [], total: 0, error, loadingAll: false, allError: null,
@@ -138,7 +145,29 @@ function BoardsPage() {
           query: query || undefined,
         })
         if (!page) return failed(t('board.missing'))
-        return { column, items: page.data, total: page.totalCount, error: null, loadingAll: false, allError: null }
+        let items = page.data
+        let total = page.totalCount
+        let allError: string | null = null
+        if (expandedColumns.has(column.id)) {
+          // A reload (move, refresh, editor save) refetches the remaining pages
+          // of a column the user had already expanded, like native loadColumns.
+          while (items.length < total) {
+            try {
+              const rest = await loadColumnTasks(projectId!, board.id, column.id, items.length, BOARD_FETCH_SIZE, {
+                query: query || undefined,
+              })
+              if (!rest) throw new Error(t('board.missing'))
+              if (rest.data.length === 0) break
+              const known = new Set(items.map((task) => task.id))
+              items = [...items, ...rest.data.filter((task) => !known.has(task.id))]
+              total = rest.totalCount
+            } catch (err) {
+              allError = errorText(err)
+              break
+            }
+          }
+        }
+        return { column, items, total, error: null, loadingAll: false, allError }
       } catch (err) {
         return failed(errorText(err))
       }
@@ -161,6 +190,46 @@ function BoardsPage() {
   useEffect(() => {
     latestContents.current = contents.data
   }, [contents.data])
+
+  useEffect(() => {
+    // An applied query invalidates the previous show-all view: the column
+    // falls back to its first page. Board switches keep their own expansion.
+    if (!boardId || queryBoardId !== boardId) return
+    const previous = lastQueryRef.current
+    if (previous && previous.boardId === boardId && previous.query !== query) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setExpandedByBoard((current) => {
+        if (!(boardId in current)) return current
+        const next = { ...current }
+        delete next[boardId]
+        return next
+      })
+    }
+    lastQueryRef.current = { boardId, query }
+  }, [boardId, query, queryBoardId])
+
+  useEffect(() => {
+    // After a reload an expanded column may have disappeared (the editor
+    // removed it) or failed to load: forget that expansion and show page one.
+    if (!board || !contents.data || queryBoardId !== board.id) return
+    const expansion = expandedByBoard[board.id]
+    if (!expansion || expansion.query !== query) return
+    const loaded = new Map(contents.data.columns.map((item) => [item.column.id, item]))
+    const valid = expansion.columns.filter((columnId) => {
+      const column = loaded.get(columnId)
+      return column !== undefined && !column.error && !column.allError
+    })
+    if (valid.length === expansion.columns.length) return
+    // oxlint-disable-next-line react/set-state-in-effect
+    setExpandedByBoard((current) => {
+      const latest = current[board.id]
+      if (!latest || latest.query !== expansion.query) return current
+      const next = { ...current }
+      if (valid.length === 0) delete next[board.id]
+      else next[board.id] = { ...latest, columns: valid }
+      return next
+    })
+  }, [contents.data, board, query, queryBoardId, expandedByBoard])
 
   const columnData = contents.data?.columns ?? []
   const ancestorsById = new Map((contents.data?.ancestors ?? []).map((ancestor) => [ancestor.id, ancestor]))
@@ -300,6 +369,12 @@ function BoardsPage() {
     const boardId = board.id
     const queryText = query || undefined
 
+    setExpandedByBoard((current) => {
+      const entry = current[boardId]
+      if (entry && entry.query === query && entry.columns.includes(columnId)) return current
+      const columns = entry && entry.query === query ? [...entry.columns, columnId] : [columnId]
+      return { ...current, [boardId]: { query, columns } }
+    })
     contents.mutate((value) => ({
       ...value,
       columns: value.columns.map((item) => (item.column.id === columnId ? { ...item, loadingAll: true, allError: null } : item)),

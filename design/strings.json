@@ -759,6 +759,7 @@
     "board.deleteBody": {"ru": "Доска «{0}» и её колонки будут удалены. Задачи не удаляются.", "en": "The board “{0}” and its columns will be deleted. Tasks are not deleted."},
     "board.deleteFailed": {"ru": "Не удалось удалить доску: {0}", "en": "Could not delete the board: {0}"},
     "board.deleted": {"ru": "Доска «{0}» удалена", "en": "Board “{0}” deleted"},
+    "board.deleteModified": {"ru": "Доску изменили, пока вы её правили. Перечитайте свежую версию и повторите удаление.", "en": "The board was changed while you were editing it. Re-read the latest version and retry the delete."},
     "palette.boardOpen": {"ru": "Доска: {0}", "en": "Board: {0}"},
     "palette.settingsPage": {"ru": "Настройки: {0}", "en": "Settings: {0}"},
     "settings.loading": {"ru": "Загружаю настройки…", "en": "Loading settings…"},

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useBlocker } from 'react-router'
 import { api, ApiError } from '../api'
 import { errorText, queryIssueText } from '../errors'
 import { useT } from '../i18n'
@@ -114,13 +115,17 @@ function BoardEditorDialog({
   const [draft, setDraft] = useState<BoardDraft>(baseline)
   const [record, setRecord] = useState<Board | null>(() => board)
   const [error, setError] = useState<string | null>(null)
-  const [conflict, setConflict] = useState(false)
+  const [conflict, setConflict] = useState<'save' | 'delete' | null>(null)
   const [busy, setBusy] = useState(false)
   const [queryChecks, setQueryChecks] = useState<Record<string, ColumnQueryCheck>>({})
   const queryChecksRef = useRef<Record<string, ColumnQueryCheck>>({})
   const [queryCursors, setQueryCursors] = useState<Record<string, number>>({})
   const querySequences = useRef<Record<string, number>>({})
   const closingRef = useRef(false)
+  const busyRef = useRef(false)
+  const savedRef = useRef(false)
+  const blockerPromptRef = useRef(false)
+  const discardPromptRef = useRef<Promise<boolean> | null>(null)
   const [lockReady, setLockReady] = useState(board === null)
   const { lock, unlock } = useEditLock(setError)
 
@@ -177,6 +182,63 @@ function BoardEditorDialog({
 
   const blocked = busy || !lockReady || !!lockedBy
   const dirty = !sameDraft(draft, baseline)
+
+  const askDiscard = useCallback((): Promise<boolean> => {
+    if (!dirty) return Promise.resolve(true)
+    if (discardPromptRef.current) return discardPromptRef.current
+    const pending = confirm({
+      title: t('taskCreate.discardTitle'),
+      description: t('board.discardBody'),
+      confirmLabel: t('taskCreate.discard'),
+      cancelLabel: t('taskCreate.keepEditing'),
+      danger: true,
+    }).finally(() => {
+      discardPromptRef.current = null
+    })
+    discardPromptRef.current = pending
+    return pending
+  }, [confirm, dirty, t])
+
+  // Any in-app navigation (sidebar, a link, browser history, a board replacement
+  // through the URL/search params) waits for the same discard confirmation as
+  // Cancel. A clean, submitting or just-saved form is never blocked.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    dirty
+    && !busyRef.current
+    && !savedRef.current
+    && (currentLocation.pathname !== nextLocation.pathname
+      || currentLocation.search !== nextLocation.search
+      || currentLocation.hash !== nextLocation.hash),
+  )
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') {
+      blockerPromptRef.current = false
+      return
+    }
+    if (blockerPromptRef.current) return
+    blockerPromptRef.current = true
+    void (async () => {
+      try {
+        const discard = await askDiscard()
+        if (discard) blocker.proceed()
+        else blocker.reset()
+      } finally {
+        blockerPromptRef.current = false
+      }
+    })()
+  }, [askDiscard, blocker])
+
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (busyRef.current || savedRef.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
 
   const setById = new Map(settings.statusSets.map((set) => [set.id, set]))
   const statusById = new Map(settings.statuses.map((status) => [status.id, status]))
@@ -317,6 +379,16 @@ function BoardEditorDialog({
     return false
   }
 
+  const startBusy = () => {
+    busyRef.current = true
+    setBusy(true)
+  }
+
+  const stopBusy = () => {
+    busyRef.current = false
+    setBusy(false)
+  }
+
   const persistDraft = async (target: Board | null) => {
     const columns = draft.columns.map((column) => ({
       ...(column.id ? { id: column.id } : {}),
@@ -340,27 +412,36 @@ function BoardEditorDialog({
             method: 'POST',
             body: { name: draft.name.trim(), statusSetIds: draft.statusSetIds, columns },
           })
+      savedRef.current = true
       toast(t('board.saved'))
       onSaved(saved)
     } catch (err) {
       if (err instanceof ApiError && err.code === 'entity.modified') {
         // The server rejected our stale version. Keep the draft and let the user decide what to do next.
-        setConflict(true)
+        setConflict('save')
         setError(null)
         return
       }
-      setConflict(false)
+      setConflict(null)
       setError(t('board.saveFailed', errorText(err)))
     }
   }
 
   const reloadLatest = async (retry: boolean) => {
-    if (!record || busy) return
-    setBusy(true)
+    if (!record || busyRef.current) return
+    const conflictKind = conflict
+    startBusy()
     setError(null)
     try {
       const fresh = await loadBoard(projectId, record.id)
       if (!fresh) {
+        if (conflictKind === 'delete' && retry) {
+          // Somebody already deleted the board (or it disappeared). The goal of
+          // the retry is reached, so close the editor as a successful delete.
+          toast(t('board.deleted', record.name))
+          onDeleted(record)
+          return
+        }
         setError(t('board.missing'))
         return
       }
@@ -373,7 +454,11 @@ function BoardEditorDialog({
         setQueryChecks({})
         setQueryCursors({})
         querySequences.current = {}
-        setConflict(false)
+        setConflict(null)
+        return
+      }
+      if (conflictKind === 'delete') {
+        await deleteRecord(fresh)
         return
       }
       const validation = validate()
@@ -386,7 +471,7 @@ function BoardEditorDialog({
     } catch (err) {
       setError(t('board.saveFailed', errorText(err)))
     } finally {
-      setBusy(false)
+      stopBusy()
     }
   }
 
@@ -394,16 +479,7 @@ function BoardEditorDialog({
     if (busy || closingRef.current) return
     closingRef.current = true
     try {
-      if (dirty) {
-        const discard = await confirm({
-          title: t('taskCreate.discardTitle'),
-          description: t('board.discardBody'),
-          confirmLabel: t('taskCreate.discard'),
-          cancelLabel: t('taskCreate.keepEditing'),
-          danger: true,
-        })
-        if (!discard) return
-      }
+      if (!(await askDiscard())) return
       onClose()
     } finally {
       closingRef.current = false
@@ -418,18 +494,36 @@ function BoardEditorDialog({
       setError(validation)
       return
     }
-    setBusy(true)
+    startBusy()
     setError(null)
     try {
       if (!(await queriesValid())) return
       await persistDraft(record)
     } finally {
-      setBusy(false)
+      stopBusy()
+    }
+  }
+
+  /** DELETE using the given record version; a 409 goes into the same recovery as a save conflict. */
+  const deleteRecord = async (target: Board) => {
+    setError(null)
+    try {
+      await api(`${base}/boards/${target.id}?version=${encodeURIComponent(target.version)}`, { method: 'DELETE' })
+      toast(t('board.deleted', target.name))
+      onDeleted(target)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'entity.modified') {
+        setConflict('delete')
+        setError(null)
+        return
+      }
+      setConflict(null)
+      setError(t('board.deleteFailed', errorText(err)))
     }
   }
 
   const remove = async () => {
-    if (!board || !record) return
+    if (!board || !record || busyRef.current) return
     const confirmed = await confirm({
       title: t('board.deleteTitle'),
       description: t('board.deleteBody', record.name),
@@ -438,16 +532,12 @@ function BoardEditorDialog({
       danger: true,
     })
     if (!confirmed) return
-    setBusy(true)
+    startBusy()
     setError(null)
     try {
-      await api(`${base}/boards/${record.id}?version=${encodeURIComponent(record.version)}`, { method: 'DELETE' })
-      toast(t('board.deleted', record.name))
-      onDeleted(record)
-    } catch (err) {
-      setError(t('board.deleteFailed', errorText(err)))
+      await deleteRecord(record)
     } finally {
-      setBusy(false)
+      stopBusy()
     }
   }
 
@@ -457,7 +547,7 @@ function BoardEditorDialog({
         {error && <div className="error-message" role="alert">{error}</div>}
         {conflict && (
           <div className="error-message board-editor-conflict" role="alert">
-            <span>{t('board.modified')}</span>
+            <span>{t(conflict === 'delete' ? 'board.deleteModified' : 'board.modified')}</span>
             <div className="board-editor-conflict-actions">
               <button
                 type="button"
