@@ -8,6 +8,7 @@ import { loadBoards, loadProjectStats, loadWorkspaceHealth, loadWorkspaceMcp, wo
 import { isDesktop, workspaceBase } from '../workspace'
 import { toggleSidebar } from '../sidebarState'
 import { loadTaskView, saveTaskView } from '../taskViewState'
+import { parseTaskOrigin, parseTaskPath } from '../taskOrigin'
 import Avatar from './Avatar'
 import CommandPalette from './CommandPalette'
 import SelectMenu from './SelectMenu'
@@ -48,9 +49,11 @@ function Sidebar() {
   const location = useLocation()
   const projectId = useCurrentProjectId()
   const base = projectId ? `/projects/${projectId}` : ''
-  const onBoards = Boolean(projectId && location.pathname.startsWith(`${base}/boards`))
+  const taskOrigin = parseTaskPath(location.pathname) ? parseTaskOrigin(location.search) : null
+  const boardTask = taskOrigin?.section === 'boards'
+  const onBoards = Boolean(projectId && (location.pathname.startsWith(`${base}/boards`) || boardTask))
   const onSeries = Boolean(projectId && location.pathname.startsWith(`${base}/series/`))
-  const onTaskList = Boolean(projectId && (location.pathname.startsWith(`${base}/tasks`) || onSeries))
+  const onTaskList = Boolean(projectId && ((location.pathname.startsWith(`${base}/tasks`) && !boardTask) || onSeries))
   const currentBoardId = new URLSearchParams(location.search).get('board')
 
   const stats = useLoad(() => projectId ? loadProjectStats(projectId) : Promise.resolve(null), [projectId])
@@ -192,7 +195,7 @@ function Sidebar() {
               <span className="sidebar-label">{t('section.tasks')}</span>
               {stats.data && <span className="sidebar-count">{stats.data.tasks}</span>}
             </Link>
-            <NavLink aria-label={t('web.nav.boards')} title={t('web.nav.boards')} to={`${base}/boards`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+            <NavLink aria-label={t('web.nav.boards')} title={t('web.nav.boards')} to={`${base}/boards`} aria-current={boardTask ? 'page' : undefined} className={({ isActive }) => (isActive || boardTask ? 'sidebar-item active' : 'sidebar-item')}>
               <span className="sidebar-icon"><IconBoards /></span>
               <span className="sidebar-label">{t('web.nav.boards')}</span>
             </NavLink>

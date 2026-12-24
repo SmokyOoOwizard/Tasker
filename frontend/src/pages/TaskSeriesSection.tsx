@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as Reac
 import { api } from '../api'
 import { IconPlus } from '../components/Icons'
 import { useToast } from '../components/feedback'
-import { useAction } from '../hooks/useAction'
+import { useTaskEditAction } from '../hooks/useTaskEditAction'
 import { useT } from '../i18n'
 import type { FullProjectSettings } from '../reads'
 import type { TaskDetail } from '../types'
@@ -15,7 +15,7 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
 }) {
   const t = useT()
   const toast = useToast()
-  const { busy, error, run } = useAction(onChanged)
+  const { busy, error, run } = useTaskEditAction(onChanged)
   const [seriesId, setSeriesId] = useState('')
   const [adding, setAdding] = useState(false)
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null)
@@ -45,7 +45,7 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
   const add = async (event: FormEvent) => {
     event.preventDefault()
     if (!seriesId) return
-    if (await run(() => api(`${base}/tasks/${task.id}/series`, { method: 'POST', body: { seriesId, version: task.version } }))) {
+    if (await run((version) => api(`${base}/tasks/${task.id}/series`, { method: 'POST', body: { seriesId, version } }))) {
       setSeriesId('')
       setAdding(false)
       toast(t('settings.seriesSaved'))
@@ -53,7 +53,10 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
   }
 
   const remove = async (seriesIdToRemove: string) => {
-    if (await run(() => api(`${base}/tasks/${task.id}/series/${seriesIdToRemove}?version=${encodeURIComponent(task.version)}`, { method: 'DELETE' }))) {
+    if (await run(
+      (version) => api(`${base}/tasks/${task.id}/series/${seriesIdToRemove}?version=${encodeURIComponent(version)}`, { method: 'DELETE' }),
+      { onDiscard: () => setOpenSeriesId(null) },
+    )) {
       setOpenSeriesId(null)
       toast(t('taskDetail.seriesRemove'))
     }
@@ -61,10 +64,10 @@ function TaskSeriesSection({ base, task, settings, onChanged }: {
 
   const renumber = async (seriesIdToRenumber: string, to: number | null) => {
     if (busy) return
-    if (await run(() => api(`${base}/tasks/${task.id}/series/${seriesIdToRenumber}/renumber`, {
+    if (await run((version) => api(`${base}/tasks/${task.id}/series/${seriesIdToRenumber}/renumber`, {
       method: 'POST',
-      body: { to, version: task.version },
-    }))) {
+      body: { to, version },
+    }), { onDiscard: () => setOpenSeriesId(null) })) {
       setOpenSeriesId(null)
       toast(t('settings.seriesSaved'))
     }

@@ -15,6 +15,7 @@ export function useTaskReferenceResolver(
   base: string,
   texts: readonly string[],
   prefixes: readonly string[],
+  taskSearch = '',
 ): TaskReferenceLinkResolver {
   const references = useMemo(() => {
     const allowed = new Set(prefixes)
@@ -25,7 +26,7 @@ export function useTaskReferenceResolver(
     return Array.from(unique)
   }, [texts, prefixes])
 
-  const requestKey = `${projectId}\u0000${base}\u0000${references.join('\u0000')}`
+  const requestKey = `${projectId}\u0000${base}\u0000${taskSearch}\u0000${references.join('\u0000')}`
   const [resolved, setResolved] = useState<{ key: string; paths: ReadonlyMap<string, string> }>({ key: '', paths: NO_LINKS })
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export function useTaskReferenceResolver(
         const paths = new Map<string, string>()
         for (const reference of references) {
           const task = targets.get(reference)?.[0]
-          if (task) paths.set(reference, `${base}/tasks/${task.id}`)
+          if (task) paths.set(reference, `${base}/tasks/${task.id}${taskSearch}`)
         }
         setResolved({ key: requestKey, paths })
       },
@@ -46,7 +47,7 @@ export function useTaskReferenceResolver(
       },
     )
     return () => { cancelled = true }
-  }, [requestKey, projectId, base, references])
+  }, [requestKey, projectId, base, references, taskSearch])
 
   const paths = references.length > 0 && resolved.key === requestKey ? resolved.paths : NO_LINKS
   return useCallback((match: TaskReferenceMatch) => paths.get(match.text) ?? null, [paths])

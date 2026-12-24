@@ -11,12 +11,16 @@ import TaskStatusPickerDialog from '../components/TaskStatusPickerDialog'
 import { IconPlus, IconTrash } from '../components/Icons'
 import { ErrorState, LoadingState } from '../components/ui'
 import { useConfirm, useToast } from '../components/feedback'
-import { useAction } from '../hooks/useAction'
+import { Dialog } from '../components/Feedback.tsx'
+import { useTaskEditAction } from '../hooks/useTaskEditAction'
+import { useTaskConflictController } from '../hooks/useTaskConflictController'
 import { useLoad } from '../hooks/useLoad'
 import { useTaskReferenceResolver } from '../hooks/useTaskReferenceResolver'
 import { useLocale, useT } from '../i18n'
 import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../reads'
 import { taskReference } from '../taskReferences'
+import { originRoot, originSearch } from '../taskOrigin'
+import { TaskEditConflictContext } from '../taskEditConflict'
 import type { TaskFieldView } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
 import { useTaskTrail } from '../taskTrailContext'
@@ -63,9 +67,11 @@ export function TaskPageView({
   const toast = useToast()
   const ask = useConfirm()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [fieldDraftEpochs, setFieldDraftEpochs] = useState<Record<string, number>>({})
   const [editing, setEditing] = useState(false)
   const [addFieldOpen, setAddFieldOpen] = useState(false)
   const [statusPickerOpen, setStatusPickerOpen] = useState(false)
+  const { trail, registerLabel, goBack, jump, origin } = useTaskTrail()
   const requestedTaskAction = (location.state as { taskAction?: string } | null)?.taskAction ?? null
 
   const detail = useLoad(() => loadTaskDetail(projectId, taskId), [projectId, taskId])
@@ -74,14 +80,16 @@ export function TaskPageView({
   const referencePrefixes = useMemo(() => settings.data?.series.map((series) => series.prefix) ?? [], [settings.data])
   const description = detail.data?.description ?? ''
   const descriptionTexts = useMemo(() => [description], [description])
-  const resolveDescriptionReference = useTaskReferenceResolver(projectId, base, descriptionTexts, referencePrefixes)
+  const resolveDescriptionReference = useTaskReferenceResolver(
+    projectId, base, descriptionTexts, referencePrefixes, originSearch(origin),
+  )
   const reload = () => {
     detail.reload()
     settings.reload()
   }
-  const { busy, error, run } = useAction(reload)
+  const conflict = useTaskConflictController(projectId, taskId, detail)
+  const { busy, error, run } = useTaskEditAction(reload, conflict.run)
   const task = detail.data
-  const { trail, registerLabel, goBack, jump } = useTaskTrail()
   const taskRef = task
     ? task.seriesNumbers
         .map((number) => `${settings.data?.series.find((series) => series.id === number.seriesId)?.prefix ?? '#'}-${number.number}`)
@@ -203,10 +211,12 @@ export function TaskPageView({
   }, [task, settings.data, requestedTaskAction, location.pathname, location.search, navigate])
 
   const loadError = detail.error ?? settings.error
+  const rootPath = originRoot(projectId, origin)
+  const rootLabel = origin?.section === 'boards' ? t('web.nav.boards') : t('web.tasks.title')
   if (!task) {
     return (
       <div className={embedded ? 'task-page task-peek-embedded' : 'page page-wide task-page'}>
-        {!embedded && <nav className="task-breadcrumb"><Link to={`${base}/tasks`}>← {t('web.tasks.title')}</Link></nav>}
+        {!embedded && <nav className="task-breadcrumb"><Link to={rootPath}>← {rootLabel}</Link></nav>}
         {loadError ? <ErrorState message={loadError} /> : detail.data === null ? <ErrorState message={t('taskDetail.missing')} /> : <LoadingState />}
       </div>
     )
@@ -227,6 +237,8 @@ export function TaskPageView({
 
   const clearFieldError = (fieldId: string) =>
     setFieldErrors((previous) => (fieldId in previous ? Object.fromEntries(Object.entries(previous).filter(([id]) => id !== fieldId)) : previous))
+  const resetFieldDraft = (fieldId: string) =>
+    setFieldDraftEpochs((previous) => ({ ...previous, [fieldId]: (previous[fieldId] ?? 0) + 1 }))
 
   const changeField = (field: TaskFieldView, next: string[]) => {
     clearFieldError(field.fieldId)
@@ -239,38 +251,51 @@ export function TaskPageView({
       setFieldErrors((previous) => ({ ...previous, [field.fieldId]: t('web.person.required', field.name) }))
       return
     }
-    void run(() =>
-      api(`${base}/tasks/${task.id}`, {
+    void run(
+      (version) => api(`${base}/tasks/${task.id}`, {
         method: 'PATCH',
-        body: { version: task.version, fields: { values: [{ fieldId: field.fieldId, values: next }] } },
+        body: { version, fields: { values: [{ fieldId: field.fieldId, values: next }] } },
       }),
+      { onDiscard: () => resetFieldDraft(field.fieldId) },
     )
   }
 
   const saveTask = async (changes: TaskEditChanges) => {
-    const ok = await run(() => api(`${base}/tasks/${task.id}`, {
-      method: 'PATCH',
-      body: { ...changes, version: task.version },
-    }))
+    const ok = await run(
+      (version) => api(`${base}/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: { ...changes, version },
+      }),
+      { onDiscard: () => setEditing(false) },
+    )
     if (ok) setEditing(false)
     return ok
   }
 
   const chooseStatus = async (statusId: string) => {
-    if (await run(() => api(`${base}/tasks/${task.id}`, { method: 'PATCH', body: { statusId, version: task.version } }))) {
+    if (await run(
+      (version) => api(`${base}/tasks/${task.id}`, { method: 'PATCH', body: { statusId, version } }),
+      { onDiscard: () => setStatusPickerOpen(false) },
+    )) {
       setStatusPickerOpen(false)
     }
   }
 
-  const addCatalogField = (fieldId: string) => run(() => api(`${base}/tasks/${task.id}`, {
-    method: 'PATCH',
-    body: { version: task.version, fields: { addFields: [fieldId] } },
-  }))
+  const addCatalogField = (fieldId: string) => run(
+    (version) => api(`${base}/tasks/${task.id}`, {
+      method: 'PATCH',
+      body: { version, fields: { addFields: [fieldId] } },
+    }),
+    { onDiscard: () => setAddFieldOpen(false) },
+  )
 
-  const addOwnField = (field: OwnFieldInput) => run(() => api(`${base}/tasks/${task.id}`, {
-    method: 'PATCH',
-    body: { version: task.version, fields: { newOwnFields: [field] } },
-  }))
+  const addOwnField = (field: OwnFieldInput) => run(
+    (version) => api(`${base}/tasks/${task.id}`, {
+      method: 'PATCH',
+      body: { version, fields: { newOwnFields: [field] } },
+    }),
+    { onDiscard: () => setAddFieldOpen(false) },
+  )
 
   const removeField = async (field: TaskFieldView) => {
     const ok = await ask({
@@ -281,9 +306,9 @@ export function TaskPageView({
       danger: true,
     })
     if (!ok) return
-    await run(() => api(`${base}/tasks/${task.id}`, {
+    await run((version) => api(`${base}/tasks/${task.id}`, {
       method: 'PATCH',
-      body: { version: task.version, fields: { removeFields: [field.fieldId] } },
+      body: { version, fields: { removeFields: [field.fieldId] } },
     }))
   }
 
@@ -296,22 +321,23 @@ export function TaskPageView({
       danger: true,
     })
     if (!ok) return
-    if (await run(() => api(`${base}/tasks/${task.id}?version=${encodeURIComponent(task.version)}`, { method: 'DELETE' }))) {
+    if (await run((version) => api(`${base}/tasks/${task.id}?version=${encodeURIComponent(version)}`, { method: 'DELETE' }))) {
       toast(t('taskDetail.deleted', taskRef))
       // In an embedded peek native closes the panel and stays on the list or
-      // board; a full task page still returns to the task list.
+      // board; a full task page returns to its origin (the task list or board).
       if (embedded && onDeleted) onDeleted()
-      else navigate(`${base}/tasks`)
+      else navigate(originRoot(projectId, origin))
     }
   }
 
   return (
+    <TaskEditConflictContext.Provider value={conflict.run}>
     <div className={embedded ? 'task-page task-peek-embedded' : 'page page-wide task-page'}>
       {!embedded && (
         <nav className="task-breadcrumb">
           <button type="button" className="task-breadcrumb-back" onClick={goBack}>← {t('taskDetail.back')}</button>
           <span className="task-breadcrumb-trail">
-            <Link to={`${base}/tasks`}>{t('web.tasks.title')}</Link>
+            <Link to={rootPath}>{rootLabel}</Link>
             {trail.map((entry, index) => (
               <span key={entry.id} className="task-breadcrumb-history">
                 <span aria-hidden="true">/</span>
@@ -440,7 +466,7 @@ export function TaskPageView({
                     />
                   ) : settings.data ? (
                     <TaskFieldEditor
-                      key={`${field.fieldId}:${JSON.stringify(field.values)}`}
+                      key={`${field.fieldId}:${JSON.stringify(field.values)}:${fieldDraftEpochs[field.fieldId] ?? 0}`}
                       field={field}
                       enums={settings.data.enums}
                       busy={busy}
@@ -516,7 +542,33 @@ export function TaskPageView({
           onClose={() => setStatusPickerOpen(false)}
         />
       )}
+      {conflict.pending && (
+        <Dialog
+          open
+          title={t('taskDetail.conflictTitle')}
+          description={t('taskDetail.conflictMessage')}
+          onClose={conflict.keep}
+          footer={(
+            <>
+              <button type="button" className="button button-secondary" onClick={conflict.keep} disabled={conflict.pending.retrying}>
+                {t('taskDetail.conflictKeep')}
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => void conflict.apply()}
+                disabled={conflict.pending.retrying || conflict.pending.failed}
+              >
+                {t('taskDetail.conflictApply')}
+              </button>
+            </>
+          )}
+        >
+          {conflict.pending.error && <div className="error-message" role="alert">{conflict.pending.error}</div>}
+        </Dialog>
+      )}
     </div>
+    </TaskEditConflictContext.Provider>
   )
 }
 

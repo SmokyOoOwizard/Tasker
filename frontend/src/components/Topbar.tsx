@@ -7,6 +7,7 @@ import { useLoad } from '../hooks/useLoad'
 import { loadBoards, loadSeries } from '../reads'
 import { isDesktop } from '../workspace'
 import { toggleSidebar, useSidebarHidden } from '../sidebarState'
+import { parseTaskOrigin } from '../taskOrigin'
 import { IconSidebar } from './Icons'
 
 function Topbar() {
@@ -18,6 +19,8 @@ function Topbar() {
 
   const path = location.pathname
   const seriesRoute = useMatch('/projects/:projectId/series/:seriesId')
+  const taskRoute = useMatch('/projects/:projectId/tasks/:taskId')
+  const boardTask = taskRoute ? parseTaskOrigin(location.search)?.section === 'boards' : false
   const project = projectId ? projects?.find((item) => item.id === projectId) : undefined
   const query = new URLSearchParams(location.search)
   const section = path === '/new-project'
@@ -33,13 +36,15 @@ function Topbar() {
             ? t('web.nav.boards')
             : path.includes('/problems')
               ? t('admin.page.problems')
+            : boardTask
+              ? t('web.nav.boards')
             : path.includes('/tasks') || seriesRoute
               ? t('taskList.title')
               : t('web.nav.tasks')
         : ''
 
   const rootName = project?.name ?? t('app.name')
-  const onBoards = Boolean(projectId && path.includes('/boards'))
+  const onBoards = Boolean(projectId && (path.includes('/boards') || boardTask))
   const boards = useLoad(() => (onBoards && projectId ? loadBoards(projectId) : Promise.resolve([])), [projectId, onBoards])
   const board = boards.data?.find((item) => item.id === query.get('board')) ?? boards.data?.[0]
   const boardCrumb = onBoards && query.get('new') !== '1' && board ? board.name : null

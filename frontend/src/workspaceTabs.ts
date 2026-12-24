@@ -1,3 +1,5 @@
+import { getStartupBehavior } from './startup'
+
 export type WorkspaceTab = {
   /** Stable identity: one workspace may be open in several tabs. */
   id: string
@@ -121,8 +123,10 @@ function parseState(stored: Record<string, unknown> | null): WorkspaceTabsState 
 
 export function loadWorkspaceTabs(currentBase: string, currentSnapshot: string): WorkspaceTabsState {
   const stored = parseState(readStored())
-  let tabs = stored.tabs
-  const snapshots = { ...stored.snapshots }
+  const behavior = getStartupBehavior()
+  const savedTabs = stored.tabs
+  let tabs = behavior === 'restore' ? savedTabs : savedTabs.filter((tab) => tab.base === currentBase)
+  const snapshots = behavior === 'empty' ? {} : { ...stored.snapshots }
   let activeTab = tabs.find((tab) => tab.id === stored.active && tab.base === currentBase)
     ?? tabs.find((tab) => tab.base === currentBase)
   if (!activeTab) {
@@ -130,7 +134,7 @@ export function loadWorkspaceTabs(currentBase: string, currentSnapshot: string):
     tabs = [...tabs, activeTab]
     // The local server redirects "/" back to the only workspace. Keep the
     // snapshot of a just-closed last tab when that happens, as before tab ids.
-    if (stored.recentSnapshots[currentBase] !== undefined) {
+    if (behavior !== 'empty' && stored.recentSnapshots[currentBase] !== undefined) {
       snapshots[activeTab.id] = stored.recentSnapshots[currentBase]
     }
   }
@@ -138,17 +142,36 @@ export function loadWorkspaceTabs(currentBase: string, currentSnapshot: string):
     snapshots[activeTab.id] = normalizeSnapshot(currentSnapshot)
   }
 
+  const openIds = new Set(tabs.map((tab) => tab.id))
+  for (const key of Object.keys(snapshots)) {
+    if (!openIds.has(key)) delete snapshots[key]
+  }
+
   const openBases = new Set(tabs.map((tab) => tab.base))
-  const recents = stored.recents.filter((base) => !openBases.has(base) && base !== currentBase).slice(-maxRecents)
+  const droppedBases = [...new Set(savedTabs.map((tab) => tab.base))]
+    .filter((base) => !openBases.has(base) && base !== currentBase)
+  const recents = [...stored.recents, ...droppedBases]
+    .filter((base, index, all) => !openBases.has(base) && base !== currentBase && all.indexOf(base) === index)
+    .slice(-maxRecents)
   const recentSnapshots: Record<string, string> = {}
+  const savedByBase = new Map(savedTabs.map((tab) => [tab.base, tab]))
   for (const base of recents) {
-    if (stored.recentSnapshots[base] !== undefined) recentSnapshots[base] = stored.recentSnapshots[base]
+    if (stored.recentSnapshots[base] !== undefined) {
+      recentSnapshots[base] = stored.recentSnapshots[base]
+      continue
+    }
+    if (behavior === 'empty') continue
+    const oldTab = savedByBase.get(base)
+    if (oldTab && stored.snapshots[oldTab.id] !== undefined) {
+      recentSnapshots[base] = stored.snapshots[oldTab.id]
+    }
   }
 
   return { tabs, active: activeTab.id, recents, snapshots, recentSnapshots }
 }
 
 export function savedWorkspaceSnapshot(base: string): string | null {
+  if (getStartupBehavior() === 'empty') return null
   try {
     const state = parseState(readStored())
     const tab = state.tabs.find((item) => item.id === state.active && item.base === base)
