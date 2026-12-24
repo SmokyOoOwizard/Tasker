@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError, useSession } from '../auth'
-import type { User } from '../auth'
 import { api } from '../api'
 import { Dialog } from '../components/Feedback.tsx'
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconPlus, IconSearch, IconX } from '../components/Icons'
 import { LockBadge } from '../components/LockBadge'
 import QueryInput from '../components/QueryInput'
 import StatusGlyph from '../components/StatusGlyph'
-import PersonCombobox from '../components/PersonCombobox'
 import { useConfirm } from '../components/feedback'
 import { EmptyState, ErrorState, LoadingState } from '../components/ui'
 import { errorText } from '../errors'
@@ -18,11 +16,11 @@ import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
 import { loadPersonPeople, loadProjectSettings, loadSeries, loadTaskQueryAnalysis, loadTaskTree, loadTasks } from '../reads'
-import type { FieldDefinition, ProjectSettings, TaskListItem, TaskQueryIssue, TaskQuerySuggestion, TaskType } from '../types'
+import type { TaskListItem, TaskQueryIssue, TaskQuerySuggestion } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
 import { loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView } from '../taskViewState'
 import TaskPeekDialog from './TaskPeekDialog'
-import { TaskFieldInputs } from './TaskFieldEditor'
+import NewTaskForm, { type NewTaskInput } from './TaskCreateForm'
 import '../styles/forms.css'
 import '../styles/settings.css'
 import '../styles/task-fields.css'
@@ -30,14 +28,6 @@ import '../styles/tasks.css'
 
 const pageSize = 50
 
-type NewTaskFieldValue = { fieldId: string; values: string[] }
-type NewTaskInput = {
-  title: string
-  description: string
-  typeId: string
-  statusId: string
-  fieldValues: NewTaskFieldValue[]
-}
 type SortKey = { key: string; descending: boolean }
 type TaskListView = 'groups' | 'flat' | 'tree'
 type TaskListData = { items: TaskListItem[]; total: number; topLevelCount: number }
@@ -90,23 +80,6 @@ function queryIssueText(issue: TaskQueryIssue): string {
   return errorText(new ApiError(400, issue.message, issue.code, params))
 }
 
-function statusOptionsFor(settings: ProjectSettings, typeId: string) {
-  const type = settings.taskTypes.find((item) => item.id === typeId)
-  const statusSet = settings.statusSets.find((item) => item.id === type?.statusSetId)
-  return (statusSet?.statusIds ?? []).flatMap((id) => settings.statuses.find((status) => status.id === id) ?? [])
-}
-
-function normalizedFieldValues(values: string[] | undefined): string[] {
-  return (values ?? []).map((value) => value.trim()).filter(Boolean)
-}
-
-function fieldValuesInvalid(field: FieldDefinition, values: string[]): boolean {
-  if (values.length === 0) return false
-  if (field.type === 'int') return values.some((value) => !/^[+-]?\d+$/.test(value))
-  if (field.type === 'float') return values.some((value) => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))
-  return false
-}
-
 function TasksPage() {
   const t = useT()
   const locale = useLocale()
@@ -115,6 +88,7 @@ function TasksPage() {
   const navigate = useNavigate()
   const base = `/projects/${projectId}`
   const newTaskRequested = searchParams.get('new') === '1'
+  const seriesFilterId = searchParams.get('series') || null
   const [savedInitialView] = useState(() => loadTaskView(workspaceBase, projectId!))
   const [shown, setShown] = useState(pageSize)
   const [queryInput, setQueryInput] = useState(savedInitialView?.queryInput ?? '')
@@ -150,6 +124,8 @@ function TasksPage() {
   const settings = useLoad(() => loadProjectSettings(projectId!), [projectId])
   const people = useLoad(() => loadPersonPeople(projectId!), [projectId])
   const series = useLoad(() => loadSeries(projectId!), [projectId])
+  const seriesFilter = seriesFilterId ? series.data?.find((item) => item.id === seriesFilterId) : undefined
+  const seriesFilterMissing = Boolean(seriesFilterId && series.data && !seriesFilter)
   const sortValue = sortString(sort)
 
   useEffect(() => {
@@ -232,7 +208,7 @@ function TasksPage() {
     // A new query, sort or view starts a new page.
     // oxlint-disable-next-line react/set-state-in-effect
     setShown(pageSize)
-  }, [query, sortValue, view])
+  }, [query, sortValue, view, seriesFilterId])
 
   useEffect(() => {
     const onListMode = (event: Event) => {
@@ -296,10 +272,14 @@ function TasksPage() {
 
   const data = settings.data
   const statusIdsKey = data?.statuses.map((status) => status.id).join(',') ?? ''
-  const listKey = `${projectId!}\u0000${query}\u0000${sortValue}\u0000${view}\u0000${statusIdsKey}`
+  const listKey = `${projectId!}\u0000${query}\u0000${sortValue}\u0000${view}\u0000${statusIdsKey}\u0000${seriesFilterId ?? ''}`
 
   const tasks = useLoad<TaskListData>(async () => {
-    const request = { query: query || undefined, sort: sortValue || undefined }
+    const request = {
+      query: query || undefined,
+      sort: sortValue || undefined,
+      seriesIds: seriesFilterId ? [seriesFilterId] : undefined,
+    }
     if (view === 'tree') {
       const page = await loadTaskTree(projectId!, 0, shown, request)
       return { items: page.data, total: page.totalCount, topLevelCount: page.topLevelCount }
@@ -328,7 +308,7 @@ function TasksPage() {
       if (page.data.length === 0) break
     } while (items.length < Math.min(shown, total))
     return { items, total, topLevelCount: total }
-  }, [projectId, shown, query, sortValue, view, statusIdsKey])
+  }, [projectId, shown, query, sortValue, view, statusIdsKey, seriesFilterId])
 
   // Keep the current page on screen while a "load more" request is in flight,
   // so the scroll position does not jump to the top when the list is replaced.
@@ -523,7 +503,7 @@ function TasksPage() {
   const items = result?.items ?? []
   const total = result?.total
   const statusPickTask = items.find((task) => task.id === statusPickTaskId)
-  const showEmptyQuery = Boolean(query || sortValue)
+  const showEmptyQuery = Boolean(query || sortValue || seriesFilterId)
 
   const currentSortLabel = (key: string) =>
     (builtInSortKeys as readonly string[]).includes(key)
@@ -584,6 +564,14 @@ function TasksPage() {
     setQueryHasSort(false)
     setQuery('')
     queryInputRef.current?.focus()
+  }
+
+  const clearSeriesFilter = () => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('series')
+      return next
+    })
   }
 
   const applyQueryInput = () => {
@@ -784,6 +772,22 @@ function TasksPage() {
                 </button>
               )}
             </label>
+            {seriesFilterId && (
+              <span className={`tasks-series-filter${seriesFilterMissing ? ' is-missing' : ''}`}>
+                <span className="tasks-series-filter-value" title={seriesFilter?.name}>
+                  {seriesFilter ? t('palette.series', seriesFilter.prefix, seriesFilter.name) : seriesFilterId.slice(0, 8)}
+                </span>
+                <button
+                  type="button"
+                  className="tasks-series-filter-clear"
+                  aria-label={t('taskList.filter.clear')}
+                  title={t('taskList.filter.clear')}
+                  onClick={clearSeriesFilter}
+                >
+                  <IconX />
+                </button>
+              </span>
+            )}
             {!sortLocked && sort.length > 0 && (
               <div className="tasks-sort-pills">
                 {sort.map((item) => (
@@ -813,6 +817,9 @@ function TasksPage() {
             {total !== undefined && <span className="tasks-found">{t('taskList.found', total)}</span>}
             {queryIssues.length > 0 && (
               <div className="tasks-query-error" id="tasks-query-error" role="alert">{queryIssueText(queryIssues[0])}</div>
+            )}
+            {seriesFilterMissing && (
+              <div className="tasks-series-filter-missing" role="alert">{t('series.missing')}</div>
             )}
           </div>
 
@@ -930,227 +937,5 @@ function TasksPage() {
   )
 }
 
-function NewTaskForm({
-  types,
-  fields,
-  settings,
-  people,
-  currentUserId,
-  catalogLabel,
-  busy,
-  error,
-  onCreate,
-  onCancel,
-  onDirtyChange,
-}: {
-  types: TaskType[]
-  fields: FieldDefinition[]
-  settings: ProjectSettings
-  people: User[]
-  currentUserId?: string
-  catalogLabel: string
-  busy: boolean
-  error: string | null
-  onCreate: (input: NewTaskInput) => Promise<boolean>
-  onCancel: () => void
-  onDirtyChange: (dirty: boolean) => void
-}) {
-  const t = useT()
-  const [initial] = useState(() => {
-    const firstTypeId = types[0].id
-    return { typeId: firstTypeId, statusId: statusOptionsFor(settings, firstTypeId)[0]?.id ?? '' }
-  })
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [typeId, setTypeId] = useState(initial.typeId)
-  const [statusId, setStatusId] = useState(initial.statusId)
-  const [values, setValues] = useState<Record<string, string[]>>({})
-  const [attempted, setAttempted] = useState(false)
-
-  const selectedType = types.find((item) => item.id === typeId) ?? types[0]
-  const statusOptions = statusOptionsFor(settings, typeId)
-  const typeFields = (selectedType?.fields ?? []).flatMap((entry) => {
-    const definition = fields.find((field) => field.id === entry.fieldId)
-    return definition ? [{ definition, required: entry.required }] : []
-  })
-  const dirty = title !== '' || description !== '' || typeId !== initial.typeId || statusId !== initial.statusId
-    || Object.values(values).some((entries) => entries.some((entry) => entry.trim() !== ''))
-
-  useEffect(() => {
-    onDirtyChange(dirty)
-  }, [dirty, onDirtyChange])
-
-  useEffect(() => () => onDirtyChange(false), [onDirtyChange])
-
-  const setFieldValue = (fieldId: string, next: string[]) =>
-    setValues((previous) => ({ ...previous, [fieldId]: next }))
-
-  const submit = async (event?: FormEvent) => {
-    event?.preventDefault()
-    if (busy) return
-    setAttempted(true)
-    if (!title.trim()) return
-    const incomplete = typeFields.some(({ definition, required }) =>
-      required && normalizedFieldValues(values[definition.id]).length === 0)
-    const invalid = typeFields.some(({ definition }) =>
-      fieldValuesInvalid(definition, normalizedFieldValues(values[definition.id])))
-    if (incomplete || invalid) return
-    const fieldValues = typeFields
-      .map(({ definition }) => ({ fieldId: definition.id, values: normalizedFieldValues(values[definition.id]) }))
-      .filter((field) => field.values.length > 0)
-    await onCreate({
-      title: title.trim(),
-      description: description.trim() ? description : '',
-      typeId,
-      statusId,
-      fieldValues,
-    })
-  }
-
-  const titleError = attempted && !title.trim() ? t('taskCreate.titleRequired') : undefined
-
-  return (
-    <form
-      className="task-create-form tasks-create-dialog"
-      onSubmit={submit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-          event.preventDefault()
-          void submit()
-        }
-      }}
-    >
-      <label className="tasks-dialog-field">
-        <span>{t('taskDetail.titlePlaceholder')}</span>
-        <input
-          className="input tasks-create-title"
-          placeholder={t('taskDetail.titlePlaceholder')}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          disabled={busy}
-          autoFocus
-          aria-invalid={titleError ? true : undefined}
-          aria-describedby={titleError ? 'task-create-title-error' : undefined}
-        />
-        {titleError && <span className="task-field-error" id="task-create-title-error" role="alert">{titleError}</span>}
-      </label>
-      <label className="tasks-dialog-field">
-        <span>{t('web.common.description')}</span>
-        <textarea
-          className="input textarea tasks-create-description"
-          rows={4}
-          placeholder={t('taskDetail.descriptionPlaceholder')}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          disabled={busy}
-        />
-      </label>
-      <div className="tasks-create-properties">
-        <label className="tasks-dialog-field">
-          <span>{t('web.tasks.typeTitle')}</span>
-          <select
-            className="input select tasks-create-type"
-            value={typeId}
-            onChange={(event) => {
-              const nextTypeId = event.target.value
-              setTypeId(nextTypeId)
-              setValues({})
-              setAttempted(false)
-              const nextStatuses = statusOptionsFor(settings, nextTypeId)
-              if (!nextStatuses.some((status) => status.id === statusId)) setStatusId(nextStatuses[0]?.id ?? '')
-            }}
-            disabled={busy}
-          >
-            {types.map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
-          </select>
-        </label>
-        <label className="tasks-dialog-field">
-          <span>{t('taskDetail.status')}</span>
-          <select
-            className="input select tasks-create-status"
-            value={statusOptions.some((status) => status.id === statusId) ? statusId : (statusOptions[0]?.id ?? '')}
-            onChange={(event) => setStatusId(event.target.value)}
-            disabled={busy || statusOptions.length === 0}
-          >
-            {statusOptions.map((status) => (
-              <option key={status.id} value={status.id}>{status.name}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {typeFields.length > 0 && (
-        <div className="task-create-fields">
-          {typeFields.map(({ definition, required }) => {
-            const fieldValues = values[definition.id] ?? []
-            const normalized = normalizedFieldValues(fieldValues)
-            const fieldError = attempted && required && normalized.length === 0
-              ? t('web.person.required', definition.name)
-              : attempted && fieldValuesInvalid(definition, normalized)
-                ? t('taskDetail.invalid')
-                : undefined
-            const errorId = `task-create-field-${definition.id}-error`
-            const controlId = `task-field-${definition.id}`
-            return (
-              <div className="task-create-field" key={definition.id}>
-                <label className="task-field-label" htmlFor={controlId}>
-                  {definition.name}
-                  {required && <span className="task-field-required"> *</span>}
-                </label>
-                {definition.type === 'person' ? (
-                  <PersonCombobox
-                    fieldName={definition.name}
-                    controlId={controlId}
-                    values={fieldValues}
-                    options={people}
-                    multiple={definition.multiple}
-                    required={required}
-                    invalid={!!fieldError}
-                    disabled={busy}
-                    currentUserId={currentUserId}
-                    catalogLabel={catalogLabel}
-                    describedBy={fieldError ? errorId : undefined}
-                    onChange={(next) => setFieldValue(definition.id, next)}
-                  />
-                ) : (
-                  <TaskFieldInputs
-                    field={{
-                      fieldId: definition.id,
-                      name: definition.name,
-                      type: definition.type,
-                      multiple: definition.multiple,
-                      enumId: definition.enumId,
-                      required,
-                      source: 'type',
-                      values: fieldValues,
-                      texts: [],
-                    }}
-                    enums={settings.enums}
-                    busy={busy}
-                    invalid={!!fieldError}
-                    errorId={fieldError ? errorId : undefined}
-                    value={fieldValues}
-                    onChange={(next) => setFieldValue(definition.id, next)}
-                  />
-                )}
-                {fieldError && <div className="task-field-error" id={errorId} role="alert">{fieldError}</div>}
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {error && <div className="error-message" role="alert">{error}</div>}
-      <div className="dialog-footer">
-        <button type="button" className="button button-secondary" onClick={onCancel} disabled={busy}>
-          {t('web.common.cancel')}
-        </button>
-        <button className="button button-primary" type="submit" disabled={busy}>
-          {t('web.common.create')}
-        </button>
-      </div>
-    </form>
-  )
-}
 
 export default TasksPage

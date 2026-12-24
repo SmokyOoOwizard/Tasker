@@ -185,10 +185,11 @@ export type TaskListRequest = {
   sort?: string
   statusIds?: string[]
   typeIds?: string[]
+  seriesIds?: string[]
   search?: string
 }
 
-const taskListArgs = '$projectId: UUID!, $offset: Int, $limit: Int, $field: [String!], $query: String, $sort: String, $statusIds: [UUID!], $typeIds: [UUID!], $search: String'
+const taskListArgs = '$projectId: UUID!, $offset: Int, $limit: Int, $field: [String!], $query: String, $sort: String, $statusIds: [UUID!], $typeIds: [UUID!], $seriesIds: [UUID!], $search: String'
 const taskListVariables = (projectId: string, offset: number, limit: number, request: TaskListRequest) => ({
   projectId,
   offset,
@@ -198,12 +199,13 @@ const taskListVariables = (projectId: string, offset: number, limit: number, req
   sort: request.sort || undefined,
   statusIds: request.statusIds?.length ? request.statusIds : undefined,
   typeIds: request.typeIds?.length ? request.typeIds : undefined,
+  seriesIds: request.seriesIds?.length ? request.seriesIds : undefined,
   search: request.search || undefined,
 })
 
 export async function loadTasks(projectId: string, offset: number, limit: number, request: TaskListRequest = {}): Promise<Page<TaskListItem>> {
   const data = await graphql<{ project: { tasks: Page<TaskListItem> } | null }>(
-    `query(${taskListArgs}) { project(id: $projectId) { tasks(field: $field, query: $query, sort: $sort, statusIds: $statusIds, typeIds: $typeIds, search: $search, offset: $offset, limit: $limit) { totalCount offset limit data { ${taskListFields} } } } }`,
+    `query(${taskListArgs}) { project(id: $projectId) { tasks(field: $field, query: $query, sort: $sort, statusIds: $statusIds, typeIds: $typeIds, seriesIds: $seriesIds, search: $search, offset: $offset, limit: $limit) { totalCount offset limit data { ${taskListFields} } } } }`,
     taskListVariables(projectId, offset, limit, request),
   )
   return found(data.project, projectId).tasks
@@ -211,7 +213,7 @@ export async function loadTasks(projectId: string, offset: number, limit: number
 
 export async function loadTaskTree(projectId: string, offset: number, limit: number, request: TaskListRequest = {}): Promise<TaskTreePage> {
   const data = await graphql<{ project: { taskTree: TaskTreePage } | null }>(
-    `query(${taskListArgs}) { project(id: $projectId) { taskTree(field: $field, query: $query, sort: $sort, statusIds: $statusIds, typeIds: $typeIds, search: $search, offset: $offset, limit: $limit) { totalCount topLevelCount offset limit data { ${taskListFields} depth repeated treeChildCount } } } }`,
+    `query(${taskListArgs}) { project(id: $projectId) { taskTree(field: $field, query: $query, sort: $sort, statusIds: $statusIds, typeIds: $typeIds, seriesIds: $seriesIds, search: $search, offset: $offset, limit: $limit) { totalCount topLevelCount offset limit data { ${taskListFields} depth repeated treeChildCount } } } }`,
     taskListVariables(projectId, offset, limit, request),
   )
   return found(data.project, projectId).taskTree

@@ -191,6 +191,27 @@
   text-align: right;
 }
 
+.settings-series-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.settings-series-open:hover .item-name,
+.settings-series-open:focus-visible .item-name,
+.settings-series-count:hover,
+.settings-series-count:focus-visible {
+  color: var(--acc);
+  text-decoration: underline;
+}
+
+.settings-series-count {
+  text-decoration: none;
+}
+
 .settings-section .settings-series-meta + .settings-series-actions {
   margin-left: 0;
 }

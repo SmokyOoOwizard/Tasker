@@ -8,7 +8,7 @@ import type { FieldEnum, TaskFieldView } from '../types'
  * saves it with the button; the create-task dialog owns the draft itself and
  * passes `onChange` for every keystroke.
  */
-export function TaskFieldInputs({ field, enums, busy, invalid, errorId, value, onChange, action }: {
+export function TaskFieldInputs({ field, enums, busy, invalid, errorId, value, onChange, action, controlId }: {
   field: TaskFieldView
   enums: FieldEnum[]
   busy: boolean
@@ -17,6 +17,7 @@ export function TaskFieldInputs({ field, enums, busy, invalid, errorId, value, o
   value: string[]
   onChange: (next: string[]) => void
   action?: ReactNode
+  controlId?: string
 }) {
   const t = useT()
   const enumValues = field.type === 'enum' ? (enums.find((item) => item.id === field.enumId)?.values ?? []) : []
@@ -29,7 +30,7 @@ export function TaskFieldInputs({ field, enums, busy, invalid, errorId, value, o
   const add = () => onChange([...draft, ''])
 
   const inputProps = (index: number) => ({
-    id: index === 0 ? `task-field-${field.fieldId}` : undefined,
+    id: index === 0 ? controlId ?? `task-field-${field.fieldId}` : undefined,
     className: 'input task-field-input',
     disabled: busy,
     'aria-invalid': invalid || undefined,

@@ -1,10 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useT } from '../i18n'
 import { useProjectId, useProjects } from '../projects'
 import { getWorkspaceConnection, onWorkspaceChange, subscribeWorkspaceConnection } from '../api'
 import { useLoad } from '../hooks/useLoad'
-import { loadBoards } from '../reads'
+import { loadBoards, loadSeries } from '../reads'
 import { isDesktop } from '../workspace'
 import { toggleSidebar, useSidebarHidden } from '../sidebarState'
 import { IconSidebar } from './Icons'
@@ -18,6 +18,7 @@ function Topbar() {
 
   const path = location.pathname
   const project = projectId ? projects?.find((item) => item.id === projectId) : undefined
+  const query = new URLSearchParams(location.search)
   const section = path === '/new-project'
     ? t('web.projects.new')
     : path.startsWith('/admin')
@@ -39,9 +40,14 @@ function Topbar() {
   const rootName = project?.name ?? t('app.name')
   const onBoards = Boolean(projectId && path.includes('/boards'))
   const boards = useLoad(() => (onBoards && projectId ? loadBoards(projectId) : Promise.resolve([])), [projectId, onBoards])
-  const query = new URLSearchParams(location.search)
   const board = boards.data?.find((item) => item.id === query.get('board')) ?? boards.data?.[0]
   const boardCrumb = onBoards && query.get('new') !== '1' && board ? board.name : null
+  const seriesId = projectId && path.includes('/tasks') ? query.get('series') : null
+  const series = useLoad(
+    () => (seriesId && projectId ? loadSeries(projectId) : Promise.resolve([])),
+    [projectId, seriesId],
+  )
+  const seriesCrumb = seriesId ? series.data?.find((item) => item.id === seriesId) : undefined
 
   return (
     <header className="app-topbar">
@@ -63,7 +69,13 @@ function Topbar() {
             <span className="app-topbar-sep" aria-hidden="true">/</span>
           </>
         )}
-        {boardCrumb ? (
+        {seriesId ? (
+          <>
+            <Link className="app-topbar-crumb-link" to={`/projects/${projectId}/tasks`}>{section}</Link>
+            <span className="app-topbar-sep" aria-hidden="true">/</span>
+            <span className="app-topbar-section" title={seriesCrumb?.name}>{seriesCrumb?.prefix ?? '…'}</span>
+          </>
+        ) : boardCrumb ? (
           <>
             <span className="app-topbar-muted">{t('web.nav.boards')}</span>
             <span className="app-topbar-sep" aria-hidden="true">/</span>
