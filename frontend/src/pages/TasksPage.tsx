@@ -302,10 +302,13 @@ function TasksPage() {
   const showEmptyQuery = Boolean(query || sortValue)
 
   const currentSortLabel = (key: string) =>
-    t((`taskList.sort.${key === 'created' ? 'created' : key === 'updated' ? 'updated' : key}`) as 'taskList.sort.status')
+    (builtInSortKeys as readonly string[]).includes(key)
+      ? t((`taskList.sort.${key === 'created' ? 'created' : key === 'updated' ? 'updated' : key}`) as 'taskList.sort.status')
+      : key
 
   const sortSearchText = sortSearch.trim().toLowerCase()
-  const visibleSortKeys = builtInSortKeys.filter((key) => !sortSearchText || t(`taskList.sort.${key}` as 'taskList.sort.status').toLowerCase().includes(sortSearchText))
+  const allSortKeys = [...builtInSortKeys, ...(data?.fields.map((field) => field.name).filter((name) => /^[\p{L}\p{N}]+$/u.test(name)) ?? [])]
+  const visibleSortKeys = allSortKeys.filter((key) => !sortSearchText || currentSortLabel(key).toLowerCase().includes(sortSearchText) || key.toLowerCase().includes(sortSearchText))
 
   const reference = (task: TaskListItem) => {
     if (task.seriesNumbers.length === 0) return '—'
