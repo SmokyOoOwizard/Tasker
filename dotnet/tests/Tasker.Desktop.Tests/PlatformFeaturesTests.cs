@@ -354,7 +354,8 @@ public sealed class PlatformFeaturesTests : IDisposable
         vm.PaletteQuery = "debounced";
         vm.PaletteQuery = "only-last";
         Assert.Empty(search.Queries);
-        await WaitUntilAsync(() => search.Queries.LastOrDefault() == "only-last" && !vm.IsPaletteSearching);
+        await WaitUntilAsync(() => search.Queries.LastOrDefault() == "only-last" && !vm.IsPaletteSearching &&
+            vm.PaletteEntries.Any(entry => entry.Id == "task:" + taskId));
         Assert.Equal(["only-last"], search.Queries);
         Assert.Contains(vm.PaletteEntries, entry => entry.Id == "task:" + taskId);
         await vm.DisposeAsync();
@@ -417,7 +418,8 @@ public sealed class PlatformFeaturesTests : IDisposable
         vm.OpenPaletteCommand.Execute(null);
         vm.PaletteQuery = "alpha";
 
-        await WaitUntilAsync(() => !vm.IsPaletteSearching);
+        await WaitUntilAsync(() => !vm.IsPaletteSearching &&
+            vm.PaletteEntries.Any(entry => entry.Id == "task:" + taskId));
         Assert.True(vm.IsPaletteSearchFailed);
         Assert.Equal("Task search failed", vm.PaletteHint);
         Assert.Contains(vm.PaletteEntries, entry => entry.Id == "task:" + taskId);

@@ -25,37 +25,64 @@ final class ProjectSelection {
 }
 
 struct ProjectSwitcher: View {
-    @Environment(LiveWorkspace.self) private var live
+    @Environment(ProjectCatalogModel.self) private var catalog
+    @Environment(WorkspaceController.self) private var workspaces
+    @Environment(WorkspaceTabSession.self) private var session
     @Environment(ProjectSelection.self) private var selection
+    @Environment(\.workspaceWindow) private var window
     @Environment(\.localizer) private var l
     @State private var hovering = false
     @State private var creating = false
 
+    private var currentProvider: CatalogProvider? {
+        session.path.flatMap { catalog.provider(forPath: $0) }
+    }
+
+    private var currentIdentity: ProjectIdentity? {
+        let projectID = selection.current?.id ?? workspaces.layout.tab(session.id)?.project
+        guard let provider = currentProvider, let projectID else { return nil }
+        return ProjectIdentity(providerId: provider.id, projectId: projectID.uuidString)
+    }
+
+    private var currentLabel: ProjectLabel? {
+        currentIdentity.flatMap { catalog.label(for: $0) }
+    }
+
+    private var currentName: String {
+        if let currentLabel { return currentLabel.label }
+        if let current = selection.current { return current.name }
+        return catalog.projects.isEmpty ? l.string(.projectNone) : l.string(.projectChoose)
+    }
+
+    private var currentHelp: String {
+        currentLabel?.fullPath ?? l.string(.sidebarProject)
+    }
+
     var body: some View {
-        let current = selection.current
         Menu {
-            ForEach(live.projects ?? [], id: \.id) { project in
+            ForEach(catalog.labels, id: \.self) { label in
                 Button {
-                    selection.choose(project.id)
+                    select(label)
                 } label: {
-                    if project.id == current?.id {
-                        Label(project.name, systemImage: "checkmark")
+                    if isCurrent(label) {
+                        Label(label.label, systemImage: "checkmark")
                     } else {
-                        Text(project.name)
+                        Text(label.label)
                     }
                 }
+                .help(label.fullPath)
             }
-            if !(live.projects ?? []).isEmpty { Divider() }
+            if !catalog.labels.isEmpty { Divider() }
             Button(l.string(.projectNew)) { creating = true }
-                .disabled(live.client == nil)
+                .disabled(catalog.readyProviders.isEmpty)
         } label: {
             HStack(spacing: DesignSpacing.gap8) {
-                Text(String((current?.name ?? l.string(.appLogoLetter)).prefix(1)).uppercased())
+                Text(String((currentLabel?.name ?? selection.current?.name ?? l.string(.appLogoLetter)).prefix(1)).uppercased())
                     .font(.design(DesignTypography.logoSize, weight: DesignTypography.boldWeight))
                     .foregroundStyle(DesignColor.onAcc.color)
                     .frame(width: DesignLayout.logoSize, height: DesignLayout.logoSize)
                     .background(DesignColor.acc.color, in: RoundedRectangle(cornerRadius: DesignRadius.chip))
-                Text(current?.name ?? l.string(.projectNone))
+                Text(currentName)
                     .font(.designEmphasis(DesignTypography.baseSize))
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -72,33 +99,73 @@ struct ProjectSwitcher: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .onHover { hovering = $0 }
-        .help(l.string(.sidebarProject))
+        .help(currentHelp)
         .padding(.top, DesignSpacing.gap6)
         .padding(.bottom, DesignSpacing.gap6)
         .sheet(isPresented: $creating) {
             NewProjectSheet()
         }
     }
+
+    private func isCurrent(_ label: ProjectLabel) -> Bool {
+        currentIdentity == ProjectIdentity(providerId: label.providerId, projectId: label.projectId)
+    }
+
+    private func select(_ label: ProjectLabel) {
+        guard let project = catalog.project(providerId: label.providerId, projectId: label.projectId) else { return }
+        let section = ProjectOpener.targetSection(current: session.section, hasProject: selection.current != nil)
+        ProjectOpener(layout: workspaces.layout, catalog: catalog).open(project, in: window, section: section)
+    }
 }
 
 struct NewProjectSheet: View {
-    @Environment(LiveWorkspace.self) private var live
-    @Environment(ProjectSelection.self) private var selection
+    @Environment(ProjectCatalogModel.self) private var catalog
+    @Environment(WorkspaceController.self) private var workspaces
+    @Environment(WorkspaceTabSession.self) private var session
+    @Environment(\.workspaceWindow) private var window
     @Environment(\.localizer) private var l
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var error: String?
     @State private var busy = false
+    @State private var providerId: String?
     @FocusState private var focused: Bool
+
+    private var providers: [CatalogProvider] { catalog.readyProviders }
+
+    private var chosenProvider: CatalogProvider? {
+        providers.first { $0.id == providerId } ?? providers.first
+    }
+
+    private func providerTitle(_ provider: CatalogProvider) -> String {
+        guard let path = catalog.localPath(for: provider) else { return provider.name }
+        return "\(provider.name) — \(path)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSpacing.gap10) {
             Text(l.string(.projectNewTitle))
                 .font(.design(DesignTypography.titleSize, weight: DesignTypography.semiboldWeight))
-            TextField(l.string(.projectName), text: $name)
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit(submit)
+            if providers.isEmpty {
+                Text(l.string(.projectFolderRequired))
+                    .foregroundStyle(DesignColor.mut.color)
+            } else {
+                if providers.count > 1 {
+                    Picker(l.string(.projectProvider), selection: Binding(
+                        get: { chosenProvider?.id ?? "" },
+                        set: { providerId = $0 }
+                    )) {
+                        ForEach(providers, id: \.id) { provider in
+                            Text(providerTitle(provider)).tag(provider.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                }
+                TextField(l.string(.projectName), text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($focused)
+                    .onSubmit(submit)
+            }
             if let error {
                 Text(error)
                     .font(.design(DesignTypography.smallSize))
@@ -110,17 +177,25 @@ struct NewProjectSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(l.string(.onboardingCreate), action: submit)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(busy)
+                    .disabled(busy || providers.isEmpty)
             }
         }
         .padding(DesignSpacing.pagePadX)
-        .frame(width: 360)
-        .onAppear { focused = true }
+        .frame(width: 420)
+        .onAppear {
+            focused = true
+            if providerId == nil {
+                let current = session.path.flatMap { catalog.provider(forPath: $0) }
+                providerId = current.flatMap { value in providers.contains { $0.id == value.id } ? value.id : nil }
+                if providerId == nil { providerId = providers.first?.id }
+            }
+        }
     }
 
     private func submit() {
-        guard let client = live.client, !busy else { return }
-        switch ProjectNameCheck(name, existing: (live.projects ?? []).map(\.name)) {
+        guard let provider = chosenProvider, let client = catalog.client(for: provider), !busy else { return }
+        let existing = catalog.projects.filter { $0.providerId == provider.id }.map(\.name)
+        switch ProjectNameCheck(name, existing: existing) {
         case .empty:
             error = l.string(.projectNameEmpty)
         case .duplicate:
@@ -131,7 +206,14 @@ struct NewProjectSheet: View {
             Task {
                 do {
                     let id = try await ProjectService(client: client).create(name: value)
-                    selection.choose(id)
+                    await catalog.refreshNow()
+                    let section = ProjectOpener.targetSection(current: session.section, hasProject: session.selection.current != nil)
+                    let opener = ProjectOpener(layout: workspaces.layout, catalog: catalog)
+                    if let project = catalog.project(providerId: provider.id, projectId: id.uuidString) {
+                        opener.open(project, in: window, section: section)
+                    } else {
+                        opener.open(provider: provider, projectID: id, in: window, section: section)
+                    }
                     dismiss()
                 } catch {
                     self.error = l.string(.projectCreateFailed, l.message(for: error))

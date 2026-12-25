@@ -6,7 +6,6 @@ import Observation
 @Observable
 final class WorkspaceController {
     let layout: WorkspaceLayout
-    let dropZones = WorkspaceTabDropZones()
     private(set) var failure: String?
 
     @ObservationIgnored private let settings: WorkspaceSettingsFile

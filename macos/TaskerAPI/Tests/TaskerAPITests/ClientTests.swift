@@ -255,6 +255,29 @@ import Testing
         #expect(request.json == .object(["name": .string("Сайт")]))
     }
 
+    @Test func readsProjectCatalog() async throws {
+        let server = StubServer { _, _ in .json("""
+        {"providers":[{"id":"work","name":"Work","kind":"local-folder","path":"/Users/ann/Work","pathSegments":["Users","ann","Work"],"basePath":"/w/Work","state":"ready","error":null,"key":"Work"}],"projects":[{"id":"11111111-1111-1111-1111-111111111111","name":"Alpha","createdAt":"2026-01-01T00:00:00Z","version":"1","providerId":"work"}]}
+        """) }
+        let catalog = try await server.client().rest.perform { client in
+            try await client.getProjectCatalog(.init()).ok.body.json
+        }
+        #expect(catalog.providers.count == 1)
+        #expect(catalog.providers[0].id == "work")
+        #expect(catalog.providers[0].kind == .localFolder)
+        #expect(catalog.providers[0].state == .ready)
+        #expect(catalog.providers[0].pathSegments == ["Users", "ann", "Work"])
+        #expect(catalog.providers[0].basePath == "/w/Work")
+        #expect(catalog.projects.count == 1)
+        #expect(catalog.projects[0].name == "Alpha")
+        #expect(catalog.projects[0].providerId == "work")
+        #expect(catalog.projects[0].createdAt == TaskerDate.parse("2026-01-01T00:00:00Z"))
+
+        let request = try #require(server.requests.first)
+        #expect(request.method == "GET")
+        #expect(request.url.path == "/w/\(server.id)/api/project-catalog")
+    }
+
     @Test func mapsConflicts() async throws {
         let server = StubServer { _, index in
             index == 0 ? .fixture("rest-conflict-modified.json", status: 409) : .fixture("rest-conflict-locked.json", status: 409)

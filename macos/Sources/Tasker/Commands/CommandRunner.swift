@@ -6,6 +6,7 @@ final class CommandRunner {
     private let layout: WorkspaceLayout
     private let sessions: WorkspaceSessions
     private let workspaces: WorkspaceController
+    private let catalog: ProjectCatalogModel
     private let defaults: UserDefaults
 
     weak var palette: CommandPalette?
@@ -13,10 +14,14 @@ final class CommandRunner {
     let shortcuts = ShortcutsPresenter()
     var openWindow: (UUID) -> Void = { _ in }
 
-    init(layout: WorkspaceLayout, sessions: WorkspaceSessions, workspaces: WorkspaceController, defaults: UserDefaults = .standard) {
+    init(
+        layout: WorkspaceLayout, sessions: WorkspaceSessions, workspaces: WorkspaceController,
+        catalog: ProjectCatalogModel, defaults: UserDefaults = .standard
+    ) {
         self.layout = layout
         self.sessions = sessions
         self.workspaces = workspaces
+        self.catalog = catalog
         self.defaults = defaults
     }
 
@@ -39,13 +44,7 @@ final class CommandRunner {
             hasTask: hasProject && session?.commandTask != nil,
             hasLink: hasProject && session?.currentLink() != nil,
             hasBoard: hasProject && session?.section == .boards && session?.currentBoard != nil,
-            tabCount: window.tabs.count,
-            otherWindows: layout.windows.count - 1,
             listMode: hasProject && session?.section == .tasks ? session?.currentListMode : nil)
-    }
-
-    func moveTab(in id: UUID?, to target: UUID) {
-        if let tab = id.flatMap({ layout.window($0) })?.selected { layout.move(tab, to: target) }
     }
 
     func perform(_ command: AppCommand, window id: UUID?) {
@@ -65,19 +64,13 @@ final class CommandRunner {
             guard let session, let project = session.selection.current?.id, let board = session.currentBoard,
                   sessions.confirmDiscardingBoardEditor(in: session, replacing: BoardEditorTarget(project: project, board: board), l) else { return }
             session.openBoardEditor(project: project, board: board, localizer: l)
-        case .newTab:
-            if let tab = window?.selected { layout.duplicate(tab) }
         case .newWindow:
-            openWindow(layout.createWindow())
+            let id = layout.createWindow()
+            ProjectOpener(layout: layout, catalog: catalog).openRemembered(in: id)
+            openWindow(id)
         case .openFolder:
             guard let id else { return }
             Task { await workspaces.openFolder(l, window: id) }
-        case .closeTab:
-            if let tab = window?.selected {
-                sessions.close(tab, l)
-            } else {
-                NSApp.keyWindow?.performClose(nil)
-            }
         case .closeWindow:
             if let window, !sessions.confirmClosing(window: window.id, l) { return }
             NSApp.keyWindow?.close()
@@ -102,14 +95,6 @@ final class CommandRunner {
             session?.copyTaskKey(l)
         case .copyLink:
             session?.copyLink(l)
-        case .nextTab:
-            if let window { layout.selectAdjacent(in: window.id, offset: 1) }
-        case .previousTab:
-            if let window { layout.selectAdjacent(in: window.id, offset: -1) }
-        case .moveTabToNewWindow:
-            if let tab = window?.selected, let target = layout.detach(tab) { openWindow(target) }
-        case .mergeWindows:
-            if let window { layout.mergeAll(into: window.id) }
         case .shortcuts:
             if let id { shortcuts.show(in: id) }
         case .help:

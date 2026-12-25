@@ -4290,6 +4290,23 @@
         }
       }
     },
+    "common.dismiss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть"
+          }
+        }
+      }
+    },
     "common.ok" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9163,13 +9180,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "workspace"
+            "value" : "folder"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "рабочая область"
+            "value" : "папка"
           }
         }
       }
@@ -9548,6 +9565,23 @@
         }
       }
     },
+    "project.choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a project"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите проект"
+          }
+        }
+      }
+    },
     "project.createFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9578,6 +9612,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проект с таким названием уже есть"
+          }
+        }
+      }
+    },
+    "project.folderRequired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a folder first"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала откройте папку"
           }
         }
       }
@@ -9663,6 +9714,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нет проектов"
+          }
+        }
+      }
+    },
+    "project.provider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка"
           }
         }
       }
@@ -15038,13 +15106,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An empty window with the “Open folder…” button"
+            "value" : "An empty window"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пустое окно с кнопкой «Открыть папку…»"
+            "value" : "Пустое окно"
           }
         }
       }
@@ -15055,13 +15123,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only the last opened folder"
+            "value" : "Only the last open project"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Только последнюю открытую папку"
+            "value" : "Только последний открытый проект"
           }
         }
       }
@@ -15072,13 +15140,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tabs that are not reopened stay in Recents."
+            "value" : "The project you chose last is remembered for new windows."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Закрытые при запуске вкладки остаются в «Недавних»."
+            "value" : "Последний выбранный проект запоминается для новых окон."
           }
         }
       }
@@ -15089,13 +15157,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reopen windows and tabs as they were"
+            "value" : "Reopen windows as they were"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открыть окна и вкладки, как были"
+            "value" : "Открыть окна, как были"
           }
         }
       }
@@ -20143,13 +20211,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The MCP address `%1$@` is shared by all folders of the tasker-mcpd daemon; a folder opened in Tasker is added to it automatically (list: `tasker mcp workspace list`). The agent selects a folder with the `workspace` argument of the tools%2$@; if the daemon has only one folder, the argument can be omitted. The list of folders is available through the `list_workspaces` tool. An agent connected with the `%3$@` header acts only in this folder; to work with several folders, connect the agent without the header (in each folder it acts as that folder’s “agent”):"
+            "value" : "The MCP address `%1$@` is shared by all folders of the tasker-mcpd daemon; a folder opened in Tasker is added to it automatically (list: `tasker mcp workspace list`). `list_project_providers` shows the providers (folders) and `list_projects` their projects. Pass `projectId` to a tool to select a project; if the same project exists in several providers, or the tool takes no `projectId`, pass `provider` (provider id or key). The legacy `workspace` argument (folder name or path) still works%2$@; with a single provider the argument can be omitted. An agent connected with the `%3$@` header acts only in this provider; to work with several folders, connect the agent without the header (in each folder it acts as that folder’s “agent”):"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Адрес MCP `%1$@` у демона tasker-mcpd один на все его папки; открытая в Tasker папка добавляется в них сама (список — `tasker mcp workspace list`). Папку агент указывает аргументом `workspace` инструментов%2$@; если папка у демона одна, аргумент можно опустить. Список папок — инструмент `list_workspaces`. Агент в заголовке `%3$@` действует только в этой папке; чтобы работать с несколькими папками, подключите агента без заголовка (в каждой папке он работает от имени её агента «agent»):"
+            "value" : "Адрес MCP `%1$@` у демона tasker-mcpd один на все его папки; открытая в Tasker папка добавляется в них сама (список — `tasker mcp workspace list`). Провайдеров (папки) показывает `list_project_providers`, их проекты — `list_projects`. Инструменту передают `projectId`, чтобы выбрать проект; если один `projectId` есть в нескольких провайдерах или инструмент не принимает `projectId`, укажите `provider` (id или key провайдера). Прежний аргумент `workspace` (имя папки или её путь) тоже работает%2$@; если провайдер один, аргумент можно опустить. Агент в заголовке `%3$@` действует только в этом провайдере; чтобы работать с несколькими папками, подключите агента без заголовка (в каждой папке он работает от имени её агента «agent»):"
           }
         }
       }
@@ -24102,13 +24170,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No workspaces are open"
+            "value" : "No project is selected"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет открытых рабочих областей"
+            "value" : "Проект не выбран"
           }
         }
       }

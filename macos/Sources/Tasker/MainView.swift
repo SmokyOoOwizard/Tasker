@@ -45,6 +45,7 @@ struct MainView: View {
     @Environment(DaemonConnection.self) private var connection
     @Environment(WorkspaceController.self) private var workspaces
     @Environment(WorkspaceSessions.self) private var sessions
+    @Environment(ProjectCatalogModel.self) private var catalog
     @Environment(\.localizer) private var l
     @Environment(\.commandRunner) private var runner
 
@@ -65,11 +66,14 @@ struct MainView: View {
     private var active: ActiveWorkspaceWindow {
         ActiveWorkspaceWindow(
             id: window.id,
-            tab: window.selected,
             sidebarVisible: window.sidebarVisible,
-            commands: runner.map { $0.state(window: window.id) } ?? .none,
-            others: layout.windows.filter { $0.id != window.id }.map { .init(id: $0.id, title: $0.title(fallback: l.string(.appName))) }
+            commands: runner.map { $0.state(window: window.id) } ?? .none
         )
+    }
+
+    private func windowTitle(_ session: WorkspaceTabSession) -> String {
+        if let project = session.selection.current { return project.name }
+        return window.title(fallback: l.string(.appName))
     }
 
     private func toggleSidebar() {
@@ -79,7 +83,6 @@ struct MainView: View {
     var body: some View {
         let session = session
         VStack(spacing: 0) {
-            WorkspaceTabBar(window: window)
             WorkspaceFailureBanner()
             HStack(spacing: 0) {
             if window.sidebarVisible {
@@ -129,18 +132,22 @@ struct MainView: View {
         .font(.design(DesignTypography.baseSize))
         .foregroundStyle(DesignColor.tx.color)
         .tint(DesignColor.acc.color)
-        .navigationTitle(window.title(fallback: l.string(.appName)))
+        .navigationTitle(windowTitle(session))
         .focusedSceneValue(\.activeWorkspaceWindow, active)
         .task {
             connection.start()
             while !Task.isCancelled {
                 sessions.sync(with: connection)
+                catalog.follow(connection.state)
+                catalog.migrateMemory(from: layout)
+                catalog.refreshIfStale()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
         .onChange(of: connection.state, initial: true) {
             workspaces.sync(with: connection.state)
             sessions.sync(with: connection)
+            catalog.follow(connection.state)
         }
         .onChange(of: layout.openPaths) {
             sessions.sync(with: connection)

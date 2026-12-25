@@ -42,13 +42,9 @@ enum ShortcutTable {
         Group(title: .shortcutsGroupFile, rows: [
             Row(title: .taskCreateAction, keys: ["⌘", "N"], command: "newTask"),
             Row(title: .paletteNewBoard, keys: ["⌥", "⌘", "N"], command: "newBoard"),
-            Row(title: .tabNew, keys: ["⌘", "T"], command: "newTab"),
             Row(title: .windowNew, keys: ["⇧", "⌘", "N"], command: "newWindow"),
             Row(title: .workspaceOpen, keys: ["⌘", "O"], command: "openFolder"),
-            Row(title: .workspaceCloseTab, keys: ["⌘", "W"], command: "closeTab"),
-            Row(title: .windowClose, keys: ["⇧", "⌘", "W"], command: "closeWindow"),
-            Row(title: .tabNext, keys: ["⌃", "⇥"], command: "nextTab"),
-            Row(title: .tabPrevious, keys: ["⌃", "⇧", "⇥"], command: "previousTab"),
+            Row(title: .windowClose, keys: ["⌘", "W"], command: "closeWindow"),
             Row(title: .shortcutsSettings, keys: ["⌘", ","], command: nil),
         ]),
         Group(title: .shortcutsGroupHelp, rows: [
