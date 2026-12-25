@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router'
 import { signOut, useSession } from '../auth'
 import { setLanguagePreference, useLanguage, useLanguagePreference, useT, type LanguagePreference, type StringKey } from '../i18n'
-import { useCurrentProjectId } from '../projects'
+import { useCurrentProvider, useCurrentProjectId } from '../projects'
+import type { ProjectProvider } from '../projectCatalog'
 import { useLoad } from '../hooks/useLoad'
 import { loadBoards, loadProjectStats, loadWorkspaceHealth, loadWorkspaceMcp, workspaceProblemCount } from '../reads'
-import { isDesktop, workspaceBase } from '../workspace'
+import { useIsLocalMode } from '../runtime'
 import { toggleSidebar } from '../sidebarState'
 import { loadTaskView, saveTaskView } from '../taskViewState'
 import { parseTaskOrigin, parseTaskPath } from '../taskOrigin'
@@ -23,9 +24,9 @@ const listModes: Record<string, 'groups' | 'flat' | 'tree'> = { '1': 'groups', '
 // The native list-mode commands only change the current task list view; they
 // do not close the task card. Persist the choice so TasksPage picks it up when
 // it is mounted (or on its next mount) and notify the mounted list.
-function rememberListView(projectId: string, mode: 'groups' | 'flat' | 'tree') {
-  const current = loadTaskView(workspaceBase, projectId)
-  saveTaskView(workspaceBase, projectId, {
+function rememberListView(provider: ProjectProvider, projectId: string, mode: 'groups' | 'flat' | 'tree') {
+  const current = loadTaskView(provider, projectId)
+  saveTaskView(provider, projectId, {
     queryInput: current?.queryInput ?? '',
     query: current?.query ?? '',
     sort: current?.sort ?? [],
@@ -48,6 +49,8 @@ function Sidebar() {
   const navigate = useNavigate()
   const location = useLocation()
   const projectId = useCurrentProjectId()
+  const provider = useCurrentProvider()
+  const localMode = useIsLocalMode()
   const base = projectId ? `/projects/${projectId}` : ''
   const taskOrigin = parseTaskPath(location.pathname) ? parseTaskOrigin(location.search) : null
   const boardTask = taskOrigin?.section === 'boards'
@@ -59,7 +62,7 @@ function Sidebar() {
   const stats = useLoad(() => projectId ? loadProjectStats(projectId) : Promise.resolve(null), [projectId])
   const boards = useLoad(() => projectId ? loadBoards(projectId) : Promise.resolve([]), [projectId])
   const health = useLoad(() => projectId ? loadWorkspaceHealth(projectId) : Promise.resolve(null), [projectId])
-  const mcp = useLoad(() => isDesktop ? loadWorkspaceMcp() : Promise.resolve(null), [])
+  const mcp = useLoad(() => localMode ? loadWorkspaceMcp() : Promise.resolve(null), [localMode])
   const boardList = boards.data ?? []
   const activeBoardId = currentBoardId ?? boardList[0]?.id
   const problemCount = health.data ? workspaceProblemCount(health.data) : 0
@@ -108,7 +111,7 @@ function Sidebar() {
       // Native AppSection gives Admin shortcut 4 and keeps .go global: on a
       // local desktop the admin panel is always available (also without the
       // sidebar); on a server it exists only for administrators.
-      if (mod && !event.altKey && !event.shiftKey && event.key === '4' && (isDesktop || user?.isAdmin)) {
+      if (mod && !event.altKey && !event.shiftKey && event.key === '4' && (localMode || user?.isAdmin)) {
         event.preventDefault()
         navigate('/admin')
         return
@@ -121,7 +124,7 @@ function Sidebar() {
       if (projectId && mod && event.altKey && !event.shiftKey && ['1', '2', '3'].includes(event.key)) {
         event.preventDefault()
         const mode = listModes[event.key]
-        rememberListView(projectId, mode)
+        if (provider) rememberListView(provider, projectId, mode)
         window.dispatchEvent(new CustomEvent('tasker:list-mode', { detail: mode }))
         if (!location.pathname.startsWith(`${base}/tasks`) && !location.pathname.startsWith(`${base}/series/`)) navigate(`${base}/tasks`)
         return
@@ -154,14 +157,14 @@ function Sidebar() {
       window.removeEventListener('tasker:show-shortcuts', openShortcuts)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [projectId, base, navigate, user?.isAdmin, location.pathname])
+  }, [projectId, base, provider, navigate, user?.isAdmin, location.pathname, localMode])
 
   const handleLogout = async () => {
     navigate('/', { replace: true })
     await signOut()
   }
 
-  const canLogout = !isDesktop && !!user
+  const canLogout = !localMode && !!user
   const daemon = mcp.data
   const daemonText = daemon
     ? daemon.daemon === 'running' && daemon.workspaceState === 'open'
@@ -217,7 +220,7 @@ function Sidebar() {
               </Link>
             </div>
             <div className="sidebar-spacer" />
-            {!isDesktop && (
+            {!localMode && (
               <>
                 <NavLink aria-label={t('admin.page.problems')} title={t('admin.page.problems')} to={`${base}/problems`} className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
                   <span className="sidebar-icon"><IconAlert /></span>
@@ -236,7 +239,7 @@ function Sidebar() {
             </NavLink>
           </>
         )}
-        {(isDesktop || user?.isAdmin) && (
+        {(localMode || user?.isAdmin) && (
           <NavLink aria-label={t('section.admin')} title={t('section.admin')} to="/admin" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
             <span className="sidebar-icon"><IconShield /></span>
             <span className="sidebar-label">{t('section.admin')}</span>
@@ -245,7 +248,7 @@ function Sidebar() {
       </nav>
 
       <div className="sidebar-footer">
-        {isDesktop && daemon && (
+        {localMode && daemon && (
           <Link to="/profile/agents" className={`sidebar-daemon${daemonOk ? ' is-ok' : daemonPending ? ' is-pending' : ' is-error'}`} title={daemonText}>
             <span className="sidebar-daemon-dot" aria-hidden="true" />
             <span className="sidebar-daemon-title">{t('daemon.title')}</span>

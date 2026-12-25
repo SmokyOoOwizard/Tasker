@@ -1,3 +1,12 @@
+import type { ProjectProvider } from './projectCatalog.ts'
+import {
+  defaultStateStorage,
+  readScopedState,
+  scopedStateKey,
+  writeScopedState,
+  type StateStorage,
+} from './stateStorage.ts'
+
 /** Which task-row columns are visible. Mirrors the native TaskListColumns. */
 export type TaskListColumns = {
   key: boolean
@@ -37,19 +46,28 @@ export type SavedTaskView = {
   columns: TaskListColumns
 }
 
-const prefix = 'tasker.taskView.v1'
+// v1 keys were keyed by the URL scope (workspaceBase); v2 keys use the stable
+// providerId + projectId pair so two providers' projects never collide.
+const prefix = 'tasker.taskView.v2'
+const legacyPrefix = 'tasker.taskView.v1'
 
-function storageKey(workspace: string, projectId: string): string {
-  return `${prefix}:${workspace || 'server'}:${projectId}`
+/** Exposed for tests and diagnostics; the UI itself does not build storage keys. */
+export function taskViewStorageKey(providerId: string, projectId: string): string {
+  return scopedStateKey(prefix, providerId, projectId)
 }
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
-export function loadTaskView(workspace: string, projectId: string): SavedTaskView | null {
+export function loadTaskView(
+  provider: ProjectProvider,
+  projectId: string,
+  storage: StateStorage | null = defaultStateStorage(),
+): SavedTaskView | null {
+  if (!storage) return null
   try {
-    const raw = localStorage.getItem(storageKey(workspace, projectId))
+    const raw = readScopedState(storage, prefix, legacyPrefix, provider, projectId)
     if (!raw) return null
     const value = JSON.parse(raw) as Partial<SavedTaskView>
     const view = value.view === 'flat' || value.view === 'tree' ? value.view : 'groups'
@@ -76,28 +94,36 @@ export function loadTaskView(workspace: string, projectId: string): SavedTaskVie
  * may omit `columns`; the saved column selection is kept. This mirrors the
  * native settings object where sort/mode updates keep the columns field.
  */
-export function saveTaskView(workspace: string, projectId: string, view: Omit<SavedTaskView, 'columns'> & { columns?: TaskListColumns }): void {
+export function saveTaskView(
+  provider: ProjectProvider,
+  projectId: string,
+  view: Omit<SavedTaskView, 'columns'> & { columns?: TaskListColumns },
+  storage: StateStorage | null = defaultStateStorage(),
+): void {
+  if (!storage) return
   try {
-    const saved = loadTaskView(workspace, projectId)
+    const saved = loadTaskView(provider, projectId, storage)
     const value: SavedTaskView = {
       ...view,
       columns: view.columns ?? saved?.columns ?? defaultTaskListColumns(),
     }
-    localStorage.setItem(storageKey(workspace, projectId), JSON.stringify(value))
+    writeScopedState(storage, prefix, provider.id, projectId, JSON.stringify(value))
   } catch {
     // Storage may be unavailable in private mode; the in-memory view still works.
   }
 }
 
-const boardPrefix = 'tasker.boardQueries.v1'
+const boardPrefix = 'tasker.boardQueries.v2'
+const legacyBoardPrefix = 'tasker.boardQueries.v1'
 
-function boardStorageKey(workspace: string, projectId: string): string {
-  return `${boardPrefix}:${workspace || 'server'}:${projectId}`
-}
-
-export function loadBoardQueries(workspace: string, projectId: string): Record<string, string> {
+export function loadBoardQueries(
+  provider: ProjectProvider,
+  projectId: string,
+  storage: StateStorage | null = defaultStateStorage(),
+): Record<string, string> {
+  if (!storage) return {}
   try {
-    const raw = localStorage.getItem(boardStorageKey(workspace, projectId))
+    const raw = readScopedState(storage, boardPrefix, legacyBoardPrefix, provider, projectId)
     if (!raw) return {}
     const value = JSON.parse(raw) as unknown
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
@@ -111,12 +137,14 @@ export function loadBoardQueries(workspace: string, projectId: string): Record<s
   }
 }
 
-export function saveBoardQueries(workspace: string, projectId: string, queries: Record<string, string>): void {
-  try {
-    localStorage.setItem(boardStorageKey(workspace, projectId), JSON.stringify(queries))
-  } catch {
-    // Storage may be unavailable in private mode; the in-memory filter still works.
-  }
+export function saveBoardQueries(
+  provider: ProjectProvider,
+  projectId: string,
+  queries: Record<string, string>,
+  storage: StateStorage | null = defaultStateStorage(),
+): void {
+  if (!storage) return
+  writeScopedState(storage, boardPrefix, provider.id, projectId, JSON.stringify(queries))
 }
 
 // Selection and scroll belong to the list context the native TaskNavigator
@@ -124,15 +152,17 @@ export function saveBoardQueries(workspace: string, projectId: string, queries: 
 // settings so topbar sort/view writes cannot drop them.
 export type TaskListContext = { selectedTaskId: string | null; scrollY: number }
 
-const contextPrefix = 'tasker.taskListContext.v1'
+const contextPrefix = 'tasker.taskListContext.v2'
+const legacyContextPrefix = 'tasker.taskListContext.v1'
 
-function contextStorageKey(workspace: string, projectId: string): string {
-  return `${contextPrefix}:${workspace || 'server'}:${projectId}`
-}
-
-export function loadTaskListContext(workspace: string, projectId: string): TaskListContext {
+export function loadTaskListContext(
+  provider: ProjectProvider,
+  projectId: string,
+  storage: StateStorage | null = defaultStateStorage(),
+): TaskListContext {
+  if (!storage) return { selectedTaskId: null, scrollY: 0 }
   try {
-    const raw = localStorage.getItem(contextStorageKey(workspace, projectId))
+    const raw = readScopedState(storage, contextPrefix, legacyContextPrefix, provider, projectId)
     if (!raw) return { selectedTaskId: null, scrollY: 0 }
     const value = JSON.parse(raw) as Partial<TaskListContext>
     return {
@@ -144,10 +174,12 @@ export function loadTaskListContext(workspace: string, projectId: string): TaskL
   }
 }
 
-export function saveTaskListContext(workspace: string, projectId: string, context: TaskListContext): void {
-  try {
-    localStorage.setItem(contextStorageKey(workspace, projectId), JSON.stringify(context))
-  } catch {
-    // Private mode or embedded WebView may refuse storage; the in-memory context still works.
-  }
+export function saveTaskListContext(
+  provider: ProjectProvider,
+  projectId: string,
+  context: TaskListContext,
+  storage: StateStorage | null = defaultStateStorage(),
+): void {
+  if (!storage) return
+  writeScopedState(storage, contextPrefix, provider.id, projectId, JSON.stringify(context))
 }

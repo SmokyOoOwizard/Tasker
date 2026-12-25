@@ -23,7 +23,7 @@ import { originRoot, originSearch } from '../taskOrigin'
 import { TaskEditConflictContext } from '../taskEditConflict'
 import { setDetailCommandTask, type CommandTaskTarget } from '../commandTask'
 import type { TaskFieldView } from '../types'
-import { isDesktop, workspaceBase } from '../workspace'
+import { useIsLocalMode } from '../runtime'
 import { useTaskTrail } from '../taskTrailContext'
 import TaskCommentsSection from './TaskCommentsSection'
 import TaskEditDialog, { type TaskEditChanges } from './TaskEditDialog'
@@ -63,6 +63,7 @@ export function TaskPageView({
   const navigate = useNavigate()
   const location = useLocation()
   const locale = useLocale()
+  const localMode = useIsLocalMode()
   const base = `/projects/${projectId}`
   const me = useSession()?.user
   const toast = useToast()
@@ -114,7 +115,7 @@ export function TaskPageView({
     setDetailCommandTask(commandTask)
   }, [commandTask])
   useEffect(() => () => setDetailCommandTask(null), [])
-  const taskLink = `${window.location.origin}${workspaceBase}${base}/tasks/${taskId}`
+  const taskLink = `${window.location.origin}${base}/tasks/${taskId}`
   // The peek keeps the list URL in window.location; a copied link must still
   // point at the task, like native TaskerLink.target(.task).
   const linkToCopy = embedded ? taskLink : window.location.href
@@ -243,7 +244,7 @@ export function TaskPageView({
   const options = people.data ?? []
   const author = task.createdBy ? options.find((item) => item.id === task.createdBy) : undefined
   const authorName = author?.username ?? (task.createdBy ? t('web.tasks.authorUnknown') : '—')
-  const catalogLabel = isDesktop ? t('web.person.localUsers') : t('web.person.members')
+  const catalogLabel = localMode ? t('web.person.localUsers') : t('web.person.members')
 
   const clearFieldError = (fieldId: string) =>
     setFieldErrors((previous) => (fieldId in previous ? Object.fromEntries(Object.entries(previous).filter(([id]) => id !== fieldId)) : previous))

@@ -20,7 +20,8 @@ import { useLocks } from '../hooks/useLocks'
 import { loadLinkTypes, loadPersonPeople, loadProjectHealth, loadProjectSettings, loadSeries, loadTaskQueryAnalysis, loadTaskTree, loadTasks } from '../reads'
 import { setListCommandTask } from '../commandTask'
 import type { TaskListItem, TaskQueryIssue, TaskQuerySuggestion } from '../types'
-import { isDesktop, workspaceBase } from '../workspace'
+import { useIsLocalMode } from '../runtime'
+import { useCurrentProvider } from '../projects'
 import { defaultTaskListColumns, loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView, type TaskListColumns } from '../taskViewState'
 import SeriesPageHeader from './SeriesPageHeader'
 import TaskPeekPanel from './TaskPeekPanel'
@@ -98,13 +99,15 @@ function TasksPage() {
   const t = useT()
   const locale = useLocale()
   const { projectId, seriesId: routeSeriesId } = useParams()
+  const provider = useCurrentProvider()!
+  const localMode = useIsLocalMode()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const base = `/projects/${projectId}`
   const newTaskRequested = searchParams.get('new') === '1'
   const seriesPageId = routeSeriesId ?? null
   const seriesFilterId = seriesPageId ?? (searchParams.get('series') || null)
-  const [savedInitialView] = useState(() => loadTaskView(workspaceBase, projectId!))
+  const [savedInitialView] = useState(() => loadTaskView(provider, projectId!))
   const [shown, setShown] = useState(pageSize)
   const [queryInput, setQueryInput] = useState(savedInitialView?.queryInput ?? '')
   const [query, setQuery] = useState(savedInitialView?.query ?? '')
@@ -124,7 +127,7 @@ function TasksPage() {
   const [queryCursor, setQueryCursor] = useState<number | null>(null)
   const [queryHasSort, setQueryHasSort] = useState(() => /\|\s*sort\b/i.test(savedInitialView?.query ?? ''))
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(() => loadTaskListContext(workspaceBase, projectId!).selectedTaskId)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(() => loadTaskListContext(provider, projectId!).selectedTaskId)
   const [peekTaskId, setPeekTaskId] = useState<string | null>(null)
   const [statusPickTaskId, setStatusPickTaskId] = useState<string | null>(null)
   const sortBoxRef = useRef<HTMLDivElement>(null)
@@ -133,7 +136,7 @@ function TasksPage() {
   const queryAnalysisRequest = useRef(0)
   const createClosingRef = useRef(false)
   const restoredListContext = useRef(false)
-  const contextAtMount = useRef(loadTaskListContext(workspaceBase, projectId!))
+  const contextAtMount = useRef(loadTaskListContext(provider, projectId!))
   const locks = useLocks(projectId!)
   const me = useSession()?.user
   const confirm = useConfirm()
@@ -151,7 +154,7 @@ function TasksPage() {
 
   useEffect(() => {
     // Resetting the page-local view state when the project route changes is intentional.
-    const saved = loadTaskView(workspaceBase, projectId!)
+    const saved = loadTaskView(provider, projectId!)
     // oxlint-disable-next-line react/set-state-in-effect
     setShown(pageSize)
     setQueryInput(saved?.queryInput ?? '')
@@ -171,12 +174,12 @@ function TasksPage() {
     setQueryHints([])
     setQueryCursor(null)
     setQueryHasSort(/\|\s*sort\b/i.test(saved?.query ?? ''))
-    contextAtMount.current = loadTaskListContext(workspaceBase, projectId!)
+    contextAtMount.current = loadTaskListContext(provider, projectId!)
     setSelectedTaskId(contextAtMount.current.selectedTaskId)
     setPeekTaskId(null)
     restoredListContext.current = false
     queryAnalysisRequest.current += 1
-  }, [projectId])
+  }, [projectId, provider])
 
   const analyzeQuery = useCallback((text: string, cursor: number) => {
     const request = ++queryAnalysisRequest.current
@@ -218,7 +221,7 @@ function TasksPage() {
 
   useEffect(() => {
     if (viewProjectId !== projectId) return
-    saveTaskView(workspaceBase, projectId!, {
+    saveTaskView(provider, projectId!, {
       queryInput,
       query,
       sort,
@@ -227,7 +230,7 @@ function TasksPage() {
       collapsedTree: [...collapsedTree],
       columns,
     })
-  }, [queryInput, query, sort, view, projectId, viewProjectId, collapsedGroups, collapsedTree, columns])
+  }, [queryInput, query, sort, view, projectId, viewProjectId, collapsedGroups, collapsedTree, columns, provider])
 
   useEffect(() => {
     // A new query, sort or view starts a new page.
@@ -245,9 +248,9 @@ function TasksPage() {
   }, [])
 
   useEffect(() => {
-    const context = loadTaskListContext(workspaceBase, projectId!)
-    saveTaskListContext(workspaceBase, projectId!, { ...context, selectedTaskId })
-  }, [projectId, selectedTaskId])
+    const context = loadTaskListContext(provider, projectId!)
+    saveTaskListContext(provider, projectId!, { ...context, selectedTaskId })
+  }, [projectId, selectedTaskId, provider])
 
   useEffect(() => {
     const scroller = document.querySelector('.app-content')
@@ -259,8 +262,8 @@ function TasksPage() {
       // reset caused by the next (task) page must not overwrite the context
       // the list is about to restore when it comes back.
       if (!window.location.pathname.endsWith(`${base}/tasks`)) return
-      const context = loadTaskListContext(workspaceBase, projectId!)
-      saveTaskListContext(workspaceBase, projectId!, { ...context, scrollY: scroller.scrollTop })
+      const context = loadTaskListContext(provider, projectId!)
+      saveTaskListContext(provider, projectId!, { ...context, scrollY: scroller.scrollTop })
     }
     const onScroll = () => {
       if (frame === 0) frame = window.requestAnimationFrame(write)
@@ -270,7 +273,7 @@ function TasksPage() {
       scroller.removeEventListener('scroll', onScroll)
       if (frame !== 0) window.cancelAnimationFrame(frame)
     }
-  }, [projectId, base])
+  }, [projectId, base, provider])
 
   useEffect(() => {
     // The topbar action slot is owned by Layout and exists after its first commit.
@@ -467,7 +470,7 @@ function TasksPage() {
         if (peekTaskId || !commandTask) return
         event.preventDefault()
         if (navigator.clipboard) {
-          void navigator.clipboard.writeText(`${window.location.origin}${workspaceBase}${base}/tasks/${commandTask.id}`).then(() => toast(t('web.agents.copied')), () => {})
+          void navigator.clipboard.writeText(`${window.location.origin}${base}/tasks/${commandTask.id}`).then(() => toast(t('web.agents.copied')), () => {})
         }
         return
       }
@@ -541,7 +544,7 @@ function TasksPage() {
         }
       } else if (action === 'copyLink') {
         if (navigator.clipboard) {
-          void navigator.clipboard.writeText(`${window.location.origin}${workspaceBase}${base}/tasks/${task.id}`).then(() => toast(t('web.agents.copied')), () => {})
+          void navigator.clipboard.writeText(`${window.location.origin}${base}/tasks/${task.id}`).then(() => toast(t('web.agents.copied')), () => {})
         }
       }
     }
@@ -1095,7 +1098,7 @@ function TasksPage() {
               presetSeriesId={seriesPageId}
               people={people.data ?? []}
               currentUserId={me?.id}
-              catalogLabel={isDesktop ? t('web.person.localUsers') : t('web.person.members')}
+              catalogLabel={localMode ? t('web.person.localUsers') : t('web.person.members')}
               busy={busy}
               error={error}
               onCreate={create}

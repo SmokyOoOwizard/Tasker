@@ -24,7 +24,7 @@ public class LocalDaemonUiHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_local_host_redirects_its_root_to_the_only_open_workspace()
+    public async Task The_local_host_serves_the_spa_at_the_root_and_project_routes_without_workspace_redirects()
     {
         var builder = TaskerWebApp.CreateBuilder<WebTestModule>([], TaskerMode.Local, localMcp: true);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -40,8 +40,18 @@ public class LocalDaemonUiHostTests : IAsyncLifetime
             using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
             using var root = await http.GetAsync($"{address}/");
 
-            Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
-            Assert.Equal($"{lease.BasePath}/", root.Headers.Location!.ToString());
+            // Root and project routes belong to the SPA now (the provider comes
+            // from the catalog); they must never bounce to /w/<key>.
+            // With EmbedFrontend=false the index is not embedded, so the same
+            // SPA fallback answers 404; with the frontend built it is 200.
+            Assert.NotEqual(HttpStatusCode.Redirect, root.StatusCode);
+            Assert.Null(root.Headers.Location);
+            Assert.True(root.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound);
+
+            using var projectRoute = await http.GetAsync($"{address}/projects/project-1/tasks");
+            Assert.NotEqual(HttpStatusCode.Redirect, projectRoute.StatusCode);
+            Assert.Null(projectRoute.Headers.Location);
+            Assert.True(projectRoute.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound);
 
             var webUi = app.Services.GetRequiredService<LocalWebUiState>();
             webUi.Enabled = false;
@@ -52,7 +62,9 @@ public class LocalDaemonUiHostTests : IAsyncLifetime
 
             webUi.Enabled = true;
             using var enabledRoot = await http.GetAsync($"{address}/");
-            Assert.Equal(HttpStatusCode.Redirect, enabledRoot.StatusCode);
+            Assert.NotEqual(HttpStatusCode.Redirect, enabledRoot.StatusCode);
+            Assert.Null(enabledRoot.Headers.Location);
+            Assert.Equal(root.StatusCode, enabledRoot.StatusCode);
         }
         finally
         {

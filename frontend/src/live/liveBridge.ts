@@ -6,7 +6,6 @@
  */
 
 import { graphql, onWorkspaceChange, onWorkspaceResync } from '../api'
-import { workspaceBase } from '../workspace'
 import { showLiveBrowserNotification } from './browserNotifications'
 import type { WorkspaceChange } from './liveChanges'
 import {
@@ -76,8 +75,8 @@ async function fetchLiveProject(id: string): Promise<LiveProjectSnapshot | null>
 }
 
 function taskHref(projectId: string, taskId: string | null): string {
-  if (!taskId) return `${workspaceBase}/`
-  return `${workspaceBase}/projects/${projectId}/tasks/${taskId}`
+  if (!taskId) return '/'
+  return `/projects/${projectId}/tasks/${taskId}`
 }
 
 type TaskBurst = {

@@ -230,7 +230,7 @@ function LocalDaemonPanel({ data, onChanged }: { data: LocalDaemonState; onChang
           <input type="checkbox" checked={data.serveWeb} disabled={busy} onChange={(event) => void runWeb(event.target.checked)} />
           <span>{t('admin.daemon.web')}</span>
         </label>
-        <p className="admin-lead">{t('admin.daemon.webHint', `http://127.0.0.1:${data.port}/w/<workspace>/`)}</p>
+        <p className="admin-lead">{t('admin.daemon.webHint', `http://127.0.0.1:${data.port}/`)}</p>
       </section>
 
       <section className="local-admin-card">

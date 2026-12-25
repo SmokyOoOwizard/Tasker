@@ -3,7 +3,8 @@ import type { User } from './auth'
 import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskQueryAnalysis, TaskRef, TaskTreePage, TaskType } from './types'
 import { loadProjectCatalogWithFallback, legacyProjectProvider, type CatalogProject, type ProjectCatalog } from './projectCatalog'
 import { fetchProjectCatalog } from './projectCatalogClient'
-import { isDesktop, workspaceBase } from './workspace'
+import { isLocalMode } from './runtime'
+import { legacyWorkspaceBasePath } from './transport'
 
 const projectFields = 'id name createdAt version'
 const userFields = 'id username kind ownerId email isAdmin isAgent createdAt version rights { editTasks deleteTasks configureProject manageSeries }'
@@ -133,7 +134,8 @@ export function loadProjectCatalog(): Promise<ProjectCatalog> {
   return loadProjectCatalogWithFallback({
     fetchCatalog: () => fetchProjectCatalog(apiGetRoot),
     loadLegacy: loadProjectsLegacy,
-    legacyProvider: () => legacyProjectProvider(workspaceBase),
+    // An old `/w/<key>` bookmark still scopes the rollout fallback query.
+    legacyProvider: () => legacyProjectProvider(legacyWorkspaceBasePath()),
   })
 }
 
@@ -348,7 +350,7 @@ export function loadMembers(projectId: string): Promise<User[]> {
 
 /** People allowed in a Person field: project members on the server, all users locally. */
 export async function loadPersonPeople(projectId: string): Promise<User[]> {
-  return isDesktop ? loadUsers() : loadMembers(projectId)
+  return isLocalMode() ? loadUsers() : loadMembers(projectId)
 }
 
 export type WorkspaceProblem = { path: string; error: string }

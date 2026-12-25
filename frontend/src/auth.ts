@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { apiUrl } from './workspace'
+import { apiUrl } from './transport'
 
 
 export type AgentRights = {

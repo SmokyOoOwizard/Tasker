@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useToast } from '../../components/feedback'
 import { useT, type StringKey } from '../../i18n'
-import { isDesktop } from '../../workspace'
+import { useIsLocalMode } from '../../runtime'
 import {
   browserNotificationPermission,
   requestBrowserNotificationPermission,
@@ -14,12 +13,6 @@ import {
   setNotificationsEnabled,
   useNotificationPreferences,
 } from '../../live/preferences'
-import {
-  setStartupBehavior,
-  startupBehaviors,
-  useStartupBehavior,
-  type StartupBehavior,
-} from '../../startup'
 
 const kindLabels: Record<NotificationKind, StringKey> = {
   created: 'notifications.created',
@@ -28,18 +21,11 @@ const kindLabels: Record<NotificationKind, StringKey> = {
   deleted: 'notifications.deleted',
 }
 
-const startupLabels: Record<StartupBehavior, StringKey> = {
-  restore: 'startup.restore',
-  empty: 'startup.empty',
-  lastFolder: 'startup.lastFolder',
-}
-
-/** Profile → application settings: browser notifications and the web launch mode. */
+/** Profile → application settings: browser notifications (workspace-tab startup is gone). */
 function AppSettingsCard() {
   const t = useT()
-  const toast = useToast()
+  const localMode = useIsLocalMode()
   const preferences = useNotificationPreferences()
-  const startup = useStartupBehavior()
   const [permission, setPermission] = useState<BrowserNotificationPermission>(browserNotificationPermission)
 
   useEffect(() => {
@@ -52,11 +38,6 @@ function AppSettingsCard() {
     }
   }, [])
 
-  const changeStartup = (next: StartupBehavior) => {
-    setStartupBehavior(next)
-    toast(t('web.appSettings.startupSaved'))
-  }
-
   const changeNotifications = (enabled: boolean) => {
     setNotificationsEnabled(enabled)
     // Only an explicit switch-on by the user may ask the browser for permission.
@@ -68,31 +49,10 @@ function AppSettingsCard() {
   return (
     <section className="profile-card profile-form profile-app" aria-labelledby="profile-app-title">
       <h2 className="profile-card-title" id="profile-app-title">{t('appSettings.title')}</h2>
-      {!isDesktop ? (
+      {!localMode ? (
         <p className="form-hint">{t('web.appSettings.serverLimit')}</p>
       ) : (
         <>
-          <fieldset className="profile-app-group">
-            <legend className="profile-app-legend">{t('appSettings.startup')}</legend>
-            <div className="profile-app-checks">
-              {startupBehaviors.map((behavior) => (
-                <label key={behavior} className="profile-app-check">
-                  <input
-                    type="radio"
-                    name="profile-startup-behavior"
-                    value={behavior}
-                    checked={startup === behavior}
-                    onChange={() => changeStartup(behavior)}
-                  />
-                  <span>{t(startupLabels[behavior])}</span>
-                </label>
-              ))}
-            </div>
-            <p className="form-hint">{t('startup.note')}</p>
-            <p className="form-hint">{t('web.appSettings.startupWebNote')}</p>
-            <p className="form-hint">{t('web.appSettings.startupMap')}</p>
-          </fieldset>
-
           <fieldset className="profile-app-group">
             <legend className="profile-app-legend">{t('notifications.heading')}</legend>
             <div className="profile-app-checks">

@@ -1,12 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { Link, useLocation, useMatch } from 'react-router'
 import { useT } from '../i18n'
-import { useProjectCatalog, useProjectId } from '../projects'
-import { projectAtBasePath } from '../projectCatalog'
+import { useCurrentProject } from '../projects'
 import { getWorkspaceConnection, onWorkspaceChange, subscribeWorkspaceConnection } from '../api'
 import { useLoad } from '../hooks/useLoad'
 import { loadBoards, loadSeries } from '../reads'
-import { isDesktop, workspaceBase } from '../workspace'
+import { useIsLocalMode } from '../runtime'
 import { toggleSidebar, useSidebarHidden } from '../sidebarState'
 import { parseTaskOrigin } from '../taskOrigin'
 import { IconSidebar } from './Icons'
@@ -14,15 +13,14 @@ import { IconSidebar } from './Icons'
 function Topbar() {
   const t = useT()
   const location = useLocation()
-  const projectId = useProjectId()
-  const { data: catalog } = useProjectCatalog()
+  const project = useCurrentProject()
+  const projectId = project?.id ?? null
   const sidebarHidden = useSidebarHidden()
 
   const path = location.pathname
   const seriesRoute = useMatch('/projects/:projectId/series/:seriesId')
   const taskRoute = useMatch('/projects/:projectId/tasks/:taskId')
   const boardTask = taskRoute ? parseTaskOrigin(location.search)?.section === 'boards' : false
-  const project = projectId && catalog ? projectAtBasePath(catalog, projectId, workspaceBase) : undefined
   const query = new URLSearchParams(location.search)
   const section = path === '/new-project'
     ? t('web.projects.new')
@@ -101,12 +99,13 @@ function Topbar() {
 
 function LiveStatusLabel() {
   const t = useT()
+  const localMode = useIsLocalMode()
   const state = useSyncExternalStore(subscribeWorkspaceConnection, getWorkspaceConnection, () => 'live')
   useEffect(() => {
-    if (!isDesktop) return
+    if (!localMode) return
     return onWorkspaceChange(() => {})
-  }, [])
-  if (!isDesktop || state === 'live') return null
+  }, [localMode])
+  if (!localMode || state === 'live') return null
   const text = state === 'connecting' ? t('live.connecting') : t('live.offline')
   return (
     <span className={`live-status-label${state === 'offline' ? ' is-offline' : ''}`} title={text}>
