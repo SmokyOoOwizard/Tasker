@@ -511,11 +511,11 @@ struct SettingsTests {
     @Test func paletteOffersEverySettingsPage() {
         let l = Localizer(choice: .en)
         var context = PaletteContext(
-            hasTab: true, hasProject: true, projects: [], currentProject: nil, workspaces: [], theme: .system, isDark: false, language: .en,
+            hasTab: true, hasProject: true, projects: [], theme: .system, isDark: false, language: .en,
             settingsPages: SettingsPage.pages(in: .local))
         let actions = PaletteActions(
             goTo: { _ in }, createTask: {}, createBoard: {}, editBoard: { _ in }, showSeries: { _ in }, openSettings: { _ in }, chooseProject: { _ in },
-            openWorkspace: { _ in }, openFolder: {}, setTheme: { _ in }, setLanguage: { _ in })
+            openFolder: {}, setTheme: { _ in }, setLanguage: { _ in })
         let entries = PaletteCommands.build(context, vocabulary: TaskListVocabulary(), actions: actions, l: l)
         let pages = entries.filter { $0.id.hasPrefix("settings:") }
         #expect(pages.count == SettingsPage.pages(in: .local).count)

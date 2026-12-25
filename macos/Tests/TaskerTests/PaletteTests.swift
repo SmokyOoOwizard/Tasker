@@ -73,17 +73,25 @@ struct PaletteTests {
             editBoard: { recorder.calls.append("edit-board:\($0)") },
             showSeries: { recorder.calls.append("series:\($0)") },
             openSettings: { recorder.calls.append("settings:\($0.rawValue)") },
-            chooseProject: { recorder.calls.append("project:\($0)") },
-            openWorkspace: { recorder.calls.append("workspace:\($0)") },
+            chooseProject: { recorder.calls.append("project:\($0.providerId):\($0.projectId)") },
             openFolder: { recorder.calls.append("folder") },
             setTheme: { recorder.calls.append("theme:\($0.rawValue)") },
             setLanguage: { recorder.calls.append("language:\($0.rawValue)") })
     }
 
-    func context(hasTab: Bool = true, hasProject: Bool = true, projects: [ProjectFields] = [], current: UUID? = nil, theme: AppTheme = .system, dark: Bool = false, language: AppLanguage = .en) -> PaletteContext {
+    func paletteProject(_ id: String, provider: String = "p1", label: String? = nil, current: Bool = false) -> PaletteProject {
+        PaletteProject(
+            providerId: provider, projectId: id, label: label ?? "Project " + id,
+            fullPath: "/tmp/" + provider + "/" + id, current: current)
+    }
+
+    func context(hasTab: Bool = true, hasProject: Bool = true, projects: [PaletteProject]? = nil, theme: AppTheme = .system, dark: Bool = false, language: AppLanguage = .en) -> PaletteContext {
         PaletteContext(
-            hasTab: hasTab, hasProject: hasProject, projects: projects, currentProject: current,
-            workspaces: [PaletteWorkspace(path: "/tmp/one", current: true), PaletteWorkspace(path: "/tmp/two", current: false)],
+            hasTab: hasTab, hasProject: hasProject,
+            projects: projects ?? [
+                paletteProject("alpha", label: "Alpha", current: true),
+                paletteProject("beta", label: "Beta"),
+            ],
             theme: theme, isDark: dark, language: language)
     }
 
@@ -123,8 +131,8 @@ struct PaletteTests {
         #expect(ids.contains("series:" + otherSeries.uuidString))
         #expect(ids.contains("theme-switch"))
         #expect(ids.contains("open-folder"))
-        #expect(ids.contains("workspace:/tmp/two"))
-        #expect(!ids.contains("workspace:/tmp/one"))
+        #expect(ids.contains("project:p1:beta"))
+        #expect(!ids.contains("project:p1:alpha"))
         #expect(ids.contains("language:ru"))
         #expect(ids.contains("language:system"))
         #expect(!ids.contains("language:en"))
@@ -158,12 +166,14 @@ struct PaletteTests {
         #expect(entries.first { $0.id == "create-task" }?.isEnabled == false)
     }
 
-    @Test func emptyWindowOffersOnlyGlobalCommands() {
+    @Test func emptyWindowStillOffersProjectsAndGlobalCommands() {
         let ids = PaletteCommands.build(context(hasTab: false), vocabulary: vocabulary, actions: actions(Recorder()), l: l).map(\.id)
         #expect(!ids.contains("create-task"))
         #expect(!ids.contains { $0.hasPrefix("go:") })
         #expect(ids.contains("theme-switch"))
         #expect(ids.contains("open-folder"))
+        #expect(ids.contains("project:p1:beta"))
+        #expect(!ids.contains("project:p1:alpha"))
     }
 
     @Test func themeSwitchFollowsEffectiveAppearance() {
@@ -175,11 +185,11 @@ struct PaletteTests {
     }
 
     @Test func projectsExcludeCurrent() {
-        let first = ProjectFields(id: UUID(), name: "Alpha", createdAt: .now, version: "1")
-        let second = ProjectFields(id: UUID(), name: "Beta", createdAt: .now, version: "1")
-        let ids = PaletteCommands.build(context(projects: [first, second], current: first.id), vocabulary: vocabulary, actions: actions(Recorder()), l: l).map(\.id)
-        #expect(!ids.contains("project:" + first.id.uuidString))
-        #expect(ids.contains("project:" + second.id.uuidString))
+        let first = paletteProject("alpha", provider: "p1", label: "Alpha", current: true)
+        let second = paletteProject("alpha", provider: "p2", label: "Alpha — other")
+        let ids = PaletteCommands.build(context(projects: [first, second]), vocabulary: vocabulary, actions: actions(Recorder()), l: l).map(\.id)
+        #expect(!ids.contains("project:p1:alpha"))
+        #expect(ids.contains("project:p2:alpha"))
     }
 
     @Test func emptyQueryListsCommandsAndFiltersInstantly() {

@@ -25,7 +25,7 @@ final class CommandPalette {
 
     private let layout: WorkspaceLayout
     private let sessions: WorkspaceSessions
-    private let workspaces: WorkspaceController
+    private let catalog: ProjectCatalogModel
     private let connection: DaemonConnection
     private let defaults: UserDefaults
     private let runner: CommandRunner
@@ -35,11 +35,15 @@ final class CommandPalette {
     private var anchor: NSWindow?
     private var resizing: Task<Void, Never>?
 
-    init(layout: WorkspaceLayout, sessions: WorkspaceSessions, workspaces: WorkspaceController, connection: DaemonConnection, runner: CommandRunner, defaults: UserDefaults = .standard) {
+    init(
+        layout: WorkspaceLayout, sessions: WorkspaceSessions, catalog: ProjectCatalogModel,
+        connection: DaemonConnection, runner: CommandRunner,
+        defaults: UserDefaults = .standard
+    ) {
         self.runner = runner
         self.layout = layout
         self.sessions = sessions
-        self.workspaces = workspaces
+        self.catalog = catalog
         self.connection = connection
         self.defaults = defaults
     }
@@ -147,17 +151,22 @@ final class CommandPalette {
     }
 
     private func context(session: WorkspaceTabSession?, tab: WorkspaceTab?, window: UUID?) -> PaletteContext {
-        let status = connection.state.status
-        let open = layout.openPaths
-        var paths = open
-        for path in workspaces.reopenable(in: status) where !paths.contains(path) { paths.append(path) }
-        let current = tab?.path
+        var provider: CatalogProvider?
+        if let path = tab?.path { provider = catalog.provider(forPath: path) }
+        var current: ProjectIdentity?
+        if let provider, let projectID = session?.selection.current?.id ?? tab?.project {
+            current = ProjectIdentity(providerId: provider.id, projectId: projectID.uuidString)
+        }
+        let projects = catalog.labels.map { label in
+            PaletteProject(
+                providerId: label.providerId, projectId: label.projectId, label: label.label,
+                fullPath: label.fullPath,
+                current: current == ProjectIdentity(providerId: label.providerId, projectId: label.projectId))
+        }
         return PaletteContext(
             hasTab: session != nil,
             hasProject: session?.selection.current != nil && session?.live.client != nil,
-            projects: session?.live.projects ?? [],
-            currentProject: session?.selection.current?.id,
-            workspaces: paths.map { path in PaletteWorkspace(path: path, current: current.map { WorkspacePath.same($0, path) } ?? false) },
+            projects: projects,
             theme: AppTheme.current(defaults: defaults),
             isDark: AppTheme.effectiveIsDark,
             language: AppLanguage(storedValue: defaults.string(forKey: AppLanguage.storageKey) ?? ""),
@@ -182,14 +191,12 @@ final class CommandPalette {
             },
             showSeries: { id in session?.showSeries(id) },
             openSettings: { page in session?.openSettings(page) },
-            chooseProject: { id in session?.selection.choose(id) },
-            openWorkspace: { [layout, workspaces] path in
-                guard let window else { return }
-                if layout.openPaths.contains(WorkspacePath.canonical(path)) {
-                    layout.open(path, in: window)
-                } else {
-                    Task { await workspaces.reopen(path, window: window) }
-                }
+            chooseProject: { [catalog] project in
+                guard let window,
+                      let target = catalog.project(providerId: project.providerId, projectId: project.projectId) else { return }
+                let section = ProjectOpener.targetSection(
+                    current: session?.section, hasProject: session?.selection.current != nil)
+                ProjectOpener(layout: self.layout, catalog: catalog).open(target, in: window, section: section)
             },
             openFolder: { [runner] in runner.perform(.openFolder, window: window) },
             setTheme: { [runner] theme in runner.perform(.theme(theme), window: window) },

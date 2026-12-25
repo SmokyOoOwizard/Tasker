@@ -48,3 +48,32 @@ struct WorkspaceGate<Content: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+struct WorkspaceFailureBanner: View {
+    @Environment(WorkspaceController.self) private var workspaces
+    @Environment(\.localizer) private var l
+
+    var body: some View {
+        if let failure = workspaces.failure {
+            HStack(spacing: DesignSpacing.gap8) {
+                Text(l.string(.workspaceAddFailed, failure))
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+                Button {
+                    workspaces.dismissFailure()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .help(l.string(.commonDismiss))
+            }
+            .font(.design(DesignTypography.smallSize))
+            .foregroundStyle(DesignColor.red.color)
+            .padding(.horizontal, DesignSpacing.pagePadX)
+            .padding(.vertical, DesignSpacing.gap6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DesignColor.accbg.color)
+        }
+    }
+}

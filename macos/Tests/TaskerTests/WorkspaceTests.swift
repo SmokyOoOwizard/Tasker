@@ -366,20 +366,6 @@ private func isolatedDefaults() -> UserDefaults {
     }
 }
 
-@Suite struct WorkspaceTabDropPositionTests {
-    @Test func picksSlotByMidpoints() {
-        #expect(WorkspaceTabDropPosition.resolve(x: 10, midpoints: [50, 150, 250], gap: 96, current: nil) == 0)
-        #expect(WorkspaceTabDropPosition.resolve(x: 100, midpoints: [50, 150, 250], gap: 96, current: nil) == 1)
-        #expect(WorkspaceTabDropPosition.resolve(x: 300, midpoints: [50, 150, 250], gap: 96, current: nil) == 3)
-    }
-
-    @Test func ignoresTheOpenGapSoTheSlotDoesNotJump() {
-        let shifted: [CGFloat] = [50, 246, 346]
-        #expect(WorkspaceTabDropPosition.resolve(x: 100, midpoints: shifted, gap: 96, current: 1) == 1)
-        #expect(WorkspaceTabDropPosition.resolve(x: 200, midpoints: shifted, gap: 96, current: 1) == 2)
-    }
-}
-
 @MainActor
 @Suite struct WorkspaceSessionTests {
     private let status = DaemonStatus(pid: 1, port: 5719, workspaces: [

@@ -61,10 +61,10 @@ final class WorkspaceLayout {
     static let saveDelay: Duration = .milliseconds(400)
 
     private(set) var state: WorkspaceLayoutState
-    private(set) var draggingTab: UUID?
 
     @ObservationIgnored var viewSnapshot: ((UUID) -> WorkspaceTabViewState?)?
     @ObservationIgnored var onTabRemoved: ((UUID) -> Void)?
+    @ObservationIgnored var onProjectChanged: ((WorkspaceTab) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let key: String
     @ObservationIgnored private var attached: Set<UUID> = []
@@ -297,6 +297,7 @@ final class WorkspaceLayout {
 
     func setProject(_ id: UUID?, tab: UUID) {
         mutateTab(tab) { $0.project = id }
+        if let changed = self.tab(tab) { onProjectChanged?(changed) }
     }
 
     func setSection(_ section: AppSection, tab: UUID) {
@@ -306,14 +307,6 @@ final class WorkspaceLayout {
     func forget(recent path: String) {
         state.recents.removeAll { $0 == path }
         save()
-    }
-
-    func beginDragging(_ tab: UUID) {
-        draggingTab = tab
-    }
-
-    func endDragging() {
-        draggingTab = nil
     }
 
     func scheduleSave() {

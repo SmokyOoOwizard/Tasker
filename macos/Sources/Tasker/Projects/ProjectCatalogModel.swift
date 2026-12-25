@@ -1,0 +1,343 @@
+import Foundation
+import Observation
+import TaskerAPI
+
+typealias CatalogProvider = Components.Schemas.ProjectCatalogProvider
+typealias CatalogProject = Components.Schemas.ProjectCatalogProject
+typealias CatalogResponse = Components.Schemas.ProjectCatalogResponse
+
+/// The provider-scoped identity of a project. Web keeps the same pair in
+/// `tasker.lastProject.v2`: a project id alone is ambiguous now that several
+/// folders can carry a project with the same id.
+struct ProjectIdentity: Codable, Hashable, Sendable {
+    var providerId: String
+    var projectId: String
+}
+
+enum ProjectLabelBasis: String, Sendable {
+    case name
+    case path
+    case provider
+    case id
+}
+
+/// A project's visible name plus the shortest suffix that makes it unique.
+struct ProjectLabel: Equatable, Hashable, Sendable {
+    let providerId: String
+    let projectId: String
+    let name: String
+    let label: String
+    let suffix: [String]
+    let basis: ProjectLabelBasis
+    let providerLabel: String
+    /// The whole provider path and project name, always available for a tooltip.
+    let fullPath: String
+    let shortId: String
+}
+
+/// Mirrors web `projectDisplayLabels` from `frontend/src/projectCatalog.ts`.
+///
+/// A unique name stays the label. For repeated names each project starts with
+/// the last provider path segment and grows its suffix right-to-left until the
+/// labels differ. Exhausted paths fall back to the provider name, then to the
+/// stable 8-character project id. Comparisons use locale-independent case
+/// folding, so the result does not depend on the UI language.
+enum ProjectDisplayLabels {
+    private struct State {
+        let index: Int
+        let project: CatalogProject
+        let stages: [[String]]
+        var stage: Int
+        let pathDepth: Int
+        let providerLabel: String
+        let shortId: String
+        let fullPath: String
+    }
+
+    private static func fold(_ value: String) -> String {
+        value.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    private static func suffixKey(_ parts: [String]) -> String {
+        parts.map(fold).joined(separator: "\u{0}")
+    }
+
+    private static func providerLabel(_ provider: CatalogProvider?, project: CatalogProject) -> String {
+        let name = provider?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty { return name }
+        if let id = provider?.id, !id.isEmpty { return id }
+        return project.providerId
+    }
+
+    private static func fullPath(_ project: CatalogProject, provider: CatalogProvider?) -> String {
+        let providerPath = provider?.path
+            ?? (provider?.pathSegments.isEmpty == false ? "/" + (provider?.pathSegments ?? []).joined(separator: "/") : "")
+        if providerPath.isEmpty { return project.name }
+        let trimmed = providerPath.replacingOccurrences(of: "[\\\\/]+$", with: "", options: .regularExpression)
+        return trimmed + "/" + project.name
+    }
+
+    static func make(providers: [CatalogProvider], projects: [CatalogProject]) -> [ProjectLabel] {
+        var byId: [String: CatalogProvider] = [:]
+        for provider in providers where byId[provider.id] == nil { byId[provider.id] = provider }
+
+        var groups: [String: [State]] = [:]
+        for (index, project) in projects.enumerated() {
+            let provider = byId[project.providerId]
+            let path = provider?.pathSegments ?? []
+            var stages: [[String]] = []
+            if !path.isEmpty {
+                for depth in 1...path.count {
+                    stages.append(Array(path.suffix(depth)))
+                }
+            }
+            let label = providerLabel(provider, project: project)
+            let shortId = String(project.id.prefix(8))
+            stages.append([label])
+            stages.append([shortId])
+            let state = State(
+                index: index, project: project, stages: stages, stage: 0,
+                pathDepth: path.count, providerLabel: label, shortId: shortId,
+                fullPath: fullPath(project, provider: provider))
+            groups[fold(project.name), default: []].append(state)
+        }
+
+        var labels = Array<ProjectLabel?>(repeating: nil, count: projects.count)
+        for var group in groups.values {
+            if group.count == 1 {
+                let state = group[0]
+                labels[state.index] = ProjectLabel(
+                    providerId: state.project.providerId, projectId: state.project.id, name: state.project.name,
+                    label: state.project.name, suffix: [], basis: .name, providerLabel: state.providerLabel,
+                    fullPath: state.fullPath, shortId: state.shortId)
+                continue
+            }
+
+            // The shortest suffix grows one step at a time. Only projects whose
+            // current suffix collides move on, so each gets its own minimal suffix.
+            var progressed = true
+            while progressed {
+                progressed = false
+                var counts: [String: Int] = [:]
+                for state in group {
+                    counts[suffixKey(state.stages[state.stage]), default: 0] += 1
+                }
+                for index in group.indices {
+                    let state = group[index]
+                    let key = suffixKey(state.stages[state.stage])
+                    if (counts[key] ?? 0) > 1, state.stage < state.stages.count - 1 {
+                        group[index].stage += 1
+                        progressed = true
+                    }
+                }
+            }
+
+            for state in group {
+                let suffix = state.stages[state.stage]
+                let basis: ProjectLabelBasis = state.stage < state.pathDepth
+                    ? .path : state.stage == state.pathDepth ? .provider : .id
+                labels[state.index] = ProjectLabel(
+                    providerId: state.project.providerId, projectId: state.project.id, name: state.project.name,
+                    label: "\(state.project.name) — \(suffix.joined(separator: " / "))", suffix: suffix,
+                    basis: basis, providerLabel: state.providerLabel, fullPath: state.fullPath,
+                    shortId: state.shortId)
+            }
+        }
+        // Every project belongs to exactly one name group and gets a label.
+        return labels.compactMap { $0 }
+    }
+}
+
+@MainActor
+@Observable
+final class ProjectCatalogModel {
+    static let memoryKey = "lastProject.v2"
+    static let refreshInterval: TimeInterval = 3
+
+    private(set) var providers: [CatalogProvider] = []
+    private(set) var projects: [CatalogProject] = []
+    private(set) var labels: [ProjectLabel] = []
+    private(set) var memory: ProjectIdentity?
+    private(set) var isLoaded = false
+    private(set) var lastError: String?
+
+    @ObservationIgnored private(set) var port: Int?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let fetch: @Sendable (Int) async throws -> CatalogResponse
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var lastAttempt: Date?
+    @ObservationIgnored private var lastSignature: String?
+    @ObservationIgnored private var migrated = false
+
+    init(
+        defaults: UserDefaults = .standard,
+        fetch: @escaping @Sendable (Int) async throws -> CatalogResponse = ProjectCatalogModel.liveFetch
+    ) {
+        self.defaults = defaults
+        self.fetch = fetch
+        if let data = defaults.data(forKey: Self.memoryKey),
+           let record = try? JSONDecoder().decode(ProjectIdentity.self, from: data) {
+            memory = record
+        }
+    }
+
+    nonisolated static func liveFetch(port: Int) async throws -> CatalogResponse {
+        let url = URL(string: "http://127.0.0.1:\(port)")!
+        let client = TaskerAPIClient(endpoint: TaskerEndpoint(baseURL: url))
+        return try await client.rest.perform { client in
+            let output = try await client.getProjectCatalog(.init())
+            return try output.ok.body.json
+        }
+    }
+
+    var readyProviders: [CatalogProvider] {
+        providers.filter { $0.kind == .localFolder && $0.state == .ready && localPath(for: $0) != nil }
+    }
+
+    func provider(id: String) -> CatalogProvider? {
+        providers.first { $0.id == id }
+    }
+
+    func provider(forPath path: String) -> CatalogProvider? {
+        if let match = providers.first(where: { provider in
+            provider.kind == .localFolder && provider.path.map { WorkspacePath.same($0, path) } == true
+        }) { return match }
+        return providers.first { provider in
+            guard provider.kind == .localFolder, let local = localPath(for: provider) else { return false }
+            return WorkspacePath.same(local, path)
+        }
+    }
+
+    func localPath(for provider: CatalogProvider) -> String? {
+        if let path = provider.path, !path.isEmpty { return path }
+        guard !provider.pathSegments.isEmpty else { return nil }
+        return "/" + provider.pathSegments.joined(separator: "/")
+    }
+
+    func project(_ identity: ProjectIdentity) -> CatalogProject? {
+        projects.first { $0.id == identity.projectId && $0.providerId == identity.providerId }
+    }
+
+    func project(providerId: String, projectId: String) -> CatalogProject? {
+        projects.first { $0.id == projectId && $0.providerId == providerId }
+    }
+
+    func label(for identity: ProjectIdentity) -> ProjectLabel? {
+        labels.first { $0.providerId == identity.providerId && $0.projectId == identity.projectId }
+    }
+
+    func label(for project: CatalogProject) -> ProjectLabel? {
+        label(for: ProjectIdentity(providerId: project.providerId, projectId: project.id))
+    }
+
+    func client(for provider: CatalogProvider) -> TaskerAPIClient? {
+        guard let port, let url = URL(string: "http://127.0.0.1:\(port)\(provider.basePath)") else { return nil }
+        return TaskerAPIClient(endpoint: TaskerEndpoint(baseURL: url))
+    }
+
+    /// Records the globally last chosen project as a providerId + projectId pair.
+    func remember(providerId: String, projectId: String) {
+        guard !providerId.isEmpty, !projectId.isEmpty else { return }
+        let record = ProjectIdentity(providerId: providerId, projectId: projectId)
+        guard memory != record else { return }
+        memory = record
+        if let data = try? JSONEncoder().encode(record) {
+            defaults.set(data, forKey: Self.memoryKey)
+        }
+    }
+
+    func remember(_ project: CatalogProject) {
+        remember(providerId: project.providerId, projectId: project.id)
+    }
+
+    /// Derives the global memory from the old per-window tab selection after
+    /// the first catalog load. Old `workspaceLayout`/`workspaceTabs` data is
+    /// read by `WorkspaceLayout` itself; the chosen tab carries the project.
+    func migrateMemory(from layout: WorkspaceLayout) {
+        guard isLoaded, !migrated else { return }
+        migrated = true
+        guard memory == nil else { return }
+        let window = layout.state.active.flatMap { layout.window($0) } ?? layout.windows.first
+        guard let tab = window?.selectedTab ?? window?.tabs.first,
+              let project = tab.project,
+              let provider = provider(forPath: tab.path) else { return }
+        remember(providerId: provider.id, projectId: project.uuidString)
+    }
+
+    func follow(_ state: DaemonConnectionState) {
+        guard case .running(let status) = state else { return }
+        let changedPort = port != status.port
+        port = status.port
+        let signature = Self.signature(status)
+        if changedPort || signature != lastSignature {
+            lastSignature = signature
+            refresh(force: true)
+        }
+    }
+
+    func refresh(force: Bool = false) {
+        guard let port else { return }
+        if refreshTask != nil, !force { return }
+        refreshTask?.cancel()
+        generation += 1
+        let current = generation
+        refreshTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let response = try await self.fetch(port)
+                guard !Task.isCancelled, current == self.generation else { return }
+                self.apply(response)
+            } catch {
+                guard !Task.isCancelled, current == self.generation else { return }
+                self.lastError = error.localizedDescription
+                self.lastAttempt = Date()
+                self.refreshTask = nil
+            }
+        }
+    }
+
+    func refreshIfStale() {
+        guard port != nil, refreshTask == nil else { return }
+        if let lastAttempt, Date().timeIntervalSince(lastAttempt) < Self.refreshInterval { return }
+        refresh(force: false)
+    }
+
+    @discardableResult
+    func refreshNow() async -> Bool {
+        guard let port else { return false }
+        refreshTask?.cancel()
+        refreshTask = nil
+        generation += 1
+        let current = generation
+        do {
+            let response = try await fetch(port)
+            guard current == generation else { return false }
+            apply(response)
+            return true
+        } catch {
+            guard current == generation else { return false }
+            lastError = error.localizedDescription
+            lastAttempt = Date()
+            return false
+        }
+    }
+
+    private func apply(_ response: CatalogResponse) {
+        providers = response.providers
+        projects = response.projects
+        labels = ProjectDisplayLabels.make(providers: response.providers, projects: response.projects)
+        isLoaded = true
+        lastError = nil
+        lastAttempt = Date()
+        refreshTask = nil
+    }
+
+    private static func signature(_ status: DaemonStatus) -> String {
+        let workspaces = status.workspaces
+            .map { "\($0.path)|\($0.state)|\($0.key ?? "")" }
+            .sorted()
+            .joined(separator: "\n")
+        return "\(status.pid)\n\(workspaces)"
+    }
+}

@@ -68,29 +68,28 @@ private func isolatedDefaults() -> UserDefaults {
         let state = CommandState(hasWindow: true)
         #expect(AppCommand.openFolder.isEnabled(state))
         #expect(AppCommand.newWindow.isEnabled(state))
-        #expect(AppCommand.closeTab.isEnabled(state))
+        #expect(AppCommand.closeWindow.isEnabled(state))
         #expect(!AppCommand.newTask.isEnabled(state))
-        #expect(!AppCommand.newTab.isEnabled(state))
         #expect(!AppCommand.go(.tasks).isEnabled(state))
-        #expect(!AppCommand.nextTab.isEnabled(state))
         #expect(!AppCommand.listMode(.tree).isEnabled(state))
     }
 
-    @Test func tabMovesNeedTwoTabs() {
-        #expect(!AppCommand.nextTab.isEnabled(CommandState(hasWindow: true, hasTab: true, tabCount: 1)))
-        #expect(AppCommand.nextTab.isEnabled(CommandState(hasWindow: true, hasTab: true, tabCount: 2)))
-        #expect(!AppCommand.mergeWindows.isEnabled(CommandState(hasWindow: true)))
-        #expect(AppCommand.mergeWindows.isEnabled(CommandState(hasWindow: true, otherWindows: 1)))
+    @Test func windowCommandsReplaceTabCommands() {
+        #expect(AppCommand.closeWindow.shortcut?.display == "⌘W")
+        #expect(!AppCommand.shortcutBearing.map(\.id).contains("newTab"))
+        #expect(!AppCommand.shortcutBearing.map(\.id).contains("closeTab"))
+        #expect(!AppCommand.shortcutBearing.map(\.id).contains("nextTab"))
+        #expect(!AppCommand.shortcutBearing.map(\.id).contains("previousTab"))
     }
 
     @Test func paletteSharesShortcutsWithMenu() {
         let l = Localizer(language: .en)
         let context = PaletteContext(
-            hasTab: true, hasProject: true, projects: [], currentProject: nil, workspaces: [], theme: .system, isDark: false, language: .en,
+            hasTab: true, hasProject: true, projects: [], theme: .system, isDark: false, language: .en,
             commands: CommandState(hasWindow: true, hasTab: true, hasProject: true, hasTask: true, listMode: .groups))
         let actions = PaletteActions(
             goTo: { _ in }, createTask: {}, createBoard: {}, editBoard: { _ in }, showSeries: { _ in }, openSettings: { _ in }, chooseProject: { _ in },
-            openWorkspace: { _ in }, openFolder: {}, setTheme: { _ in }, setLanguage: { _ in })
+            openFolder: {}, setTheme: { _ in }, setLanguage: { _ in })
         let entries = PaletteCommands.build(context, vocabulary: TaskListVocabulary(), actions: actions, l: l)
         func shortcut(_ id: String) -> String? { entries.first { $0.id == id }?.shortcut }
         #expect(shortcut("create-task") == AppCommand.newTask.shortcut?.display)
@@ -107,11 +106,11 @@ private func isolatedDefaults() -> UserDefaults {
     @Test func paletteHidesTaskCommandsWithoutATask() {
         let l = Localizer(language: .en)
         let context = PaletteContext(
-            hasTab: true, hasProject: true, projects: [], currentProject: nil, workspaces: [], theme: .system, isDark: false, language: .en,
+            hasTab: true, hasProject: true, projects: [], theme: .system, isDark: false, language: .en,
             commands: CommandState(hasWindow: true, hasTab: true, hasProject: true))
         let actions = PaletteActions(
             goTo: { _ in }, createTask: {}, createBoard: {}, editBoard: { _ in }, showSeries: { _ in }, openSettings: { _ in }, chooseProject: { _ in },
-            openWorkspace: { _ in }, openFolder: {}, setTheme: { _ in }, setLanguage: { _ in })
+            openFolder: {}, setTheme: { _ in }, setLanguage: { _ in })
         let ids = PaletteCommands.build(context, vocabulary: TaskListVocabulary(), actions: actions, l: l).map(\.id)
         #expect(!ids.contains { $0.hasPrefix("task:") })
     }

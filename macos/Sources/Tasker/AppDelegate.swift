@@ -15,8 +15,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingLinks: [URL] = []
     private var appearanceObservation: NSKeyValueObservation?
 
+    /// Unit tests run inside the built app. They must not quit just because
+    /// the installed copy is open, and they must not open user windows.
+    private static var isTestHost: Bool {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil
+            || environment["XCTestBundlePath"] != nil
+            || environment["XCTestSessionIdentifier"] != nil
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        guard !Self.isTestHost else { return }
         guard let bundleID = Bundle.main.bundleIdentifier else { return }
         let current = ProcessInfo.processInfo.processIdentifier
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
@@ -33,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.initial, .new]) { _, _ in
             MainActor.assumeIsolated { AppDelegate.updateIcon() }
         }
+        guard !Self.isTestHost else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
                 _ = NSApp.delegate?.applicationOpenUntitledFile?(NSApp)

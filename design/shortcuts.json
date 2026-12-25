@@ -129,11 +129,6 @@
           "command": "newBoard"
         },
         {
-          "title": "tab.new",
-          "keys": "⌘ T",
-          "command": "newTab"
-        },
-        {
           "title": "window.new",
           "keys": "⇧ ⌘ N",
           "command": "newWindow"
@@ -144,24 +139,9 @@
           "command": "openFolder"
         },
         {
-          "title": "workspace.closeTab",
-          "keys": "⌘ W",
-          "command": "closeTab"
-        },
-        {
           "title": "window.close",
-          "keys": "⇧ ⌘ W",
+          "keys": "⌘ W",
           "command": "closeWindow"
-        },
-        {
-          "title": "tab.next",
-          "keys": "⌃ ⇥",
-          "command": "nextTab"
-        },
-        {
-          "title": "tab.previous",
-          "keys": "⌃ ⇧ ⇥",
-          "command": "previousTab"
         },
         {
           "title": "shortcuts.settings",

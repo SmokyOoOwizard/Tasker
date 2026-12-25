@@ -6,16 +6,9 @@ enum SidebarState {
 }
 
 struct ActiveWorkspaceWindow: Equatable {
-    struct Target: Equatable, Identifiable {
-        let id: UUID
-        let title: String
-    }
-
     let id: UUID
-    let tab: UUID?
     let sidebarVisible: Bool
     let commands: CommandState
-    let others: [Target]
 }
 
 struct ActiveWorkspaceWindowKey: FocusedValueKey {
@@ -76,13 +69,11 @@ struct NavigationCommands: Commands {
             item(.newTask)
             item(.newBoard)
             Divider()
-            item(.newTab)
             item(.newWindow)
             Divider()
             item(.openFolder)
         }
         CommandGroup(replacing: .saveItem) {
-            item(.closeTab)
             item(.closeWindow)
         }
         CommandGroup(replacing: .sidebar) {
@@ -115,20 +106,6 @@ struct NavigationCommands: Commands {
             Divider()
             item(.taskCopyKey)
             item(.copyLink)
-        }
-        CommandGroup(after: .windowArrangement) {
-            Divider()
-            item(.previousTab)
-            item(.nextTab)
-            Divider()
-            item(.moveTabToNewWindow)
-            Menu(l.string(.tabMoveToWindow)) {
-                ForEach(active?.others ?? []) { other in
-                    Button(other.title) { runner.moveTab(in: active?.id, to: other.id) }
-                }
-            }
-            .disabled(active?.tab == nil || (active?.others ?? []).isEmpty)
-            item(.mergeWindows)
         }
         CommandGroup(replacing: .help) {
             item(.help)

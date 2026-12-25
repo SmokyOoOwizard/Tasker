@@ -1,8 +1,11 @@
 import Foundation
 import TaskerAPI
 
-struct PaletteWorkspace: Equatable {
-    var path: String
+struct PaletteProject: Equatable {
+    var providerId: String
+    var projectId: String
+    var label: String
+    var fullPath: String
     var current: Bool
 }
 
@@ -14,8 +17,7 @@ struct PaletteActions {
     var openBoard: @MainActor (UUID) -> Void = { _ in }
     var showSeries: @MainActor (UUID) -> Void
     var openSettings: @MainActor (SettingsPage) -> Void
-    var chooseProject: @MainActor (UUID) -> Void
-    var openWorkspace: @MainActor (String) -> Void
+    var chooseProject: @MainActor (PaletteProject) -> Void
     var openFolder: @MainActor () -> Void
     var setTheme: @MainActor (AppTheme) -> Void
     var setLanguage: @MainActor (AppLanguage) -> Void
@@ -25,9 +27,7 @@ struct PaletteActions {
 struct PaletteContext {
     var hasTab: Bool
     var hasProject: Bool
-    var projects: [ProjectFields]
-    var currentProject: UUID?
-    var workspaces: [PaletteWorkspace]
+    var projects: [PaletteProject]
     var theme: AppTheme
     var isDark: Bool
     var language: AppLanguage
@@ -103,18 +103,14 @@ enum PaletteCommands {
                     id: "series:" + id.uuidString, title: l.string(.paletteSeries, prefix, name), detail: l.string(.paletteKindSeries),
                     icon: .system("tag"), keywords: "series " + prefix, run: { actions.showSeries(id) }))
             }
-            for project in context.projects where project.id != context.currentProject {
-                result.append(PaletteEntry(
-                    id: "project:" + project.id.uuidString, title: l.string(.paletteProject, project.name), detail: l.string(.paletteKindProject),
-                    icon: .system("folder"), keywords: "project switch", run: { actions.chooseProject(project.id) }))
-            }
         }
 
-        for workspace in context.workspaces where !workspace.current {
+        for project in context.projects where !project.current {
             result.append(PaletteEntry(
-                id: "workspace:" + workspace.path, title: l.string(.paletteWorkspace, WorkspacePath.name(workspace.path)),
-                detail: l.string(.paletteKindWorkspace), icon: .system("folder.badge.gearshape"), keywords: "workspace " + workspace.path,
-                run: { actions.openWorkspace(workspace.path) }))
+                id: "project:" + project.providerId + ":" + project.projectId,
+                title: l.string(.paletteProject, project.label), detail: l.string(.paletteKindProject),
+                icon: .system("folder"), keywords: "project switch " + project.fullPath + " " + project.providerId,
+                run: { actions.chooseProject(project) }))
         }
         result.append(PaletteEntry(
             id: "open-folder", title: l.string(.workspaceOpen), detail: l.string(.paletteKindWorkspace), icon: .system("folder.badge.plus"),

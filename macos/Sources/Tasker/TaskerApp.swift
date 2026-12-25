@@ -6,6 +6,7 @@ struct TaskerApp: App {
     @State private var connection: DaemonConnection
     @State private var workspaces: WorkspaceController
     @State private var sessions: WorkspaceSessions
+    @State private var catalog: ProjectCatalogModel
     @State private var palette: CommandPalette
     @State private var runner: CommandRunner
     @State private var opener: LinkOpener
@@ -18,13 +19,22 @@ struct TaskerApp: App {
         _workspaces = State(initialValue: workspaces)
         let sessions = WorkspaceSessions(layout: workspaces.layout)
         _sessions = State(initialValue: sessions)
+        let catalog = ProjectCatalogModel()
+        _catalog = State(initialValue: catalog)
+        workspaces.layout.onProjectChanged = { [weak catalog] tab in
+            guard let catalog, let project = tab.project?.uuidString,
+                  let provider = catalog.provider(forPath: tab.path) else { return }
+            catalog.remember(providerId: provider.id, projectId: project)
+        }
         let integration = AppIntegrationController.live()
         let connection = DaemonConnection.live(integration: integration)
         integration.stopConnection = { [weak connection] in connection?.stop() }
         _connection = State(initialValue: connection)
-        let runner = CommandRunner(layout: workspaces.layout, sessions: sessions, workspaces: workspaces)
+        let runner = CommandRunner(layout: workspaces.layout, sessions: sessions, workspaces: workspaces, catalog: catalog)
         _runner = State(initialValue: runner)
-        let palette = CommandPalette(layout: workspaces.layout, sessions: sessions, workspaces: workspaces, connection: connection, runner: runner)
+        let palette = CommandPalette(
+            layout: workspaces.layout, sessions: sessions, catalog: catalog,
+            connection: connection, runner: runner)
         runner.palette = palette
         runner.integration = integration
         _palette = State(initialValue: palette)
@@ -47,6 +57,7 @@ struct TaskerApp: App {
                 .environment(connection)
                 .environment(workspaces)
                 .environment(sessions)
+                .environment(catalog)
                 .environment(\.commandPalette, palette)
                 .environment(\.commandRunner, runner)
                 .environment(\.taskNotifier, notifier)
