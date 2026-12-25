@@ -9,7 +9,8 @@ import { errorText, errorUsages, isConflict } from '../../errors'
 import { useLocale, useT, type Translate } from '../../i18n'
 import { useEditLock } from '../../hooks/useEditLock'
 import { useLocks } from '../../hooks/useLocks'
-import { useProjects } from '../../projects'
+import { useCurrentProvider, useProjectCatalog, useProjects } from '../../projects'
+import type { CatalogProject } from '../../projectCatalog'
 import { loadProjectStats } from '../../reads'
 import type { EditLock, Project, ProjectStats } from '../../types'
 import '../../styles/settings.css'
@@ -18,10 +19,11 @@ import '../../styles/settings-project.css'
 function ProjectSection({ projectId }: { projectId: string }) {
   const t = useT()
   const locale = useLocale()
-  const { data: projects } = useProjects()
+  const { data: catalog } = useProjectCatalog()
+  const provider = useCurrentProvider()
   const locks = useLocks(projectId)
   const [renamedVersion, setRenamedVersion] = useState<string | null>(null)
-  const project = projects?.find((p) => p.id === projectId)
+  const project = catalog?.projects.find((p) => p.id === projectId && p.providerId === provider?.id)
   if (!project) return null
 
   const created = new Date(project.createdAt).toLocaleDateString(locale, { dateStyle: 'long' })
@@ -54,7 +56,7 @@ function RenameProject({
   onSaved,
   onEdit,
 }: {
-  project: Project
+  project: CatalogProject
   lock: EditLock | undefined
   saved: boolean
   onSaved: (version: string) => void
@@ -91,7 +93,10 @@ function RenameProject({
         method: 'PATCH',
         body: { name, version: project.version },
       })
-      mutate((list) => list.map((p) => (p.id === updated.id ? updated : p)))
+      mutate((list) => list.map((p) =>
+        p.id === updated.id && p.providerId === project.providerId
+          ? { ...updated, providerId: project.providerId }
+          : p))
       editLock.unlock()
       setBusy(false)
       onSaved(updated.version)
@@ -159,7 +164,7 @@ function lossText(s: ProjectStats, t: Translate) {
     .join(', ')
 }
 
-function DeleteProject({ project, lock }: { project: Project; lock: EditLock | undefined }) {
+function DeleteProject({ project, lock }: { project: CatalogProject; lock: EditLock | undefined }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [stats, setStats] = useState<ProjectStats | null>(null)
@@ -199,7 +204,7 @@ function DeleteProject({ project, lock }: { project: Project; lock: EditLock | u
   )
 }
 
-function ProjectDeleteDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+function ProjectDeleteDialog({ project, onClose }: { project: CatalogProject; onClose: () => void }) {
   const t = useT()
   const toast = useToast()
   const { mutate, reload } = useProjects()
@@ -244,7 +249,7 @@ function ProjectDeleteDialog({ project, onClose }: { project: Project; onClose: 
     try {
       await api(`/projects/${project.id}?version=${encodeURIComponent(project.version)}`, { method: 'DELETE' })
       unlock()
-      mutate((list) => list.filter((p) => p.id !== project.id))
+      mutate((list) => list.filter((p) => p.id !== project.id || p.providerId !== project.providerId))
       toast(t('settings.projectDeleted'))
       navigate('/', { replace: true })
     } catch (err) {

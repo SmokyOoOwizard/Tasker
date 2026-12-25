@@ -1,11 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { Link, useLocation, useMatch } from 'react-router'
 import { useT } from '../i18n'
-import { useProjectId, useProjects } from '../projects'
+import { useProjectCatalog, useProjectId } from '../projects'
+import { projectAtBasePath } from '../projectCatalog'
 import { getWorkspaceConnection, onWorkspaceChange, subscribeWorkspaceConnection } from '../api'
 import { useLoad } from '../hooks/useLoad'
 import { loadBoards, loadSeries } from '../reads'
-import { isDesktop } from '../workspace'
+import { isDesktop, workspaceBase } from '../workspace'
 import { toggleSidebar, useSidebarHidden } from '../sidebarState'
 import { parseTaskOrigin } from '../taskOrigin'
 import { IconSidebar } from './Icons'
@@ -14,14 +15,14 @@ function Topbar() {
   const t = useT()
   const location = useLocation()
   const projectId = useProjectId()
-  const { data: projects } = useProjects()
+  const { data: catalog } = useProjectCatalog()
   const sidebarHidden = useSidebarHidden()
 
   const path = location.pathname
   const seriesRoute = useMatch('/projects/:projectId/series/:seriesId')
   const taskRoute = useMatch('/projects/:projectId/tasks/:taskId')
   const boardTask = taskRoute ? parseTaskOrigin(location.search)?.section === 'boards' : false
-  const project = projectId ? projects?.find((item) => item.id === projectId) : undefined
+  const project = projectId && catalog ? projectAtBasePath(catalog, projectId, workspaceBase) : undefined
   const query = new URLSearchParams(location.search)
   const section = path === '/new-project'
     ? t('web.projects.new')

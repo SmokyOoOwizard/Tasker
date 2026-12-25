@@ -3,19 +3,20 @@ import { useNavigate } from 'react-router'
 import { api } from '../api'
 import { errorText } from '../errors'
 import { useT } from '../i18n'
-import { useProjects } from '../projects'
+import { useCurrentProvider, useProjectCatalog } from '../projects'
 import type { Project } from '../types'
 import '../styles/forms.css'
 import '../styles/new-project.css'
 
 function NewProjectPage() {
   const t = useT()
-  const { data: projects, mutate } = useProjects()
+  const { data: catalog, mutate } = useProjectCatalog()
+  const provider = useCurrentProvider()
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const isFirstProject = projects?.length === 0
+  const isFirstProject = !!provider && !!catalog && !catalog.projects.some((project) => project.providerId === provider.id)
 
   const create = async (e: FormEvent) => {
     e.preventDefault()
@@ -26,7 +27,12 @@ function NewProjectPage() {
     setError(null)
     try {
       const project = await api<Project>('/projects', { method: 'POST', body: { name: projectName } })
-      mutate((list) => [...list, project])
+      if (provider) {
+        mutate((value) => ({
+          ...value,
+          projects: [...value.projects, { ...project, providerId: provider.id }],
+        }))
+      }
       navigate(`/projects/${project.id}/settings`)
     } catch (err) {
       setError(errorText(err))

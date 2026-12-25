@@ -6,11 +6,13 @@ import { parseWorkspaceChange, workspaceChangesQuery, type WorkspaceChange } fro
 export { apiUrl } from './workspace'
 export { ApiError } from './auth'
 
-type Send = { method: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; anonymous?: boolean }
+type Send = { method: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; anonymous?: boolean; root?: boolean }
 
 async function send(path: string, init: Send): Promise<Response> {
   const request = (token: string | null) =>
-    fetch(apiUrl(path), {
+    // The provider catalog (and any future host-level API) lives at the server
+    // root even while the page itself is scoped below /w/<workspace>.
+    fetch(init.root ? `/api${path}` : apiUrl(path), {
       method: init.method,
       headers: {
         ...(init.body !== undefined && { 'Content-Type': 'application/json' }),
@@ -43,6 +45,13 @@ export async function api<T>(path: string, init: { method: 'POST' | 'PATCH' | 'D
 
 export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await send(path, { method: 'GET', signal })
+  if (!response.ok) throw await toApiError(response)
+  return await response.json() as T
+}
+
+/** GET a host-level API route: /api<path> on the origin, not workspace-scoped. */
+export async function apiGetRoot<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await send(path, { method: 'GET', signal, root: true })
   if (!response.ok) throw await toApiError(response)
   return await response.json() as T
 }

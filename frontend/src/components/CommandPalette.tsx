@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router'
 import { useSession } from '../auth'
@@ -14,7 +14,16 @@ import { loadFullProjectSettings, loadProjectHealth, searchTasks, type FullProje
 import { useCommandTask } from '../commandTask'
 import { getResolvedTheme, getThemePreference, setThemePreference } from '../theme'
 import type { Board } from '../types'
-import { projectSwitchTarget, rememberProject, useProjects } from '../projects'
+import { projectSwitchTarget, rememberProject, useCurrentProvider, useProjectCatalog } from '../projects'
+import {
+  projectDisplayLabelMap,
+  projectDisplayLabels,
+  projectHref,
+  projectIdentityKey,
+  projectRoutePath,
+  sameBasePath,
+  type ProjectLabel,
+} from '../projectCatalog'
 import { loadTaskView, saveTaskView } from '../taskViewState'
 import { isDesktop, workspaceBase } from '../workspace'
 import { loadWorkspaceTabs, openWorkspaceBase, saveWorkspaceTabs, workspaceTabDestination, workspaceTitle } from '../workspaceTabs'
@@ -158,7 +167,12 @@ function CommandPalette({
   const navigate = useNavigate()
   const location = useLocation()
   const user = useSession()?.user
-  const { data: projects } = useProjects()
+  const { data: catalog } = useProjectCatalog()
+  const currentProvider = useCurrentProvider()
+  const projectLabels = useMemo(
+    () => (catalog ? projectDisplayLabelMap(projectDisplayLabels(catalog)) : new Map<string, ProjectLabel>()),
+    [catalog],
+  )
   const commandTask = useCommandTask()
   const languagePreference = useLanguagePreference()
   const [text, setText] = useState('')
@@ -354,21 +368,27 @@ function CommandPalette({
       })
     }
   }
-  if (projectId) {
-    for (const project of projects ?? []) {
-      if (project.id === projectId) continue
-      commands.push({
-        key: `project:${project.id}`,
-        label: t('palette.project', project.name),
-        detail: t('palette.kindProject'),
-        icon: <IconFolder />,
-        keywords: 'project switch',
-        run: () => {
-          rememberProject(project.id)
-          navigate(`/projects/${project.id}/${projectSwitchTarget(location.pathname)}`)
-        },
-      })
-    }
+  for (const project of catalog?.projects ?? []) {
+    if (project.id === projectId && project.providerId === currentProvider?.id) continue
+    const provider = catalog?.providers.find((item) => item.id === project.providerId)
+    if (!provider) continue
+    const label = projectLabels.get(projectIdentityKey(project.providerId, project.id))
+    commands.push({
+      key: `project:${project.providerId}:${project.id}`,
+      label: t('palette.project', label?.label ?? project.name),
+      detail: t('palette.kindProject'),
+      icon: <IconFolder />,
+      keywords: `project switch ${label?.fullPath ?? ''} ${label?.providerLabel ?? ''}`,
+      run: () => {
+        const target = projectSwitchTarget(location.pathname)
+        rememberProject(project.id, project.providerId)
+        if (sameBasePath(provider.basePath, workspaceBase)) {
+          navigate(projectRoutePath(project.id, target))
+        } else {
+          window.location.assign(projectHref(provider, project.id, target))
+        }
+      },
+    })
   }
   if (isDesktop) {
     const snapshot = `${location.pathname}${location.search}`
