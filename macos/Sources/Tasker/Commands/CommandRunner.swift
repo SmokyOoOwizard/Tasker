@@ -44,7 +44,13 @@ final class CommandRunner {
             hasTask: hasProject && session?.commandTask != nil,
             hasLink: hasProject && session?.currentLink() != nil,
             hasBoard: hasProject && session?.section == .boards && session?.currentBoard != nil,
+            tabCount: window.tabs.count,
+            otherWindows: layout.windows.count - 1,
             listMode: hasProject && session?.section == .tasks ? session?.currentListMode : nil)
+    }
+
+    func moveTab(in id: UUID?, to target: UUID) {
+        if let tab = id.flatMap({ layout.window($0) })?.selected { layout.move(tab.id, to: target) }
     }
 
     func perform(_ command: AppCommand, window id: UUID?) {
@@ -64,13 +70,25 @@ final class CommandRunner {
             guard let session, let project = session.selection.current?.id, let board = session.currentBoard,
                   sessions.confirmDiscardingBoardEditor(in: session, replacing: BoardEditorTarget(project: project, board: board), l) else { return }
             session.openBoardEditor(project: project, board: board, localizer: l)
+        case .newTab:
+            if let tab = window?.selectedTab {
+                layout.duplicate(tab.id)
+            } else if let id {
+                ProjectOpener(layout: layout, catalog: catalog, sessions: sessions).openRemembered(in: id)
+            }
         case .newWindow:
             let id = layout.createWindow()
-            ProjectOpener(layout: layout, catalog: catalog).openRemembered(in: id)
+            ProjectOpener(layout: layout, catalog: catalog, sessions: sessions).openRemembered(in: id)
             openWindow(id)
         case .openFolder:
             guard let id else { return }
             Task { await workspaces.openFolder(l, window: id) }
+        case .closeTab:
+            if let tab = window?.selected {
+                sessions.close(tab, l)
+            } else {
+                NSApp.keyWindow?.performClose(nil)
+            }
         case .closeWindow:
             if let window, !sessions.confirmClosing(window: window.id, l) { return }
             NSApp.keyWindow?.close()
@@ -95,6 +113,14 @@ final class CommandRunner {
             session?.copyTaskKey(l)
         case .copyLink:
             session?.copyLink(l)
+        case .nextTab:
+            if let id { layout.selectAdjacent(in: id, offset: 1) }
+        case .previousTab:
+            if let id { layout.selectAdjacent(in: id, offset: -1) }
+        case .moveTabToNewWindow:
+            if let tab = window?.selected, let target = layout.detach(tab) { openWindow(target) }
+        case .mergeWindows:
+            if let id { layout.mergeAll(into: id) }
         case .shortcuts:
             if let id { shortcuts.show(in: id) }
         case .help:

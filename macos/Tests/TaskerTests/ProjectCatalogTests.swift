@@ -281,6 +281,48 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         layout.setProject(UUID(uuidString: alpha.id), tab: tab.id)
         #expect(model.memory == ProjectIdentity(providerId: "p1", projectId: alpha.id))
     }
+
+    @Test func tabTitleUsesTheCatalogLabelAndFallsBackToThePathName() async {
+        let response = makeResponse([alphaProvider, betaProvider], [alpha, beta])
+        let model = ProjectCatalogModel(defaults: isoDefaults(), fetch: { _ in response })
+        model.follow(.running(makeStatus(workspaces: [(path: "/tmp/one", state: "open", key: "one")])))
+        #expect(await model.refreshNow())
+        #expect(model.tabTitle(path: "/tmp/one", project: UUID(uuidString: alpha.id)) == "Alpha")
+        #expect(model.tabTitle(path: "/tmp/one", project: nil) == "Alpha")
+        #expect(model.tabTitle(path: "/tmp/one", project: UUID()) == "one")
+        #expect(model.tabTitle(path: "/tmp/unknown", project: nil) == "unknown")
+
+        let sibling = makeProject("p2", "33333333-3333-3333-3333-333333333333", "Alpha")
+        let duplicate = makeResponse([alphaProvider, betaProvider], [alpha, sibling])
+        let duplicateModel = ProjectCatalogModel(defaults: isoDefaults(), fetch: { _ in duplicate })
+        duplicateModel.follow(.running(makeStatus(workspaces: [
+            (path: "/tmp/one", state: "open", key: "one"),
+            (path: "/tmp/two", state: "open", key: "two"),
+        ])))
+        #expect(await duplicateModel.refreshNow())
+        let title = duplicateModel.tabTitle(path: "/tmp/one", project: UUID(uuidString: alpha.id))
+        #expect(title != "Alpha")
+        #expect(title == duplicateModel.label(
+            for: ProjectIdentity(providerId: "p1", projectId: alpha.id))?.label)
+        #expect(title.hasPrefix("Alpha — "))
+    }
+
+    @Test func remembersRecentProjectsAndResolvesTheirLabels() async {
+        let defaults = isoDefaults()
+        let response = makeResponse([alphaProvider, betaProvider], [alpha, beta])
+        let model = ProjectCatalogModel(defaults: defaults, fetch: { _ in response })
+        model.follow(.running(makeStatus(workspaces: [(path: "/tmp/one", state: "open", key: "one")])))
+        #expect(await model.refreshNow())
+        model.remember(providerId: "p1", projectId: alpha.id)
+        model.remember(providerId: "p2", projectId: beta.id)
+        #expect(model.recentLabels.map(\.label) == ["Beta", "Alpha"])
+        model.remember(providerId: "p1", projectId: alpha.id)
+        #expect(model.recentLabels.map(\.label) == ["Alpha", "Beta"])
+
+        let reloaded = ProjectCatalogModel(defaults: defaults, fetch: { _ in response })
+        #expect(reloaded.recentProjects == model.recentProjects)
+        #expect(reloaded.memory == model.memory)
+    }
 }
 
 @MainActor
@@ -304,30 +346,128 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         return (layout, model, window)
     }
 
-    @Test func switchingProviderReusesOrAddsHiddenTabsWithoutDroppingState() async {
+    private func fixtureWithSessions() async
+        -> (WorkspaceLayout, WorkspaceSessions, ProjectCatalogModel, UUID) {
+        let defaults = isoDefaults()
+        let layout = WorkspaceLayout(defaults: defaults)
+        let sessions = WorkspaceSessions(layout: layout, defaults: defaults)
+        let window = layout.claimWindow(requested: nil)
+        let response = makeResponse([one, two], [alpha, beta])
+        let model = ProjectCatalogModel(defaults: defaults, fetch: { _ in response })
+        model.follow(.running(makeStatus(workspaces: [
+            (path: "/tmp/one", state: "open", key: "one"),
+            (path: "/tmp/two", state: "open", key: "two"),
+        ])))
+        #expect(await model.refreshNow())
+        return (layout, sessions, model, window)
+    }
+
+    @Test func openingProjectInEmptyWindowAddsAProjectTab() async {
         let (layout, model, window) = await fixture()
         let opener = ProjectOpener(layout: layout, catalog: model)
         let first = opener.open(alpha, in: window, section: .boards)
         #expect(first != nil)
         #expect(layout.window(window)?.tabs.count == 1)
+        #expect(layout.window(window)?.selectedTab?.id == first)
         #expect(layout.window(window)?.selectedTab?.path == "/tmp/one")
         #expect(layout.window(window)?.selectedTab?.project?.uuidString == alpha.id)
         #expect(layout.window(window)?.selectedTab?.section == AppSection.boards.rawValue)
+    }
 
+    @Test func switchingProviderRetargetsTheCurrentTab() async {
+        let (layout, model, window) = await fixture()
+        let opener = ProjectOpener(layout: layout, catalog: model)
+        let first = opener.open(alpha, in: window, section: .boards)!
         let second = opener.open(beta, in: window, section: .tasks)
-        #expect(second != nil)
-        #expect(layout.window(window)?.tabs.count == 2)
+        #expect(second == first)
+        #expect(layout.window(window)?.tabs.count == 1)
         #expect(layout.window(window)?.selectedTab?.path == "/tmp/two")
         #expect(layout.window(window)?.selectedTab?.project?.uuidString == beta.id)
-        #expect(layout.tab(first!)?.path == "/tmp/one")
+        #expect(layout.window(window)?.selectedTab?.section == AppSection.tasks.rawValue)
 
-        // Going back to the first provider reuses its hidden tab; its project
-        // and session state are still there.
         let back = opener.open(alpha, in: window, section: .tasks)
         #expect(back == first)
-        #expect(layout.window(window)?.tabs.count == 2)
+        #expect(layout.window(window)?.tabs.count == 1)
         #expect(layout.window(window)?.selectedTab?.path == "/tmp/one")
-        #expect(layout.tab(first!)?.project?.uuidString == alpha.id)
+        #expect(layout.window(window)?.selectedTab?.project?.uuidString == alpha.id)
+    }
+
+    @Test func switchingProjectInSameProviderRetargetsWithoutChangingPath() async {
+        let (layout, model, window) = await fixture()
+        let gamma = makeProject("p1", "33333333-3333-3333-3333-333333333333", "Gamma")
+        let response = makeResponse([one, two], [alpha, gamma])
+        let sameProviderModel = ProjectCatalogModel(defaults: isoDefaults(), fetch: { _ in response })
+        sameProviderModel.follow(.running(makeStatus(workspaces: [
+            (path: "/tmp/one", state: "open", key: "one"),
+            (path: "/tmp/two", state: "open", key: "two"),
+        ])))
+        #expect(await sameProviderModel.refreshNow())
+        let opener = ProjectOpener(layout: layout, catalog: sameProviderModel)
+        let first = opener.open(alpha, in: window, section: .tasks)!
+        let second = opener.open(gamma, in: window, section: .tasks)
+        #expect(second == first)
+        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(layout.window(window)?.selectedTab?.path == "/tmp/one")
+        #expect(layout.window(window)?.selectedTab?.project?.uuidString == gamma.id)
+        _ = model
+    }
+
+    @Test func selectingAnOpenProjectSelectsItsTabInsteadOfDuplicating() async {
+        let (layout, model, window) = await fixture()
+        let opener = ProjectOpener(layout: layout, catalog: model)
+        let alphaTab = opener.open(alpha, in: window, section: .boards)!
+        let copy = layout.duplicate(alphaTab)!
+        #expect(opener.open(beta, in: window, section: .tasks) == copy)
+        #expect(layout.window(window)?.tabs.count == 2)
+
+        let back = opener.open(alpha, in: window, section: .tasks)
+        #expect(back == alphaTab)
+        #expect(layout.window(window)?.selected == alphaTab)
+        #expect(layout.window(window)?.tabs.count == 2)
+        // The existing tab keeps its own section; selecting it is the old
+        // workspace-tab behaviour and does not overwrite its state.
+        #expect(layout.tab(alphaTab)?.section == AppSection.boards.rawValue)
+        #expect(layout.tab(copy)?.project?.uuidString == beta.id)
+    }
+
+    @Test func legacyPathOnlyTabAdoptsTheChosenProject() async {
+        let (layout, model, window) = await fixture()
+        layout.newTab("/tmp/one", in: window)
+        let legacy = layout.window(window)!.selected!
+        #expect(layout.tab(legacy)?.project == nil)
+        let opener = ProjectOpener(layout: layout, catalog: model)
+        #expect(opener.open(alpha, in: window, section: .tasks) == legacy)
+        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(layout.tab(legacy)?.project?.uuidString == alpha.id)
+    }
+
+    @Test func switchingRetargetsSessionLiveAndKeepsOtherTabsDrafts() async {
+        let (layout, sessions, model, window) = await fixtureWithSessions()
+        let opener = ProjectOpener(layout: layout, catalog: model, sessions: sessions)
+        let alphaTabID = opener.open(alpha, in: window, section: .boards)!
+        let alphaTab = layout.tab(alphaTabID)!
+        let alphaSession = sessions.session(for: alphaTab)
+        let card = UUID()
+        alphaSession.navigator.open(card)
+        alphaSession.drafts.set("keep", task: card, slot: "title")
+        let farTabID = layout.duplicate(alphaTabID)!
+        let farTab = layout.tab(farTabID)!
+        let switched = sessions.session(for: farTab)
+        switched.navigator.open(card)
+        switched.drafts.set("keep too", task: card, slot: "title")
+
+        let betaTabID = opener.open(beta, in: window, section: .tasks)!
+        #expect(betaTabID == farTabID)
+        #expect(layout.window(window)?.tabs.count == 2)
+        #expect(layout.tab(alphaTabID)?.project?.uuidString == alpha.id)
+        #expect(sessions.session(for: layout.tab(alphaTabID)!).navigator.card == card)
+        #expect(alphaSession.drafts.text(task: card, slot: "title") == "keep")
+        #expect(switched.path == "/tmp/two")
+        #expect(switched.live === sessions.live(for: "/tmp/two"))
+        #expect(switched.navigator.card == nil)
+        #expect(switched.drafts.text(task: card, slot: "title") == "keep too")
+        #expect(sessions.hasUnsaved(farTabID))
+        #expect(sessions.unsavedTabs(in: window) == ["one", "two"])
     }
 
     @Test func openingNewWindowUsesRememberedProject() async {
@@ -356,5 +496,90 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         let client = model.client(for: one)
         #expect(client?.endpoint.baseURL.absoluteString == "http://127.0.0.1:5719/w/one")
         #expect(client?.endpoint.baseURL.path == "/w/one")
+    }
+}
+
+@MainActor
+@Suite struct TabCommandTests {
+    private let one = makeProvider("p1", pathSegments: ["tmp", "one"], basePath: "/w/one")
+    private let two = makeProvider("p2", pathSegments: ["tmp", "two"], basePath: "/w/two")
+    private let alpha = makeProject("p1", "11111111-1111-1111-1111-111111111111", "Alpha")
+    private let beta = makeProject("p2", "22222222-2222-2222-2222-222222222222", "Beta")
+
+    private func fixture() -> (WorkspaceLayout, WorkspaceSessions, CommandRunner, UUID) {
+        let defaults = isoDefaults()
+        let layout = WorkspaceLayout(defaults: defaults)
+        let sessions = WorkspaceSessions(layout: layout, defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory.appending(path: "tasker-tab-\(UUID().uuidString)")
+        let workspaces = WorkspaceController(layout: layout, settings: WorkspaceSettingsFile(directory: directory))
+        let catalog = ProjectCatalogModel(defaults: defaults, fetch: { _ in makeResponse([], []) })
+        let runner = CommandRunner(
+            layout: layout, sessions: sessions, workspaces: workspaces, catalog: catalog, defaults: defaults)
+        return (layout, sessions, runner, layout.claimWindow(requested: nil))
+    }
+
+    @Test func newTabDuplicatesSelectedProjectAndCloseTabClosesIt() {
+        let (layout, _, runner, window) = fixture()
+        let first = layout.newTab("/tmp/one", project: UUID(uuidString: alpha.id), section: .boards, in: window)!
+        runner.perform(.newTab, window: window)
+        #expect(layout.window(window)?.tabs.count == 2)
+        #expect(layout.window(window)?.selectedTab?.project?.uuidString == alpha.id)
+        #expect(layout.window(window)?.selectedTab?.section == AppSection.boards.rawValue)
+        #expect(layout.window(window)?.selectedTab?.id != first)
+
+        runner.perform(.closeTab, window: window)
+        #expect(layout.window(window)?.tabs.map(\.id) == [first])
+    }
+
+    @Test func nextPreviousTabsCycleInTheWindow() {
+        let (layout, _, runner, window) = fixture()
+        let first = layout.newTab("/tmp/one", in: window)!
+        let second = layout.newTab("/tmp/two", in: window)!
+        #expect(layout.window(window)?.selected == second)
+
+        runner.perform(.nextTab, window: window)
+        #expect(layout.window(window)?.selected == first)
+        runner.perform(.previousTab, window: window)
+        #expect(layout.window(window)?.selected == second)
+    }
+
+    @Test func movesSelectedTabToNewWindowAndMergesWindows() throws {
+        let (layout, _, runner, window) = fixture()
+        layout.newTab("/tmp/one", in: window)
+        layout.newTab("/tmp/two", in: window)
+        var opened: UUID?
+        runner.openWindow = { opened = $0 }
+        runner.perform(.moveTabToNewWindow, window: window)
+        let detached = try #require(opened)
+        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(layout.window(detached)?.tabs.count == 1)
+
+        runner.perform(.mergeWindows, window: window)
+        #expect(layout.windows.map(\.id) == [window])
+        #expect(layout.window(window)?.tabs.count == 2)
+    }
+
+    @Test func newTabInEmptyWindowOpensTheRememberedProject() async {
+        let defaults = isoDefaults()
+        let layout = WorkspaceLayout(defaults: defaults)
+        let sessions = WorkspaceSessions(layout: layout, defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory.appending(path: "tasker-tab-\(UUID().uuidString)")
+        let workspaces = WorkspaceController(layout: layout, settings: WorkspaceSettingsFile(directory: directory))
+        let catalog = ProjectCatalogModel(
+            defaults: defaults, fetch: { _ in makeResponse([one, two], [alpha, beta]) })
+        catalog.follow(.running(makeStatus(workspaces: [
+            (path: "/tmp/one", state: "open", key: "one"),
+            (path: "/tmp/two", state: "open", key: "two"),
+        ])))
+        #expect(await catalog.refreshNow())
+        catalog.remember(providerId: "p1", projectId: alpha.id)
+        let runner = CommandRunner(
+            layout: layout, sessions: sessions, workspaces: workspaces, catalog: catalog, defaults: defaults)
+        let window = layout.claimWindow(requested: nil)
+
+        runner.perform(.newTab, window: window)
+        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(layout.window(window)?.selectedTab?.path == "/tmp/one")
+        #expect(layout.window(window)?.selectedTab?.project?.uuidString == alpha.id)
     }
 }

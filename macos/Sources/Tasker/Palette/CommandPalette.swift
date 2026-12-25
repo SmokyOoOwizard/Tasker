@@ -196,7 +196,8 @@ final class CommandPalette {
                       let target = catalog.project(providerId: project.providerId, projectId: project.projectId) else { return }
                 let section = ProjectOpener.targetSection(
                     current: session?.section, hasProject: session?.selection.current != nil)
-                ProjectOpener(layout: self.layout, catalog: catalog).open(target, in: window, section: section)
+                ProjectOpener(layout: self.layout, catalog: catalog, sessions: self.sessions)
+                    .open(target, in: window, section: section)
             },
             openFolder: { [runner] in runner.perform(.openFolder, window: window) },
             setTheme: { [runner] theme in runner.perform(.theme(theme), window: window) },

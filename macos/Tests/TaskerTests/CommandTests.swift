@@ -68,18 +68,28 @@ private func isolatedDefaults() -> UserDefaults {
         let state = CommandState(hasWindow: true)
         #expect(AppCommand.openFolder.isEnabled(state))
         #expect(AppCommand.newWindow.isEnabled(state))
+        #expect(AppCommand.closeTab.isEnabled(state))
         #expect(AppCommand.closeWindow.isEnabled(state))
+        #expect(AppCommand.newTab.isEnabled(state))
         #expect(!AppCommand.newTask.isEnabled(state))
         #expect(!AppCommand.go(.tasks).isEnabled(state))
+        #expect(!AppCommand.nextTab.isEnabled(state))
         #expect(!AppCommand.listMode(.tree).isEnabled(state))
     }
 
-    @Test func windowCommandsReplaceTabCommands() {
-        #expect(AppCommand.closeWindow.shortcut?.display == "⌘W")
-        #expect(!AppCommand.shortcutBearing.map(\.id).contains("newTab"))
-        #expect(!AppCommand.shortcutBearing.map(\.id).contains("closeTab"))
-        #expect(!AppCommand.shortcutBearing.map(\.id).contains("nextTab"))
-        #expect(!AppCommand.shortcutBearing.map(\.id).contains("previousTab"))
+    @Test func tabMovesNeedTwoTabs() {
+        #expect(!AppCommand.nextTab.isEnabled(CommandState(hasWindow: true, hasTab: true, tabCount: 1)))
+        #expect(AppCommand.nextTab.isEnabled(CommandState(hasWindow: true, hasTab: true, tabCount: 2)))
+        #expect(!AppCommand.mergeWindows.isEnabled(CommandState(hasWindow: true)))
+        #expect(AppCommand.mergeWindows.isEnabled(CommandState(hasWindow: true, otherWindows: 1)))
+    }
+
+    @Test func tabShortcutsAreBack() {
+        #expect(AppCommand.newTab.shortcut?.display == "⌘T")
+        #expect(AppCommand.closeTab.shortcut?.display == "⌘W")
+        #expect(AppCommand.closeWindow.shortcut?.display == "⇧⌘W")
+        #expect(AppCommand.nextTab.shortcut?.display == "⌃⇥")
+        #expect(AppCommand.previousTab.shortcut?.display == "⌃⇧⇥")
     }
 
     @Test func paletteSharesShortcutsWithMenu() {
