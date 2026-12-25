@@ -4,6 +4,7 @@ import { IconCheck } from '../components/Icons'
 import { useLanguage } from '../i18n'
 import { useIsLocalMode } from '../runtime'
 import { startLiveNotifications } from './liveBridge'
+import { ownAuthorKey } from './liveMessages'
 import { liveToastQueue } from './liveToastQueue'
 import { liveToastText } from './liveToastText'
 import '../styles/live-toast.css'
@@ -14,8 +15,7 @@ function useOwnAuthorKey(): string {
   const localMode = useIsLocalMode()
   const session = useSession()
   // Local UI writes are signed "local"; server-mode users are "user:<id>".
-  if (localMode) return 'local'
-  return session ? `user:${session.user.id}` : 'local'
+  return ownAuthorKey(localMode, session?.user.id ?? null)
 }
 
 /** Listens to workspace changes once for the whole shell and draws native-like toasts. */

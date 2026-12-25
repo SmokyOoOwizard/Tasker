@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { apiUrl } from './transport'
+import { apiUrl } from './transport.ts'
 
 
 export type AgentRights = {
@@ -56,11 +56,13 @@ function write(next: Session | null) {
   listeners.forEach((l) => l())
 }
 
-window.addEventListener('storage', (e) => {
-  if (e.key !== storageKey) return
-  session = read()
-  listeners.forEach((l) => l())
-})
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== storageKey) return
+    session = read()
+    listeners.forEach((l) => l())
+  })
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -69,6 +71,16 @@ function subscribe(listener: () => void) {
 
 export function useSession(): Session | null {
   return useSyncExternalStore(subscribe, () => session)
+}
+
+export function getSession(): Session | null {
+  return session
+}
+
+/** Notifies about sign-in, sign-out and token refreshes; also works outside React. */
+export function subscribeSession(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
 export function updateSessionUser(user: User) {

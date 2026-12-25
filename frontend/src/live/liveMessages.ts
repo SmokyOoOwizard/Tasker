@@ -42,6 +42,12 @@ export type LiveToastMessage =
 
 export const emptyVocabulary: LiveVocabulary = { statuses: {}, prefixes: {} }
 
+/** Author key this tab's own writes carry: local UI or the signed-in server user. */
+export function ownAuthorKey(localMode: boolean, userId: string | null): string {
+  if (localMode) return 'local'
+  return userId ? `user:${userId}` : ''
+}
+
 export function isOwnAuthor(change: Pick<WorkspaceChange, 'author'>, ownAuthorKey: string): boolean {
   return change.author?.key === ownAuthorKey
 }

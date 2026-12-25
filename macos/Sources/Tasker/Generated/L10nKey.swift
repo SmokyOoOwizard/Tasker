@@ -1234,7 +1234,6 @@ enum L10nKey: String, CaseIterable, Sendable {
     case webAppSettingsStartupWebNote = "web.appSettings.startupWebNote"
     case webAppSettingsStartupSaved = "web.appSettings.startupSaved"
     case webAppSettingsStartupMap = "web.appSettings.startupMap"
-    case webAppSettingsServerLimit = "web.appSettings.serverLimit"
     case webAppSettingsNotificationsHint = "web.appSettings.notificationsHint"
     case webAppSettingsNotificationsAllow = "web.appSettings.notificationsAllow"
     case webAppSettingsNotificationsUnsupported = "web.appSettings.notificationsUnsupported"

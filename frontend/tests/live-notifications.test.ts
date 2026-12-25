@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { parseWorkspaceChange, workspaceChangesQuery, type WorkspaceChange } from '../src/live/liveChanges.ts'
+import { liveTaskHref } from '../src/live/liveLinks.ts'
 import {
   notificationKindFor,
+  ownAuthorKey,
   projectToastMessage,
   taskToastMessage,
   type LiveTaskSnapshot,
@@ -100,6 +102,25 @@ test('own changes never produce a toast, anonymous ones do', () => {
   const anonymous = taskToastMessage(change(null), task, next, vocabulary, 'local')
   assert.equal(anonymous?.type, 'taskMoved')
   assert.equal(anonymous?.author, null)
+})
+
+test('on a server the own author is user:<id>: own edits stay quiet and an agent is shown', () => {
+  const next = { ...task, statusId: 'done', version: '2' }
+  assert.equal(ownAuthorKey(true, 'u1'), 'local')
+  assert.equal(ownAuthorKey(false, 'u1'), 'user:u1')
+  assert.equal(ownAuthorKey(false, null), '')
+  assert.equal(taskToastMessage(change({ key: 'user:u1', name: 'Me' }), task, next, vocabulary, ownAuthorKey(false, 'u1')), null)
+  const shown = taskToastMessage(change(claude), task, next, vocabulary, ownAuthorKey(false, 'u1'))
+  assert.equal(shown?.type, 'taskMoved')
+  assert.equal(shown?.author, 'Claude')
+})
+
+test('browser notification links use the unprefixed project route in server mode too', () => {
+  const href = liveTaskHref('project-1', 'task-1')
+  assert.equal(href, '/projects/project-1/tasks/task-1')
+  assert.doesNotMatch(href, /^\/w\//)
+  assert.equal(liveTaskHref('project-1', null), '/')
+  assert.equal(liveTaskHref('a b', 't/x'), '/projects/a%20b/tasks/t%2Fx')
 })
 
 test('an unchanged version is not announced again', () => {

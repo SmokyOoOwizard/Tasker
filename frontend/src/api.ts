@@ -1,11 +1,20 @@
-import { accessToken, ApiError, dropSession, toApiError, type ErrorParams, type Usage } from './auth'
+import {
+  accessToken,
+  ApiError,
+  dropSession,
+  getSession,
+  subscribeSession,
+  toApiError,
+  type ErrorParams,
+  type Usage,
+} from './auth.ts'
 import type { Page } from './types'
-import { isLocalMode } from './runtime'
-import { apiUrl, subscribeActiveProviderTransport } from './transport'
-import { parseWorkspaceChange, workspaceChangesQuery, type WorkspaceChange } from './live/liveChanges'
+import { isLocalMode } from './runtime.ts'
+import { apiUrl, subscribeActiveProviderTransport } from './transport.ts'
+import { parseWorkspaceChange, workspaceChangesQuery, type WorkspaceChange } from './live/liveChanges.ts'
 
-export { apiUrl } from './transport'
-export { ApiError } from './auth'
+export { apiUrl } from './transport.ts'
+export { ApiError } from './auth.ts'
 
 type Send = { method: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; anonymous?: boolean; root?: boolean }
 
@@ -114,46 +123,85 @@ function setWorkspaceConnection(next: WorkspaceConnectionState) {
   workspaceConnectionListeners.forEach((listener) => listener())
 }
 
+/** `reconnect` after a dropped stream; `session` after an intentional re-auth restart. */
+export type WorkspaceResyncReason = 'reconnect' | 'session'
+
 const changeListeners = new Set<(change: WorkspaceChange) => void>()
-const resyncListeners = new Set<() => void>()
+const resyncListeners = new Set<(reason: WorkspaceResyncReason) => void>()
 let changeStream: AbortController | null = null
+let changeStreamAuth: string | null = null
 
 const reconnectDelayMs = 3_000
 const changesQuery = workspaceChangesQuery
 
-export function onWorkspaceChange(listener: (change: WorkspaceChange) => void): () => void {
-  if (!isLocalMode()) return () => {}
-  changeListeners.add(listener)
-  if (!changeStream) {
-    changeStream = new AbortController()
-    void watchChanges(changeStream.signal)
+/**
+ * What the current stream is authorized as. In server mode the token is part
+ * of it: a login, token refresh or logout must reopen (or close) the stream
+ * with the new bearer token. Local requests need no sign-in.
+ */
+function currentChangeStreamAuth(): string | null {
+  if (isLocalMode()) return 'local'
+  const session = getSession()
+  return session ? `${session.user.id}\u0000${session.accessToken}` : null
+}
+
+function stopChangeStream() {
+  changeStream?.abort()
+  changeStream = null
+  changeStreamAuth = null
+}
+
+function startChangeStream(auth: string, resyncOnConnect: boolean) {
+  changeStreamAuth = auth
+  changeStream = new AbortController()
+  void watchChanges(changeStream.signal, resyncOnConnect)
+}
+
+/**
+ * Keeps the one shared SSE request in line with the listeners and the sign-in.
+ * An intentional re-auth reopen asks for a data resync once connected, so the
+ * listeners catch up on anything missed while the token was being replaced.
+ */
+function syncChangeStream(restart = false, resyncOnConnect = false) {
+  const auth = currentChangeStreamAuth()
+  if (changeListeners.size === 0 || auth === null) {
+    if (changeStream) stopChangeStream()
+    return
   }
+  if (changeStream && !restart && changeStreamAuth === auth) return
+  stopChangeStream()
+  startChangeStream(auth, resyncOnConnect)
+}
+
+export function onWorkspaceChange(listener: (change: WorkspaceChange) => void): () => void {
+  changeListeners.add(listener)
+  syncChangeStream()
   return () => {
     changeListeners.delete(listener)
-    if (changeListeners.size === 0) {
-      changeStream?.abort()
-      changeStream = null
-    }
+    syncChangeStream()
   }
 }
 
 // The browser URL is provider-agnostic, so the live change stream must follow
 // the active provider transport: reopen the SSE request in the new scope.
 subscribeActiveProviderTransport(() => {
-  if (!changeStream || changeListeners.size === 0) return
-  changeStream.abort()
-  changeStream = new AbortController()
-  void watchChanges(changeStream.signal)
+  syncChangeStream(true)
 })
 
-export function onWorkspaceResync(listener: () => void): () => void {
+// Server mode uses the normal session: sign in opens the stream, a refreshed
+// token reopens it with that token, sign out closes it. Identity changes also
+// resync the loaded data; unrelated session updates (for example the user name)
+// leave the working stream alone.
+subscribeSession(() => syncChangeStream(false, true))
+
+export function onWorkspaceResync(listener: (reason: WorkspaceResyncReason) => void): () => void {
   resyncListeners.add(listener)
   return () => { resyncListeners.delete(listener) }
 }
 
-async function watchChanges(signal: AbortSignal) {
+async function watchChanges(signal: AbortSignal, resyncOnConnect = false) {
   setWorkspaceConnection('connecting')
-  let needsResync = false
+  let pendingResync: WorkspaceResyncReason | null = resyncOnConnect ? 'session' : null
   while (!signal.aborted) {
     const response = await send('/graphql', {
       method: 'POST',
@@ -164,14 +212,15 @@ async function watchChanges(signal: AbortSignal) {
     if (signal.aborted) break
     if (response?.ok && response.body) {
       setWorkspaceConnection('live')
-      if (needsResync) {
-        needsResync = false
-        resyncListeners.forEach((listener) => listener())
+      if (pendingResync) {
+        const reason = pendingResync
+        pendingResync = null
+        resyncListeners.forEach((listener) => listener(reason))
       }
       await readEvents(response.body, signal).catch(() => undefined)
     }
     if (!signal.aborted) {
-      needsResync = true
+      pendingResync = 'reconnect'
       setWorkspaceConnection('offline')
       await new Promise((resolve) => setTimeout(resolve, reconnectDelayMs))
       if (!signal.aborted) setWorkspaceConnection('connecting')

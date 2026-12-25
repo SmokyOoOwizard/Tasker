@@ -8,6 +8,7 @@
 import { graphql, onWorkspaceChange, onWorkspaceResync } from '../api'
 import { showLiveBrowserNotification } from './browserNotifications'
 import type { WorkspaceChange } from './liveChanges'
+import { liveTaskHref } from './liveLinks'
 import {
   emptyVocabulary,
   notificationKindFor,
@@ -74,11 +75,6 @@ async function fetchLiveProject(id: string): Promise<LiveProjectSnapshot | null>
   return data.project
 }
 
-function taskHref(projectId: string, taskId: string | null): string {
-  if (!taskId) return '/'
-  return `/projects/${projectId}/tasks/${taskId}`
-}
-
 type TaskBurst = {
   change: WorkspaceChange | null
   before: LiveTaskSnapshot | undefined
@@ -123,7 +119,7 @@ export function startLiveNotifications(ownAuthorKey: string): () => void {
     if (message) {
       liveToastQueue.show(message, `task:${id}`)
       const kind = notificationKindFor(message)
-      if (kind) showLiveBrowserNotification(message, kind, taskHref(projectId, after?.id ?? null), `task-${id}`)
+      if (kind) showLiveBrowserNotification(message, kind, liveTaskHref(projectId, after?.id ?? null), `task-${id}`)
     }
     if (after) rememberLiveTaskSnapshot(after)
     else forgetLiveTaskSnapshot(id)
@@ -220,8 +216,10 @@ export function startLiveNotifications(ownAuthorKey: string): () => void {
     if (change.entity === 'task' && change.id && change.projectId) enqueueTask(change)
     else if (change.entity === 'project' && change.id) enqueueProject(change)
   })
-  const offResync = onWorkspaceResync(() => {
-    liveToastQueue.show({ type: 'reconnected' }, 'reconnected')
+  const offResync = onWorkspaceResync((reason) => {
+    // A token refresh reopens the stream on purpose; only an actual lost
+    // connection is worth the "connection restored" toast.
+    if (reason === 'reconnect') liveToastQueue.show({ type: 'reconnected' }, 'reconnected')
   })
 
   return () => {
