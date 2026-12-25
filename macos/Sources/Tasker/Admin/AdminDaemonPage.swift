@@ -315,7 +315,7 @@ struct AdminDaemonPage: View {
                 .disabled(model.busy)
             Text(l.string(
                 .adminDaemonWebHint,
-                "http://127.0.0.1:\(runningStatus?.port ?? model.settingsPort ?? 0)/w/<workspace>/"
+                "http://127.0.0.1:\(runningStatus?.port ?? model.settingsPort ?? 0)/"
             ))
             .font(.design(DesignTypography.captionSize))
             .foregroundStyle(DesignColor.dim.color)
