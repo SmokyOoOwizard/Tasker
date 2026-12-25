@@ -24,28 +24,21 @@ struct ProjectOpener {
         return open(provider: provider, projectID: UUID(uuidString: project.id), in: window, section: section)
     }
 
-    /// Selecting a project follows the old workspace-tab semantics: a tab that
-    /// already shows this project in this window is selected. Otherwise the
-    /// current tab is retargeted to the project's provider (other tabs and
-    /// their drafts stay); an empty window gets its first tab.
+    /// Selecting a project retargets the window's current tab to the project's
+    /// provider. It never switches to another tab: tab titles are projects, so
+    /// two tabs may show the same provider+project. Switching to an already
+    /// open tab is an explicit tab selection (`WorkspaceLayout.select`, used by
+    /// the "Open tabs" menu). Other tabs and their drafts stay; an empty
+    /// window gets its first tab.
     @discardableResult
     func open(provider: CatalogProvider, projectID: UUID?, in window: UUID, section: AppSection?) -> UUID? {
         guard provider.kind == .localFolder, let path = catalog.localPath(for: provider) else { return nil }
         let canonical = WorkspacePath.canonical(path)
         guard let target = layout.window(window) else { return nil }
-        if let existing = target.tabs.first(where: { $0.path == canonical && $0.project == projectID }) {
-            layout.select(existing.id)
-            return existing.id
-        }
-        // A restored path-only tab is the legacy identity of this provider.
-        if let existing = target.tabs.first(where: { $0.path == canonical && $0.project == nil }) {
-            layout.select(existing.id)
-            if let projectID { layout.setProject(projectID, tab: existing.id) }
-            return existing.id
-        }
         if let current = target.selectedTab {
-            layout.retarget(current.id, path: canonical, project: projectID, section: section)
-            sessions?.projectDidSwitch(tab: current.id)
+            if layout.retarget(current.id, path: canonical, project: projectID, section: section) {
+                sessions?.projectDidSwitch(tab: current.id)
+            }
             return current.id
         }
         return layout.newTab(canonical, project: projectID, section: section, in: window)
