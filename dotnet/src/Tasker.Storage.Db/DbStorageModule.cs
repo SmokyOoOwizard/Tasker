@@ -3,6 +3,14 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Tasker.Core;
+using Tasker.Core.Boards;
+using Tasker.Core.Comments;
+using Tasker.Core.Fields;
+using Tasker.Core.Links;
+using Tasker.Core.Projects;
+using Tasker.Core.Statuses;
+using Tasker.Core.Tasks;
+using Tasker.Core.TaskSeries;
 using Tasker.Storage.Db.Configs.Tasker;
 using Tasker.Storage.Db.Storages;
 
@@ -106,6 +114,21 @@ public class DbStorageModule(DbConfigs configs) : Module
         builder.RegisterType<RefreshTokenStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
         builder.RegisterType<AgentTokenStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
         builder.RegisterType<JobStorage>().AsImplementedInterfaces().InstancePerLifetimeScope();
+
+        // Успешные записи — подписчикам workspaceChanges (на сервере). Без зарегистрированного
+        // получателя (тесты хранилищ, CLI) декораторы возвращают хранилище как есть.
+        builder.RegisterDecorator<IProjectStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<ITaskStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<IStatusStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<IStatusSetStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<ITaskTypeStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<ILinkTypeStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<IFieldStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<IFieldEnumStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<IBoardStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<ISeriesStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<ITaskCommentStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
+        builder.RegisterDecorator<IProjectMemberStorage>((ctx, _, inner) => ChangePublishing.Decorate(ctx, inner));
     }
 }
 

@@ -12,20 +12,13 @@ using Tasker.Storage.Files;
 namespace Tasker.Web.Workspaces;
 
 /// <summary>
-/// Что изменилось в рабочей области: <c>entity</c> — project, task, taskType, linkType, field, enum, status, statusSet, board, series, comment, user,
-/// <c>lock</c> (у сущности с этим id взяли или сняли блокировку на время правки; вид сущности в событии не указан)
-/// или <c>unknown</c> (что-то изменилось — перечитать всё); id — если известен.
-/// </summary>
-public sealed record WorkspaceChange(string Entity, Guid? ProjectId, Guid? Id, Tasker.Core.Locks.EditHolder? Author = null);
-
-/// <summary>
 /// Уведомления вкладок об изменениях в рабочей области — чтобы две вкладки (и два окна) одной папки
 /// видели правки друг друга, а также правки агентов через MCP, руками и через git.
 /// Источник — изменения индекса (<see cref="IWorkspaceIndex.Changed"/>): он видит любые изменения файлов,
 /// откуда бы они ни пришли, а событие приходит, когда списки уже их показывают.
 /// Одинаковые события за <see cref="Debounce"/> склеиваются. Клиенты получают их подпиской GraphQL <c>workspaceChanges</c>: <c>POST /w/{key}/api/graphql</c>.
 /// </summary>
-public sealed class WorkspaceEvents : IDisposable
+public sealed class WorkspaceEvents : IWorkspaceChangeSink, IDisposable
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(150);
     
