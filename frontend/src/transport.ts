@@ -6,6 +6,8 @@
  * the active transport before project-scoped calls are made.
  */
 
+import { isLocalMode } from './runtime.ts'
+
 export type ActiveProviderTransport = { id: string; basePath: string }
 
 let active: ActiveProviderTransport | null = null
@@ -47,7 +49,10 @@ export function getActiveProviderBasePath(): string {
 }
 
 export function apiUrl(path: string): string {
-  return `${getActiveProviderBasePath()}/api${path}`
+  // Server routes live on the origin: `/api/...`, even if an old `/w/<key>`
+  // bookmark briefly leaves a workspace base path around. Only the local
+  // daemon scopes its API under the active workspace provider.
+  return `${isLocalMode() ? getActiveProviderBasePath() : ''}/api${path}`
 }
 
 /** The URL scope of an old bookmark, used only by the catalog rollout fallback. */

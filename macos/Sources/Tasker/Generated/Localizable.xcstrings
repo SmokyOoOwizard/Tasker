@@ -20987,23 +20987,6 @@
         }
       }
     },
-    "web.appSettings.serverLimit" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live changes and launch mode are available only in the local web interface: server mode does not subscribe to workspace changes."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Живые изменения и режим запуска доступны только в локальном веб-интерфейсе: серверный режим не подписывается на изменения рабочей области."
-          }
-        }
-      }
-    },
     "web.appSettings.startupMap" : {
       "extractionState" : "manual",
       "localizations" : {

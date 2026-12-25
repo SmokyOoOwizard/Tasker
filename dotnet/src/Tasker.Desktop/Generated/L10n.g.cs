@@ -1238,7 +1238,6 @@ public static class L10nKeys
     public const string WebAppSettingsStartupWebNote = "web.appSettings.startupWebNote";
     public const string WebAppSettingsStartupSaved = "web.appSettings.startupSaved";
     public const string WebAppSettingsStartupMap = "web.appSettings.startupMap";
-    public const string WebAppSettingsServerLimit = "web.appSettings.serverLimit";
     public const string WebAppSettingsNotificationsHint = "web.appSettings.notificationsHint";
     public const string WebAppSettingsNotificationsAllow = "web.appSettings.notificationsAllow";
     public const string WebAppSettingsNotificationsUnsupported = "web.appSettings.notificationsUnsupported";
@@ -2630,7 +2629,6 @@ internal static class L10nData
         [L10nKeys.WebAppSettingsStartupWebNote] = "В веб-интерфейсе режим управляет только восстановлением вкладок рабочих областей и последней страницы в этом браузере: окнами ОС и автозапуском управляет нативное приложение.",
         [L10nKeys.WebAppSettingsStartupSaved] = "Режим запуска сохранён",
         [L10nKeys.WebAppSettingsStartupMap] = "В браузере «пустое окно» — старт текущей рабочей области с обычной страницы задач без восстановления вкладок и последней страницы; «только последняя папка» оставляет одну вкладку текущей рабочей области.",
-        [L10nKeys.WebAppSettingsServerLimit] = "Живые изменения и режим запуска доступны только в локальном веб-интерфейсе: серверный режим не подписывается на изменения рабочей области.",
         [L10nKeys.WebAppSettingsNotificationsHint] = "Уведомления браузера показываются, только когда вкладка Tasker не активна.",
         [L10nKeys.WebAppSettingsNotificationsAllow] = "Разрешить уведомления браузера",
         [L10nKeys.WebAppSettingsNotificationsUnsupported] = "Этот браузер не поддерживает уведомления.",
@@ -4020,7 +4018,6 @@ internal static class L10nData
         [L10nKeys.WebAppSettingsStartupWebNote] = "In the web interface this mode only controls restoring workspace tabs and the last page in this browser: the native app manages OS windows and autostart.",
         [L10nKeys.WebAppSettingsStartupSaved] = "Launch mode saved",
         [L10nKeys.WebAppSettingsStartupMap] = "In the browser, “empty window” starts the current workspace at its regular tasks page without restoring tabs or the last page; “only the last opened folder” keeps just the current workspace tab.",
-        [L10nKeys.WebAppSettingsServerLimit] = "Live changes and launch mode are available only in the local web interface: server mode does not subscribe to workspace changes.",
         [L10nKeys.WebAppSettingsNotificationsHint] = "Browser notifications appear only while the Tasker tab is in the background.",
         [L10nKeys.WebAppSettingsNotificationsAllow] = "Allow browser notifications",
         [L10nKeys.WebAppSettingsNotificationsUnsupported] = "This browser does not support notifications.",
