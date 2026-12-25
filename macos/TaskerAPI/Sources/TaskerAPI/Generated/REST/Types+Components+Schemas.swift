@@ -1991,6 +1991,314 @@ extension Components {
                 case seriesNumbers
             }
         }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonActionAccepted`.
+        public struct LocalDaemonActionAccepted: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonActionAccepted/accepted`.
+            public var accepted: Swift.Bool
+            /// Creates a new `LocalDaemonActionAccepted`.
+            ///
+            /// - Parameters:
+            ///   - accepted:
+            public init(accepted: Swift.Bool) {
+                self.accepted = accepted
+            }
+            public enum CodingKeys: String, CodingKey {
+                case accepted
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonAutostart`.
+        public struct LocalDaemonAutostart: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonAutostart/enabled`.
+            public var enabled: Swift.Bool
+            /// Creates a new `LocalDaemonAutostart`.
+            ///
+            /// - Parameters:
+            ///   - enabled:
+            public init(enabled: Swift.Bool) {
+                self.enabled = enabled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case enabled
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonPatch`.
+        public struct LocalDaemonPatch: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonPatch/port`.
+            public var port: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonPatch/serveWeb`.
+            public var serveWeb: Swift.Bool?
+            /// Creates a new `LocalDaemonPatch`.
+            ///
+            /// - Parameters:
+            ///   - port:
+            ///   - serveWeb:
+            public init(
+                port: Swift.Int32? = nil,
+                serveWeb: Swift.Bool? = nil
+            ) {
+                self.port = port
+                self.serveWeb = serveWeb
+            }
+            public enum CodingKeys: String, CodingKey {
+                case port
+                case serveWeb
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonRuntimeState`.
+        public struct LocalDaemonRuntimeState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonRuntimeState/pid`.
+            public var pid: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonRuntimeState/port`.
+            public var port: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonRuntimeState/version`.
+            public var version: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonRuntimeState/build`.
+            public var build: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonRuntimeState/workspaces`.
+            public var workspaces: [Components.Schemas.LocalDaemonWorkspaceRuntimeState]
+            /// Creates a new `LocalDaemonRuntimeState`.
+            ///
+            /// - Parameters:
+            ///   - pid:
+            ///   - port:
+            ///   - version:
+            ///   - build:
+            ///   - workspaces:
+            public init(
+                pid: Swift.Int32,
+                port: Swift.Int32,
+                version: Swift.String,
+                build: Swift.String,
+                workspaces: [Components.Schemas.LocalDaemonWorkspaceRuntimeState]
+            ) {
+                self.pid = pid
+                self.port = port
+                self.version = version
+                self.build = build
+                self.workspaces = workspaces
+            }
+            public enum CodingKeys: String, CodingKey {
+                case pid
+                case port
+                case version
+                case build
+                case workspaces
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonState`.
+        public struct LocalDaemonState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/port`.
+            public var port: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/serveWeb`.
+            public var serveWeb: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/autostart`.
+            public var autostart: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/autostartLoaded`.
+            public var autostartLoaded: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/autostartManager`.
+            public var autostartManager: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/workspaces`.
+            public var workspaces: [Components.Schemas.LocalDaemonWorkspaceState]
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/runtime`.
+            public struct RuntimePayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/LocalDaemonState/runtime/value1`.
+                public var value1: Components.Schemas.LocalDaemonRuntimeState
+                /// Creates a new `RuntimePayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                public init(value1: Components.Schemas.LocalDaemonRuntimeState) {
+                    self.value1 = value1
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    self.value1 = try .init(from: decoder)
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try self.value1.encode(to: encoder)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonState/runtime`.
+            public var runtime: Components.Schemas.LocalDaemonState.RuntimePayload?
+            /// Creates a new `LocalDaemonState`.
+            ///
+            /// - Parameters:
+            ///   - port:
+            ///   - serveWeb:
+            ///   - autostart:
+            ///   - autostartLoaded:
+            ///   - autostartManager:
+            ///   - workspaces:
+            ///   - runtime:
+            public init(
+                port: Swift.Int32,
+                serveWeb: Swift.Bool,
+                autostart: Swift.Bool,
+                autostartLoaded: Swift.Bool,
+                autostartManager: Swift.String,
+                workspaces: [Components.Schemas.LocalDaemonWorkspaceState],
+                runtime: Components.Schemas.LocalDaemonState.RuntimePayload? = nil
+            ) {
+                self.port = port
+                self.serveWeb = serveWeb
+                self.autostart = autostart
+                self.autostartLoaded = autostartLoaded
+                self.autostartManager = autostartManager
+                self.workspaces = workspaces
+                self.runtime = runtime
+            }
+            public enum CodingKeys: String, CodingKey {
+                case port
+                case serveWeb
+                case autostart
+                case autostartLoaded
+                case autostartManager
+                case workspaces
+                case runtime
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceAdd`.
+        public struct LocalDaemonWorkspaceAdd: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceAdd/path`.
+            public var path: Swift.String
+            /// Creates a new `LocalDaemonWorkspaceAdd`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            public init(path: Swift.String) {
+                self.path = path
+            }
+            public enum CodingKeys: String, CodingKey {
+                case path
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceChange`.
+        public struct LocalDaemonWorkspaceChange: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceChange/added`.
+            public var added: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceChange/path`.
+            public var path: Swift.String
+            /// Creates a new `LocalDaemonWorkspaceChange`.
+            ///
+            /// - Parameters:
+            ///   - added:
+            ///   - path:
+            public init(
+                added: Swift.Bool,
+                path: Swift.String
+            ) {
+                self.added = added
+                self.path = path
+            }
+            public enum CodingKeys: String, CodingKey {
+                case added
+                case path
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceRuntimeState`.
+        public struct LocalDaemonWorkspaceRuntimeState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceRuntimeState/path`.
+            public var path: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceRuntimeState/state`.
+            public var state: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceRuntimeState/error`.
+            public var error: Swift.String?
+            /// Creates a new `LocalDaemonWorkspaceRuntimeState`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - state:
+            ///   - error:
+            public init(
+                path: Swift.String,
+                state: Swift.String,
+                error: Swift.String? = nil
+            ) {
+                self.path = path
+                self.state = state
+                self.error = error
+            }
+            public enum CodingKeys: String, CodingKey {
+                case path
+                case state
+                case error
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceState`.
+        public struct LocalDaemonWorkspaceState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceState/path`.
+            public var path: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceState/kind`.
+            public var kind: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceState/unsupported`.
+            public var unsupported: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceState/state`.
+            public var state: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/LocalDaemonWorkspaceState/error`.
+            public var error: Swift.String?
+            /// Creates a new `LocalDaemonWorkspaceState`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - kind:
+            ///   - unsupported:
+            ///   - state:
+            ///   - error:
+            public init(
+                path: Swift.String,
+                kind: Swift.String,
+                unsupported: Swift.String? = nil,
+                state: Swift.String? = nil,
+                error: Swift.String? = nil
+            ) {
+                self.path = path
+                self.kind = kind
+                self.unsupported = unsupported
+                self.state = state
+                self.error = error
+            }
+            public enum CodingKeys: String, CodingKey {
+                case path
+                case kind
+                case unsupported
+                case state
+                case error
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalWhoamiState`.
+        public struct LocalWhoamiState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalWhoamiState/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalWhoamiState/configuredName`.
+            public var configuredName: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/LocalWhoamiState/systemName`.
+            public var systemName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalWhoamiState/maxLength`.
+            public var maxLength: Swift.Int32
+            /// Creates a new `LocalWhoamiState`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - configuredName:
+            ///   - systemName:
+            ///   - maxLength:
+            public init(
+                name: Swift.String,
+                configuredName: Swift.String? = nil,
+                systemName: Swift.String,
+                maxLength: Swift.Int32
+            ) {
+                self.name = name
+                self.configuredName = configuredName
+                self.systemName = systemName
+                self.maxLength = maxLength
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case configuredName
+                case systemName
+                case maxLength
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LockInfo`.
         public struct LockInfo: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LockInfo/entity`.
@@ -2301,6 +2609,146 @@ extension Components {
                 case createdAt
                 case version
             }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectCatalogProject`.
+        public struct ProjectCatalogProject: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProject/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProject/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProject/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProject/version`.
+            public var version: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProject/providerId`.
+            public var providerId: Swift.String
+            /// Creates a new `ProjectCatalogProject`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - createdAt:
+            ///   - version:
+            ///   - providerId:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                createdAt: Foundation.Date,
+                version: Swift.String,
+                providerId: Swift.String
+            ) {
+                self.id = id
+                self.name = name
+                self.createdAt = createdAt
+                self.version = version
+                self.providerId = providerId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case createdAt
+                case version
+                case providerId
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider`.
+        public struct ProjectCatalogProvider: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/kind`.
+            public var kind: Components.Schemas.ProjectProviderKind
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/path`.
+            public var path: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/pathSegments`.
+            public var pathSegments: [Swift.String]
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/basePath`.
+            public var basePath: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/state`.
+            public var state: Components.Schemas.ProjectProviderState
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/error`.
+            public var error: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogProvider/key`.
+            public var key: Swift.String?
+            /// Creates a new `ProjectCatalogProvider`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name:
+            ///   - kind:
+            ///   - path:
+            ///   - pathSegments:
+            ///   - basePath:
+            ///   - state:
+            ///   - error:
+            ///   - key:
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                kind: Components.Schemas.ProjectProviderKind,
+                path: Swift.String? = nil,
+                pathSegments: [Swift.String],
+                basePath: Swift.String,
+                state: Components.Schemas.ProjectProviderState,
+                error: Swift.String? = nil,
+                key: Swift.String? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.kind = kind
+                self.path = path
+                self.pathSegments = pathSegments
+                self.basePath = basePath
+                self.state = state
+                self.error = error
+                self.key = key
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case kind
+                case path
+                case pathSegments
+                case basePath
+                case state
+                case error
+                case key
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectCatalogResponse`.
+        public struct ProjectCatalogResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogResponse/providers`.
+            public var providers: [Components.Schemas.ProjectCatalogProvider]
+            /// - Remark: Generated from `#/components/schemas/ProjectCatalogResponse/projects`.
+            public var projects: [Components.Schemas.ProjectCatalogProject]
+            /// Creates a new `ProjectCatalogResponse`.
+            ///
+            /// - Parameters:
+            ///   - providers:
+            ///   - projects:
+            public init(
+                providers: [Components.Schemas.ProjectCatalogProvider],
+                projects: [Components.Schemas.ProjectCatalogProject]
+            ) {
+                self.providers = providers
+                self.projects = projects
+            }
+            public enum CodingKeys: String, CodingKey {
+                case providers
+                case projects
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectProviderKind`.
+        @frozen public enum ProjectProviderKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case localFolder = "local-folder"
+            case server = "server"
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectProviderState`.
+        @frozen public enum ProjectProviderState: String, Codable, Hashable, Sendable, CaseIterable {
+            case ready = "ready"
+            case opening = "opening"
+            case error = "error"
         }
         /// - Remark: Generated from `#/components/schemas/ProjectSeriesHealth`.
         public struct ProjectSeriesHealth: Codable, Hashable, Sendable {
@@ -4315,6 +4763,21 @@ extension Components {
                 case version
                 case allowCycles
                 case hierarchical
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/UpdateLocalWhoami`.
+        public struct UpdateLocalWhoami: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpdateLocalWhoami/name`.
+            public var name: Swift.String?
+            /// Creates a new `UpdateLocalWhoami`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            public init(name: Swift.String? = nil) {
+                self.name = name
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
             }
         }
         /// - Remark: Generated from `#/components/schemas/UpdateProject`.

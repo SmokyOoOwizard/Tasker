@@ -1305,6 +1305,66 @@
         ]
       }
     },
+    "/api/project-catalog": {
+      "get": {
+        "tags": [
+          "project-catalog"
+        ],
+        "operationId": "getProjectCatalog",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCatalogResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "x-tasker-modes": [
+          "local",
+          "server"
+        ]
+      }
+    },
     "/api/projects": {
       "post": {
         "tags": [
@@ -10701,6 +10761,117 @@
             "type": "string"
           }
         }
+      },
+      "ProjectCatalogProject": {
+        "required": [
+          "id",
+          "name",
+          "createdAt",
+          "version",
+          "providerId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": "string"
+          }
+        }
+      },
+      "ProjectCatalogProvider": {
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "pathSegments",
+          "basePath",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProjectProviderKind"
+          },
+          "path": {
+            "type": "string",
+            "nullable": true
+          },
+          "pathSegments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "basePath": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProjectProviderState"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "key": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ProjectCatalogResponse": {
+        "required": [
+          "providers",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectCatalogProvider"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectCatalogProject"
+            }
+          }
+        }
+      },
+      "ProjectProviderKind": {
+        "type": "string",
+        "enum": [
+          "local-folder",
+          "server"
+        ]
+      },
+      "ProjectProviderState": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "opening",
+          "error"
+        ]
       },
       "ProjectSeriesHealth": {
         "required": [

@@ -139,6 +139,28 @@ public sealed class WorkspaceRegistry(ILifetimeScope root, WorkspaceRegistryOpti
         }
     }
 
+    /// <summary>
+    /// Все открытые области для чтения каталога: каждая уже вошла как запрос (см. <see cref="Workspace.TryEnter"/>),
+    /// поэтому закрыться не может, пока вызывающий не отпустит её через <see cref="Workspace.Exit"/>.
+    /// Закрывающиеся области пропускаются.
+    /// </summary>
+    internal IReadOnlyList<Workspace> EnterOpenedForReading()
+    {
+        _gate.Wait();
+        try
+        {
+            var entered = new List<Workspace>(_open.Count);
+            foreach (var workspace in _open.Values)
+                if (workspace.TryEnter())
+                    entered.Add(workspace);
+            return entered;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     internal async Task Release(Workspace workspace)
     {
         await _gate.WaitAsync();

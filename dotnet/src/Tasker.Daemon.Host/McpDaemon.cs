@@ -15,6 +15,7 @@ using Tasker.Daemon;
 using Tasker.Global;
 using Tasker.Mcp;
 using Tasker.Web;
+using Tasker.Web.Projects;
 using Tasker.Web.Workspaces;
 
 namespace Tasker.Daemon.Host;
@@ -79,6 +80,7 @@ public static class McpDaemon
 
             var state = new DaemonRuntimeState(port, port);
             builder.Services.AddSingleton<IDaemonMcp>(new HostDaemonMcp(state, port));
+            builder.Services.AddSingleton<IProjectCatalogPendingProviders>(new DaemonProjectCatalogPendingProviders(state));
             var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
             var app = builder.Build();

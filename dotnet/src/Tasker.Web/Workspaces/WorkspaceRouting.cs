@@ -15,7 +15,8 @@ namespace Tasker.Web.Workspaces;
 /// дальше всё как на сервере: <c>/w/{key}/api/…</c> — REST, остальное — фронтенд. MCP у десктопа нет: его обслуживает демон.
 /// Сервисы запроса берутся из контейнера области — так API видит хранилище именно этой папки.
 /// <para>
-/// Без префикса хранилища нет: отвечают только <c>/api/health</c> и статика фронтенда,
+/// Без префикса хранилища нет: отвечают только <c>/api/health</c>, каталог провайдеров
+/// (<c>/api/project-catalog</c>, он сам обходит все области) и статика фронтенда,
 /// остальное API — 404 с подсказкой.
 /// </para>
 /// </summary>
@@ -83,7 +84,9 @@ internal static class WorkspaceRouting
     }
 
     private static bool NeedsWorkspace(PathString path) =>
-        path.StartsWithSegments("/api") && !path.StartsWithSegments("/api/health");
+        path.StartsWithSegments("/api")
+        && !path.StartsWithSegments("/api/health")
+        && !path.StartsWithSegments("/api/project-catalog");
 
     // /w/{key}/rest → (key, /rest); /w/{key} → (key, /).
     private static bool TrySplit(PathString path, out string id, out PathString rest)
