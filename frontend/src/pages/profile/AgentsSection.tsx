@@ -11,7 +11,7 @@ import { useLocale, useT, type StringKey, type Translate } from '../../i18n'
 import { useLoad } from '../../hooks/useLoad'
 import { loadAgents, loadAgentTokens, loadUsers, loadWorkspaceMcp, type LocalMcp } from '../../reads'
 import type { AgentToken } from '../../types'
-import { isDesktop } from '../../workspace'
+import { useIsLocalMode } from '../../runtime'
 import AgentActivity from './AgentActivity'
 import '../../styles/agents-section.css'
 
@@ -63,15 +63,16 @@ function CopyCommandButton({ command }: { command: string }) {
 function AgentsSection() {
   const t = useT()
   const toast = useToast()
+  const localMode = useIsLocalMode()
   const me = useSession()?.user
   const { data, error: loadError, reload } = useLoad(async () => {
     const [agents, users, mcp] = await Promise.all([
       loadAgents(),
       me?.isAdmin ? loadUsers() : [],
-      isDesktop ? loadWorkspaceMcp() : null,
+      localMode ? loadWorkspaceMcp() : null,
     ])
     return { agents, users, mcp }
-  }, [me?.isAdmin])
+  }, [me?.isAdmin, localMode])
   const { busy, error, run } = useAction(reload)
   const [username, setUsername] = useState('')
   const [createdId, setCreatedId] = useState<string | null>(null)
@@ -106,7 +107,7 @@ function AgentsSection() {
       <header className="agents-heading">
         <div className="agents-heading-copy">
           <h2 className="agents-title">{t('admin.page.agents')}</h2>
-          <p className="agents-lead">{isDesktop ? t('admin.agents.lead') : t('web.agents.introServer')}</p>
+          <p className="agents-lead">{localMode ? t('admin.agents.lead') : t('web.agents.introServer')}</p>
         </div>
         <details className="agents-create">
           <summary className="button button-secondary button-small">＋ {t('web.agents.create')}</summary>
@@ -124,7 +125,7 @@ function AgentsSection() {
           </form>
         </details>
       </header>
-      {data.mcp && (isDesktop ? (
+      {data.mcp && (localMode ? (
         <section className="agents-mcp native-mcp-card" aria-label="MCP">
           <div className={data.mcp.daemon === 'running' && data.mcp.workspaceState === 'open' ? 'agents-mcp-status' : 'agents-mcp-status is-pending'}><span aria-hidden="true" />{nativeMcpStatus(data.mcp, t)}</div>
           {data.mcp.url && <code className="agents-mcp-url">{data.mcp.url}</code>}
@@ -188,6 +189,7 @@ function AgentCard({
   const t = useT()
   const ask = useConfirm()
   const toast = useToast()
+  const localMode = useIsLocalMode()
   const { busy, error, run } = useAction(reload)
   const [renaming, setRenaming] = useState(false)
   const [connecting, setConnecting] = useState(connectOpen)
@@ -203,9 +205,9 @@ function AgentCard({
 
   const remove = async () => {
     const ok = await ask({
-      title: isDesktop ? t('admin.agent.deleteTitle') : t('web.agents.confirmDelete', agent.username),
-      description: isDesktop ? t('admin.agent.deleteBody', agent.username) : undefined,
-      confirmLabel: isDesktop ? t('admin.agent.delete') : t('web.common.delete'),
+      title: localMode ? t('admin.agent.deleteTitle') : t('web.agents.confirmDelete', agent.username),
+      description: localMode ? t('admin.agent.deleteBody', agent.username) : undefined,
+      confirmLabel: localMode ? t('admin.agent.delete') : t('web.common.delete'),
       cancelLabel: t('web.common.cancel'),
       danger: true,
     })
@@ -214,7 +216,7 @@ function AgentCard({
       toast(t('admin.agent.deleted', agent.username))
   }
 
-  if (isDesktop) {
+  if (localMode) {
     return (
       <section className="agent-card native-agent-card" aria-labelledby={`agent-title-${agent.id}`}>
         <div className="agent-header native-agent-header">
@@ -286,9 +288,9 @@ function AgentCard({
         )}
       </div>
       {error && <div className="error-message agent-error" role="alert">{error}</div>}
-      {isDesktop && agent.rights && <AgentRightsEditor agent={agent} onChanged={reload} />}
+      {localMode && agent.rights && <AgentRightsEditor agent={agent} onChanged={reload} />}
       {mcp?.url && connecting && <LocalConnect agent={agent} mcp={mcp as LocalMcp & { url: string }} onClose={() => setConnecting(false)} />}
-      {!isDesktop && <Tokens agent={agent} />}
+      {!localMode && <Tokens agent={agent} />}
       <details className="activity-disclosure"><summary>{t('web.activity.title')}</summary><AgentActivity agent={agent.id} full={false} onFull={showActivity} onBack={() => {}} /></details>
     </section>
   )

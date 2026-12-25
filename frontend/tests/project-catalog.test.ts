@@ -4,16 +4,18 @@ import test from 'node:test'
 import {
   catalogFromLegacyProjects,
   legacyProjectProvider,
+  legacyWorkspaceRedirect,
   loadProjectCatalogWithFallback,
   normalizeBasePath,
   normalizeProjectCatalog,
   projectAtBasePath,
   projectDisplayLabelMap,
   projectDisplayLabels,
-  projectHref,
+  projectForRoute,
   projectIdentityKey,
   projectRoutePath,
   providerAtBasePath,
+  providerForKey,
   sameBasePath,
   type CatalogProject,
   type ProjectCatalog,
@@ -254,29 +256,59 @@ test('provider lookup is scoped by basePath and the server wins for the empty pr
   assert.equal(projectAtBasePath(catalog, 'other-id', '/w/Work'), undefined)
 })
 
-test('project hrefs include another provider scope and keep the server routes unchanged', () => {
-  const server: ProjectProvider = {
-    id: 'server',
-    name: 'Server',
-    kind: 'server',
-    path: null,
-    pathSegments: [],
-    basePath: '',
-    key: null,
-    state: 'ready',
-    error: null,
-  }
-  const work = makeProvider('work', ['Users', 'ann', 'Work'], { basePath: '/w/Work/' })
+test('project routes are unprefixed for every provider', () => {
   assert.equal(projectRoutePath('abc'), '/projects/abc/tasks')
   assert.equal(projectRoutePath('abc', 'settings/statuses'), '/projects/abc/settings/statuses')
   assert.equal(projectRoutePath('a b'), '/projects/a%20b/tasks')
-  assert.equal(projectHref(server, 'abc'), '/projects/abc/tasks')
-  assert.equal(projectHref(server, 'abc', 'settings/statuses'), '/projects/abc/settings/statuses')
-  assert.equal(projectHref(work, 'abc'), '/w/Work/projects/abc/tasks')
-  assert.equal(projectHref(work, 'abc', 'settings/statuses'), '/w/Work/projects/abc/settings/statuses')
   assert.equal(normalizeBasePath(''), '')
   assert.equal(normalizeBasePath('/'), '')
   assert.equal(normalizeBasePath('/w/Work///'), '/w/Work')
+})
+
+test('a shared project id resolves to the preferred provider, then deterministically', () => {
+  const work = makeProvider('work', ['Users', 'ann', 'Work'], { basePath: '/w/Work' })
+  const home = makeProvider('home', ['Users', 'ann', 'Home'], { basePath: '/w/Home' })
+  const catalog = catalogOf([work, home], [
+    makeProject('work', 'shared-id', 'Work project'),
+    makeProject('home', 'shared-id', 'Home project'),
+  ])
+  assert.equal(projectForRoute(catalog, 'shared-id'), catalog.projects[0])
+  assert.equal(projectForRoute(catalog, 'shared-id', 'home')?.providerId, 'home')
+  assert.equal(projectForRoute(catalog, 'missing'), undefined)
+  assert.equal(projectForRoute(catalog, 'unique', 'home'), undefined)
+})
+
+test('an old /w URL selects its provider by key and preserves rest, query and hash', () => {
+  const work = makeProvider('work', ['Users', 'ann', 'Work'], { key: 'Work', basePath: '/w/Work' })
+  const home = makeProvider('home', ['Users', 'ann', 'Home'], { key: 'Home', basePath: '/w/Home' })
+  const catalog = catalogOf([work, home], [
+    makeProject('work', 'same', 'Work project'),
+    makeProject('home', 'same', 'Home project'),
+  ])
+
+  const found = legacyWorkspaceRedirect(catalog, '/w/work/projects/same/tasks', '?board=b1', '#top')
+  assert.equal(found?.provider.id, 'work')
+  assert.equal(found?.projectId, 'same')
+  assert.equal(found?.to, '/projects/same/tasks?board=b1#top')
+
+  const root = legacyWorkspaceRedirect(catalog, '/w/Home/')
+  assert.equal(root?.provider.id, 'home')
+  assert.equal(root?.projectId, null)
+  assert.equal(root?.to, '/')
+
+  assert.equal(legacyWorkspaceRedirect(catalog, '/w/missing/projects/same/tasks'), null)
+  assert.equal(legacyWorkspaceRedirect(catalog, '/projects/same/tasks'), null)
+  assert.equal(legacyWorkspaceRedirect(catalog, '/w/Work/settings/statuses?x=1')?.to, '/settings/statuses?x=1')
+})
+
+test('provider lookup by key handles encoded and case-insensitive keys', () => {
+  const spaced = makeProvider('spaced', ['Users', 'ann', 'My Work'], { key: 'My Work', basePath: '/w/My%20Work' })
+  const catalog = catalogOf([spaced], [makeProject('spaced', 'p', 'P')])
+  assert.equal(providerForKey(catalog, 'my work')?.id, 'spaced')
+  assert.equal(providerForKey(catalog, 'My%20Work')?.id, 'spaced')
+  assert.equal(providerForKey(catalog, 'spaced')?.id, 'spaced')
+  assert.equal(providerForKey(catalog, 'nope'), undefined)
+  assert.equal(legacyWorkspaceRedirect(catalog, '/w/My%20Work/projects/p/tasks')?.provider.id, 'spaced')
 })
 
 test('the catalog client reads the root path and normalizes a mocked response', async () => {

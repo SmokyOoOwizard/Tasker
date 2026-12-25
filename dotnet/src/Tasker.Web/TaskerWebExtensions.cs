@@ -10,8 +10,6 @@ using Tasker.Mcp;
 using Tasker.Web.Auth;
 using Tasker.Web.Graph;
 using Tasker.Web.Workspaces;
-using System.Net;
-using System.Text;
 
 namespace Tasker.Web;
 
@@ -84,23 +82,6 @@ public static class TaskerWebExtensions
         app.Use(TaskerApi.HandleErrors);
 
         var frontend = CreateFrontendProvider();
-        app.Use(async (context, next) =>
-        {
-            if (webUi.Enabled && context.Request.PathBase == PathString.Empty && context.Request.Path == "/" && HttpMethods.IsGet(context.Request.Method))
-            {
-                var registry = context.RequestServices.GetRequiredService<WorkspaceRegistry>();
-                var opened = registry.OpenedWithKeys.Select(x => (x.Key, x.Location.Name, x.Location.Path)).ToArray();
-                if (opened.Length == 1)
-                {
-                    context.Response.Redirect($"{WorkspaceRouting.BasePath(opened[0].Key)}/", permanent: false);
-                    return;
-                }
-                context.Response.ContentType = "text/html; charset=utf-8";
-                await context.Response.WriteAsync(WorkspaceChooser(opened));
-                return;
-            }
-            await next();
-        });
         app.UseWhen(context => webUi.Enabled, web =>
         {
             web.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontend });
@@ -115,11 +96,12 @@ public static class TaskerWebExtensions
         api.Map("{*path}", () => Results.Json(ApiError.From(TaskerErrors.EntityNotFound()), statusCode: StatusCodes.Status404NotFound)).ExcludeFromDescription();
         mapExtra?.Invoke(app);
         app.MapTaskerMcp(requireAgentToken: false);
+        // The browser URL is provider-agnostic now: `/` and `/projects/...`
+        // must serve the SPA just like it already does on the server. The
+        // provider is resolved from the catalog, not from the /w/<key> scope.
         app.MapFallback(async context =>
         {
-            var index = webUi.Enabled && context.Request.PathBase != PathString.Empty
-                ? frontend.GetFileInfo("index.html")
-                : null;
+            var index = webUi.Enabled ? frontend.GetFileInfo("index.html") : null;
             if (index is not { Exists: true })
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -130,52 +112,6 @@ public static class TaskerWebExtensions
         });
 
         return app;
-    }
-
-    private static string WorkspaceChooser(IReadOnlyList<(string Key, string Name, string Path)> workspaces)
-    {
-        var html = new StringBuilder("""
-            <!doctype html>
-            <html lang="ru">
-            <head>
-              <meta charset="utf-8">
-              <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>Tasker — рабочие области</title>
-              <style>
-                :root { color-scheme: dark light; --bg: #0f1013; --panel: #14151a; --line: #2c2f38; --tx: #e4e5e9; --mut: #8b8f99; --acc: #7b83f5; }
-                @media (prefers-color-scheme: light) { :root { --bg: #f5f3ef; --panel: #fff; --line: #d8d4cd; --tx: #24221f; --mut: #6f6b65; --acc: #c64b2f; } }
-                * { box-sizing: border-box; }
-                body { margin: 0; padding: 12vh 20px; background: var(--bg); color: var(--tx); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-                main { width: min(640px, 100%); margin: 0 auto; }
-                h1 { margin: 0 0 4px; font-size: 25px; }
-                p { margin: 0 0 20px; color: var(--mut); }
-                ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
-                li + li { border-top: 1px solid var(--line); }
-                a { display: flex; align-items: baseline; gap: 10px; padding: 11px 14px; color: var(--tx); text-decoration: none; }
-                a:hover { background: color-mix(in srgb, var(--acc) 12%, transparent); }
-                .name { font-weight: 600; }
-                .path { margin-left: auto; color: var(--mut); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-                code { color: var(--tx); }
-              </style>
-            </head>
-            <body><main><h1>Tasker</h1>
-            """);
-        if (workspaces.Count == 0)
-        {
-            html.Append("""<p>Нет открытых рабочих областей. Добавьте папку командой <code>tasker mcp workspace add &lt;путь&gt;</code>.</p>""");
-        }
-        else
-        {
-            html.Append("<p>Открытые рабочие области</p><ul>");
-            foreach (var workspace in workspaces.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
-            {
-                var key = Uri.EscapeDataString(workspace.Key);
-                html.Append($"<li><a href=\"/w/{key}/\"><span class=\"name\">{WebUtility.HtmlEncode(workspace.Name)}</span><span class=\"path\">{WebUtility.HtmlEncode(workspace.Path)}</span></a></li>");
-            }
-            html.Append("</ul>");
-        }
-        html.Append("</main></body></html>");
-        return html.ToString();
     }
 
     // Если frontend/dist не был собран перед сборкой .NET (свежий clone, worktree),

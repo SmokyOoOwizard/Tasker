@@ -1,18 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useT } from '../i18n'
-import { projectSwitchTarget, useCurrentProjectId, useCurrentProvider, useProjectCatalog } from '../projects'
+import { projectSwitchTarget, rememberProject, useCurrentProjectId, useCurrentProvider, useProjectCatalog } from '../projects'
 import {
   projectDisplayLabelMap,
   projectDisplayLabels,
-  projectHref,
   projectIdentityKey,
   projectRoutePath,
-  sameBasePath,
   type CatalogProject,
   type ProjectLabel,
 } from '../projectCatalog'
-import { workspaceBase } from '../workspace'
 import { IconCheck, IconChevronDown, IconFolder, IconPlus } from './Icons'
 import '../styles/project-switcher.css'
 
@@ -79,16 +76,12 @@ function ProjectSwitcher() {
 
   const select = (project: CatalogProject) => {
     setOpen(false)
-    const provider = catalog.providers.find((item) => item.id === project.providerId)
-    if (!provider) return
+    if (!catalog.providers.some((item) => item.id === project.providerId)) return
     const target = current ? projectSwitchTarget(location.pathname) : 'tasks'
-    if (sameBasePath(provider.basePath, workspaceBase)) {
-      navigate(projectRoutePath(project.id, target))
-    } else {
-      // The router's basename is this provider's base; another provider needs
-      // a full page load into its own scoped URL.
-      window.location.assign(projectHref(provider, project.id, target))
-    }
+    // Remember the provider before navigating: the URL only carries the
+    // project id, which may also exist in another provider.
+    rememberProject(project.id, project.providerId)
+    navigate(projectRoutePath(project.id, target))
   }
 
   const create = () => {

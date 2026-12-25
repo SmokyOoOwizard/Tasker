@@ -5,7 +5,7 @@ import { useLocks } from '../hooks/useLocks'
 import { loadFullProjectSettings } from '../reads'
 import { ErrorState, LoadingState } from '../components/ui'
 import type { StringKey } from '../i18n'
-import { isDesktop } from '../workspace'
+import { useIsLocalMode } from '../runtime'
 import EnumsSection from './settings/EnumsSection'
 import FieldsSection from './settings/FieldsSection'
 import LinkTypesSection from './settings/LinkTypesSection'
@@ -18,20 +18,24 @@ import TaskTypesSection from './settings/TaskTypesSection'
 import '../styles/forms.css'
 import '../styles/settings.css'
 
-const tabs: { key: string; label: StringKey }[] = [
-  { key: 'statuses', label: 'settings.page.statuses' },
-  { key: 'status-sets', label: 'settings.page.statusSets' },
-  { key: 'task-types', label: 'settings.page.types' },
-  { key: 'series', label: 'settings.page.series' },
-  { key: 'link-types', label: 'settings.page.linkTypes' },
-  { key: 'fields', label: 'settings.page.fields' },
-  { key: 'enums', label: 'settings.page.enums' },
-  ...(isDesktop ? [] : [{ key: 'members', label: 'settings.page.members' as const }]),
-  { key: 'project', label: 'settings.page.project' },
-]
+function settingsTabs(localMode: boolean): { key: string; label: StringKey }[] {
+  return [
+    { key: 'statuses', label: 'settings.page.statuses' },
+    { key: 'status-sets', label: 'settings.page.statusSets' },
+    { key: 'task-types', label: 'settings.page.types' },
+    { key: 'series', label: 'settings.page.series' },
+    { key: 'link-types', label: 'settings.page.linkTypes' },
+    { key: 'fields', label: 'settings.page.fields' },
+    { key: 'enums', label: 'settings.page.enums' },
+    ...(localMode ? [] : [{ key: 'members', label: 'settings.page.members' as const }]),
+    { key: 'project', label: 'settings.page.project' },
+  ]
+}
 
 function SettingsPage() {
   const t = useT()
+  const localMode = useIsLocalMode()
+  const tabs = settingsTabs(localMode)
   const { projectId, tab } = useParams()
   const base = `/projects/${projectId}`
 

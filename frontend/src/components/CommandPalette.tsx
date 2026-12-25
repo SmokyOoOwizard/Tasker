@@ -18,15 +18,12 @@ import { projectSwitchTarget, rememberProject, useCurrentProvider, useProjectCat
 import {
   projectDisplayLabelMap,
   projectDisplayLabels,
-  projectHref,
   projectIdentityKey,
   projectRoutePath,
-  sameBasePath,
   type ProjectLabel,
 } from '../projectCatalog'
 import { loadTaskView, saveTaskView } from '../taskViewState'
-import { isDesktop, workspaceBase } from '../workspace'
-import { loadWorkspaceTabs, openWorkspaceBase, saveWorkspaceTabs, workspaceTabDestination, workspaceTitle } from '../workspaceTabs'
+import { useIsLocalMode } from '../runtime'
 import StatusGlyph from './StatusGlyph'
 import {
   IconAgent,
@@ -73,7 +70,7 @@ const listModes: { view: TaskListView; label: StringKey; shortcut: string; keywo
   { view: 'tree', label: 'taskList.view.tree', shortcut: '⌥⌘3', keywords: 'tree hierarchy' },
 ]
 
-function settingsPages(): { key: string; label: StringKey }[] {
+function settingsPages(localMode: boolean): { key: string; label: StringKey }[] {
   const pages: { key: string; label: StringKey }[] = [
     { key: 'statuses', label: 'settings.page.statuses' },
     { key: 'status-sets', label: 'settings.page.statusSets' },
@@ -83,7 +80,7 @@ function settingsPages(): { key: string; label: StringKey }[] {
     { key: 'fields', label: 'settings.page.fields' },
     { key: 'enums', label: 'settings.page.enums' },
   ]
-  if (!isDesktop) pages.push({ key: 'members', label: 'settings.page.members' })
+  if (!localMode) pages.push({ key: 'members', label: 'settings.page.members' })
   pages.push({ key: 'project', label: 'settings.page.project' })
   return pages
 }
@@ -169,6 +166,7 @@ function CommandPalette({
   const user = useSession()?.user
   const { data: catalog } = useProjectCatalog()
   const currentProvider = useCurrentProvider()
+  const localMode = useIsLocalMode()
   const projectLabels = useMemo(
     () => (catalog ? projectDisplayLabelMap(projectDisplayLabels(catalog)) : new Map<string, ProjectLabel>()),
     [catalog],
@@ -225,7 +223,9 @@ function CommandPalette({
   }, [text, projectId])
 
   const base = projectId ? `/projects/${projectId}` : ''
-  const currentView: TaskListView | null = projectId ? (loadTaskView(workspaceBase, projectId)?.view ?? 'groups') : null
+  const currentView: TaskListView | null = projectId && currentProvider
+    ? (loadTaskView(currentProvider, projectId)?.view ?? 'groups')
+    : null
   const currentSeriesId = /^\/projects\/[^/]+\/series\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? null
   const commandTaskStatus = commandTask
     ? settings.data?.statuses.find((status) => status.id === commandTask.statusId)
@@ -312,8 +312,9 @@ function CommandPalette({
           shortcut: mode.shortcut,
           disabled: currentView === mode.view,
           run: () => {
-            const current = loadTaskView(workspaceBase, projectId)
-            saveTaskView(workspaceBase, projectId, {
+            if (!currentProvider) return
+            const current = loadTaskView(currentProvider, projectId)
+            saveTaskView(currentProvider, projectId, {
               queryInput: current?.queryInput ?? '',
               query: current?.query ?? '',
               sort: current?.sort ?? [],
@@ -327,7 +328,7 @@ function CommandPalette({
         })
       }
     }
-    for (const page of settingsPages()) {
+    for (const page of settingsPages(localMode)) {
       commands.push({
         key: `settings:${page.key}`,
         label: t('palette.settingsPage', t(page.label)),
@@ -382,37 +383,11 @@ function CommandPalette({
       run: () => {
         const target = projectSwitchTarget(location.pathname)
         rememberProject(project.id, project.providerId)
-        if (sameBasePath(provider.basePath, workspaceBase)) {
-          navigate(projectRoutePath(project.id, target))
-        } else {
-          window.location.assign(projectHref(provider, project.id, target))
-        }
+        navigate(projectRoutePath(project.id, target))
       },
     })
   }
-  if (isDesktop) {
-    const snapshot = `${location.pathname}${location.search}`
-    const tabs = loadWorkspaceTabs(workspaceBase, snapshot)
-    const bases = [...new Set([...tabs.tabs.map((tab) => tab.base), ...tabs.recents])]
-      .filter((item) => item !== workspaceBase)
-    for (const basePath of bases) {
-      commands.push({
-        key: `workspace:${basePath}`,
-        label: t('palette.workspace', workspaceTitle(basePath)),
-        detail: t('palette.kindWorkspace'),
-        icon: <IconFolder />,
-        keywords: `workspace ${basePath}`,
-        run: () => {
-          const current = loadWorkspaceTabs(workspaceBase, snapshot)
-          const next = openWorkspaceBase(current, basePath, snapshot)
-          if (!next) return
-          saveWorkspaceTabs(next)
-          window.location.assign(workspaceTabDestination(next, next.active))
-        },
-      })
-    }
-  }
-  if (isDesktop || user?.isAdmin) {
+  if (localMode || user?.isAdmin) {
     commands.push({
       key: 'go:admin',
       label: t('palette.goTo', t('section.admin')),

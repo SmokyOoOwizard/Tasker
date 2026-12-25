@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { useSession } from '../auth'
 import { IconCheck } from '../components/Icons'
 import { useLanguage } from '../i18n'
-import { workspaceBase } from '../workspace'
+import { useIsLocalMode } from '../runtime'
 import { startLiveNotifications } from './liveBridge'
 import { liveToastQueue } from './liveToastQueue'
 import { liveToastText } from './liveToastText'
@@ -11,9 +11,10 @@ import '../styles/live-toast.css'
 const toastMs = 2600
 
 function useOwnAuthorKey(): string {
+  const localMode = useIsLocalMode()
   const session = useSession()
   // Local UI writes are signed "local"; server-mode users are "user:<id>".
-  if (workspaceBase) return 'local'
+  if (localMode) return 'local'
   return session ? `user:${session.user.id}` : 'local'
 }
 

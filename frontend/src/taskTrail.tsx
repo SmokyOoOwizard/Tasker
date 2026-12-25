@@ -11,7 +11,7 @@ import {
   type TaskOrigin,
 } from './taskOrigin'
 import { clearTaskTrail, loadTaskTrail, saveTaskTrail } from './taskNavigationState'
-import { workspaceBase } from './workspace'
+import { useCurrentProvider } from './projects'
 
 function sameTrail(left: TaskTrailEntry[], right: TaskTrailEntry[]): boolean {
   return left.length === right.length && left.every((entry, index) => entry.id === right[index].id && entry.label === right[index].label)
@@ -37,11 +37,12 @@ export function TaskTrailProvider({ children }: { children: ReactNode }) {
   const location = useLocation()
   const navigationType = useNavigationType()
   const navigate = useNavigate()
+  const provider = useCurrentProvider()
   const current = parseTaskPath(location.pathname)
   const initialOrigin = parseTaskOrigin(location.search)
   const [restored] = useState(() => {
-    if (!current) return null
-    const saved = loadTaskTrail(workspaceBase, current.projectId)
+    if (!current || !provider) return null
+    const saved = loadTaskTrail(provider, current.projectId)
     if (!saved || saved.taskId !== current.taskId) return null
     if (!sameTaskOrigin(saved.origin, initialOrigin)) return null
     return saved
@@ -96,15 +97,17 @@ export function TaskTrailProvider({ children }: { children: ReactNode }) {
     stateRef.current = { projectId, taskId, trail: next, origin: nextOrigin }
     if (!sameTrail(next, previous.trail)) setTrail(next)
     if (!sameTaskOrigin(nextOrigin, previous.origin)) setOrigin(nextOrigin)
-    if (previous.projectId && previous.projectId !== projectId) {
-      clearTaskTrail(workspaceBase, previous.projectId)
+    if (provider) {
+      if (previous.projectId && previous.projectId !== projectId) {
+        clearTaskTrail(provider, previous.projectId)
+      }
+      if (taskId && projectId) {
+        saveTaskTrail(provider, projectId, { taskId, trail: next, origin: nextOrigin })
+      } else if (previous.taskId && previous.projectId) {
+        clearTaskTrail(provider, previous.projectId)
+      }
     }
-    if (taskId && projectId) {
-      saveTaskTrail(workspaceBase, projectId, { taskId, trail: next, origin: nextOrigin })
-    } else if (previous.taskId && previous.projectId) {
-      clearTaskTrail(workspaceBase, previous.projectId)
-    }
-  }, [location.pathname, location.search, navigationType])
+  }, [location.pathname, location.search, navigationType, provider])
 
   const registerLabel = useCallback((id: string, label: string) => {
     if (!label || labelsRef.current[id] === label) return
@@ -116,10 +119,10 @@ export function TaskTrailProvider({ children }: { children: ReactNode }) {
     setTrail((previous) =>
       previous.some((entry) => entry.id === id && entry.label !== label) ? previous.map(update) : previous,
     )
-    if (state.projectId && state.taskId) {
-      saveTaskTrail(workspaceBase, state.projectId, { taskId: state.taskId, trail: nextTrail, origin: state.origin })
+    if (provider && state.projectId && state.taskId) {
+      saveTaskTrail(provider, state.projectId, { taskId: state.taskId, trail: nextTrail, origin: state.origin })
     }
-  }, [])
+  }, [provider])
 
   const goBack = useCallback(() => {
     const state = stateRef.current

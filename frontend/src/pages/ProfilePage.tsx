@@ -7,7 +7,8 @@ import LanguageSelect from '../components/LanguageSelect'
 import { ApiError, errorText } from '../errors'
 import { useLocale, useT } from '../i18n'
 import { loadMe } from '../reads'
-import { isDesktop, workspaceBase } from '../workspace'
+import { useIsLocalMode } from '../runtime'
+import { useCurrentProvider } from '../projects'
 import AgentsSection from './profile/AgentsSection'
 import AppSettingsCard from './profile/AppSettingsCard'
 import '../styles/forms.css'
@@ -17,6 +18,7 @@ import '../styles/profile-page.css'
 function ProfilePage() {
   const t = useT()
   const user = useSession()?.user
+  const localMode = useIsLocalMode()
   const { tab } = useParams()
 
   if (tab && tab !== 'agents') return <Navigate to="/profile" replace />
@@ -40,7 +42,7 @@ function ProfilePage() {
         </div>
       ) : (
         <div className="profile-content">
-          {isDesktop || !user ? <LocalProfile /> : <ServerProfile user={user} />}
+          {localMode || !user ? <LocalProfile /> : <ServerProfile user={user} />}
           <LanguageCard />
           <AppSettingsCard />
         </div>
@@ -61,7 +63,8 @@ function LanguageCard() {
 
 export function LocalProfile() {
   const t = useT()
-  const folder = decodeURIComponent(workspaceBase.replace(/^\/w\//, ''))
+  const provider = useCurrentProvider()
+  const folder = provider?.path ?? provider?.name ?? ''
   return (
     <>
       <section className="profile-card profile-user">

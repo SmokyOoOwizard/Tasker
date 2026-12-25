@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { loadLocks } from '../reads'
 import type { LockIndex } from '../types'
-import { isDesktop } from '../workspace'
+import { isLocalMode } from '../runtime'
 import { useLoad } from './useLoad'
 
 const serverPollInterval = 15_000
@@ -10,7 +10,7 @@ export function useLocks(projectId: string): LockIndex {
   const { data, reload } = useLoad(() => loadLocks(projectId), [projectId])
 
   useEffect(() => {
-    if (isDesktop) return
+    if (isLocalMode()) return
     const timer = window.setInterval(reload, serverPollInterval)
     return () => window.clearInterval(timer)
   }, [reload])

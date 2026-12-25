@@ -19,7 +19,7 @@ import type { Board, BoardColumn, ProjectSettings, TaskListItem, TaskRef } from 
 import { prefixedReference, taskReference } from '../taskReferences'
 import BoardEditorDialog from './BoardEditorDialog'
 import TaskPeekPanel from './TaskPeekPanel'
-import { workspaceBase } from '../workspace'
+import { useCurrentProvider } from '../projects'
 import { loadBoardQueries, saveBoardQueries } from '../taskViewState'
 import { loadBoardTaskContext, saveBoardTaskContext } from '../taskNavigationState'
 import { taskRoute } from '../taskOrigin'
@@ -77,6 +77,7 @@ function buildParentChains(task: TaskListItem, refs: Map<string, TaskRef>): { ch
 function BoardsPage() {
   const t = useT()
   const toast = useToast()
+  const provider = useCurrentProvider()!
   const { projectId } = useParams()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -99,7 +100,7 @@ function BoardsPage() {
   const [actionsRoot, setActionsRoot] = useState<HTMLElement | null>(null)
   const [outsideOpen, setOutsideOpen] = useState(false)
   const [peekTaskId, setPeekTaskId] = useState<string | null>(
-    () => loadBoardTaskContext(workspaceBase, projectId!).peekTaskId,
+    () => loadBoardTaskContext(provider, projectId!).peekTaskId,
   )
   const pickerRef = useRef<HTMLDivElement>(null)
   const queryInputRef = useRef<HTMLInputElement>(null)
@@ -126,26 +127,26 @@ function BoardsPage() {
   const boardId = board?.id
 
   useEffect(() => {
-    const saved = loadBoardTaskContext(workspaceBase, projectId!)
+    const saved = loadBoardTaskContext(provider, projectId!)
     // oxlint-disable-next-line react/set-state-in-effect
     setPeekTaskId(saved.peekTaskId)
-  }, [projectId])
+  }, [projectId, provider])
 
   useEffect(() => {
     if (!data || requestedBoardId || newBoardRequested) return
-    const saved = loadBoardTaskContext(workspaceBase, projectId!)
+    const saved = loadBoardTaskContext(provider, projectId!)
     if (!saved.boardId || !data.boards.some((item) => item.id === saved.boardId)) return
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
       next.set('board', saved.boardId!)
       return next
     }, { replace: true })
-  }, [data, requestedBoardId, newBoardRequested, projectId, setSearchParams])
+  }, [data, requestedBoardId, newBoardRequested, projectId, setSearchParams, provider])
 
   useEffect(() => {
     if (!data) return
-    saveBoardTaskContext(workspaceBase, projectId!, { boardId: boardId ?? null, peekTaskId })
-  }, [data, boardId, peekTaskId, projectId])
+    saveBoardTaskContext(provider, projectId!, { boardId: boardId ?? null, peekTaskId })
+  }, [data, boardId, peekTaskId, projectId, provider])
 
   useEffect(() => {
     if (!newBoardRequested) return
@@ -318,20 +319,20 @@ function BoardsPage() {
 
   useEffect(() => {
     if (!boardId) return
-    const saved = loadBoardQueries(workspaceBase, projectId!)[boardId] ?? ''
+    const saved = loadBoardQueries(provider, projectId!)[boardId] ?? ''
     // A board switch restores its own filter text and makes it the active query source.
     // oxlint-disable-next-line react/set-state-in-effect
     setQueryInput(saved)
     setQuery(saved)
     setQueryBoardId(boardId)
-  }, [boardId, projectId])
+  }, [boardId, projectId, provider])
 
   useEffect(() => {
     if (!boardId || queryBoardId !== boardId) return
-    const queries = loadBoardQueries(workspaceBase, projectId!)
+    const queries = loadBoardQueries(provider, projectId!)
     if ((queries[boardId] ?? '') === queryInput) return
-    saveBoardQueries(workspaceBase, projectId!, { ...queries, [boardId]: queryInput })
-  }, [queryInput, boardId, queryBoardId, projectId])
+    saveBoardQueries(provider, projectId!, { ...queries, [boardId]: queryInput })
+  }, [queryInput, boardId, queryBoardId, projectId, provider])
 
   useEffect(() => {
     // The topbar action slot is owned by Layout and exists after its first commit.

@@ -1,9 +1,10 @@
 import { accessToken, ApiError, dropSession, toApiError, type ErrorParams, type Usage } from './auth'
 import type { Page } from './types'
-import { apiUrl, isDesktop, workspaceBase } from './workspace'
+import { isLocalMode } from './runtime'
+import { apiUrl, subscribeActiveProviderTransport } from './transport'
 import { parseWorkspaceChange, workspaceChangesQuery, type WorkspaceChange } from './live/liveChanges'
 
-export { apiUrl } from './workspace'
+export { apiUrl } from './transport'
 export { ApiError } from './auth'
 
 type Send = { method: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; anonymous?: boolean; root?: boolean }
@@ -23,7 +24,7 @@ async function send(path: string, init: Send): Promise<Response> {
       signal: init.signal,
     })
 
-  if (isDesktop || init.anonymous) return request(null)
+  if (isLocalMode() || init.anonymous) return request(null)
 
   let token = await accessToken()
   if (!token) throw new ApiError(401, 'Sign in again', 'auth.sessionExpired')
@@ -121,7 +122,7 @@ const reconnectDelayMs = 3_000
 const changesQuery = workspaceChangesQuery
 
 export function onWorkspaceChange(listener: (change: WorkspaceChange) => void): () => void {
-  if (!workspaceBase) return () => {}
+  if (!isLocalMode()) return () => {}
   changeListeners.add(listener)
   if (!changeStream) {
     changeStream = new AbortController()
@@ -135,6 +136,15 @@ export function onWorkspaceChange(listener: (change: WorkspaceChange) => void): 
     }
   }
 }
+
+// The browser URL is provider-agnostic, so the live change stream must follow
+// the active provider transport: reopen the SSE request in the new scope.
+subscribeActiveProviderTransport(() => {
+  if (!changeStream || changeListeners.size === 0) return
+  changeStream.abort()
+  changeStream = new AbortController()
+  void watchChanges(changeStream.signal)
+})
 
 export function onWorkspaceResync(listener: () => void): () => void {
   resyncListeners.add(listener)

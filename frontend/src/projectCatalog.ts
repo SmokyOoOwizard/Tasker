@@ -240,9 +240,78 @@ export function projectRoutePath(projectId: string, target = 'tasks'): string {
   return `/projects/${encodeURIComponent(projectId)}${suffix ? `/${suffix}` : ''}`
 }
 
-/** Absolute in-app URL for a project, including another provider's scoped prefix. */
-export function projectHref(provider: ProjectProvider, projectId: string, target = 'tasks'): string {
-  return `${normalizeBasePath(provider.basePath)}${projectRoutePath(projectId, target)}`
+/**
+ * The project's provider is no longer part of the browser URL. When the same
+ * project id exists in several providers, `preferredProviderId` (the last
+ * choice for this id, or the active provider) breaks the tie.
+ */
+export function projectForRoute(
+  catalog: ProjectCatalog,
+  projectId: string,
+  preferredProviderId?: string | null,
+): CatalogProject | undefined {
+  const matches = catalog.projects.filter((project) => project.id === projectId)
+  if (matches.length === 0) return undefined
+  if (matches.length === 1) return matches[0]
+  if (preferredProviderId) {
+    const preferred = matches.find((project) => project.providerId === preferredProviderId)
+    if (preferred) return preferred
+  }
+  return matches[0]
+}
+
+/** Finds the provider named by an old `/w/<key>` URL scope. */
+export function providerForKey(catalog: ProjectCatalog, key: string): ProjectProvider | undefined {
+  const raw = key.trim()
+  if (!raw) return undefined
+  let decoded = raw
+  try {
+    decoded = decodeURIComponent(raw)
+  } catch {
+    // Keep the raw scope component for malformed escapes.
+  }
+  const names = [raw.toLowerCase(), decoded.toLowerCase()]
+  return catalog.providers.find((provider) => provider.key !== null && names.includes(provider.key.toLowerCase()))
+    ?? catalog.providers.find((provider) => provider.basePath.toLowerCase() === `/w/${raw.toLowerCase()}`)
+    ?? catalog.providers.find((provider) => provider.id.toLowerCase() === decoded.toLowerCase())
+}
+
+export type LegacyWorkspaceRedirect = {
+  provider: ProjectProvider
+  /** The project in the rest of the path, when there is one (needed to select its provider). */
+  projectId: string | null
+  /** The unprefixed path with the original query and hash. */
+  to: string
+}
+
+/**
+ * `/w/<providerKey>/rest?query#hash` was the old browser URL. After the
+ * catalog is loaded it resolves to `/rest?query#hash`; the caller remembers
+ * the provider (through the catalog's provider key) before navigating.
+ */
+export function legacyWorkspaceRedirect(
+  catalog: ProjectCatalog,
+  pathname: string,
+  search = '',
+  hash = '',
+): LegacyWorkspaceRedirect | null {
+  const match = /^\/w\/([^/]+)(\/.*)?$/.exec(pathname)
+  if (!match) return null
+  const provider = providerForKey(catalog, match[1])
+  if (!provider) return null
+  const rest = match[2] ?? '/'
+  const query = search && !search.startsWith('?') ? `?${search}` : search
+  const suffix = hash && !hash.startsWith('#') ? `#${hash}` : hash
+  const projectMatch = /^\/projects\/([^/]+)(?:\/|$)/.exec(rest)
+  let projectId: string | null = null
+  if (projectMatch) {
+    try {
+      projectId = decodeURIComponent(projectMatch[1])
+    } catch {
+      projectId = projectMatch[1]
+    }
+  }
+  return { provider, projectId, to: `${rest}${query}${suffix}` }
 }
 
 export type ProjectLabelBasis = 'name' | 'path' | 'provider' | 'id'

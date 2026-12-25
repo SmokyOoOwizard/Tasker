@@ -3,7 +3,7 @@ import { useSession } from '../auth'
 import { ErrorState } from '../components/ui'
 import AdminProblemsBadge from '../components/AdminProblemsBadge'
 import { useT } from '../i18n'
-import { isDesktop } from '../workspace'
+import { useIsLocalMode } from '../runtime'
 import AdminProblemsSection from './AdminProblemsSection'
 import LocalAdminPage from './LocalAdminPage'
 import AdminUsersSection from './AdminUsersSection'
@@ -15,9 +15,10 @@ import '../styles/admin.css'
 function AdminPage() {
   const t = useT()
   const user = useSession()?.user
+  const localMode = useIsLocalMode()
   const { tab } = useParams()
 
-  if (isDesktop) return <LocalAdminPage tab={tab} />
+  if (localMode) return <LocalAdminPage tab={tab} />
   if (!user?.isAdmin || user.isAgent) {
     return (
       <div className="page profile-page admin-page">

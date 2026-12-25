@@ -2,12 +2,27 @@ import { createContext, useCallback, useContext, useMemo } from 'react'
 import { useMatch } from 'react-router'
 import type { Loaded } from './hooks/useLoad'
 import {
-  providerAtBasePath,
-  type CatalogProject,
-  type ProjectCatalog,
-  type ProjectProvider,
-} from './projectCatalog'
-import { workspaceBase } from './workspace'
+  activeProviderForRoute,
+  lastProject,
+  routeProject,
+} from './projectState'
+import type { CatalogProject, ProjectCatalog, ProjectProvider } from './projectCatalog'
+
+export {
+  activeProvider,
+  activeProviderForRoute,
+  activeProviderStorageKey,
+  lastProject,
+  lastProjectStorageKey,
+  legacyLastProjectKeyPrefix,
+  projectProviderStorageKey,
+  readActiveProviderId,
+  readLastProjectRecord,
+  rememberActiveProvider,
+  rememberProject,
+  routeProject,
+  type LastProjectRecord,
+} from './projectState'
 
 export const ProjectsContext = createContext<Loaded<ProjectCatalog> | null>(null)
 
@@ -33,105 +48,42 @@ export function useProjects(): Loaded<CatalogProject[]> {
   )
 }
 
-/** The provider that owns the URL scope the app is currently loaded in. */
+/** The provider of the project in the route, or the session's active provider. */
 export function useCurrentProvider(): ProjectProvider | null {
   const { data: catalog } = useProjectCatalog()
-  return catalog ? providerAtBasePath(catalog, workspaceBase) ?? null : null
+  const projectId = useProjectId()
+  if (!catalog) return null
+  return activeProviderForRoute(catalog, projectId) ?? null
 }
 
 export function useProjectId(): string | null {
   return useMatch('/projects/:projectId/*')?.params.projectId ?? null
 }
 
-export function useCurrentProjectId(): string | null {
-  const fromUrl = useProjectId()
+/** The catalog project addressed by the route (resolves same-id providers by the remembered choice). */
+export function useCurrentProject(): CatalogProject | undefined {
   const { data: catalog } = useProjectCatalog()
-  if (!catalog) return fromUrl
-  const provider = providerAtBasePath(catalog, workspaceBase)
-  if (!provider) return null
-  if (fromUrl) return catalog.projects.some((p) => p.id === fromUrl && p.providerId === provider.id) ? fromUrl : null
-  const selected = lastProject(catalog)
-  if (selected?.providerId === provider.id) return selected.id
-  return catalog.projects.find((p) => p.providerId === provider.id)?.id ?? null
-}
-
-// The provider catalog made the old per-workspace keys ambiguous: the same
-// project id may exist in two providers. One global record now remembers both.
-export const lastProjectStorageKey = 'tasker.lastProject.v2'
-export const legacyLastProjectKeyPrefix = 'tasker.lastProject:'
-
-export type LastProjectRecord = { projectId: string; providerId: string }
-
-function readLastProjectRecord(): LastProjectRecord | null {
-  try {
-    const raw = localStorage.getItem(lastProjectStorageKey)
-    if (!raw) return null
-    const value = JSON.parse(raw) as unknown
-    if (!value || typeof value !== 'object') return null
-    const record = value as Partial<LastProjectRecord>
-    if (!record.projectId || !record.providerId) return null
-    return { projectId: record.projectId, providerId: record.providerId }
-  } catch {
-    return null
-  }
-}
-
-function writeLastProjectRecord(record: LastProjectRecord) {
-  try {
-    localStorage.setItem(lastProjectStorageKey, JSON.stringify(record))
-  } catch {
-  }
-}
-
-export function rememberProject(projectId: string, providerId: string) {
-  writeLastProjectRecord({ projectId, providerId })
-}
-
-function readLegacyLastProjectId(): string | null {
-  try {
-    return localStorage.getItem(`${legacyLastProjectKeyPrefix}${workspaceBase || 'server'}`)
-  } catch {
-    return null
-  }
+  const projectId = useProjectId()
+  return catalog && projectId ? routeProject(catalog, projectId) : undefined
 }
 
 /**
- * The last project picked in any provider, or the first project of the
- * current provider (then of the catalog) when nothing was stored yet.
- * A pre-provider bare-id record is migrated: it belonged to the provider of
- * the current URL scope. The old keys are left untouched.
+ * The project id for the current provider: the route's project, or the
+ * active provider's last (then first) project on provider-less routes.
+ * It is null while the catalog is loading so project-scoped API calls are
+ * never fired before the active provider transport is resolved.
  */
-export function lastProject(catalog: ProjectCatalog): CatalogProject | undefined {
-  const stored = readLastProjectRecord()
-  if (stored) {
-    const found = catalog.projects.find((p) => p.providerId === stored.providerId && p.id === stored.projectId)
-    if (found) return found
-    // A selection made during the rollout fallback used the synthetic
-    // `legacy:<basePath>` provider id. Once the catalog arrives, map it to the
-    // real provider that owns the same base path.
-    if (stored.providerId.startsWith('legacy:')) {
-      const provider = providerAtBasePath(catalog, stored.providerId.slice('legacy:'.length))
-      const migrated = provider && catalog.projects.find((p) => p.id === stored.projectId && p.providerId === provider.id)
-      if (migrated) {
-        writeLastProjectRecord({ projectId: migrated.id, providerId: migrated.providerId })
-        return migrated
-      }
-    }
-  }
+export function useCurrentProjectId(): string | null {
+  const { data: catalog } = useProjectCatalog()
+  const projectId = useProjectId()
+  if (!catalog) return null
+  if (projectId) return routeProject(catalog, projectId)?.id ?? null
 
-  const legacyId = readLegacyLastProjectId()
-  if (legacyId) {
-    const provider = providerAtBasePath(catalog, workspaceBase)
-    const matches = catalog.projects.filter((p) => p.id === legacyId)
-    const migrated = (provider && matches.find((p) => p.providerId === provider.id)) || (matches.length === 1 ? matches[0] : undefined)
-    if (migrated) {
-      writeLastProjectRecord({ projectId: migrated.id, providerId: migrated.providerId })
-      return migrated
-    }
-  }
-
-  const provider = providerAtBasePath(catalog, workspaceBase)
-  return catalog.projects.find((p) => p.providerId === provider?.id) ?? catalog.projects[0]
+  const provider = activeProviderForRoute(catalog, null)
+  if (!provider) return null
+  const selected = lastProject(catalog)
+  if (selected?.providerId === provider.id) return selected.id
+  return catalog.projects.find((project) => project.providerId === provider.id)?.id ?? null
 }
 
 /**

@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router'
 import { useLoad } from '../hooks/useLoad'
 import { loadProjectSettings } from '../reads'
 import { useT } from '../i18n'
+import { useCurrentProvider } from '../projects'
 import { loadTaskView, saveTaskView } from '../taskViewState'
-import { workspaceBase } from '../workspace'
 import { IconArrowUp, IconPlus } from './Icons'
 
 type SortKey = { key: string; descending: boolean }
@@ -22,7 +22,8 @@ function cycleSort(current: SortKey[], key: string): SortKey[] {
 function TaskListTopbarActions({ projectId, base }: { projectId: string; base: string }) {
   const t = useT()
   const navigate = useNavigate()
-  const [saved] = useState(() => loadTaskView(workspaceBase, projectId))
+  const provider = useCurrentProvider()
+  const [saved] = useState(() => (provider ? loadTaskView(provider, projectId) : null))
   const [sort, setSort] = useState<SortKey[]>(saved?.sort ?? [])
   const [view, setView] = useState<TaskListView>(saved?.view ?? 'groups')
   const [sortOpen, setSortOpen] = useState(false)
@@ -44,7 +45,8 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
   }, [])
 
   useEffect(() => {
-    saveTaskView(workspaceBase, projectId, {
+    if (!provider) return
+    saveTaskView(provider, projectId, {
       queryInput: saved?.queryInput ?? '',
       query: saved?.query ?? '',
       sort,
@@ -52,7 +54,7 @@ function TaskListTopbarActions({ projectId, base }: { projectId: string; base: s
       collapsedGroups: saved?.collapsedGroups ?? [],
       collapsedTree: saved?.collapsedTree ?? [],
     })
-  }, [projectId, saved, sort, view])
+  }, [projectId, provider, saved, sort, view])
 
   useEffect(() => {
     if (!sortOpen) return
