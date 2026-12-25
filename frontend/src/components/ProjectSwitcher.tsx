@@ -1,7 +1,18 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useT } from '../i18n'
-import { projectSwitchTarget, useCurrentProjectId, useProjects } from '../projects'
+import { projectSwitchTarget, useCurrentProjectId, useCurrentProvider, useProjectCatalog } from '../projects'
+import {
+  projectDisplayLabelMap,
+  projectDisplayLabels,
+  projectHref,
+  projectIdentityKey,
+  projectRoutePath,
+  sameBasePath,
+  type CatalogProject,
+  type ProjectLabel,
+} from '../projectCatalog'
+import { workspaceBase } from '../workspace'
 import { IconCheck, IconChevronDown, IconFolder, IconPlus } from './Icons'
 import '../styles/project-switcher.css'
 
@@ -9,8 +20,9 @@ const closeDelayMs = 150
 
 function ProjectSwitcher() {
   const t = useT()
-  const { data: projects } = useProjects()
+  const { data: catalog } = useProjectCatalog()
   const projectId = useCurrentProjectId()
+  const currentProvider = useCurrentProvider()
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -50,13 +62,33 @@ function ProjectSwitcher() {
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [open])
 
-  if (!projects) return null
+  const labels = useMemo(
+    () => (catalog ? projectDisplayLabelMap(projectDisplayLabels(catalog)) : new Map<string, ProjectLabel>()),
+    [catalog],
+  )
 
-  const current = projects.find((p) => p.id === projectId)
+  if (!catalog) return null
 
-  const select = (id: string) => {
+  const projects = catalog.projects
+  const current = projects.find((p) => p.id === projectId && p.providerId === currentProvider?.id)
+  const isCurrent = (project: CatalogProject) => project.id === projectId && project.providerId === currentProvider?.id
+  const labelFor = (project: CatalogProject) =>
+    labels.get(projectIdentityKey(project.providerId, project.id))?.label ?? project.name
+  const fullPathFor = (project: CatalogProject) =>
+    labels.get(projectIdentityKey(project.providerId, project.id))?.fullPath ?? project.name
+
+  const select = (project: CatalogProject) => {
     setOpen(false)
-    navigate(`/projects/${id}/${current ? projectSwitchTarget(location.pathname) : 'tasks'}`)
+    const provider = catalog.providers.find((item) => item.id === project.providerId)
+    if (!provider) return
+    const target = current ? projectSwitchTarget(location.pathname) : 'tasks'
+    if (sameBasePath(provider.basePath, workspaceBase)) {
+      navigate(projectRoutePath(project.id, target))
+    } else {
+      // The router's basename is this provider's base; another provider needs
+      // a full page load into its own scoped URL.
+      window.location.assign(projectHref(provider, project.id, target))
+    }
   }
 
   const create = () => {
@@ -114,8 +146,8 @@ function ProjectSwitcher() {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={current?.name ?? (projects.length ? t('web.settings.project') : t('web.projects.none'))}
-        title={current?.name ?? t('web.projects.noneSelected')}
+        aria-label={current ? labelFor(current) : (projects.length ? t('web.settings.project') : t('web.projects.none'))}
+        title={current ? fullPathFor(current) : t('web.projects.noneSelected')}
         onBlur={scheduleClose}
         onClick={projects.length === 0 ? create : openNow}
       >
@@ -124,7 +156,7 @@ function ProjectSwitcher() {
             ? <span className="project-switcher-logo">{(current.name.trim()[0] ?? 'T').toUpperCase()}</span>
             : <IconFolder />}
         </span>
-        <span className="project-switcher-name">{current?.name ?? (projects.length ? t('web.settings.project') : t('web.projects.none'))}</span>
+        <span className="project-switcher-name">{current ? labelFor(current) : (projects.length ? t('web.settings.project') : t('web.projects.none'))}</span>
         <span className="project-switcher-chevron">
           <IconChevronDown />
         </span>
@@ -135,19 +167,20 @@ function ProjectSwitcher() {
           <div className="project-switcher-flyout-title">{t('web.projects.title')}</div>
           <ul className="project-switcher-list" role="none">
             {projects.map((project) => (
-              <li key={project.id} role="none">
+              <li key={`${project.providerId}:${project.id}`} role="none">
                 <button
                   type="button"
                   role="menuitemradio"
-                  aria-checked={project.id === projectId}
+                  aria-checked={isCurrent(project)}
                   data-project-menu-item
-                  className={project.id === projectId ? 'project-switcher-option active' : 'project-switcher-option'}
-                  onClick={() => select(project.id)}
+                  className={isCurrent(project) ? 'project-switcher-option active' : 'project-switcher-option'}
+                  onClick={() => select(project)}
                   onFocus={openNow}
                   onBlur={scheduleClose}
+                  title={fullPathFor(project)}
                 >
-                  <span className="project-switcher-option-name">{project.name}</span>
-                  {project.id === projectId && (
+                  <span className="project-switcher-option-name">{labelFor(project)}</span>
+                  {isCurrent(project) && (
                     <span className="project-switcher-option-check">
                       <IconCheck />
                     </span>

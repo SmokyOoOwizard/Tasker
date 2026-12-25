@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router'
 import { useT } from '../i18n'
-import { useProjects } from '../projects'
+import { useProjectCatalog } from '../projects'
+import { projectAtBasePath } from '../projectCatalog'
 import { workspaceBase } from '../workspace'
 import {
   closeWorkspaceTab,
@@ -26,7 +27,7 @@ type TabMenu = { tabId: string; x: number; y: number }
 function WorkspaceTabBar() {
   const t = useT()
   const location = useLocation()
-  const { data: projects } = useProjects()
+  const { data: catalog } = useProjectCatalog()
   const currentSnapshot = `${location.pathname}${location.search}`
   const [state, setState] = useState<WorkspaceTabsState>(() => loadWorkspaceTabs(workspaceBase, currentSnapshot))
   const [menu, setMenu] = useState<TabMenu | null>(null)
@@ -178,7 +179,7 @@ function WorkspaceTabBar() {
     const title = workspaceTitle(tab.base)
     if (!hasDuplicate(tab.base)) return title
     const match = /^\/projects\/([^/]+)(?:\/|$)/.exec(snapshotFor(tab.id, state.snapshots))
-    const project = match ? projects?.find((item) => item.id === match[1]) : undefined
+    const project = match && catalog ? projectAtBasePath(catalog, match[1], tab.base) : undefined
     return project ? `${title} · ${project.name}` : title
   }
 

@@ -17,7 +17,8 @@ import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import TasksPage from './pages/TasksPage'
 import TaskPage from './pages/TaskPage'
-import { lastProject, rememberProject, useProjects } from './projects'
+import { lastProject, rememberProject, useProjectCatalog } from './projects'
+import { projectAtBasePath, projectHref, projectRoutePath, sameBasePath } from './projectCatalog'
 import { loadMe } from './reads'
 import { isDesktop, workspaceBase } from './workspace'
 import { savedWorkspaceSnapshot } from './workspaceTabs'
@@ -50,29 +51,45 @@ function Loading({ error }: { error?: string | null }) {
   return <div className="page">{error ? <ErrorState message={error} /> : <LoadingState />}</div>
 }
 
+/** The router's basename belongs to this provider, so another base is a full page navigation. */
+function ExternalRedirect({ to }: { to: string }) {
+  useEffect(() => {
+    window.location.replace(to)
+  }, [to])
+  return <Loading />
+}
+
 function DefaultRoute() {
-  const { data: projects, error } = useProjects()
-  if (!projects) return <Loading error={error} />
+  const { data: catalog, error } = useProjectCatalog()
+  if (!catalog) return <Loading error={error} />
   const saved = isDesktop ? savedWorkspaceSnapshot(workspaceBase) : null
   if (saved) {
     const path = saved.split('?')[0]
     const projectId = path.startsWith('/projects/') ? path.split('/')[2] : null
-    if (!projectId || projects.some((project) => project.id === projectId)) return <Navigate to={saved} replace />
+    if (!projectId || projectAtBasePath(catalog, projectId, workspaceBase)) return <Navigate to={saved} replace />
   }
-  const project = lastProject(projects)
-  return <Navigate to={project ? `/projects/${project.id}/tasks` : '/new-project'} replace />
+  const project = lastProject(catalog)
+  const provider = project ? catalog.providers.find((item) => item.id === project.providerId) : undefined
+  if (!project || !provider) return <Navigate to="/new-project" replace />
+  if (!sameBasePath(provider.basePath, workspaceBase)) {
+    return <ExternalRedirect to={projectHref(provider, project.id, 'tasks')} />
+  }
+  return <Navigate to={projectRoutePath(project.id, 'tasks')} replace />
 }
 
 function ProjectRoute() {
   const { projectId } = useParams()
-  const { data: projects, error } = useProjects()
-  const valid = !!projects?.some((p) => p.id === projectId)
+  const { data: catalog, error } = useProjectCatalog()
+  const project = catalog && projectId ? projectAtBasePath(catalog, projectId, workspaceBase) : undefined
+  const valid = !!project
+  const currentId = project?.id
+  const currentProviderId = project?.providerId
 
   useEffect(() => {
-    if (valid) rememberProject(projectId!)
-  }, [valid, projectId])
+    if (currentId && currentProviderId) rememberProject(currentId, currentProviderId)
+  }, [currentId, currentProviderId])
 
-  if (!projects) return <Loading error={error} />
+  if (!catalog) return <Loading error={error} />
   if (!valid) return <Navigate to="/" replace />
   return <Outlet />
 }

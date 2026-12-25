@@ -6,7 +6,7 @@ import { IconAlert, IconCheck } from '../components/Icons'
 import SeriesResolveDialog, { type SeriesConflictAction } from '../components/SeriesResolveDialog'
 import { ErrorState, LoadingState } from '../components/ui'
 import { useLoad } from '../hooks/useLoad'
-import { useProjects } from '../projects'
+import { useCurrentProvider, useProjects } from '../projects'
 import { useT } from '../i18n'
 import { loadProjectHealth } from '../reads'
 import { buildRows } from '../problemRows'
@@ -20,9 +20,12 @@ function AdminProblemsSection() {
   const toast = useToast()
   const ask = useConfirm()
   const projects = useProjects()
+  const providerId = useCurrentProvider()?.id
   const [resolving, setResolving] = useState<SeriesConflictAction | null>(null)
   const data = useLoad(async () => {
-    const list = projects.data ?? []
+    // Project health is queried through the current URL scope; projects of
+    // other providers are listed by the switcher, not by this admin section.
+    const list = (projects.data ?? []).filter((project) => project.providerId === providerId)
     const loaded = await Promise.all(list.map(async (project) => ({ project, health: await loadProjectHealth(project.id) })))
     const rows = loaded.flatMap(({ project, health }) =>
       buildRows(health, t).map((row) => ({ ...row, key: `${project.id}:${row.key}` })),
@@ -47,7 +50,7 @@ function AdminProblemsSection() {
       }
     }
     return { rows, conflicts, cleanups }
-  }, [projects.data, t])
+  }, [projects.data, t, providerId])
   const error = projects.error ?? data.error
 
   const cleanup = async (action: CleanupAction) => {

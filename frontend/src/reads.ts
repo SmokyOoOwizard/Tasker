@@ -1,7 +1,9 @@
-import { api, apiGet, graphql, graphqlAll } from './api'
+import { api, apiGet, apiGetRoot, graphql, graphqlAll } from './api'
 import type { User } from './auth'
 import type { AgentToken, Board, EditLock, FieldDefinition, FieldEnum, LinkType, Page, Project, ProjectSettings, ProjectStats, Series, SeriesConflictPlan, Status, StatusSet, TaskComment, TaskDetail, TaskListItem, TaskQueryAnalysis, TaskRef, TaskTreePage, TaskType } from './types'
-import { isDesktop } from './workspace'
+import { loadProjectCatalogWithFallback, legacyProjectProvider, type CatalogProject, type ProjectCatalog } from './projectCatalog'
+import { fetchProjectCatalog } from './projectCatalogClient'
+import { isDesktop, workspaceBase } from './workspace'
 
 const projectFields = 'id name createdAt version'
 const userFields = 'id username kind ownerId email isAdmin isAgent createdAt version rights { editTasks deleteTasks configureProject manageSeries }'
@@ -112,12 +114,32 @@ export async function loadRegistrationOpen(): Promise<boolean> {
   return (await graphql<{ registration: { open: boolean } }>('{ registration { open } }', {}, { anonymous: true })).registration.open
 }
 
-export function loadProjects(): Promise<Project[]> {
+/** The pre-provider workspace-scoped query, kept only as the rollout fallback. */
+export function loadProjectsLegacy(): Promise<Project[]> {
   return graphqlAll<Project, { projects: Page<Project> }>(
     `query($offset: Int, $limit: Int) { projects(offset: $offset, limit: $limit) { totalCount data { ${projectFields} } } }`,
     {},
     (data) => data.projects,
   )
+}
+
+/**
+ * Loads the global provider catalog from the server root. While the endpoint
+ * is unavailable (an old server or a malformed response) falls back to the
+ * old workspace-scoped projects query and wraps those projects in one
+ * synthetic provider for the current URL scope.
+ */
+export function loadProjectCatalog(): Promise<ProjectCatalog> {
+  return loadProjectCatalogWithFallback({
+    fetchCatalog: () => fetchProjectCatalog(apiGetRoot),
+    loadLegacy: loadProjectsLegacy,
+    legacyProvider: () => legacyProjectProvider(workspaceBase),
+  })
+}
+
+/** Every project of every provider. */
+export async function loadProjects(): Promise<CatalogProject[]> {
+  return (await loadProjectCatalog()).projects
 }
 
 export async function loadProjectStats(projectId: string): Promise<ProjectStats> {
