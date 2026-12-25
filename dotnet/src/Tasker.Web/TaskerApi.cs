@@ -20,6 +20,8 @@ using Tasker.Core.TaskSeries;
 using Tasker.Core.Users;
 using Tasker.Global;
 using Tasker.Web.Auth;
+using Tasker.Web.Projects;
+using Tasker.Web.Workspaces;
 
 namespace Tasker.Web;
 
@@ -73,6 +75,17 @@ internal static class TaskerApi
             MapLocalProfile(root);
             root.MapLocalDaemon();
         }
+
+        // Все провайдеры и проекты одним списком — в корне хоста, без префикса /w/{key}.
+        // Локально обходит все открытые области реестра; на сервере применяет доступ по участию.
+        root.MapGet("/project-catalog", async (IServiceProvider services, CancellationToken ct) =>
+            mode == TaskerMode.Server
+                ? Results.Ok(await ProjectCatalog.ForServer(services.GetRequiredService<ProjectService>(), ct))
+                : Results.Ok(await ProjectCatalog.ForLocal(
+                    services.GetRequiredService<WorkspaceRegistry>(),
+                    services.GetService<IProjectCatalogPendingProviders>(),
+                    ct)))
+            .RespondsOk<ProjectCatalogResponse>("getProjectCatalog");
 
         root.MapPost("/projects", async (ProjectService service, CreateProject command, CancellationToken ct) =>
             Created(await service.Create(command, ct)))

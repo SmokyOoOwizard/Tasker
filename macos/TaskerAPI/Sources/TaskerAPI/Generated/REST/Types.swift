@@ -50,6 +50,30 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/health`.
     /// - Remark: Generated from `#/paths//api/health/get(getHealth)`.
     func getHealth(_ input: Operations.GetHealth.Input) async throws -> Operations.GetHealth.Output
+    /// - Remark: HTTP `GET /api/local-daemon`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/get(getLocalDaemon)`.
+    func getLocalDaemon(_ input: Operations.GetLocalDaemon.Input) async throws -> Operations.GetLocalDaemon.Output
+    /// - Remark: HTTP `PATCH /api/local-daemon`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/patch(updateLocalDaemon)`.
+    func updateLocalDaemon(_ input: Operations.UpdateLocalDaemon.Input) async throws -> Operations.UpdateLocalDaemon.Output
+    /// - Remark: HTTP `POST /api/local-daemon/autostart`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/autostart/post(setLocalDaemonAutostart)`.
+    func setLocalDaemonAutostart(_ input: Operations.SetLocalDaemonAutostart.Input) async throws -> Operations.SetLocalDaemonAutostart.Output
+    /// - Remark: HTTP `POST /api/local-daemon/restart`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/restart/post(restartLocalDaemon)`.
+    func restartLocalDaemon(_ input: Operations.RestartLocalDaemon.Input) async throws -> Operations.RestartLocalDaemon.Output
+    /// - Remark: HTTP `POST /api/local-daemon/stop`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/stop/post(stopLocalDaemon)`.
+    func stopLocalDaemon(_ input: Operations.StopLocalDaemon.Input) async throws -> Operations.StopLocalDaemon.Output
+    /// - Remark: HTTP `POST /api/local-daemon/workspaces`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/workspaces/post(addLocalDaemonWorkspace)`.
+    func addLocalDaemonWorkspace(_ input: Operations.AddLocalDaemonWorkspace.Input) async throws -> Operations.AddLocalDaemonWorkspace.Output
+    /// - Remark: HTTP `DELETE /api/local-daemon/workspaces`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/workspaces/delete(removeLocalDaemonWorkspace)`.
+    func removeLocalDaemonWorkspace(_ input: Operations.RemoveLocalDaemonWorkspace.Input) async throws -> Operations.RemoveLocalDaemonWorkspace.Output
+    /// - Remark: HTTP `GET /api/project-catalog`.
+    /// - Remark: Generated from `#/paths//api/project-catalog/get(getProjectCatalog)`.
+    func getProjectCatalog(_ input: Operations.GetProjectCatalog.Input) async throws -> Operations.GetProjectCatalog.Output
     /// - Remark: HTTP `POST /api/projects`.
     /// - Remark: Generated from `#/paths//api/projects/post(createProject)`.
     func createProject(_ input: Operations.CreateProject.Input) async throws -> Operations.CreateProject.Output
@@ -257,6 +281,12 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/users/{id}/password`.
     /// - Remark: Generated from `#/paths//api/users/{id}/password/post(changeUserPassword)`.
     func changeUserPassword(_ input: Operations.ChangeUserPassword.Input) async throws -> Operations.ChangeUserPassword.Output
+    /// - Remark: HTTP `GET /api/whoami`.
+    /// - Remark: Generated from `#/paths//api/whoami/get(getLocalWhoami)`.
+    func getLocalWhoami(_ input: Operations.GetLocalWhoami.Input) async throws -> Operations.GetLocalWhoami.Output
+    /// - Remark: HTTP `PATCH /api/whoami`.
+    /// - Remark: Generated from `#/paths//api/whoami/patch(setLocalWhoami)`.
+    func setLocalWhoami(_ input: Operations.SetLocalWhoami.Input) async throws -> Operations.SetLocalWhoami.Output
     /// - Remark: HTTP `GET /daemon/formats`.
     /// - Remark: Generated from `#/paths//daemon/formats/get(getDaemonWorkspaceFormats)`.
     func getDaemonWorkspaceFormats(_ input: Operations.GetDaemonWorkspaceFormats.Input) async throws -> Operations.GetDaemonWorkspaceFormats.Output
@@ -404,6 +434,70 @@ extension APIProtocol {
     /// - Remark: Generated from `#/paths//api/health/get(getHealth)`.
     public func getHealth(headers: Operations.GetHealth.Input.Headers = .init()) async throws -> Operations.GetHealth.Output {
         try await getHealth(Operations.GetHealth.Input(headers: headers))
+    }
+    /// - Remark: HTTP `GET /api/local-daemon`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/get(getLocalDaemon)`.
+    public func getLocalDaemon(headers: Operations.GetLocalDaemon.Input.Headers = .init()) async throws -> Operations.GetLocalDaemon.Output {
+        try await getLocalDaemon(Operations.GetLocalDaemon.Input(headers: headers))
+    }
+    /// - Remark: HTTP `PATCH /api/local-daemon`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/patch(updateLocalDaemon)`.
+    public func updateLocalDaemon(
+        headers: Operations.UpdateLocalDaemon.Input.Headers = .init(),
+        body: Operations.UpdateLocalDaemon.Input.Body
+    ) async throws -> Operations.UpdateLocalDaemon.Output {
+        try await updateLocalDaemon(Operations.UpdateLocalDaemon.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /api/local-daemon/autostart`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/autostart/post(setLocalDaemonAutostart)`.
+    public func setLocalDaemonAutostart(
+        headers: Operations.SetLocalDaemonAutostart.Input.Headers = .init(),
+        body: Operations.SetLocalDaemonAutostart.Input.Body
+    ) async throws -> Operations.SetLocalDaemonAutostart.Output {
+        try await setLocalDaemonAutostart(Operations.SetLocalDaemonAutostart.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `POST /api/local-daemon/restart`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/restart/post(restartLocalDaemon)`.
+    public func restartLocalDaemon(headers: Operations.RestartLocalDaemon.Input.Headers = .init()) async throws -> Operations.RestartLocalDaemon.Output {
+        try await restartLocalDaemon(Operations.RestartLocalDaemon.Input(headers: headers))
+    }
+    /// - Remark: HTTP `POST /api/local-daemon/stop`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/stop/post(stopLocalDaemon)`.
+    public func stopLocalDaemon(headers: Operations.StopLocalDaemon.Input.Headers = .init()) async throws -> Operations.StopLocalDaemon.Output {
+        try await stopLocalDaemon(Operations.StopLocalDaemon.Input(headers: headers))
+    }
+    /// - Remark: HTTP `POST /api/local-daemon/workspaces`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/workspaces/post(addLocalDaemonWorkspace)`.
+    public func addLocalDaemonWorkspace(
+        headers: Operations.AddLocalDaemonWorkspace.Input.Headers = .init(),
+        body: Operations.AddLocalDaemonWorkspace.Input.Body
+    ) async throws -> Operations.AddLocalDaemonWorkspace.Output {
+        try await addLocalDaemonWorkspace(Operations.AddLocalDaemonWorkspace.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /api/local-daemon/workspaces`.
+    /// - Remark: Generated from `#/paths//api/local-daemon/workspaces/delete(removeLocalDaemonWorkspace)`.
+    public func removeLocalDaemonWorkspace(
+        query: Operations.RemoveLocalDaemonWorkspace.Input.Query,
+        headers: Operations.RemoveLocalDaemonWorkspace.Input.Headers = .init()
+    ) async throws -> Operations.RemoveLocalDaemonWorkspace.Output {
+        try await removeLocalDaemonWorkspace(Operations.RemoveLocalDaemonWorkspace.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /api/project-catalog`.
+    /// - Remark: Generated from `#/paths//api/project-catalog/get(getProjectCatalog)`.
+    public func getProjectCatalog(headers: Operations.GetProjectCatalog.Input.Headers = .init()) async throws -> Operations.GetProjectCatalog.Output {
+        try await getProjectCatalog(Operations.GetProjectCatalog.Input(headers: headers))
     }
     /// - Remark: HTTP `POST /api/projects`.
     /// - Remark: Generated from `#/paths//api/projects/post(createProject)`.
@@ -1250,6 +1344,22 @@ extension APIProtocol {
     ) async throws -> Operations.ChangeUserPassword.Output {
         try await changeUserPassword(Operations.ChangeUserPassword.Input(
             path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `GET /api/whoami`.
+    /// - Remark: Generated from `#/paths//api/whoami/get(getLocalWhoami)`.
+    public func getLocalWhoami(headers: Operations.GetLocalWhoami.Input.Headers = .init()) async throws -> Operations.GetLocalWhoami.Output {
+        try await getLocalWhoami(Operations.GetLocalWhoami.Input(headers: headers))
+    }
+    /// - Remark: HTTP `PATCH /api/whoami`.
+    /// - Remark: Generated from `#/paths//api/whoami/patch(setLocalWhoami)`.
+    public func setLocalWhoami(
+        headers: Operations.SetLocalWhoami.Input.Headers = .init(),
+        body: Operations.SetLocalWhoami.Input.Body
+    ) async throws -> Operations.SetLocalWhoami.Output {
+        try await setLocalWhoami(Operations.SetLocalWhoami.Input(
             headers: headers,
             body: body
         ))

@@ -40,7 +40,8 @@ public static class ConfigDiagnostics
         "TASKER_MCP_HANDOFF",
         "TASKER_MCP_ACCEPT",
         "TASKER_COMPLETION_TIMEOUT_MS",
-        "TASKER_DESKTOP_SETTINGS"
+        "TASKER_DESKTOP_SETTINGS",
+        "TASKER_CLI"
     ];
 
     // Аргументы самого ASP.NET Core и хоста: они не настройки Tasker, но и не опечатки.
