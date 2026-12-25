@@ -75,5 +75,9 @@ internal static class ModeRegistration
         builder.RegisterInstance(new UserOptions(RequireCredentials: true));
         builder.RegisterType<MemberProjectAccess>().As<IProjectAccess>().InstancePerLifetimeScope();
         builder.RegisterType<ProjectMemberService>().AsSelf().InstancePerLifetimeScope();
+
+        // Живые изменения сервера: один экземпляр на процесс; записи сообщают о себе через
+        // IWorkspaceChangeSink (декораторы хранилищ), подписка читает только доступные проекты.
+        builder.RegisterType<ServerWorkspaceEvents>().AsSelf().As<Tasker.Core.Workspace.IWorkspaceChangeSink>().SingleInstance();
     }
 }

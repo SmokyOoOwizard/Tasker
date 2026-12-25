@@ -48,6 +48,8 @@ public static class TaskerWebExtensions
             app.UseForwardedHeaders();
             app.UseAuthentication();
             app.UseAuthorization();
+            // После проверки входа (в том числе токена агента в MCP): автор записи — текущий пользователь.
+            app.UseServerChangeAuthors();
         }
 
         var api = app.MapGroup("/api");

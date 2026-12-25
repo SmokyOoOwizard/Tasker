@@ -169,13 +169,18 @@ public class GraphTests
             (status, body) = await GraphReads.Query(http, api, "{ workspaceMcp { daemon } }", token: token);
             Assert.Equal("entity.notFound", body!["errors"]![0]!["extensions"]!["code"]!.GetValue<string>());
 
+            // На сервере подписка теперь работает без /w: тот же вход, поток SSE по тому же /api/graphql.
             using var subscribe = new HttpRequestMessage(HttpMethod.Post, api + GraphSetup.Path)
             {
                 Content = JsonContent.Create(new { query = "subscription { workspaceChanges { entity } }" })
             };
             subscribe.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            using var stream = await http.SendAsync(subscribe);
-            Assert.Contains("only in a desktop workspace", await stream.Content.ReadAsStringAsync());
+            using var subscribeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            using var stream = await http.SendAsync(subscribe, HttpCompletionOption.ResponseHeadersRead, subscribeTimeout.Token);
+            Assert.Equal(HttpStatusCode.OK, stream.StatusCode);
+            Assert.Equal("text/event-stream", stream.Content.Headers.ContentType?.MediaType);
+            using var reader = new StreamReader(await stream.Content.ReadAsStreamAsync(subscribeTimeout.Token));
+            Assert.Equal(": connected", await reader.ReadLineAsync(subscribeTimeout.Token));
         }
         finally
         {
