@@ -188,8 +188,8 @@ public partial class MainWindowViewModel
         var text = _paletteQuery.Trim();
         if (text.Length == 0)
         {
-            SetPaletteSearching(false);
             RebuildPaletteEntries(resetSelection: true);
+            SetPaletteSearching(false);
             return;
         }
 
@@ -215,8 +215,8 @@ public partial class MainWindowViewModel
         }
 
         _paletteTaskHits = SearchLoadedTasks(text);
-        SetPaletteSearching(false);
         RebuildPaletteEntries(resetSelection: true);
+        SetPaletteSearching(false);
     }
 
     private async Task SearchPaletteTasksAfterDebounceAsync(
@@ -281,7 +281,6 @@ public partial class MainWindowViewModel
         }
 
         cts.Dispose();
-        _paletteSearching = false;
         if (hits is not null)
         {
             _paletteTaskHits = hits
@@ -298,10 +297,13 @@ public partial class MainWindowViewModel
             _paletteSearchFailed = failed;
         }
 
+        // Publish the finished result before clearing the searching flag: a waiter that
+        // sees IsPaletteSearching == false must also see the rebuilt PaletteEntries.
+        RebuildPaletteEntries(preserveSelection: true);
+        _paletteSearching = false;
         OnPropertyChanged(nameof(IsPaletteSearching));
         OnPropertyChanged(nameof(IsPaletteSearchFailed));
         OnPropertyChanged(nameof(PaletteHint));
-        RebuildPaletteEntries(preserveSelection: true);
     }
 
     private PaletteTaskHit? MapPaletteHit(TaskerTaskSearchHit hit)
