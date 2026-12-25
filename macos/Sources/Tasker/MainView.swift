@@ -66,14 +66,17 @@ struct MainView: View {
     private var active: ActiveWorkspaceWindow {
         ActiveWorkspaceWindow(
             id: window.id,
+            tab: window.selected,
             sidebarVisible: window.sidebarVisible,
-            commands: runner.map { $0.state(window: window.id) } ?? .none
+            commands: runner.map { $0.state(window: window.id) } ?? .none,
+            others: layout.windows.filter { $0.id != window.id }.map {
+                .init(id: $0.id, title: catalog.windowTitle($0, fallback: l.string(.appName)))
+            }
         )
     }
 
-    private func windowTitle(_ session: WorkspaceTabSession) -> String {
-        if let project = session.selection.current { return project.name }
-        return window.title(fallback: l.string(.appName))
+    private var windowTitle: String {
+        catalog.windowTitle(window, fallback: l.string(.appName))
     }
 
     private func toggleSidebar() {
@@ -83,6 +86,7 @@ struct MainView: View {
     var body: some View {
         let session = session
         VStack(spacing: 0) {
+            WorkspaceTabBar(window: window)
             WorkspaceFailureBanner()
             HStack(spacing: 0) {
             if window.sidebarVisible {
@@ -132,7 +136,7 @@ struct MainView: View {
         .font(.design(DesignTypography.baseSize))
         .foregroundStyle(DesignColor.tx.color)
         .tint(DesignColor.acc.color)
-        .navigationTitle(windowTitle(session))
+        .navigationTitle(windowTitle)
         .focusedSceneValue(\.activeWorkspaceWindow, active)
         .task {
             connection.start()

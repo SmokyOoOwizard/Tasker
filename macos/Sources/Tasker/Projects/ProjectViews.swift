@@ -6,7 +6,7 @@ import TaskerAPI
 final class ProjectSelection {
     private let tab: UUID
     private let layout: WorkspaceLayout
-    private let live: LiveWorkspace
+    private var live: LiveWorkspace
 
     init(tab: UUID, layout: WorkspaceLayout, live: LiveWorkspace) {
         self.tab = tab
@@ -22,11 +22,16 @@ final class ProjectSelection {
     func choose(_ id: UUID) {
         layout.setProject(id, tab: tab)
     }
+
+    func bind(_ live: LiveWorkspace) {
+        self.live = live
+    }
 }
 
 struct ProjectSwitcher: View {
     @Environment(ProjectCatalogModel.self) private var catalog
     @Environment(WorkspaceController.self) private var workspaces
+    @Environment(WorkspaceSessions.self) private var sessions
     @Environment(WorkspaceTabSession.self) private var session
     @Environment(ProjectSelection.self) private var selection
     @Environment(\.workspaceWindow) private var window
@@ -60,6 +65,33 @@ struct ProjectSwitcher: View {
 
     var body: some View {
         Menu {
+            let openTabs = workspaces.layout.window(window)?.tabs ?? []
+            let recents = catalog.recentLabels
+            if !openTabs.isEmpty {
+                Section(l.string(.workspaceOpenTabs)) {
+                    ForEach(openTabs) { tab in
+                        Button {
+                            workspaces.layout.select(tab.id)
+                        } label: {
+                            if tab.id == workspaces.layout.window(window)?.selected {
+                                Label(catalog.tabTitle(path: tab.path, project: tab.project), systemImage: "checkmark")
+                            } else {
+                                Text(catalog.tabTitle(path: tab.path, project: tab.project))
+                            }
+                        }
+                    }
+                }
+                Divider()
+            }
+            if !recents.isEmpty {
+                Section(l.string(.workspaceRecent)) {
+                    ForEach(recents, id: \.self) { label in
+                        Button(label.label) { select(label) }
+                            .help(label.fullPath)
+                    }
+                }
+                Divider()
+            }
             ForEach(catalog.labels, id: \.self) { label in
                 Button {
                     select(label)
@@ -114,13 +146,15 @@ struct ProjectSwitcher: View {
     private func select(_ label: ProjectLabel) {
         guard let project = catalog.project(providerId: label.providerId, projectId: label.projectId) else { return }
         let section = ProjectOpener.targetSection(current: session.section, hasProject: selection.current != nil)
-        ProjectOpener(layout: workspaces.layout, catalog: catalog).open(project, in: window, section: section)
+        ProjectOpener(layout: workspaces.layout, catalog: catalog, sessions: sessions)
+            .open(project, in: window, section: section)
     }
 }
 
 struct NewProjectSheet: View {
     @Environment(ProjectCatalogModel.self) private var catalog
     @Environment(WorkspaceController.self) private var workspaces
+    @Environment(WorkspaceSessions.self) private var sessions
     @Environment(WorkspaceTabSession.self) private var session
     @Environment(\.workspaceWindow) private var window
     @Environment(\.localizer) private var l
@@ -208,7 +242,7 @@ struct NewProjectSheet: View {
                     let id = try await ProjectService(client: client).create(name: value)
                     await catalog.refreshNow()
                     let section = ProjectOpener.targetSection(current: session.section, hasProject: session.selection.current != nil)
-                    let opener = ProjectOpener(layout: workspaces.layout, catalog: catalog)
+                    let opener = ProjectOpener(layout: workspaces.layout, catalog: catalog, sessions: sessions)
                     if let project = catalog.project(providerId: provider.id, projectId: id.uuidString) {
                         opener.open(project, in: window, section: section)
                     } else {

@@ -68,7 +68,7 @@ public sealed partial class MainWindowHeadlessTests
             Assert.Equal(232, sidebar.Width);
             Assert.Equal(44, topBar.Height);
             Assert.True(workspaceTab.IsVisible);
-            Assert.Equal("Нет открытой рабочей области", contentMessage.Text);
+            Assert.Equal("Папка не открыта", contentMessage.Text);
             Assert.Equal(Color.Parse("#0C0D10"), Assert.IsType<SolidColorBrush>(sidebar.Background).Color);
             Assert.Equal(Color.Parse("#0F1013"), Assert.IsType<SolidColorBrush>(window.Background).Color);
 
@@ -106,7 +106,7 @@ public sealed partial class MainWindowHeadlessTests
             texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Tasks", texts);
             Assert.Contains("Boards", texts);
-            Assert.Contains("No open workspace", texts);
+            Assert.Contains("No folder is open", texts);
             Assert.Equal("Boards", breadcrumb.Text);
             Assert.Equal("EN", window.FindControl<Button>("LanguageThemeButton")!.GetVisualDescendants().OfType<TextBlock>().First().Text);
 
@@ -177,7 +177,7 @@ public sealed partial class MainWindowHeadlessTests
             Assert.Contains("Roadmap", texts);
             Assert.Contains("Sprint", texts);
             Assert.DoesNotContain("No projects", texts);
-            Assert.DoesNotContain("No open workspace", texts);
+            Assert.DoesNotContain("No folder is open", texts);
             Assert.Equal("TaskerNew", window.Title);
             Assert.Contains("running", window.FindControl<Grid>("DaemonStatusRow")!.Classes);
             Assert.True(window.FindControl<ItemsControl>("BoardItems")!.IsVisible);

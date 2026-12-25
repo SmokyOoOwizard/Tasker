@@ -152,12 +152,15 @@ enum ProjectDisplayLabels {
 @Observable
 final class ProjectCatalogModel {
     static let memoryKey = "lastProject.v2"
+    static let recentsKey = "recentProjects.v2"
+    static let maxRecents = 8
     static let refreshInterval: TimeInterval = 3
 
     private(set) var providers: [CatalogProvider] = []
     private(set) var projects: [CatalogProject] = []
     private(set) var labels: [ProjectLabel] = []
     private(set) var memory: ProjectIdentity?
+    private(set) var recentProjects: [ProjectIdentity] = []
     private(set) var isLoaded = false
     private(set) var lastError: String?
 
@@ -179,6 +182,10 @@ final class ProjectCatalogModel {
         if let data = defaults.data(forKey: Self.memoryKey),
            let record = try? JSONDecoder().decode(ProjectIdentity.self, from: data) {
             memory = record
+        }
+        if let data = defaults.data(forKey: Self.recentsKey),
+           let records = try? JSONDecoder().decode([ProjectIdentity].self, from: data) {
+            recentProjects = records
         }
     }
 
@@ -231,6 +238,36 @@ final class ProjectCatalogModel {
         label(for: ProjectIdentity(providerId: project.providerId, projectId: project.id))
     }
 
+    /// The catalog label of the project a tab shows. Tabs are project-scoped:
+    /// an unset project means the default (first) project of its provider, the
+    /// same default `ProjectChoice.resolve` picks. Nil when the provider or
+    /// the project is not in the catalog (the caller falls back to the path).
+    func label(forTabPath path: String?, project: UUID?) -> ProjectLabel? {
+        guard let path, let provider = provider(forPath: path) else { return nil }
+        let projectID = project?.uuidString
+            ?? projects.first(where: { $0.providerId == provider.id })?.id
+        guard let projectID else { return nil }
+        return label(for: ProjectIdentity(providerId: provider.id, projectId: projectID))
+    }
+
+    /// The visible tab title: the project label with its catalog-made unique
+    /// suffix; the folder name when the project cannot be found in the catalog.
+    func tabTitle(path: String?, project: UUID?, fallback: String = "") -> String {
+        if let label = label(forTabPath: path, project: project) { return label.label }
+        guard let path, !path.isEmpty else { return fallback }
+        return WorkspacePath.name(path)
+    }
+
+    func windowTitle(_ window: WorkspaceWindow, fallback: String) -> String {
+        guard let tab = window.selectedTab else { return fallback }
+        return tabTitle(path: tab.path, project: tab.project, fallback: fallback)
+    }
+
+    /// Recent projects in most-recently-used order, resolved to catalog labels.
+    var recentLabels: [ProjectLabel] {
+        recentProjects.compactMap { label(for: $0) }
+    }
+
     func client(for provider: CatalogProvider) -> TaskerAPIClient? {
         guard let port, let url = URL(string: "http://127.0.0.1:\(port)\(provider.basePath)") else { return nil }
         return TaskerAPIClient(endpoint: TaskerEndpoint(baseURL: url))
@@ -240,10 +277,20 @@ final class ProjectCatalogModel {
     func remember(providerId: String, projectId: String) {
         guard !providerId.isEmpty, !projectId.isEmpty else { return }
         let record = ProjectIdentity(providerId: providerId, projectId: projectId)
-        guard memory != record else { return }
-        memory = record
-        if let data = try? JSONEncoder().encode(record) {
-            defaults.set(data, forKey: Self.memoryKey)
+        if memory != record {
+            memory = record
+            if let data = try? JSONEncoder().encode(record) {
+                defaults.set(data, forKey: Self.memoryKey)
+            }
+        }
+        if recentProjects.first != record {
+            var recents = recentProjects.filter { $0 != record }
+            recents.insert(record, at: 0)
+            if recents.count > Self.maxRecents { recents.removeLast(recents.count - Self.maxRecents) }
+            recentProjects = recents
+            if let data = try? JSONEncoder().encode(recents) {
+                defaults.set(data, forKey: Self.recentsKey)
+            }
         }
     }
 

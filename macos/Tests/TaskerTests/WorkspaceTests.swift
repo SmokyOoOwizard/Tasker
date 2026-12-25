@@ -215,6 +215,31 @@ private func isolatedDefaults() -> UserDefaults {
         #expect(layout.window(window)?.selected == copy)
     }
 
+    @Test func retargetChangesProviderPathAndProjectWithoutReplacingTab() {
+        let layout = WorkspaceLayout(defaults: isolatedDefaults())
+        let window = layout.claimWindow(requested: nil)
+        layout.open("/a", in: window)
+        let tab = layout.window(window)!.selected!
+        layout.setSection(.boards, tab: tab.id)
+        let project = UUID()
+        layout.retarget(tab.id, path: "/b", project: project, section: .tasks)
+        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(layout.window(window)?.selected == tab.id)
+        #expect(layout.tab(tab.id)?.path == "/b")
+        #expect(layout.tab(tab.id)?.project == project)
+        #expect(layout.tab(tab.id)?.section == AppSection.tasks.rawValue)
+    }
+
+    @Test func newTabCanStartAProjectTab() {
+        let layout = WorkspaceLayout(defaults: isolatedDefaults())
+        let window = layout.claimWindow(requested: nil)
+        let project = UUID()
+        let id = layout.newTab("/a", project: project, section: .tasks, in: window)!
+        #expect(layout.tab(id)?.project == project)
+        #expect(layout.tab(id)?.section == AppSection.tasks.rawValue)
+        #expect(layout.window(window)?.selected == id)
+    }
+
     @Test func detachesAndReturnsTab() {
         let layout = WorkspaceLayout(defaults: isolatedDefaults())
         let window = layout.claimWindow(requested: nil)
@@ -363,6 +388,20 @@ private func isolatedDefaults() -> UserDefaults {
         #expect(window.sidebarVisible == false)
         #expect(window.frameName == WorkspaceLayout.legacyFrameName)
         #expect(layout.recents == ["/c"])
+    }
+}
+
+@Suite struct WorkspaceTabDropPositionTests {
+    @Test func picksSlotByMidpoints() {
+        #expect(WorkspaceTabDropPosition.resolve(x: 10, midpoints: [50, 150, 250], gap: 96, current: nil) == 0)
+        #expect(WorkspaceTabDropPosition.resolve(x: 100, midpoints: [50, 150, 250], gap: 96, current: nil) == 1)
+        #expect(WorkspaceTabDropPosition.resolve(x: 300, midpoints: [50, 150, 250], gap: 96, current: nil) == 3)
+    }
+
+    @Test func ignoresTheOpenGapSoTheSlotDoesNotJump() {
+        let shifted: [CGFloat] = [50, 246, 346]
+        #expect(WorkspaceTabDropPosition.resolve(x: 100, midpoints: shifted, gap: 96, current: 1) == 1)
+        #expect(WorkspaceTabDropPosition.resolve(x: 200, midpoints: shifted, gap: 96, current: 1) == 2)
     }
 }
 

@@ -19,13 +19,13 @@ public sealed class LocalizationServiceTests
     }
 
     [Theory]
-    [InlineData(Language.Ru, "Задачи", "Все задачи", "Нет открытой рабочей области", "RU")]
-    [InlineData(Language.En, "Tasks", "All tasks", "No open workspace", "EN")]
+    [InlineData(Language.Ru, "Задачи", "Все задачи", "Папка не открыта", "RU")]
+    [InlineData(Language.En, "Tasks", "All tasks", "No folder is open", "EN")]
     public void Reads_shared_strings(
         Language language,
         string tasks,
         string allTasks,
-        string noWorkspace,
+        string noFolder,
         string code)
     {
         var choice = language == Language.Ru ? AppLanguage.Ru : AppLanguage.En;
@@ -33,7 +33,7 @@ public sealed class LocalizationServiceTests
 
         Assert.Equal(tasks, service.Get(L10nKeys.SectionTasks));
         Assert.Equal(allTasks, service.Get(L10nKeys.TaskListTitle));
-        Assert.Equal(noWorkspace, service.Get(L10nKeys.OverviewNoWorkspace));
+        Assert.Equal(noFolder, service.Get(L10nKeys.OverviewNoWorkspace));
         Assert.Equal(code, service.LanguageCode);
     }
 

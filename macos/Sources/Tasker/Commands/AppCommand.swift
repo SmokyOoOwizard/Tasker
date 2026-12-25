@@ -37,6 +37,8 @@ struct CommandState: Equatable, Sendable {
     var hasTask = false
     var hasLink = false
     var hasBoard = false
+    var tabCount = 0
+    var otherWindows = 0
     var listMode: TaskListMode?
 
     static let none = CommandState()
@@ -46,8 +48,10 @@ enum AppCommand: Hashable, Sendable {
     case newTask
     case newBoard
     case editBoard
+    case newTab
     case newWindow
     case openFolder
+    case closeTab
     case closeWindow
     case palette
     case toggleSidebar
@@ -59,6 +63,10 @@ enum AppCommand: Hashable, Sendable {
     case taskParent
     case taskCopyKey
     case copyLink
+    case nextTab
+    case previousTab
+    case moveTabToNewWindow
+    case mergeWindows
     case shortcuts
     case help
     case installCommand
@@ -69,8 +77,8 @@ enum AppCommand: Hashable, Sendable {
     static let themes: [AppCommand] = AppTheme.allCases.map(AppCommand.theme)
 
     static let shortcutBearing: [AppCommand] = [
-        .newTask, .newBoard, .editBoard, .newWindow, .openFolder, .closeWindow, .palette, .toggleSidebar,
-        .taskStatus, .taskLink, .taskParent, .taskCopyKey, .copyLink, .shortcuts, .help
+        .newTask, .newBoard, .editBoard, .newTab, .newWindow, .openFolder, .closeTab, .closeWindow, .palette, .toggleSidebar,
+        .taskStatus, .taskLink, .taskParent, .taskCopyKey, .copyLink, .nextTab, .previousTab, .shortcuts, .help
     ] + sectionCommands + listModes
 
     var id: String {
@@ -78,8 +86,10 @@ enum AppCommand: Hashable, Sendable {
         case .newTask: "newTask"
         case .newBoard: "newBoard"
         case .editBoard: "editBoard"
+        case .newTab: "newTab"
         case .newWindow: "newWindow"
         case .openFolder: "openFolder"
+        case .closeTab: "closeTab"
         case .closeWindow: "closeWindow"
         case .palette: "palette"
         case .toggleSidebar: "toggleSidebar"
@@ -91,6 +101,10 @@ enum AppCommand: Hashable, Sendable {
         case .taskParent: "taskParent"
         case .taskCopyKey: "taskCopyKey"
         case .copyLink: "copyLink"
+        case .nextTab: "nextTab"
+        case .previousTab: "previousTab"
+        case .moveTabToNewWindow: "moveTabToNewWindow"
+        case .mergeWindows: "mergeWindows"
         case .shortcuts: "shortcuts"
         case .help: "help"
         case .installCommand: "installCommand"
@@ -103,8 +117,10 @@ enum AppCommand: Hashable, Sendable {
         case .newTask: .taskCreateAction
         case .newBoard: .paletteNewBoard
         case .editBoard: .boardTitleEdit
+        case .newTab: .tabNew
         case .newWindow: .windowNew
         case .openFolder: .workspaceOpen
+        case .closeTab: .workspaceCloseTab
         case .closeWindow: .windowClose
         case .palette: .paletteTitle
         case .toggleSidebar: .sidebarHide
@@ -116,6 +132,10 @@ enum AppCommand: Hashable, Sendable {
         case .taskParent: .taskSetParent
         case .taskCopyKey: .taskCopyKey
         case .copyLink: .deeplinkCopy
+        case .nextTab: .tabNext
+        case .previousTab: .tabPrevious
+        case .moveTabToNewWindow: .tabMoveToNewWindow
+        case .mergeWindows: .windowMergeAll
         case .shortcuts: .menuShortcuts
         case .help: .menuHelp
         case .installCommand: .installMenuCommand
@@ -128,9 +148,11 @@ enum AppCommand: Hashable, Sendable {
         case .newTask: CommandShortcut("n")
         case .newBoard: CommandShortcut("n", [.command, .option])
         case .editBoard: CommandShortcut("e", [.command, .option])
+        case .newTab: CommandShortcut("t")
         case .newWindow: CommandShortcut("n", [.command, .shift])
         case .openFolder: CommandShortcut("o")
-        case .closeWindow: CommandShortcut("w")
+        case .closeTab: CommandShortcut("w")
+        case .closeWindow: CommandShortcut("w", [.command, .shift])
         case .palette: CommandShortcut("k")
         case .toggleSidebar: CommandShortcut("0")
         case .go(let section): CommandShortcut(section.shortcutKey)
@@ -145,9 +167,11 @@ enum AppCommand: Hashable, Sendable {
         case .taskParent: CommandShortcut("p", [.command, .option])
         case .taskCopyKey: CommandShortcut("c", [.command, .option])
         case .copyLink: CommandShortcut("c", [.command, .shift])
+        case .nextTab: CommandShortcut(key: .tab, symbol: "⇥", .control)
+        case .previousTab: CommandShortcut(key: .tab, symbol: "⇥", [.control, .shift])
         case .shortcuts: CommandShortcut("/", [.command, .option])
         case .help: CommandShortcut("?", .command)
-        case .theme, .installCommand, .removeIntegration: nil
+        case .theme, .moveTabToNewWindow, .mergeWindows, .installCommand, .removeIntegration: nil
         }
     }
 
@@ -155,12 +179,16 @@ enum AppCommand: Hashable, Sendable {
         switch self {
         case .newTask, .newBoard: state.hasProject
         case .editBoard: state.hasBoard
+        case .newTab: state.hasWindow
+        case .moveTabToNewWindow: state.hasTab
         case .palette, .toggleSidebar: state.hasWindow
         case .go: state.hasTab
         case .listMode: state.hasProject
         case .taskStatus, .taskLink, .taskParent, .taskCopyKey: state.hasTask
         case .copyLink: state.hasLink
-        case .newWindow, .openFolder, .closeWindow, .theme, .shortcuts, .help, .installCommand, .removeIntegration: true
+        case .nextTab, .previousTab: state.tabCount > 1
+        case .mergeWindows: state.otherWindows > 0
+        case .newWindow, .openFolder, .closeTab, .closeWindow, .theme, .shortcuts, .help, .installCommand, .removeIntegration: true
         }
     }
 }

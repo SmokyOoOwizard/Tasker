@@ -7,8 +7,7 @@ import TaskerAPI
 @Observable
 final class WorkspaceTabSession: Identifiable {
     let id: UUID
-    let path: String?
-    let live: LiveWorkspace
+    private(set) var live: LiveWorkspace
     let navigator = TaskNavigator()
     let creation = TaskCreationCoordinator()
     let drafts = TaskDrafts()
@@ -51,7 +50,6 @@ final class WorkspaceTabSession: Identifiable {
     init(tab: WorkspaceTab?, layout: WorkspaceLayout, live: LiveWorkspace, defaults: UserDefaults) {
         let id = tab?.id ?? UUID()
         self.id = id
-        path = tab?.path
         self.live = live
         self.layout = layout
         toasts = ToastQueue()
@@ -64,6 +62,10 @@ final class WorkspaceTabSession: Identifiable {
         listSelection = restored.selectedRow.flatMap { $0.split(separator: "/").last }.flatMap { UUID(uuidString: String($0)) }
         navigator.onChange = { [weak layout] in layout?.scheduleSave() }
     }
+
+    /// The provider path is an internal detail of the tab: it can change when
+    /// the same tab is switched to a project of another provider.
+    var path: String? { layout?.tab(id)?.path }
 
     var section: AppSection {
         guard path != nil else { return idleSection }
@@ -90,27 +92,41 @@ final class WorkspaceTabSession: Identifiable {
     func noteProject(_ project: UUID?) {
         guard let project else { return }
         if let lastProject, lastProject != project {
-            navigator.reset()
-            creation.dismiss()
-            listSelection = nil
-            taskRequest = nil
-            listQuery = nil
-            boardQuery = nil
-            boardQueryOwner = nil
-            restored = WorkspaceTabViewState()
-            listModel?.stop()
-            listModel = nil
-            listClient = nil
-            listOwner = nil
-            pendingFilter = nil
-            seriesPage = nil
-            seriesPrefix = nil
-            closeBoardEditor()
-            closeBoard()
-            boardId = nil
-            closeSettings()
+            resetProjectState()
         }
         lastProject = project
+    }
+
+    /// The tab was pointed at another provider path and/or project. Rebind the
+    /// live workspace and drop only the state that belonged to the old project:
+    /// drafts, list settings, tab identity and toasts stay in the tab.
+    func projectDidSwitch(live: LiveWorkspace, project: UUID?) {
+        self.live = live
+        selection.bind(live)
+        resetProjectState()
+        lastProject = project
+    }
+
+    private func resetProjectState() {
+        navigator.reset()
+        creation.dismiss()
+        listSelection = nil
+        taskRequest = nil
+        listQuery = nil
+        boardQuery = nil
+        boardQueryOwner = nil
+        restored = WorkspaceTabViewState()
+        listModel?.stop()
+        listModel = nil
+        listClient = nil
+        listOwner = nil
+        pendingFilter = nil
+        seriesPage = nil
+        seriesPrefix = nil
+        closeBoardEditor()
+        closeBoard()
+        boardId = nil
+        closeSettings()
     }
 
     func attachList(owner: UUID, project: UUID, client: TaskerAPIClient, localizer: Localizer) -> TaskListModel {
@@ -451,6 +467,14 @@ final class WorkspaceSessions {
         let session = WorkspaceTabSession(tab: tab, layout: layout, live: live(for: tab.path), defaults: defaults)
         sessions[tab.id] = session
         return session
+    }
+
+    /// Called after `WorkspaceLayout.retarget` moved a tab to another project.
+    /// Rebind the tab session to the live workspace of the new provider path.
+    func projectDidSwitch(tab id: UUID) {
+        guard let tab = layout.tab(id), let session = sessions[id] else { return }
+        session.projectDidSwitch(live: live(for: tab.path), project: tab.project)
+        layout.scheduleSave()
     }
 
     func live(for path: String) -> LiveWorkspace {

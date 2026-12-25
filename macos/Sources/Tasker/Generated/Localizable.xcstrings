@@ -534,13 +534,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace added: %@"
+            "value" : "Folder added: %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Область добавлена: %@"
+            "value" : "Папка добавлена: %@"
           }
         }
       }
@@ -551,13 +551,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace removed: %@"
+            "value" : "Folder removed: %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Область удалена: %@"
+            "value" : "Папка удалена: %@"
           }
         }
       }
@@ -568,13 +568,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The MCP daemon state, port, version and workspaces. Actions run through the tasker mcp console inside the app."
+            "value" : "The MCP daemon state, port, version and provider folders. Actions run through the tasker mcp console inside the app."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Состояние демона MCP, порт, версия и рабочие области. Действия выполняются через консоль tasker mcp внутри приложения."
+            "value" : "Состояние демона MCP, порт, версия и папки-провайдеры. Действия выполняются через консоль tasker mcp внутри приложения."
           }
         }
       }
@@ -619,13 +619,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One MCP address for all workspaces: %@. Changing the port requires a restart — it runs right after saving."
+            "value" : "One MCP address for all providers: %@. Changing the port requires a restart — it runs right after saving."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Адрес MCP один на все области: %@. Смена порта требует перезапуска демона — он выполняется сразу после сохранения."
+            "value" : "Адрес MCP один на всех провайдеров: %@. Смена порта требует перезапуска демона — он выполняется сразу после сохранения."
           }
         }
       }
@@ -908,13 +908,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add workspace"
+            "value" : "Add folder"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавить область"
+            "value" : "Добавить папку"
           }
         }
       }
@@ -1010,13 +1010,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The workspace “%@” will be removed from MCP."
+            "value" : "The folder “%@” will be removed from MCP."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Рабочая область «%@» будет удалена из MCP."
+            "value" : "Папка «%@» будет удалена из MCP."
           }
         }
       }
@@ -1027,13 +1027,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remove the workspace?"
+            "value" : "Remove the folder?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Удалить рабочую область?"
+            "value" : "Удалить папку?"
           }
         }
       }
@@ -1044,13 +1044,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No workspaces yet."
+            "value" : "No folders yet."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Областей пока нет."
+            "value" : "Папок пока нет."
           }
         }
       }
@@ -1061,13 +1061,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspaces"
+            "value" : "Provider folders"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Рабочие области"
+            "value" : "Папки-провайдеры"
           }
         }
       }
@@ -1580,13 +1580,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What is wrong with the workspace files after a git merge or manual edits."
+            "value" : "What is wrong with the .tasker files after a git merge or manual edits."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Что не так с файлами рабочей области после слияния веток git или правок вручную."
+            "value" : "Что не так с файлами .tasker после слияния веток git или правок вручную."
           }
         }
       }
@@ -8840,13 +8840,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This workspace has no projects yet"
+            "value" : "This provider has no projects yet"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В рабочей области пока нет проектов"
+            "value" : "У этого провайдера пока нет проектов"
           }
         }
       }
@@ -8874,13 +8874,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No open workspace"
+            "value" : "No folder is open"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет открытой рабочей области"
+            "value" : "Папка не открыта"
           }
         }
       }
@@ -9520,13 +9520,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Workspace: %@"
+            "value" : "Folder: %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Рабочая область: %@"
+            "value" : "Папка: %@"
           }
         }
       }
@@ -15106,13 +15106,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An empty window"
+            "value" : "An empty window with the “Open folder…” button"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пустое окно"
+            "value" : "Пустое окно с кнопкой «Открыть папку…»"
           }
         }
       }
@@ -15123,7 +15123,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only the last open project"
+            "value" : "Only the last opened project"
           }
         },
         "ru" : {
@@ -15140,13 +15140,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The project you chose last is remembered for new windows."
+            "value" : "Tabs that are not reopened stay in Recents."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Последний выбранный проект запоминается для новых окон."
+            "value" : "Вкладки, которые не открылись при запуске, остаются в «Недавних»."
           }
         }
       }
@@ -15157,13 +15157,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reopen windows as they were"
+            "value" : "Reopen windows and tabs as they were"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открыть окна, как были"
+            "value" : "Открыть окна и вкладки, как были"
           }
         }
       }
@@ -21061,13 +21061,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In the browser, “empty window” starts the current workspace at its regular tasks page without restoring tabs or the last page; “only the last opened folder” keeps just the current workspace tab."
+            "value" : "In the browser, “empty window” opens the current project at its regular tasks page without restoring tabs or the last page; “only the last opened project” keeps just the current project tab."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В браузере «пустое окно» — старт текущей рабочей области с обычной страницы задач без восстановления вкладок и последней страницы; «только последняя папка» оставляет одну вкладку текущей рабочей области."
+            "value" : "В браузере «пустое окно» открывает текущий проект на обычной странице задач без восстановления вкладок и последней страницы; «только последний открытый проект» оставляет одну вкладку текущего проекта."
           }
         }
       }
@@ -21095,13 +21095,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In the web interface this mode only controls restoring workspace tabs and the last page in this browser: the native app manages OS windows and autostart."
+            "value" : "In the web interface startup settings do not control project tabs: the last project opens at its usual page; the native app manages OS windows and autostart."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В веб-интерфейсе режим управляет только восстановлением вкладок рабочих областей и последней страницы в этом браузере: окнами ОС и автозапуском управляет нативное приложение."
+            "value" : "В веб-интерфейсе настройки запуска не управляют вкладками проектов: последний проект открывается на своей обычной странице; окнами ОС и автозапуском управляет нативное приложение."
           }
         }
       }
@@ -23994,13 +23994,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This workspace contains %lld file in a newer format. Update Tasker before working with them."
+                  "value" : "This folder contains %lld file in a newer format. Update Tasker before working with them."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This workspace contains %lld files in a newer format. Update Tasker before working with them."
+                  "value" : "This folder contains %lld files in a newer format. Update Tasker before working with them."
                 }
               }
             }
@@ -24012,19 +24012,19 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "В этой области есть %lld файла более нового формата. Обновите Tasker, прежде чем работать с ними."
+                  "value" : "В этой папке есть %lld файла более нового формата. Обновите Tasker, прежде чем работать с ними."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "В этой области есть %lld файл более нового формата. Обновите Tasker, прежде чем работать с ними."
+                  "value" : "В этой папке есть %lld файл более нового формата. Обновите Tasker, прежде чем работать с ними."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "В этой области есть %lld файлов более нового формата. Обновите Tasker, прежде чем работать с ними."
+                  "value" : "В этой папке есть %lld файлов более нового формата. Обновите Tasker, прежде чем работать с ними."
                 }
               }
             }
@@ -24058,13 +24058,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This workspace contains %lld file in an old format. Run the command below in Terminal to migrate them."
+                  "value" : "This folder contains %lld file in an old format. Run the command below in Terminal to migrate them."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "This workspace contains %lld files in an old format. Run the command below in Terminal to migrate them."
+                  "value" : "This folder contains %lld files in an old format. Run the command below in Terminal to migrate them."
                 }
               }
             }
@@ -24076,19 +24076,19 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "В этой области есть %lld файла старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
+                  "value" : "В этой папке есть %lld файла старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "В этой области есть %lld файл старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
+                  "value" : "В этой папке есть %lld файл старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "В этой области есть %lld файлов старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
+                  "value" : "В этой папке есть %lld файлов старого формата. Выполните команду ниже в Терминале, чтобы обновить их."
                 }
               }
             }
@@ -24238,13 +24238,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open workspaces"
+            "value" : "Open tabs"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открытые области"
+            "value" : "Открытые вкладки"
           }
         }
       }

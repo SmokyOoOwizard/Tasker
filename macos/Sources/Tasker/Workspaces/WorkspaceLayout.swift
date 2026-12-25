@@ -61,6 +61,7 @@ final class WorkspaceLayout {
     static let saveDelay: Duration = .milliseconds(400)
 
     private(set) var state: WorkspaceLayoutState
+    private(set) var draggingTab: UUID?
 
     @ObservationIgnored var viewSnapshot: ((UUID) -> WorkspaceTabViewState?)?
     @ObservationIgnored var onTabRemoved: ((UUID) -> Void)?
@@ -220,10 +221,11 @@ final class WorkspaceLayout {
     }
 
     @discardableResult
-    func newTab(_ path: String, in id: UUID) -> UUID? {
+    func newTab(_ path: String, project: UUID? = nil, section: AppSection? = nil, in id: UUID) -> UUID? {
         let path = WorkspacePath.canonical(path)
         guard window(id) != nil else { return nil }
-        let tab = WorkspaceTab(path: path)
+        let tab = WorkspaceTab(
+            path: path, project: project, section: (section ?? .default).rawValue)
         addTab(tab, in: id)
         markOpened(path)
         return tab.id
@@ -274,6 +276,23 @@ final class WorkspaceLayout {
         save()
     }
 
+    /// Switches an existing tab to another project (and its provider path)
+    /// without discarding the tab's identity, its drafts or the other tabs.
+    /// Callers decide whether an already open tab should be selected first.
+    func retarget(_ tab: UUID, path: String, project: UUID?, section: AppSection?) {
+        guard let windowIndex = index(ofWindowContaining: tab),
+              let index = state.windows[windowIndex].tabs.firstIndex(where: { $0.id == tab }) else { return }
+        let canonical = WorkspacePath.canonical(path)
+        let current = state.windows[windowIndex].tabs[index]
+        guard current.path != canonical || current.project != project
+                || section.map({ $0.rawValue != current.section }) == true else { return }
+        state.windows[windowIndex].tabs[index].path = canonical
+        state.windows[windowIndex].tabs[index].project = project
+        if let section { state.windows[windowIndex].tabs[index].section = section.rawValue }
+        save()
+        if let changed = self.tab(tab) { onProjectChanged?(changed) }
+    }
+
     func detach(_ tab: UUID, frame: CGRect? = nil) -> UUID? {
         guard let source = window(containing: tab), source.tabs.count > 1 else { return nil }
         let id = makeWindow()
@@ -302,6 +321,14 @@ final class WorkspaceLayout {
 
     func setSection(_ section: AppSection, tab: UUID) {
         mutateTab(tab) { $0.section = section.rawValue }
+    }
+
+    func beginDragging(_ tab: UUID) {
+        draggingTab = tab
+    }
+
+    func endDragging() {
+        draggingTab = nil
     }
 
     func forget(recent path: String) {
