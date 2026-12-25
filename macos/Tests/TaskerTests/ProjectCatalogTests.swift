@@ -412,22 +412,63 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         _ = model
     }
 
-    @Test func selectingAnOpenProjectSelectsItsTabInsteadOfDuplicating() async {
+    @Test func selectingAnotherTabsProjectRetargetsTheCurrentTab() async {
         let (layout, model, window) = await fixture()
         let opener = ProjectOpener(layout: layout, catalog: model)
         let alphaTab = opener.open(alpha, in: window, section: .boards)!
-        let copy = layout.duplicate(alphaTab)!
-        #expect(opener.open(beta, in: window, section: .tasks) == copy)
-        #expect(layout.window(window)?.tabs.count == 2)
+        let betaTab = layout.newTab(
+            "/tmp/two", project: UUID(uuidString: beta.id), section: .boards, in: window)!
+        layout.select(alphaTab)
 
-        let back = opener.open(alpha, in: window, section: .tasks)
-        #expect(back == alphaTab)
+        // The current tab shows Alpha while another tab already shows Beta.
         #expect(layout.window(window)?.selected == alphaTab)
+        #expect(layout.tab(alphaTab)?.project?.uuidString == alpha.id)
+        #expect(layout.tab(betaTab)?.project?.uuidString == beta.id)
+
+        let selected = opener.open(beta, in: window, section: .tasks)
+        #expect(selected == alphaTab)
+        #expect(layout.window(window)?.selected == alphaTab)
+        #expect(layout.window(window)?.tabs.map(\.id) == [alphaTab, betaTab])
+        #expect(layout.tab(alphaTab)?.path == "/tmp/two")
+        #expect(layout.tab(alphaTab)?.project?.uuidString == beta.id)
+        #expect(layout.tab(alphaTab)?.section == AppSection.tasks.rawValue)
+        #expect(layout.tab(betaTab)?.path == "/tmp/two")
+        #expect(layout.tab(betaTab)?.project?.uuidString == beta.id)
+        #expect(layout.tab(betaTab)?.section == AppSection.boards.rawValue)
+    }
+
+    @Test func selectingTheCurrentProjectIsANoOp() async {
+        let (layout, sessions, model, window) = await fixtureWithSessions()
+        let opener = ProjectOpener(layout: layout, catalog: model, sessions: sessions)
+        let tabID = opener.open(alpha, in: window, section: .boards)!
+        let session = sessions.session(for: layout.tab(tabID)!)
+        let card = UUID()
+        session.navigator.open(card)
+        session.drafts.set("keep", task: card, slot: "title")
+        let state = layout.state
+
+        #expect(opener.open(alpha, in: window, section: .boards) == tabID)
+        #expect(layout.state == state)
+        #expect(layout.window(window)?.selected == tabID)
+        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(session.navigator.card == card)
+        #expect(session.drafts.text(task: card, slot: "title") == "keep")
+    }
+
+    @Test func openTabsMenuSelectionStillSelectsThatTab() async {
+        let (layout, model, window) = await fixture()
+        let opener = ProjectOpener(layout: layout, catalog: model)
+        let alphaTab = opener.open(alpha, in: window, section: .tasks)!
+        let betaTab = layout.newTab(
+            "/tmp/two", project: UUID(uuidString: beta.id), section: .tasks, in: window)!
+        layout.select(alphaTab)
+
+        // The "Open tabs" menu items call WorkspaceLayout.select(tab.id).
+        layout.select(betaTab)
+        #expect(layout.window(window)?.selected == betaTab)
         #expect(layout.window(window)?.tabs.count == 2)
-        // The existing tab keeps its own section; selecting it is the old
-        // workspace-tab behaviour and does not overwrite its state.
-        #expect(layout.tab(alphaTab)?.section == AppSection.boards.rawValue)
-        #expect(layout.tab(copy)?.project?.uuidString == beta.id)
+        #expect(layout.tab(alphaTab)?.project?.uuidString == alpha.id)
+        #expect(layout.tab(betaTab)?.project?.uuidString == beta.id)
     }
 
     @Test func legacyPathOnlyTabAdoptsTheChosenProject() async {

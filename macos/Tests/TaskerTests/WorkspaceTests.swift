@@ -222,12 +222,13 @@ private func isolatedDefaults() -> UserDefaults {
         let tab = layout.window(window)!.selected!
         layout.setSection(.boards, tab: tab.id)
         let project = UUID()
-        layout.retarget(tab.id, path: "/b", project: project, section: .tasks)
+        #expect(layout.retarget(tab.id, path: "/b", project: project, section: .tasks))
         #expect(layout.window(window)?.tabs.count == 1)
         #expect(layout.window(window)?.selected == tab.id)
         #expect(layout.tab(tab.id)?.path == "/b")
         #expect(layout.tab(tab.id)?.project == project)
         #expect(layout.tab(tab.id)?.section == AppSection.tasks.rawValue)
+        #expect(!layout.retarget(tab.id, path: "/b", project: project, section: .tasks))
     }
 
     @Test func newTabCanStartAProjectTab() {

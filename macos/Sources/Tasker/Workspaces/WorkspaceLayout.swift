@@ -249,6 +249,9 @@ final class WorkspaceLayout {
         save()
     }
 
+    /// Switches to an already open tab (tab bar, "Open tabs" menu, next/previous
+    /// tab, links). Project selection must not call this: it retargets the
+    /// current tab instead, even when another tab shows the same project.
     func select(_ tab: UUID) {
         guard let index = index(ofWindowContaining: tab), state.windows[index].selected != tab else { return }
         state.windows[index].selected = tab
@@ -278,19 +281,22 @@ final class WorkspaceLayout {
 
     /// Switches an existing tab to another project (and its provider path)
     /// without discarding the tab's identity, its drafts or the other tabs.
-    /// Callers decide whether an already open tab should be selected first.
-    func retarget(_ tab: UUID, path: String, project: UUID?, section: AppSection?) {
+    /// Returns whether anything changed; pointing the tab at the project and
+    /// section it already shows is a no-op. This never selects another tab.
+    @discardableResult
+    func retarget(_ tab: UUID, path: String, project: UUID?, section: AppSection?) -> Bool {
         guard let windowIndex = index(ofWindowContaining: tab),
-              let index = state.windows[windowIndex].tabs.firstIndex(where: { $0.id == tab }) else { return }
+              let index = state.windows[windowIndex].tabs.firstIndex(where: { $0.id == tab }) else { return false }
         let canonical = WorkspacePath.canonical(path)
         let current = state.windows[windowIndex].tabs[index]
         guard current.path != canonical || current.project != project
-                || section.map({ $0.rawValue != current.section }) == true else { return }
+                || section.map({ $0.rawValue != current.section }) == true else { return false }
         state.windows[windowIndex].tabs[index].path = canonical
         state.windows[windowIndex].tabs[index].project = project
         if let section { state.windows[windowIndex].tabs[index].section = section.rawValue }
         save()
         if let changed = self.tab(tab) { onProjectChanged?(changed) }
+        return true
     }
 
     func detach(_ tab: UUID, frame: CGRect? = nil) -> UUID? {
