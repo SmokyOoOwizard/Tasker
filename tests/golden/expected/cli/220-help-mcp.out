@@ -22,7 +22,7 @@ Commands:
   upgrade      Checks the installed build and restarts the running MCP server on it (calls in progress are cut off)
   status       Shows whether the MCP server is running (exit code 3 if not)
   autostart    Runs the MCP server at login and keeps it running (launchd on macOS, systemd on Linux, Task Scheduler on Windows)
-  workspace    Workspaces available through MCP
+  workspace    Workspace folders (project providers) available through MCP
   config       Shows the global MCP settings and where they are stored
   port <port>  Shows or sets the MCP port on 127.0.0.1
   web <mode>   Shows or sets whether the daemon serves the local web interface

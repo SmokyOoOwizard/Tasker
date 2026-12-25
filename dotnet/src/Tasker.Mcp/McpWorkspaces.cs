@@ -15,12 +15,58 @@ public enum McpWorkspaceStatus
 /// <param name="Projects">Сколько проектов в области; заполняет <c>list_workspaces</c>, у неоткрытой области его нет.</param>
 public sealed record McpWorkspace(string Name, string Path, McpWorkspaceStatus Status, int? Projects = null, string? Error = null);
 
+/// <summary>Готовность провайдера проектов (рабочей области) для локального MCP — как <c>state</c> в <c>/api/project-catalog</c>.</summary>
+public enum McpProviderState
+{
+    /// <summary>Область открыта: проекты доступны.</summary>
+    Ready,
+    /// <summary>Область из настроек ещё открывается.</summary>
+    Opening,
+    /// <summary>Область не открылась (или её файлы не читаются): причина — <see cref="McpProjectProvider.Error"/>.</summary>
+    Error
+}
+
+/// <summary>
+/// Провайдер проектов, доступный локальному MCP: рабочая область (папка) со своими проектами и пользователями.
+/// <see cref="Id"/> — тот же стабильный id, что <c>providerId</c> у проекта в <c>/api/project-catalog</c>,
+/// <see cref="Key"/> — тот же ключ, что в адресе <c>/w/{key}</c> и в прежнем аргументе <c>workspace</c>.
+/// </summary>
+/// <param name="Id">Хэш канонического пути; не меняется, пока область открывается или не открылась.</param>
+/// <param name="Key">Ключ области; null, пока область не открыта.</param>
+/// <param name="Name">Имя папки для показа (не уникально).</param>
+/// <param name="Path">Канонический путь папки.</param>
+/// <param name="State"><c>ready</c>, <c>opening</c> или <c>error</c>.</param>
+/// <param name="ProjectCount">Сколько проектов у открытого провайдера; заполняет <c>list_project_providers</c>.</param>
+/// <param name="Error">Причина <see cref="McpProviderState.Error"/>.</param>
+public sealed record McpProjectProvider(
+    string Id,
+    string? Key,
+    string Name,
+    string Path,
+    McpProviderState State,
+    int? ProjectCount = null,
+    string? Error = null);
+
+/// <summary>
+/// Провайдер, в контейнере которого выполняется текущий вызов MCP (локальный режим). Регистрируется в области
+/// при её открытии, поэтому инструмент видит, какой провайдер выбрал фильтр аргументов.
+/// </summary>
+public interface IMcpProviderContext
+{
+    McpProjectProvider Provider { get; }
+}
+
+public sealed record McpProviderContext(McpProjectProvider Provider) : IMcpProviderContext;
+
 /// <summary>
 /// Открытая область на время одного вызова инструмента: контейнер, из которого берутся сервисы вызова. Освободить после вызова.
 /// </summary>
-public sealed class McpWorkspaceScope(string name, IServiceProvider services, Func<ValueTask> release) : IAsyncDisposable
+public sealed class McpWorkspaceScope(McpProjectProvider provider, IServiceProvider services, Func<ValueTask> release) : IAsyncDisposable
 {
-    public string Name { get; } = name;
+    public McpProjectProvider Provider { get; } = provider;
+
+    /// <summary>Ключ области (имя из адреса); для неоткрытой — её имя.</summary>
+    public string Name => Provider.Key ?? Provider.Name;
 
     /// <summary>Сервисы области: хранилища именно этой папки.</summary>
     public IServiceProvider Services { get; } = services;
@@ -29,14 +75,17 @@ public sealed class McpWorkspaceScope(string name, IServiceProvider services, Fu
 }
 
 /// <summary>
-/// Рабочие области, которые MCP разрешает агентам: у демона — список из настроек (<c>tasker mcp workspace add</c>),
+/// Провайдеры проектов, которые MCP разрешает агентам: у демона — список из настроек (<c>tasker mcp workspace add</c>),
 /// у десктопа — открытые вкладки. Других областей агент открыть не может: ни по имени, ни по пути.
-/// Сервер (одна область, вход по токену) этого не использует — там аргумента <c>workspace</c> нет.
+/// Сервер (одна область, вход по токену) этого не использует — там аргументов <c>workspace</c> и <c>provider</c> нет.
 /// </summary>
 public interface IMcpWorkspaces
 {
-    /// <summary>Все разрешённые области, в том числе ещё не открытые, — по имени.</summary>
+    /// <summary>Все разрешённые области в прежнем виде (<c>list_workspaces</c>), в том числе ещё не открытые, — по имени.</summary>
     IReadOnlyList<McpWorkspace> List();
+
+    /// <summary>Те же области как провайдеры проектов: id, ключ, имя, путь и состояние (<c>list_project_providers</c>).</summary>
+    IReadOnlyList<McpProjectProvider> Providers();
 
     /// <summary>
     /// Открытая разрешённая область по имени (без учёта регистра) или каноническому пути.

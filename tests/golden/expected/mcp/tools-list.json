@@ -39,7 +39,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -78,7 +82,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -91,7 +99,7 @@
       },
       {
         "name": "list_workspaces",
-        "description": "Lists the workspaces (folders with their own projects and tasks) this MCP server gives access to: name, path, status (open/opening/failed) and the number of projects. Every other tool takes the workspace name in its optional `workspace` argument; it can be omitted when exactly one workspace is available. Only these workspaces can be used: any other folder is not found.",
+        "description": "Deprecated alias for list_project_providers: lists the workspaces (folders with their own projects and tasks) this MCP server gives access to: name (the key used by the legacy `workspace` argument), path, status (open/opening/failed) and the number of projects. Prefer list_project_providers: it also gives the provider id and key. Only these workspaces can be used: any other folder is not found.",
         "inputSchema": {
           "type": "object",
           "properties": {}
@@ -102,7 +110,7 @@
       },
       {
         "name": "list_projects",
-        "description": "Lists projects visible to the agent. Everything else (statuses, task types, tasks, boards) lives inside a project. Paged: offset/limit (limit 1-200, default 50); the result has totalCount.",
+        "description": "Lists projects visible to the agent. Everything else (statuses, task types, tasks, boards) lives inside a project. On the local daemon without workspace/provider it lists projects of all open providers; every project then also has providerId, providerKey and providerName. Pass workspace or provider to see one provider only. On the server it lists the projects the agent is a member of. Paged: offset/limit (limit 1-200, default 50); the result has totalCount.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -116,7 +124,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -137,7 +149,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -161,7 +177,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -193,7 +213,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -225,7 +249,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -256,7 +284,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -348,7 +380,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -380,7 +416,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -461,7 +501,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -493,7 +537,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -539,7 +587,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -568,7 +620,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -609,7 +665,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -620,6 +680,17 @@
         },
         "annotations": {
           "idempotentHint": true
+        }
+      },
+      {
+        "name": "list_project_providers",
+        "description": "Lists the project providers (local workspace folders with their own projects and users) this MCP server gives access to: id (stable hash of the path, the providerId of /api/project-catalog), key (the folder key used by /w/{key} and the legacy `workspace` argument), name, path, state (ready/opening/error), projectCount (open providers only) and error. A tool that takes projectId can be called with projectId alone: its provider is found by the project across all open providers. Pass `provider` (this id or key) or the legacy `workspace` argument to choose a provider explicitly — for example when the same projectId exists in several providers, or for tools without projectId (whoami, list_users, create_project, list_workspace_problems).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        },
+        "annotations": {
+          "readOnlyHint": true
         }
       },
       {
@@ -638,7 +709,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -669,7 +744,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -697,7 +776,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -729,7 +812,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -780,7 +867,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -814,7 +905,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -849,7 +944,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -881,7 +980,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -916,7 +1019,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -940,7 +1047,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -973,7 +1084,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -991,7 +1106,11 @@
           "properties": {
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -1010,7 +1129,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1043,7 +1166,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -1072,7 +1199,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -1099,7 +1230,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1130,7 +1265,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1163,7 +1302,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1194,7 +1337,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1227,7 +1374,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -1278,7 +1429,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1396,7 +1551,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1463,7 +1622,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1572,7 +1735,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1603,7 +1770,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -1693,7 +1864,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2221,7 +2396,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         }
@@ -2247,7 +2426,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -2275,7 +2458,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2313,7 +2500,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2370,7 +2561,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2398,7 +2593,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -2426,7 +2625,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2454,7 +2657,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2481,7 +2688,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2514,7 +2725,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2553,7 +2768,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -2734,7 +2953,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2852,7 +3075,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -2876,7 +3103,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2908,7 +3139,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -2936,7 +3171,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -2982,7 +3221,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -3046,7 +3289,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -3073,7 +3320,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -3105,7 +3356,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -3289,7 +3544,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -3354,7 +3613,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -3385,7 +3648,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -3417,7 +3684,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [
@@ -3443,7 +3714,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           }
         },
@@ -3471,7 +3746,11 @@
             },
             "workspace": {
               "type": "string",
-              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Optional if exactly one workspace is available; with several it is required. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+              "description": "Workspace (folder) to work in: its name or path from list_workspaces. Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), and with [failed] if it could not be opened."
+            },
+            "provider": {
+              "type": "string",
+              "description": "Provider (workspace folder) to work in: its id or key from list_project_providers. Usually omit it: a tool with projectId resolves the provider by the project across all open providers, and needs provider only when that projectId exists in several of them. For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
             }
           },
           "required": [

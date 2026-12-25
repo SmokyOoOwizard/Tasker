@@ -408,7 +408,7 @@ internal sealed class WorkspaceSync : IAsyncDisposable
                 lock (_formatChecksGate)
                     _formatChecks[location.Id] = new FormatState(formatCheck);
                 opened.Add((location, formatCheck));
-                Log.Information("Workspace available through MCP: {Path}, argument workspace=\"{Key}\" (address {Url})", location.Path, lease.Key, McpRegistration.LocalUrl(port));
+                Log.Information("Workspace available through MCP: {Path}, provider key=\"{Key}\" (address {Url})", location.Path, lease.Key, McpRegistration.LocalUrl(port));
             }
             catch (Exception e)
             {

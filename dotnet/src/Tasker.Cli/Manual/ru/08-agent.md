@@ -34,16 +34,20 @@ claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tas
 
 ## Пример
 
-Какую область использовать, агент указывает необязательным аргументом `workspace` любого инструмента: имя папки (как в инструменте `list_workspaces`) или её путь. Одна область — аргумент не нужен.
+Провайдеров (рабочие области) показывает `list_project_providers`: `id`, `key`, `name`, `path`, `state`, `projectCount`. `list_projects` без аргументов собирает проекты всех открытых провайдеров — у проекта есть `providerId`, `providerKey`, `providerName`. Дальше инструменту достаточно `projectId`: провайдер найдётся по проекту.
 
 ```text
-list_workspaces
-list_tasks {"workspace": "project-a"}
+list_project_providers
+list_projects
+list_tasks {"projectId": "<id проекта>"}
 ```
+
+Если один `projectId` есть в нескольких провайдерах или инструмент не принимает `projectId` (`whoami`, `list_users`, `create_project`), укажите `provider` — `id` или `key` из `list_project_providers`. Прежний аргумент `workspace` (имя папки из `list_workspaces` или её путь) тоже работает. Один провайдер — аргумент не нужен.
 
 ## На что обратить внимание
 
 - Агент видит только области, разрешённые командой `tasker mcp workspace add`; других папок он открыть не может. `tasker mcp workspace list` показывает, что разрешено.
-- Если областей несколько, а `workspace` не передан, инструмент отвечает ошибкой со списком доступных.
+- Если провайдеров несколько, а `projectId`/`provider`/`workspace` не переданы, `list_projects` собирает все открытые, а остальные инструменты отвечают `[invalid]` со списком доступных.
+- Если один и тот же `projectId` есть в нескольких провайдерах, без `provider` или `workspace` — `[invalid]` со списком провайдеров.
 - Без заголовка `X-Tasker-Agent` вызовы идут от локального агента `agent` выбранной папки; id агента проверяется в области: в другой папке он неизвестен.
 - Адрес слушает только `127.0.0.1`: доступ только с этой машины, без токена.

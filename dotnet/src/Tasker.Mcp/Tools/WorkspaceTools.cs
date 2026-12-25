@@ -15,9 +15,10 @@ public static class WorkspaceTools
 
     [McpServerTool(Name = WorkspaceArgument.ListTool, ReadOnly = true)]
     [Description(
-        "Lists the workspaces (folders with their own projects and tasks) this MCP server gives access to: name, path, status (open/opening/failed) " +
-        "and the number of projects. Every other tool takes the workspace name in its optional `workspace` argument; " +
-        "it can be omitted when exactly one workspace is available. Only these workspaces can be used: any other folder is not found.")]
+        "Deprecated alias for list_project_providers: lists the workspaces (folders with their own projects and tasks) this MCP server gives access to: " +
+        "name (the key used by the legacy `workspace` argument), path, status (open/opening/failed) and the number of projects. " +
+        "Prefer list_project_providers: it also gives the provider id and key. " +
+        "Only these workspaces can be used: any other folder is not found.")]
     public static async Task<WorkspaceList> ListWorkspaces(IMcpWorkspaces workspaces, CancellationToken ct)
     {
         var result = new List<McpWorkspace>();
@@ -30,12 +31,13 @@ public static class WorkspaceTools
             }
 
             await using (scope)
-            {
-                var projects = await scope.Services.GetRequiredService<ProjectService>().GetRange(new Page(0, 1), ct);
-                result.Add(workspace with { Projects = projects.TotalCount });
-            }
+                result.Add(workspace with { Projects = await CountProjects(scope, ct) });
         }
 
         return new WorkspaceList([.. result]);
     }
+
+    /// <summary>Сколько проектов у открытого провайдера (для list_workspaces и list_project_providers).</summary>
+    internal static async Task<int> CountProjects(McpWorkspaceScope scope, CancellationToken ct) =>
+        (await scope.Services.GetRequiredService<ProjectService>().GetRange(new Page(0, 1), ct)).TotalCount;
 }

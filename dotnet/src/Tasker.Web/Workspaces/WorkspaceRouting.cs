@@ -49,7 +49,8 @@ internal static class WorkspaceRouting
 
             if (localMcp && rest.StartsWithSegments(Tasker.Mcp.McpRegistration.Path))
             {
-                await TaskerApi.WriteError(context, TaskerErrors.WorkspaceNotInAddress($"MCP has no per-workspace address: use {Tasker.Mcp.McpRegistration.Path} and pass the folder in the 'workspace' argument of the tool"));
+                await TaskerApi.WriteError(context, TaskerErrors.WorkspaceNotInAddress(
+                    $"MCP has no per-workspace address: use {Tasker.Mcp.McpRegistration.Path} and pass projectId (the provider is found by the project), or the 'provider'/'workspace' argument of the tool"));
                 return;
             }
 

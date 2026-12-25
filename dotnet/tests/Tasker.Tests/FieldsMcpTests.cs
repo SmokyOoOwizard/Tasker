@@ -372,7 +372,7 @@ public class FieldsMcpTests : IDisposable
         // Область не указана, а их две — понятная ошибка; у второго проекта в области projectId обязателен.
         var (isError, text) = await _daemon.CallToolResult(null, "list_fields", new { });
         Assert.True(isError);
-        Assert.StartsWith("[invalid] workspace is required", text);
+        Assert.StartsWith("[invalid] workspace or provider is required", text);
 
         await _daemon.CreateProject(a, "Gamma");
         (isError, text) = await _daemon.CallToolResult(a, "list_fields", new { });

@@ -37,6 +37,7 @@ list_enums
 list_fields
 list_link_types
 list_project_members
+list_project_providers
 list_projects
 list_series
 list_status_sets

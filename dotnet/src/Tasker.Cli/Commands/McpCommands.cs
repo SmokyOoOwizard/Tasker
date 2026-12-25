@@ -136,13 +136,13 @@ internal static class McpCommands
         var lines = new List<string>
         {
             $"pid {status.Pid}, port {status.Port}, build {(status.Build.Length == 0 ? "?" : status.Build)}{(status.Version.Length == 0 ? "" : " (" + status.Version + ")")}, up {Uptime(DateTimeOffset.UtcNow - status.StartedAt)}",
-            $"address {status.McpUrl} (the workspace is the 'workspace' argument of a tool)"
+            $"address {status.McpUrl} (a tool takes projectId; the provider/workspace argument chooses a folder)"
         };
         if (status.SettingsPort != status.Port)
             lines.Add($"the port in the settings is {status.SettingsPort}: 'tasker mcp restart' applies it");
 
         if (status.Workspaces.Length == 0)
-            lines.Add("no workspaces: add one with 'tasker mcp workspace add <path>'");
+            lines.Add("no workspaces (project providers): add one with 'tasker mcp workspace add <path>'");
         foreach (var workspace in status.Workspaces)
         {
             lines.Add(workspace.State switch
@@ -177,15 +177,15 @@ internal static class McpCommands
             Arity = ArgumentArity.ZeroOrOne
         }.Suggests(g, Sources.McpWorkspaces);
 
-        return Kit.Group("workspace", "Workspaces available through MCP",
-            Kit.Plain(g, "add", "Allows a workspace folder in MCP", c => c.Arguments.Add(path), async (parse, ctx) =>
+        return Kit.Group("workspace", "Workspace folders (project providers) available through MCP",
+            Kit.Plain(g, "add", "Allows a workspace folder (a project provider) in MCP", c => c.Arguments.Add(path), async (parse, ctx) =>
             {
                 var location = Locate(parse.GetValue(path));
                 var (entry, added) = await settings.AddWorkspace(location, ctx.Ct);
                 ctx.Print(new { added, workspace = entry },
                     added ? $"Added {entry.Kind.ToString().ToLowerInvariant()} workspace {entry.Path}" : $"Already in the list: {entry.Path}");
             }),
-            Kit.Plain(g, "remove", "Removes a workspace from MCP", c => c.Arguments.Add(removePath), async (parse, ctx) =>
+            Kit.Plain(g, "remove", "Removes a workspace folder (a project provider) from MCP", c => c.Arguments.Add(removePath), async (parse, ctx) =>
             {
                 // Папку могли уже удалить с диска, а в списке может быть старая запись о файле SQLite: ищем в списке по пути.
                 var location = WorkspaceLocation.Files(Path.GetFullPath(UserPath.Expand(parse.GetValue(removePath)) ?? Directory.GetCurrentDirectory()));
@@ -194,7 +194,7 @@ internal static class McpCommands
 
                 ctx.Print(new { removed = location.Path }, $"Removed {location.Path}");
             }),
-            Kit.Plain(g, "list", "Lists workspaces available through MCP", _ => { }, (_, ctx) =>
+            Kit.Plain(g, "list", "Lists workspace folders (project providers) available through MCP", _ => { }, (_, ctx) =>
             {
                 var entries = settings.Load().Mcp.Workspaces;
                 ctx.PrintAll(entries, entries, x => x.Unsupported is { } unsupported

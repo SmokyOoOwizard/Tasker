@@ -18,8 +18,8 @@ namespace Tasker.Mcp;
 /// MCP-сервер Tasker (Streamable HTTP, без сессий) по адресу <see cref="Path"/> на том же хосте, что и REST.
 /// <list type="bullet">
 /// <item>Сервер: одна область, только с токеном агента (<see cref="AgentTokenAuthenticationHandler"/>).</item>
-/// <item>Десктоп и демон: без токена, от имени локального агента; адрес один на все области, область — аргумент
-/// вызова (<see cref="WorkspaceArgument"/>).</item>
+/// <item>Десктоп и демон: без токена, от имени локального агента; адрес один на все провайдеры (рабочие области),
+/// провайдер выбирается по projectId или аргументами provider/workspace (<see cref="WorkspaceArgument"/>).</item>
 /// </list>
 /// </summary>
 public static class McpRegistration
@@ -33,15 +33,15 @@ public static class McpRegistration
     public const string AgentHeader = "X-Tasker-Agent";
 
     /// <param name="requireAgentToken">
-    /// Сервер: вход по токену агента, область одна. Иначе (десктоп, демон) — область выбирается аргументом вызова
-    /// (<see cref="IMcpWorkspaces"/> должен быть зарегистрирован в контейнере).
+    /// Сервер: вход по токену агента, область одна. Иначе (десктоп, демон) — провайдер выбирается по projectId
+    /// или аргументами вызова (<see cref="IMcpWorkspaces"/> должен быть зарегистрирован в контейнере).
     /// </param>
     public static void AddTaskerMcp(this IServiceCollection services, bool requireAgentToken)
     {
         var workspaceArgument = !requireAgentToken;
 
         // Фильтры вызова: первый добавленный — самый внешний. Внешний — ошибки (в том числе фильтров ниже) без префикса SDK;
-        // затем область (подменяет сервисы вызова на контейнер области); и уже в ней — проект по умолчанию.
+        // затем провайдер (подменяет сервисы вызова на контейнер области: по workspace/provider или по projectId); и уже в ней — проект по умолчанию.
         services
             .AddMcpServer(o => o.ServerInfo = new Implementation { Name = "tasker", Version = "1.0.0" })
             .WithHttpTransport(o => o.Stateless = true)
@@ -59,8 +59,8 @@ public static class McpRegistration
         // Как WithToolsFromAssembly, но со своим ToolServices: см. там, почему нельзя отдать SDK контейнер Autofac как есть.
         var methods = typeof(McpRegistration).Assembly.GetTypes()
             .Where(x => x.IsDefined(typeof(McpServerToolTypeAttribute), inherit: false))
-            // list_workspaces — только там, где область выбирается аргументом.
-            .Where(x => workspaceArgument || x != typeof(Tools.WorkspaceTools))
+            // list_workspaces и list_project_providers — только там, где провайдер выбирается аргументом.
+            .Where(x => workspaceArgument || (x != typeof(Tools.WorkspaceTools) && x != typeof(Tools.ProjectProviderTools)))
             .SelectMany(x => x.GetMethods(BindingFlags.Public | BindingFlags.Static))
             .Where(x => x.IsDefined(typeof(McpServerToolAttribute), inherit: false));
 

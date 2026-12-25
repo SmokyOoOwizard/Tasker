@@ -381,7 +381,8 @@ public partial class GoldenMcpTests
         snapshots.Check("errors/invalid-no-project", await f.Call("get_task", new JsonObject { ["workspace"] = "golden", ["taskId"] = "GLD-1" }));
         snapshots.Check("errors/invalid-bad-id", await f.Call("get_task", G(("taskId", "not-a-task"))));
         snapshots.Check("errors/invalid-missing-argument", await f.Call("get_task", G()));
-        snapshots.Check("errors/invalid-no-workspace", await f.Call("list_projects", new JsonObject()));
+        // list_projects без workspace теперь собирает всех открытых провайдеров; выбор контекста по-прежнему обязателен для whoami.
+        snapshots.Check("errors/invalid-no-workspace", await f.Call("whoami", new JsonObject()));
         snapshots.Check("errors/not_found-task", await f.Call("get_task", G(("taskId", "GLD-999"))));
         snapshots.Check("errors/not_found-workspace", await f.Call("list_projects", new JsonObject { ["workspace"] = "nowhere" }));
         snapshots.Check("errors/modified", await f.Call("update_task", G(("taskId", BugId), ("title", "x"), ("version", "0000000000000000"))));
