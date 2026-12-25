@@ -10,7 +10,8 @@ import {
   type LanguagePreference,
   type StringKey,
 } from '../i18n'
-import { loadFullProjectSettings, searchTasks, type FullProjectSettings, type TaskSearchHit, type TaskSearchSnippet } from '../reads'
+import { loadFullProjectSettings, loadProjectHealth, searchTasks, type FullProjectSettings, type TaskSearchHit, type TaskSearchSnippet, type WorkspaceHealth } from '../reads'
+import { useCommandTask } from '../commandTask'
 import { getResolvedTheme, getThemePreference, setThemePreference } from '../theme'
 import type { Board } from '../types'
 import { projectSwitchTarget, rememberProject, useProjects } from '../projects'
@@ -158,6 +159,7 @@ function CommandPalette({
   const location = useLocation()
   const user = useSession()?.user
   const { data: projects } = useProjects()
+  const commandTask = useCommandTask()
   const languagePreference = useLanguagePreference()
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
@@ -169,6 +171,10 @@ function CommandPalette({
 
   const settings = useLoad<FullProjectSettings | null>(
     () => (projectId ? loadFullProjectSettings(projectId) : Promise.resolve(null)),
+    [projectId],
+  )
+  const health = useLoad<WorkspaceHealth | null>(
+    () => (projectId ? loadProjectHealth(projectId) : Promise.resolve(null)),
     [projectId],
   )
 
@@ -206,9 +212,13 @@ function CommandPalette({
 
   const base = projectId ? `/projects/${projectId}` : ''
   const currentView: TaskListView | null = projectId ? (loadTaskView(workspaceBase, projectId)?.view ?? 'groups') : null
-  const taskMatch = /^\/projects\/[^/]+\/tasks\/([^/]+)\/?$/.exec(location.pathname)
-  const currentTaskId = taskMatch?.[1] ?? null
   const currentSeriesId = /^\/projects\/[^/]+\/series\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? null
+  const commandTaskStatus = commandTask
+    ? settings.data?.statuses.find((status) => status.id === commandTask.statusId)
+    : undefined
+  const commandTaskConflicted = Boolean(
+    commandTask && health.data?.seriesHealth.numberConflicts.some((conflict) => conflict.taskIds.includes(commandTask.id)),
+  )
 
   const commands: PaletteItem[] = []
   if (projectId) {
@@ -402,7 +412,7 @@ function CommandPalette({
     to: '/profile',
   })
 
-  if (currentTaskId) {
+  if (commandTask) {
     commands.push(
       {
         key: 'task:taskStatus',
@@ -596,6 +606,20 @@ function CommandPalette({
             spellCheck={false}
           />
         </label>
+        {commandTask && (
+          <div className="palette-target">
+            <StatusGlyph status={commandTaskStatus} settings={settings.data ?? undefined} typeId={commandTask.typeId} size={13} />
+            <span className="palette-target-ref">{commandTask.reference}</span>
+            <span className="palette-target-title" title={commandTask.title}>{commandTask.title}</span>
+            {commandTaskStatus && <span className="palette-target-status">{commandTaskStatus.name}</span>}
+            {commandTaskConflicted && (
+              <span className="palette-target-conflict" title={t('palette.conflictBadge')}>
+                <IconAlert />
+                {t('palette.conflictBadge')}
+              </span>
+            )}
+          </div>
+        )}
         <div ref={resultsRef} className="palette-results" role="listbox" aria-label={t('palette.title')}>
           {sections.map((section) => (
             <div key={section.key} className="palette-section" role="group" aria-label={section.title}>

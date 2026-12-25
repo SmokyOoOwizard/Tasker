@@ -18,6 +18,7 @@ import { useAction } from '../hooks/useAction'
 import { useLoad } from '../hooks/useLoad'
 import { useLocks } from '../hooks/useLocks'
 import { loadLinkTypes, loadPersonPeople, loadProjectHealth, loadProjectSettings, loadSeries, loadTaskQueryAnalysis, loadTaskTree, loadTasks } from '../reads'
+import { setListCommandTask } from '../commandTask'
 import type { TaskListItem, TaskQueryIssue, TaskQuerySuggestion } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
 import { defaultTaskListColumns, loadTaskListContext, loadTaskView, saveTaskListContext, saveTaskView, type TaskListColumns } from '../taskViewState'
@@ -395,6 +396,20 @@ function TasksPage() {
     [health.data],
   )
   const reference = (task: TaskListItem) => referenceText(task, series.data)
+  const selectedCommandTask = allItems.find((item) => item.id === effectiveSelectedId)
+  const selectedCommandReference = selectedCommandTask ? referenceText(selectedCommandTask, series.data) : ''
+  useEffect(() => {
+    setListCommandTask(selectedCommandTask
+      ? {
+          id: selectedCommandTask.id,
+          reference: selectedCommandReference,
+          title: selectedCommandTask.title,
+          statusId: selectedCommandTask.statusId,
+          typeId: selectedCommandTask.typeId,
+        }
+      : null)
+  }, [selectedCommandTask, selectedCommandReference])
+  useEffect(() => () => setListCommandTask(null), [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

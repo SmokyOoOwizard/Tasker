@@ -21,6 +21,7 @@ import { loadFullProjectSettings, loadPersonPeople, loadTaskDetail } from '../re
 import { taskReference } from '../taskReferences'
 import { originRoot, originSearch } from '../taskOrigin'
 import { TaskEditConflictContext } from '../taskEditConflict'
+import { setDetailCommandTask, type CommandTaskTarget } from '../commandTask'
 import type { TaskFieldView } from '../types'
 import { isDesktop, workspaceBase } from '../workspace'
 import { useTaskTrail } from '../taskTrailContext'
@@ -104,6 +105,15 @@ export function TaskPageView({
   // first known series prefix, else #id) without fetching the task a second
   // time just to render it.
   const shortReference = task && settings.data ? taskReference(task.id, task.seriesNumbers, settings.data.series) : ''
+  const commandTask = useMemo<CommandTaskTarget | null>(() => (
+    task
+      ? { id: task.id, reference: taskRef, title: task.title, statusId: task.statusId, typeId: task.typeId }
+      : null
+  ), [task, taskRef])
+  useEffect(() => {
+    setDetailCommandTask(commandTask)
+  }, [commandTask])
+  useEffect(() => () => setDetailCommandTask(null), [])
   const taskLink = `${window.location.origin}${workspaceBase}${base}/tasks/${taskId}`
   // The peek keeps the list URL in window.location; a copied link must still
   // point at the task, like native TaskerLink.target(.task).

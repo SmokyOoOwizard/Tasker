@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { useT } from '../i18n'
+import { setPeekCommandTaskId } from '../commandTask'
 import { taskRoute, type TaskOrigin } from '../taskOrigin'
 import { TaskPageView } from './TaskPage'
 
@@ -89,6 +90,11 @@ function TaskPeekPanel({
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: 0 })
   }, [taskId])
+
+  useEffect(() => {
+    setPeekCommandTaskId(taskId)
+  }, [taskId])
+  useEffect(() => () => setPeekCommandTaskId(null), [])
 
   // At <=980px the shared peek becomes a modal drawer. The rest of the app is
   // inert, the page scroll container is locked, and Tab stays inside the
