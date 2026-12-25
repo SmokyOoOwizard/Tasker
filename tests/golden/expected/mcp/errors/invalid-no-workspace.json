@@ -3,7 +3,7 @@
     "content": [
       {
         "type": "text",
-        "text": "[invalid] workspace is required: 2 workspaces are available (broken, golden); list_workspaces shows them"
+        "text": "[invalid] workspace or provider is required: 2 providers are available (broken, golden); list_project_providers shows them. A tool with projectId can also be called with projectId alone."
       }
     ],
     "isError": true

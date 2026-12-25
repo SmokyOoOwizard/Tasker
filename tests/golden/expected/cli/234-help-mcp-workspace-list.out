@@ -1,5 +1,5 @@
 Description:
-  Lists workspaces available through MCP
+  Lists workspace folders (project providers) available through MCP
 
 Usage:
   tasker mcp workspace list [options]

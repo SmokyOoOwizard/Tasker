@@ -104,22 +104,31 @@ public class WorkspaceArgumentMcpTests : IDisposable
         Assert.Equal(1, (await Call("", "list_statuses"))["totalCount"]!.GetValue<int>());
     }
 
-    // ---- несколько областей: аргумент обязателен ----
+    // ---- несколько областей: выбор обязателен для context-bound инструментов, list_projects собирает всех ----
 
     [Fact]
     public async Task With_several_workspaces_the_argument_is_required_and_the_error_lists_them()
     {
         var status = await StartWithTwo();
 
-        foreach (var tool in new[] { "list_projects", "list_statuses", "whoami" })
+        foreach (var tool in new[] { "list_statuses", "whoami" })
         {
             var error = await Fail(null, tool);
-            Assert.StartsWith("[invalid] workspace is required", error);
-            Assert.Contains("2 workspaces", error);
+            Assert.StartsWith("[invalid] workspace or provider is required", error);
+            Assert.Contains("2 providers", error);
             Assert.Contains(KeyOf(status, "a"), error);
             Assert.Contains(KeyOf(status, "b"), error);
-            Assert.Contains("list_workspaces", error);
+            Assert.Contains("list_project_providers", error);
         }
+
+        // list_projects без выбранного провайдера безопасно собирает все открытые (с providerId/providerKey).
+        var all = await Call(null, "list_projects");
+        Assert.Equal(["Alpha", "Beta"], DaemonFixture.ProjectNames(all.ToJsonString()));
+        Assert.All(all["data"]!.AsArray(), x => {
+            Assert.NotNull(x!["providerId"]);
+            Assert.NotNull(x["providerKey"]);
+            Assert.NotNull(x["providerName"]);
+        });
     }
 
     [Fact]
@@ -129,9 +138,10 @@ public class WorkspaceArgumentMcpTests : IDisposable
 
         var error = await Fail(null, "list_projects");
 
-        Assert.StartsWith("[invalid] workspace is required", error);
+        Assert.StartsWith("[invalid] workspace or provider is required", error);
         Assert.Contains("tasker mcp workspace add", error);
         Assert.Empty((await Call(null, "list_workspaces"))["workspaces"]!.AsArray());
+        Assert.Empty((await Call(null, "list_project_providers"))["providers"]!.AsArray());
     }
 
     // ---- только разрешённые области ----
@@ -222,14 +232,18 @@ public class WorkspaceArgumentMcpTests : IDisposable
         Assert.StartsWith("[failed] Workspace 'gone' could not be opened: ", error);
         Assert.Contains("does not exist", error);
         Assert.Equal(["Kept"], DaemonFixture.ProjectNames((await Call("kept", "list_projects")).ToJsonString()));
-        // Разрешено две области, одна из них не открыта: без аргумента неясно, какая нужна.
-        Assert.StartsWith("[invalid] workspace is required", await Fail(null, "list_projects"));
+        // Без аргумента list_projects собирает только открытых провайдеров; для context-bound инструмента выбор нужен.
+        Assert.Equal(["Kept"], DaemonFixture.ProjectNames((await Call(null, "list_projects")).ToJsonString()));
+        Assert.StartsWith("[invalid] workspace or provider is required", await Fail(null, "list_statuses"));
+        var providers = (await Call(null, "list_project_providers"))["providers"]!.AsArray().Select(x => x!).ToArray();
+        Assert.Equal("error", providers.Single(x => x["key"] == null && x["name"]!.GetValue<string>() == "gone")["state"]!.GetValue<string>());
+        Assert.Null(providers.Single(x => x["name"]!.GetValue<string>() == "gone")["projectCount"]);
     }
 
     // ---- схема ----
 
     [Fact]
-    public async Task Every_tool_except_list_workspaces_has_an_optional_workspace_argument()
+    public async Task Every_tool_except_the_provider_lists_has_optional_workspace_and_provider_arguments()
     {
         await StartWithTwo();
 
@@ -241,15 +255,19 @@ public class WorkspaceArgumentMcpTests : IDisposable
             var schema = tool["inputSchema"]!;
             var properties = schema["properties"]!.AsObject();
             var required = schema["required"]?.AsArray().Select(x => x!.GetValue<string>()).ToArray() ?? [];
-            if (name == "list_workspaces")
+            if (name is "list_workspaces" or "list_project_providers")
             {
                 Assert.False(properties.ContainsKey("workspace"));
+                Assert.False(properties.ContainsKey("provider"));
                 continue;
             }
 
             Assert.True(properties.ContainsKey("workspace"), $"{name} has no workspace argument");
             Assert.Equal("string", properties["workspace"]!["type"]!.GetValue<string>());
             Assert.DoesNotContain("workspace", required);
+            Assert.True(properties.ContainsKey("provider"), $"{name} has no provider argument");
+            Assert.Equal("string", properties["provider"]!["type"]!.GetValue<string>());
+            Assert.DoesNotContain("provider", required);
         }
 
         // Остальные обязательные параметры остались обязательными, описание не дублируется при повторном запросе.
@@ -257,6 +275,7 @@ public class WorkspaceArgumentMcpTests : IDisposable
         var again = (await _daemon.Rpc("tools/list"))["tools"]!.AsArray().First(x => x!["name"]!.GetValue<string>() == "list_projects")!;
         Assert.Contains("list_workspaces", again["inputSchema"]!["properties"]!["workspace"]!["description"]!.GetValue<string>());
         Assert.Equal(1, again["inputSchema"]!["properties"]!["workspace"]!["description"]!.GetValue<string>().Split("Optional if exactly one workspace").Length - 1);
+        Assert.Contains("list_project_providers", again["inputSchema"]!["properties"]!["provider"]!["description"]!.GetValue<string>());
     }
 
     // ---- адреса ----
@@ -282,7 +301,7 @@ public class WorkspaceArgumentMcpTests : IDisposable
 
         var errors = new[]
         {
-            await Fail(null, "list_projects"),
+            await Fail(null, "whoami"),
             await Fail("nothing", "list_projects"),
             await Fail(KeyOf(status, "a"), "list_statuses", new { projectId = Guid.NewGuid() })
         };
@@ -296,6 +315,10 @@ public class WorkspaceArgumentMcpTests : IDisposable
         var (isError, text) = await _daemon.CallToolResult(null, "list_projects", new { workspace = 5 });
         Assert.True(isError);
         Assert.StartsWith("[invalid] workspace must be a string", text);
+
+        (isError, text) = await _daemon.CallToolResult(null, "list_projects", new { provider = 5 });
+        Assert.True(isError);
+        Assert.StartsWith("[invalid] provider must be a string", text);
     }
 
     // ---- агент в области ----

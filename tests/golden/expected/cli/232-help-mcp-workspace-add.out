@@ -1,5 +1,5 @@
 Description:
-  Allows a workspace folder in MCP
+  Allows a workspace folder (a project provider) in MCP
 
 Usage:
   tasker mcp workspace add [<path>] [options]

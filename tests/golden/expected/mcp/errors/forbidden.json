@@ -3,7 +3,7 @@
     "content": [
       {
         "type": "text",
-        "text": "[forbidden] X-Tasker-Agent: no agent with id '99999999-9999-4999-8999-999999999999' in workspace 'golden'"
+        "text": "[forbidden] X-Tasker-Agent: no agent with id '99999999-9999-4999-8999-999999999999' in provider 'golden'"
       }
     ],
     "isError": true

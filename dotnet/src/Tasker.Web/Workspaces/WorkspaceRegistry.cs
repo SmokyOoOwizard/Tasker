@@ -229,6 +229,8 @@ public sealed class WorkspaceRegistry(ILifetimeScope root, WorkspaceRegistryOpti
             scope = root.BeginLifetimeScope(ScopeTag, builder =>
             {
                 builder.RegisterInstance(location);
+                builder.RegisterInstance(new McpProviderContext(new McpProjectProvider(
+                    location.Id, key, location.Name, location.Path, McpProviderState.Ready))).As<IMcpProviderContext>();
                 builder.RegisterType<LocalMcpAgent>().AsSelf().SingleInstance();
                 builder.RegisterType<Tasker.Core.Users.LocalHuman>().AsSelf().SingleInstance();
                 builder.RegisterType<WorkspaceEvents>().AsSelf().SingleInstance();

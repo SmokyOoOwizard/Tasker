@@ -71,6 +71,14 @@ public class SlowOpenMcpTests : IDisposable
         Assert.False(listError, listText);
         Assert.Equal("opening", StatusOf(listText, "a"));
 
+        // Новый список провайдеров показывает ту же область как opening, без ключа и числа проектов.
+        var (providerError, providerText) = await _daemon.CallToolResult(null, "list_project_providers");
+        Assert.False(providerError, providerText);
+        var opening = JsonNode.Parse(providerText)!["providers"]!.AsArray().Single(x => x!["name"]!.GetValue<string>() == "a")!;
+        Assert.Equal("opening", opening["state"]!.GetValue<string>());
+        Assert.Null(opening["key"]);
+        Assert.Null(opening["projectCount"]);
+
         var stillOpening = _openDelay - _sinceStart.Elapsed;
         var clock = Stopwatch.StartNew();
         var (isError, text) = await _daemon.CallToolResult(null, "list_projects");
@@ -95,6 +103,24 @@ public class SlowOpenMcpTests : IDisposable
 
         Assert.False(isError, text);
         Assert.Equal(["Beta"], DaemonFixture.ProjectNames(text));
+    }
+
+    [Fact]
+    public async Task A_project_id_only_call_waits_while_the_providers_are_opening()
+    {
+        var folder = await _daemon.Workspace("a", "Alpha");
+        await _daemon.Workspace("b", "Beta");
+        var alpha = (await TaskerProcess.Run("project", "list", "--json", "-w", folder)).Json["data"]![0]!["id"]!.GetValue<string>();
+        await StartSlow(delayMs: 5000, waitMs: 20000);
+
+        var stillOpening = _openDelay - _sinceStart.Elapsed;
+        var clock = Stopwatch.StartNew();
+        var (isError, text) = await _daemon.CallToolResult(null, "list_statuses", new { projectId = alpha });
+
+        Assert.False(isError, text);
+        Assert.Equal(0, JsonNode.Parse(text)!["totalCount"]!.GetValue<int>());
+        Assert.True(clock.Elapsed > stillOpening - TimeSpan.FromMilliseconds(500),
+            $"the call must have waited for the opening providers: {clock.Elapsed} of {stillOpening}");
     }
 
     [Fact]

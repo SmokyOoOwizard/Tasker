@@ -99,7 +99,7 @@ public static class McpDaemon
             });
 
             DaemonFiles.WriteInfo(new DaemonInfo(state.Pid, port, token, state.StartedAt));
-            Log.Information("MCP server is running: {Url}, the workspace is the 'workspace' argument of a tool (pid {Pid})", McpRegistration.LocalUrl(port), state.Pid);
+            Log.Information("MCP server is running: {Url}, tools take projectId or the provider/workspace argument (pid {Pid})", McpRegistration.LocalUrl(port), state.Pid);
 
             await using var cacheReconcile = new CacheReconcileScheduler(sync.ReconcileCaches);
             ScheduleCacheReconcile(cacheReconcile, settings.Mcp.CacheReconcileIntervalSeconds);

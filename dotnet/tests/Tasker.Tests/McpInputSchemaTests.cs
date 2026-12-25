@@ -16,7 +16,8 @@ namespace Tasker.Tests;
 /// <summary>
 /// <c>inputSchema</c> инструментов MCP .NET (сервер, вход по токену агента, в процессе теста): совпадает с эталоном
 /// <c>tests/golden/expected/mcp/tools-list.json</c>, по которому сверяется и демон <c>tasker-mcpd</c>, с поправкой на то,
-/// что у сервера одна область — нет <c>list_workspaces</c> и аргумента <c>workspace</c>; во вложенных объектах (<c>columns[]</c>, <c>fields[]</c>…)
+/// что у сервера одна область — нет <c>list_workspaces</c>/<c>list_project_providers</c> и аргументов <c>workspace</c>/<c>provider</c>;
+/// во вложенных объектах (<c>columns[]</c>, <c>fields[]</c>…)
 /// в <c>required</c> только то, без чего не обойтись: вызов без необязательных вложенных свойств проходит.
 /// </summary>
 public class McpInputSchemaTests : IAsyncLifetime
@@ -126,23 +127,24 @@ public class McpInputSchemaTests : IAsyncLifetime
         schema["required"]?.AsArray().Select(x => x!.GetValue<string>()).ToArray() ?? [];
 
     [Fact]
-    public async Task Tools_list_matches_the_golden_snapshot_shared_with_the_daemon_except_the_workspace_argument()
+    public async Task Tools_list_matches_the_golden_snapshot_shared_with_the_daemon_except_the_provider_arguments()
     {
         var actual = ByName((await Rpc("tools/list"))["tools"]!);
         var expected = ByName(JsonNode.Parse(await File.ReadAllTextAsync(GoldenToolsList()))!["result"]!["tools"]!);
 
-        // Эталон снят с демона, где область — аргумент вызова; у сервера область одна: list_workspaces нет, остальные инструменты те же.
-        Assert.Equal(["list_workspaces"], expected.Keys.Except(actual.Keys));
+        // Эталон снят с демона, где провайдер — аргумент вызова; у сервера он один: его списков нет, остальные инструменты те же.
+        Assert.Equal(["list_project_providers", "list_workspaces"], expected.Keys.Except(actual.Keys).Order(StringComparer.Ordinal).ToArray());
         Assert.Empty(actual.Keys.Except(expected.Keys));
 
-        // У общих инструментов отличие одно — аргумент workspace (необязательный, последний); без него схема та же байт в байт.
+        // У общих инструментов отличие одно — необязательные аргументы workspace и provider (последние); без них схема та же байт в байт.
         foreach (var (name, tool) in actual)
         {
             var golden = expected[name].DeepClone();
             var properties = golden["inputSchema"]!["properties"]!.AsObject();
-            Assert.Equal("workspace", properties.Last().Key);
+            Assert.Equal(["workspace", "provider"], properties.Skip(properties.Count - 2).Select(x => x.Key).ToArray());
             properties.Remove("workspace");
-            Assert.DoesNotContain("workspace", golden["inputSchema"]!["required"]?.ToJsonString() ?? "");
+            properties.Remove("provider");
+            Assert.Equal(0, golden["inputSchema"]!["required"]?.AsArray().Count(x => x!.GetValue<string>() is "workspace" or "provider") ?? 0);
             Assert.Equal(golden.ToJsonString(), tool.ToJsonString());
         }
     }
@@ -193,6 +195,10 @@ public class McpInputSchemaTests : IAsyncLifetime
     {
         var projectId = (await Rest(HttpMethod.Post, "/api/projects", _ownerToken, new { name = "Alpha" }))["id"]!.GetValue<string>();
         await Rest(HttpMethod.Post, $"/api/projects/{projectId}/members", _ownerToken, new { userId = _agentId });
+        // На сервере list_projects — прежний ListDto<Project>: без provider-полей и без workspace/provider-аргументов.
+        var projects = await Call("list_projects", new { });
+        Assert.Equal(projectId, projects["data"]![0]!["id"]!.GetValue<string>());
+        Assert.False(projects["data"]![0]!.AsObject().ContainsKey("providerId"));
         var todo = (await Call("create_status", new { projectId, name = "Todo", color = "#112233" }))["id"]!.GetValue<string>();
         var set = (await Call("create_status_set", new { projectId, name = "Set", statusIds = new[] { todo } }))["id"]!.GetValue<string>();
         var level = await Call("create_enum", new { projectId, name = "Level", values = new[] { "Low" } });

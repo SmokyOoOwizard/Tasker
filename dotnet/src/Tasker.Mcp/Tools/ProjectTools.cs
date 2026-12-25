@@ -30,9 +30,69 @@ public static class ProjectTools
         });
 
     [McpServerTool(Name = "list_projects", ReadOnly = true)]
-    [Description("Lists projects visible to the agent. Everything else (statuses, task types, tasks, boards) lives inside a project. Paged: offset/limit (limit 1-200, default 50); the result has totalCount.")]
-    public static Task<ListDto<Project>> ListProjects(ProjectService projects, int offset = 0, int limit = Page.DefaultLimit, CancellationToken ct = default) =>
-        McpCall.Run(() => projects.GetRange(Page.Of(offset, limit), ct));
+    [Description(
+        "Lists projects visible to the agent. Everything else (statuses, task types, tasks, boards) lives inside a project. " +
+        "On the local daemon without workspace/provider it lists projects of all open providers; every project then also has providerId, providerKey and providerName. " +
+        "Pass workspace or provider to see one provider only. On the server it lists the projects the agent is a member of. " +
+        "Paged: offset/limit (limit 1-200, default 50); the result has totalCount.")]
+    public static Task<object> ListProjects(IServiceProvider services, int offset = 0, int limit = Page.DefaultLimit, CancellationToken ct = default) =>
+        McpCall.Run<object>(async () =>
+        {
+            var page = Page.Of(offset, limit);
+            if (services.GetService<IMcpWorkspaces>() is not { } workspaces)
+                return await services.GetRequiredService<ProjectService>().GetRange(page, ct);
+
+            if (services.GetService<IMcpProviderContext>() is { } current)
+            {
+                var projects = await services.GetRequiredService<ProjectService>().GetRange(page, ct);
+                return new ListDto<ProviderProject>
+                {
+                    TotalCount = projects.TotalCount,
+                    Offset = projects.Offset,
+                    Limit = projects.Limit,
+                    Data = projects.Data.Select(x => Label(x, current.Provider)).ToArray()
+                };
+            }
+
+            // Провайдер не выбран (их несколько): собираем проекты всех открытых, как /api/project-catalog.
+            var all = new List<ProviderProject>();
+            foreach (var provider in workspaces.Providers())
+            {
+                if (provider.State != McpProviderState.Ready || provider.Key is not { } key || workspaces.Enter(key) is not { } scope)
+                    continue;
+
+                await using (scope)
+                {
+                    try
+                    {
+                        var projects = scope.Services.GetRequiredService<ProjectService>();
+                        for (var from = 0; ;)
+                        {
+                            var batch = await projects.GetRange(new Page(from, Page.MaxLimit), ct);
+                            all.AddRange(batch.Data.Select(x => Label(x, provider)));
+                            from += batch.Data.Length;
+                            if (batch.Data.Length == 0 || from >= batch.TotalCount)
+                                break;
+                        }
+                    }
+                    catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+                    {
+                        // Один нечитаемый провайдер не мешает показать проекты остальных.
+                    }
+                }
+            }
+
+            return new ListDto<ProviderProject>
+            {
+                TotalCount = all.Count,
+                Offset = page.Offset,
+                Limit = page.Limit,
+                Data = all.Skip(page.Offset).Take(page.Limit).ToArray()
+            };
+        });
+
+    private static ProviderProject Label(Project project, McpProjectProvider provider) =>
+        new(project.Id, project.Name, project.CreatedAt, project.Version, provider.Id, provider.Key, provider.Name);
 
     [McpServerTool(Name = "get_project", ReadOnly = true)]
     [Description("Gets a project by id. For an agent `rights` are its rights in this project (see whoami).")]
@@ -88,3 +148,16 @@ public static class ProjectTools
             return await workspace.GetProblems(Page.Of(offset, limit), ct);
         });
 }
+
+/// <summary>
+/// Проект в списке локального MCP: поля проекта и провайдер, в котором он лежит. Id проекта уникален только
+/// в пределах провайдера, поэтому клиент различает проекты по паре (providerId, id).
+/// </summary>
+public sealed record ProviderProject(
+    Guid Id,
+    string Name,
+    DateTimeOffset CreatedAt,
+    string Version,
+    string ProviderId,
+    string? ProviderKey,
+    string ProviderName);

@@ -1,5 +1,5 @@
 Description:
-  Removes a workspace from MCP
+  Removes a workspace folder (a project provider) from MCP
 
 Usage:
   tasker mcp workspace remove [<path>] [options]
