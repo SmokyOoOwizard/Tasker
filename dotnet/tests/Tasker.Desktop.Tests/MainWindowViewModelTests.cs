@@ -67,7 +67,7 @@ public sealed partial class MainWindowViewModelTests : IDisposable
         Assert.Equal("Tasks", vm.SectionTasks);
         Assert.Equal("All tasks", vm.CurrentBreadcrumbTitle);
         Assert.Equal("No projects", vm.ProjectName);
-        Assert.Equal("No open workspace", vm.ContentMessage);
+        Assert.Equal("No folder is open", vm.ContentMessage);
         Assert.Equal("Open folder…", vm.WorkspaceOpenLabel);
         Assert.Contains(nameof(vm.SectionTasks), changed);
         Assert.Contains(nameof(vm.ContentMessage), changed);
