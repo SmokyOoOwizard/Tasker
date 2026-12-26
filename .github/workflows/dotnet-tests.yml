@@ -1,7 +1,9 @@
 # Сборка .NET-решения dotnet/Tasker.slnx (консоль, демон, сервер, общие библиотеки, стенд) и тесты dotnet/tests/Tasker.Tests
 # на Linux, macOS и Windows. Консоль tasker и демон tasker-mcpd кладёт рядом с тестами сама сборка тестов (ссылки на их проекты).
 # Фронтенд в сборку не встраивается (-p:EmbedFrontend=false): тестам веб-слоя интерфейс не нужен, Node.js в этом прогоне не ставится.
-# Тесты разбиты на 10 сбалансированных шардов на платформу (30 маленьких job'ов вместо трёх ~25-минутных).
+# Решение собирается один раз на платформу (job build), упаковывается в tar.gz и передаётся шардам как artifact.
+# Тесты разбиты на 10 сбалансированных шардов на платформу (30 маленьких test job'ов вместо трёх ~25-минутных);
+# они только скачивают готовый билд (tar сохраняет executable-биты, upload-artifact сам их не сохраняет) и запускают VSTest.
 # Распределение методов и веса — scripts/ci/dotnet_test_shards.py и scripts/ci/dotnet-test-weights.json;
 # каждый шард получает точный VSTest-фильтр, все обнаруженные тесты входят ровно в один шард.
 name: .NET tests
@@ -16,6 +18,7 @@ on:
       - 'scripts/install.sh'
       - 'scripts/install.ps1'
       - 'scripts/release.sh'
+      - 'scripts/ci/**'
       - 'VERSION'
       - '.github/workflows/dotnet-tests.yml'
   pull_request:
@@ -27,6 +30,7 @@ on:
       - 'scripts/install.sh'
       - 'scripts/install.ps1'
       - 'scripts/release.sh'
+      - 'scripts/ci/**'
       - 'VERSION'
       - '.github/workflows/dotnet-tests.yml'
   workflow_dispatch:
@@ -45,15 +49,51 @@ env:
   DOTNET_TEST_SHARDS: '10'
 
 jobs:
+  build:
+    name: build .NET (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: dotnet build dotnet/Tasker.slnx
+        run: dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false
+      - name: graphql/schema.graphql matches the code
+        run: dotnet run --project dotnet/tools/Tasker.GraphSchema --no-build -p:EmbedFrontend=false -- --check
+      - name: Archive built tests
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          tar -czf "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz" \
+            -C dotnet/tests/Tasker.Tests/bin/Debug/net10.0 .
+          ls -lh "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-build-${{ matrix.os }}
+          path: artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
   test:
     name: dotnet test (${{ matrix.os }}, shard ${{ matrix.shard }}/10)
+    needs: build
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -72,29 +112,38 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: dotnet build dotnet/Tasker.slnx
-        run: dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false
-      - name: graphql/schema.graphql matches the code
-        run: dotnet run --project dotnet/tools/Tasker.GraphSchema --no-build -p:EmbedFrontend=false -- --check
+      - uses: actions/download-artifact@v4
+        with:
+          name: dotnet-build-${{ matrix.os }}
+          path: artifacts
+      - name: Restore built test binaries
+        run: |
+          set -euo pipefail
+          dest=dotnet/tests/Tasker.Tests/bin/Debug/net10.0
+          mkdir -p "$dest"
+          tar -xzf "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz" -C "$dest"
+          test -f "$dest/Tasker.Tests.dll"
+          case "${{ matrix.os }}" in
+            windows-latest) test -f "$dest/programs/tasker.exe" ;;
+            *) test -x "$dest/programs/tasker" ;;
+          esac
       - name: Resolve shard ${{ matrix.shard }}/10
         run: |
-          dotnet test dotnet/tests/Tasker.Tests --no-build -p:EmbedFrontend=false --list-tests \
-            > "$RUNNER_TEMP/dotnet-tests-list.txt"
+          test_dll="$PWD/dotnet/tests/Tasker.Tests/bin/Debug/net10.0/Tasker.Tests.dll"
+          dotnet vstest "$test_dll" --ListTests > "$RUNNER_TEMP/dotnet-tests-list.txt"
           python scripts/ci/dotnet_test_shards.py \
             --platform "${{ matrix.os }}" --shard "${{ matrix.shard }}" --count "$DOTNET_TEST_SHARDS" \
             --test-list "$RUNNER_TEMP/dotnet-tests-list.txt" \
             --runsettings "$RUNNER_TEMP/dotnet-tests-shard.runsettings"
-      # Каждый шард запускает только свои методы; фильтр лежит в runsettings,
-      # чтобы не упереться в ограничение длины командной строки Windows.
-      # Тест, который висит дольше 10 минут, снимается с дампом и называется в выводе; остальные результаты — в trx.
+      # Каждый шард запускает только свои методы напрямую из собранной DLL;
+      # фильтр лежит в runsettings, чтобы не упереться в ограничение длины командной строки Windows.
       - name: dotnet test dotnet/tests/Tasker.Tests (shard ${{ matrix.shard }}/10)
         run: >-
-          dotnet test dotnet/tests/Tasker.Tests --no-build -p:EmbedFrontend=false
-          --settings "$RUNNER_TEMP/dotnet-tests-shard.runsettings"
-          --blame-hang-timeout 10m --blame-hang-dump-type none
-          --results-directory TestResults
-          --logger "trx;LogFileName=tasker-tests-shard-${{ matrix.shard }}.trx"
-          --logger "console;verbosity=normal"
+          dotnet vstest dotnet/tests/Tasker.Tests/bin/Debug/net10.0/Tasker.Tests.dll
+          --Settings:"$RUNNER_TEMP/dotnet-tests-shard.runsettings"
+          --ResultsDirectory:TestResults
+          --Logger:"trx;LogFileName=tasker-tests-shard-${{ matrix.shard }}.trx"
+          --Logger:"console;verbosity=normal"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
