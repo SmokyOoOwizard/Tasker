@@ -20,15 +20,23 @@ internal sealed class GlobalOptions(TextWriter output, TextWriter error, TextRea
 {
     public TextWriter Error => error;
 
+    public Option<string?> Provider { get; } = new("--provider")
+    {
+        Description = "Folder that provides projects (its data lives in <folder>/.tasker). Default: the current folder",
+        Recursive = true
+    };
+
+    /// <summary>Прежнее имя <see cref="Provider"/>: оставлено для старых скриптов и скрыто из справки.</summary>
     public Option<string?> Workspace { get; } = new("--workspace", "-w")
     {
-        Description = "Folder with the workspace (data lives in <folder>/.tasker). Default: the current folder",
+        Description = "Deprecated alias for --provider: folder that provides projects (data lives in <folder>/.tasker). Default: the current folder",
+        Hidden = true,
         Recursive = true
     };
 
     public Option<string?> Project { get; } = new("--project", "-p")
     {
-        Description = "Project (id or name) for commands inside a project. Default: the TASKER_PROJECT variable, or the only project of the workspace",
+        Description = "Project (id or name) for commands inside a project. Default: the TASKER_PROJECT variable, or the only project of the provider",
         Recursive = true
     };
 
@@ -64,6 +72,7 @@ internal sealed class GlobalOptions(TextWriter output, TextWriter error, TextRea
 
     public void AddTo(Command command)
     {
+        command.Options.Add(Provider);
         command.Options.Add(Workspace);
         command.Options.Add(Project);
         command.Options.Add(Json);
@@ -74,11 +83,41 @@ internal sealed class GlobalOptions(TextWriter output, TextWriter error, TextRea
         Project.Suggests(this, Sources.Projects);
     }
 
+    /// <summary>
+    /// Папка провайдера: <c>--provider</c>, а без него — прежний <c>--workspace</c>. Оба сразу — ошибка, если они указывают на разные папки.
+    /// </summary>
+    public string? Folder(ParseResult parse)
+    {
+        var provider = parse.GetValue(Provider);
+        var workspace = parse.GetValue(Workspace);
+        if (provider is null)
+            return workspace;
+        if (workspace is null || SameFolder(provider, workspace))
+            return provider;
+
+        throw new CliException("--provider and --workspace point to different folders: use --provider (--workspace is a deprecated alias)");
+    }
+
+    private static bool SameFolder(string a, string b)
+    {
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(UserPath.Expand(a)!),
+                Path.GetFullPath(UserPath.Expand(b)!),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return string.Equals(a, b, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>Открывает рабочую область, выполняет команду и переводит ожидаемые ошибки в сообщение и код 1.</summary>
     public Task<int> Run(ParseResult parse, CancellationToken ct, Func<Context, Task> action) =>
         Guard(async () =>
         {
-            var settings = new WorkspaceSettings(UserPath.Expand(parse.GetValue(Workspace)));
+            var settings = new WorkspaceSettings(UserPath.Expand(Folder(parse)));
 
             PerfTrace.Mark("invoke");
             await using var session = await Session.Open(settings, ct);
@@ -208,9 +247,9 @@ internal sealed class Context(Session? session, TextWriter output, TextWriter er
         return projects.TotalCount switch
         {
             1 => projects.Data[0].Id,
-            0 => throw new CliException("There are no projects in this workspace: create one with 'tasker project create <name>'"),
+            0 => throw new CliException("There are no projects in this provider: create one with 'tasker project create <name>'"),
             var count => throw new CliException(
-                $"Project is required: this workspace has {count} projects, use --project <id or name> or set TASKER_PROJECT")
+                $"Project is required: this provider has {count} projects, use --project <id or name> or set TASKER_PROJECT")
         };
     }
 

@@ -66,7 +66,7 @@ public class CompletionTests
     [InlineData("pro", "project")]
     [InlineData("task cr", "create")]
     [InlineData("task-type up", "update")]
-    [InlineData("mcp workspace re", "remove")]
+    [InlineData("mcp provider re", "remove")]
     public async Task Commands_and_nested_commands_are_completed(string line, string expected)
     {
         var suggestions = await Suggest(line);
@@ -84,7 +84,7 @@ public class CompletionTests
     [InlineData("task list --trun", "--truncate")]
     [InlineData("task list --no-t", "--no-truncate")]
     [InlineData("board show X --wid", "--width")]
-    [InlineData("project get --wo", "--workspace")]
+    [InlineData("project get --pr", "--provider")]
     public async Task Options_and_global_options_are_completed(string line, string expected)
     {
         var suggestions = await Suggest(line);
@@ -118,11 +118,12 @@ public class CompletionTests
     }
 
     [Fact]
-    public async Task Short_global_options_are_offered_and_the_unix_noise_is_not()
+    public async Task Global_options_are_offered_and_the_unix_noise_is_not()
     {
         var suggestions = await Suggest("task list ");
 
-        Assert.Contains("-w", suggestions);
+        Assert.Contains("--provider", suggestions);
+        Assert.DoesNotContain("--workspace", suggestions);
         Assert.Contains("-p", suggestions);
         Assert.Contains("-q", suggestions);
         Assert.DoesNotContain(suggestions, x => x.StartsWith('/') || x == "-?");

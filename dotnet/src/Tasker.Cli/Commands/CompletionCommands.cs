@@ -33,7 +33,7 @@ internal static class CompletionCommands
         };
 
         return Kit.Plain(g, "completion",
-            "Prints the Tab completion script of a shell: commands, options and values (projects, statuses, tasks...) of the current workspace",
+            "Prints the Tab completion script of a shell: commands, options and values (projects, statuses, tasks...) of the current provider",
             c =>
             {
                 c.Arguments.Add(shell);

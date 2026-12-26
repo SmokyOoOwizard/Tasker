@@ -20,7 +20,7 @@ internal static class Ui
         screen.Line(header,
         [
             new Span(" tasker -i ", new Style(Bold: true)),
-            Span.Raw($" project: {project}   workspace: {app.WorkspaceLabel}")
+            Span.Raw($" project: {project}   provider: {app.WorkspaceLabel}")
         ], new Style(Color.White, Color.DarkGray));
         screen.Text(crumbs, $" {app.Breadcrumb()}", new Style(Color.Cyan));
         app.Page = Math.Max(1, body.Height - 4);

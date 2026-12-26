@@ -114,7 +114,7 @@ public class WorkspaceArgumentMcpTests : IDisposable
         foreach (var tool in new[] { "list_statuses", "whoami" })
         {
             var error = await Fail(null, tool);
-            Assert.StartsWith("[invalid] workspace or provider is required", error);
+            Assert.StartsWith("[invalid] provider or projectId is required", error);
             Assert.Contains("2 providers", error);
             Assert.Contains(KeyOf(status, "a"), error);
             Assert.Contains(KeyOf(status, "b"), error);
@@ -138,8 +138,8 @@ public class WorkspaceArgumentMcpTests : IDisposable
 
         var error = await Fail(null, "list_projects");
 
-        Assert.StartsWith("[invalid] workspace or provider is required", error);
-        Assert.Contains("tasker mcp workspace add", error);
+        Assert.StartsWith("[invalid] provider is required", error);
+        Assert.Contains("tasker mcp provider add", error);
         Assert.Empty((await Call(null, "list_workspaces"))["workspaces"]!.AsArray());
         Assert.Empty((await Call(null, "list_project_providers"))["providers"]!.AsArray());
     }
@@ -156,7 +156,7 @@ public class WorkspaceArgumentMcpTests : IDisposable
         var byName = await Fail("secret", "list_projects");
         var unknown = await Fail("nothing-like-it", "list_projects");
 
-        Assert.StartsWith("[not_found] Workspace '", byPath);
+        Assert.StartsWith("[not_found] Provider '", byPath);
         Assert.Equal(byName.Replace("secret", "X"), unknown.Replace("nothing-like-it", "X"));
         Assert.Equal(byPath.Replace(forbidden, "X"), unknown.Replace("nothing-like-it", "X"));
         Assert.DoesNotContain("Secret", byPath + byName + unknown);
@@ -229,12 +229,12 @@ public class WorkspaceArgumentMcpTests : IDisposable
 
         // Работать в неоткрывшейся области нельзя, и агент узнаёт почему; в открытой — можно.
         var error = await Fail("gone", "list_projects");
-        Assert.StartsWith("[failed] Workspace 'gone' could not be opened: ", error);
+        Assert.StartsWith("[failed] Provider 'gone' could not be opened: ", error);
         Assert.Contains("does not exist", error);
         Assert.Equal(["Kept"], DaemonFixture.ProjectNames((await Call("kept", "list_projects")).ToJsonString()));
         // Без аргумента list_projects собирает только открытых провайдеров; для context-bound инструмента выбор нужен.
         Assert.Equal(["Kept"], DaemonFixture.ProjectNames((await Call(null, "list_projects")).ToJsonString()));
-        Assert.StartsWith("[invalid] workspace or provider is required", await Fail(null, "list_statuses"));
+        Assert.StartsWith("[invalid] provider or projectId is required", await Fail(null, "list_statuses"));
         var providers = (await Call(null, "list_project_providers"))["providers"]!.AsArray().Select(x => x!).ToArray();
         Assert.Equal("error", providers.Single(x => x["key"] == null && x["name"]!.GetValue<string>() == "gone")["state"]!.GetValue<string>());
         Assert.Null(providers.Single(x => x["name"]!.GetValue<string>() == "gone")["projectCount"]);
@@ -274,7 +274,7 @@ public class WorkspaceArgumentMcpTests : IDisposable
         Assert.Equal(["name", "color"], tools["create_status"]["inputSchema"]!["required"]!.AsArray().Select(x => x!.GetValue<string>()).ToArray());
         var again = (await _daemon.Rpc("tools/list"))["tools"]!.AsArray().First(x => x!["name"]!.GetValue<string>() == "list_projects")!;
         Assert.Contains("list_workspaces", again["inputSchema"]!["properties"]!["workspace"]!["description"]!.GetValue<string>());
-        Assert.Equal(1, again["inputSchema"]!["properties"]!["workspace"]!["description"]!.GetValue<string>().Split("Optional if exactly one workspace").Length - 1);
+        Assert.Equal(1, again["inputSchema"]!["properties"]!["workspace"]!["description"]!.GetValue<string>().Split("Optional if exactly one provider").Length - 1);
         Assert.Contains("list_project_providers", again["inputSchema"]!["properties"]!["provider"]!["description"]!.GetValue<string>());
     }
 

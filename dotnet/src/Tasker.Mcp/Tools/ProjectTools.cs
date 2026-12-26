@@ -32,8 +32,9 @@ public static class ProjectTools
     [McpServerTool(Name = "list_projects", ReadOnly = true)]
     [Description(
         "Lists projects visible to the agent. Everything else (statuses, task types, tasks, boards) lives inside a project. " +
-        "On the local daemon without workspace/provider it lists projects of all open providers; every project then also has providerId, providerKey and providerName. " +
-        "Pass workspace or provider to see one provider only. On the server it lists the projects the agent is a member of. " +
+        "On the local daemon without a provider it lists projects of all open providers; every project then also has providerId, providerKey and providerName. " +
+        "Pass provider (its id or key from list_project_providers) to see one provider only; the legacy workspace argument also works. " +
+        "On the server it lists the projects the agent is a member of. " +
         "Paged: offset/limit (limit 1-200, default 50); the result has totalCount.")]
     public static Task<object> ListProjects(IServiceProvider services, int offset = 0, int limit = Page.DefaultLimit, CancellationToken ct = default) =>
         McpCall.Run<object>(async () =>

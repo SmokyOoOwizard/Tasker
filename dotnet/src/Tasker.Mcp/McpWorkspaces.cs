@@ -75,7 +75,7 @@ public sealed class McpWorkspaceScope(McpProjectProvider provider, IServiceProvi
 }
 
 /// <summary>
-/// Провайдеры проектов, которые MCP разрешает агентам: у демона — список из настроек (<c>tasker mcp workspace add</c>),
+/// Провайдеры проектов, которые MCP разрешает агентам: у демона — список из настроек (<c>tasker mcp provider add</c>),
 /// у десктопа — открытые вкладки. Других областей агент открыть не может: ни по имени, ни по пути.
 /// Сервер (одна область, вход по токену) этого не использует — там аргументов <c>workspace</c> и <c>provider</c> нет.
 /// </summary>

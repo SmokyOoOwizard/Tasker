@@ -313,9 +313,9 @@ internal static class TaskCommands
         }, async (parse, ctx) =>
         {
             var projectId = await ctx.ProjectId();
-            var location = Session.Locate(new WorkspaceSettings(Tasker.Global.UserPath.Expand(parse.GetValue(g.Workspace))));
+            var location = Session.Locate(new WorkspaceSettings(Tasker.Global.UserPath.Expand(g.Folder(parse))));
             var found = await Tasker.Daemon.DaemonClient.Search(new Tasker.Daemon.SearchRequest(location.Path, projectId, parse.GetValue(searchText)!, parse.GetValue(searchLimit)), ctx.Ct)
-                ?? throw new CliException($"Search needs the daemon, and it is not running or does not serve {location.Path}: start it with 'tasker mcp start' and add the folder with 'tasker mcp add'");
+                ?? throw new CliException($"Search needs the daemon, and it is not running or does not serve {location.Path}: start it with 'tasker mcp start' and add the folder with 'tasker mcp provider add'");
             var line = await LineFormat(ctx, projectId);
             ctx.PrintAll(found, found.Hits, hit => [.. line(hit.Task), hit.Snippet?.Text ?? ""]);
         });

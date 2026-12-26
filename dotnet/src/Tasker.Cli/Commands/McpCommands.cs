@@ -64,7 +64,7 @@ internal static class McpCommands
     {
         var timeout = new Option<int>("--timeout")
         {
-            Description = $"Seconds to wait for the check of the new build and for the workspaces to open after the restart (default {DaemonController.DefaultUpgradeTimeoutSeconds})",
+            Description = $"Seconds to wait for the check of the new build and for the providers to open after the restart (default {DaemonController.DefaultUpgradeTimeoutSeconds})",
             DefaultValueFactory = _ => DaemonController.DefaultUpgradeTimeoutSeconds
         };
         var program = new Option<string?>("--daemon") { Description = "Path of the tasker-mcpd program of the new build (default: the one next to this tasker)", Hidden = true };
@@ -136,18 +136,18 @@ internal static class McpCommands
         var lines = new List<string>
         {
             $"pid {status.Pid}, port {status.Port}, build {(status.Build.Length == 0 ? "?" : status.Build)}{(status.Version.Length == 0 ? "" : " (" + status.Version + ")")}, up {Uptime(DateTimeOffset.UtcNow - status.StartedAt)}",
-            $"address {status.McpUrl} (a tool takes projectId; the provider/workspace argument chooses a folder)"
+            $"address {status.McpUrl} (a tool takes projectId; the provider argument chooses a folder; the legacy workspace argument still works)"
         };
         if (status.SettingsPort != status.Port)
             lines.Add($"the port in the settings is {status.SettingsPort}: 'tasker mcp restart' applies it");
 
         if (status.Workspaces.Length == 0)
-            lines.Add("no workspaces (project providers): add one with 'tasker mcp workspace add <path>'");
+            lines.Add("no providers (project folders): add one with 'tasker mcp provider add <path>'");
         foreach (var workspace in status.Workspaces)
         {
             lines.Add(workspace.State switch
             {
-                WorkspaceState.Open => $"  open    {workspace.Path}  workspace \"{workspace.Key}\"" + CacheStatus(workspace),
+                WorkspaceState.Open => $"  open    {workspace.Path}  provider \"{workspace.Key}\"" + CacheStatus(workspace),
                 WorkspaceState.Opening => $"  opening {workspace.Path}",
                 _ => $"  failed  {workspace.Path}  {workspace.Error}"
             });
@@ -167,25 +167,25 @@ internal static class McpCommands
     {
         var path = new Argument<string?>("path")
         {
-            Description = "Workspace folder. Default: the current folder",
+            Description = "Provider folder. Default: the current folder",
             Arity = ArgumentArity.ZeroOrOne
         }.NoSuggestions(); // путь: оболочка предлагает файлы сама
         // Убрать можно только то, что в списке: пути подсказываются из настроек (у «add» — файловое дополнение оболочки).
         var removePath = new Argument<string?>("path")
         {
-            Description = "Workspace folder. Default: the current folder",
+            Description = "Provider folder. Default: the current folder",
             Arity = ArgumentArity.ZeroOrOne
         }.Suggests(g, Sources.McpWorkspaces);
 
-        return Kit.Group("workspace", "Workspace folders (project providers) available through MCP",
-            Kit.Plain(g, "add", "Allows a workspace folder (a project provider) in MCP", c => c.Arguments.Add(path), async (parse, ctx) =>
+        var command = Kit.Group("provider", "Provider folders available through MCP (legacy alias: workspace)",
+            Kit.Plain(g, "add", "Allows a provider folder in MCP", c => c.Arguments.Add(path), async (parse, ctx) =>
             {
                 var location = Locate(parse.GetValue(path));
                 var (entry, added) = await settings.AddWorkspace(location, ctx.Ct);
                 ctx.Print(new { added, workspace = entry },
-                    added ? $"Added {entry.Kind.ToString().ToLowerInvariant()} workspace {entry.Path}" : $"Already in the list: {entry.Path}");
+                    added ? $"Added {entry.Kind.ToString().ToLowerInvariant()} provider {entry.Path}" : $"Already in the list: {entry.Path}");
             }),
-            Kit.Plain(g, "remove", "Removes a workspace folder (a project provider) from MCP", c => c.Arguments.Add(removePath), async (parse, ctx) =>
+            Kit.Plain(g, "remove", "Removes a provider folder from MCP", c => c.Arguments.Add(removePath), async (parse, ctx) =>
             {
                 // Папку могли уже удалить с диска, а в списке может быть старая запись о файле SQLite: ищем в списке по пути.
                 var location = WorkspaceLocation.Files(Path.GetFullPath(UserPath.Expand(parse.GetValue(removePath)) ?? Directory.GetCurrentDirectory()));
@@ -194,7 +194,7 @@ internal static class McpCommands
 
                 ctx.Print(new { removed = location.Path }, $"Removed {location.Path}");
             }),
-            Kit.Plain(g, "list", "Lists workspace folders (project providers) available through MCP", _ => { }, (_, ctx) =>
+            Kit.Plain(g, "list", "Lists provider folders available through MCP", _ => { }, (_, ctx) =>
             {
                 var entries = settings.Load().Mcp.Workspaces;
                 ctx.PrintAll(entries, entries, x => x.Unsupported is { } unsupported
@@ -202,6 +202,8 @@ internal static class McpCommands
                     : [x.Kind.ToString().ToLowerInvariant(), x.Path]);
                 return Task.CompletedTask;
             }));
+        command.Aliases.Add("workspace");
+        return command;
     }
 
     private static Command Config(GlobalOptions g, SettingsStore settings) =>
@@ -209,7 +211,7 @@ internal static class McpCommands
         {
             var mcp = settings.Load().Mcp;
             ctx.Print(new { file = settings.FilePath, mcp },
-                $"file:       {settings.FilePath}\nport:       {mcp.Port}\nweb:        {(mcp.ServeWeb ? "on" : "off")}\nworkspaces: {mcp.Workspaces.Count}");
+                $"file:       {settings.FilePath}\nport:       {mcp.Port}\nweb:        {(mcp.ServeWeb ? "on" : "off")}\nproviders:  {mcp.Workspaces.Count}");
             return Task.CompletedTask;
         });
 
@@ -264,7 +266,7 @@ internal static class McpCommands
     {
         var full = Path.GetFullPath(UserPath.Expand(path) ?? Directory.GetCurrentDirectory());
         if (File.Exists(full))
-            throw new CliException($"{full} is a file: a workspace is a folder, SQLite files are no longer supported");
+            throw new CliException($"{full} is a file: a provider is a folder, SQLite files are no longer supported");
         if (Directory.Exists(full))
             return WorkspaceLocation.Files(full);
 

@@ -55,7 +55,7 @@ internal static class WorkspaceArgument
         && properties.ValueKind == JsonValueKind.Object
         && properties.TryGetProperty(Argument, out _);
 
-    /// <summary>Схема инструмента: добавляет необязательные <c>workspace</c> (прежний аргумент) и <c>provider</c>. Идемпотентна.</summary>
+    /// <summary>Схема инструмента: добавляет необязательные <c>provider</c> (основной аргумент) и <c>workspace</c> (прежний псевдоним). Идемпотентна.</summary>
     public static void AddTo(Tool tool)
     {
         if (ProviderFreeTools.Contains(tool.Name))
@@ -65,24 +65,24 @@ internal static class WorkspaceArgument
         if (schema["properties"] is not JsonObject properties)
             schema["properties"] = properties = new JsonObject();
 
-        properties[Argument] = new JsonObject
-        {
-            ["type"] = "string",
-            ["description"] =
-                "Workspace (folder) to work in: its name or path from list_workspaces. " +
-                "Deprecated alias for a provider: prefer projectId alone (a tool with projectId finds its provider) or the provider argument. " +
-                "Optional if exactly one workspace is available; with several it is required unless projectId or provider is given. " +
-                "A workspace that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), " +
-                "and with [failed] if it could not be opened."
-        };
         properties[ProviderArgument] = new JsonObject
         {
             ["type"] = "string",
             ["description"] =
-                "Provider (workspace folder) to work in: its id or key from list_project_providers. " +
+                "Provider (a folder that provides projects, with its data in <folder>/.tasker) to work in: its id or key from list_project_providers. " +
                 "Usually omit it: a tool with projectId resolves the provider by the project across all open providers, " +
                 "and needs provider only when that projectId exists in several of them. " +
                 "For tools without projectId (whoami, list_users, create_project, list_workspace_problems) it chooses the provider when several are available."
+        };
+        properties[Argument] = new JsonObject
+        {
+            ["type"] = "string",
+            ["description"] =
+                "Deprecated alias for `provider`: the legacy workspace locator — a folder name from list_workspaces or its path. " +
+                "Prefer projectId alone (a tool with projectId finds its provider) or the provider argument (its id or key from list_project_providers). " +
+                "Optional if exactly one provider is available; with several it is required unless projectId or provider is given. " +
+                "A provider that is still opening is waited for a few seconds; if it is still not ready the call fails with [unavailable] (retry later), " +
+                "and with [failed] if it could not be opened."
         };
         tool.InputSchema = JsonSerializer.SerializeToElement(schema);
     }
@@ -98,7 +98,7 @@ internal static class WorkspaceArgument
             var catalog = services.GetRequiredService<IMcpWorkspaces>();
 
             if (!TryTake(context.Params, Argument, out var requestedWorkspace))
-                return ErrorText.Error($"[invalid] {Argument} must be a string: the workspace name or path from {ListTool}");
+                return ErrorText.Error($"[invalid] {Argument} must be a string: the legacy folder name or path from {ListTool}");
             if (!TryTake(context.Params, ProviderArgument, out var requestedProvider))
                 return ErrorText.Error($"[invalid] {ProviderArgument} must be a string: the provider id or key from {ProviderListTool}");
 
@@ -138,7 +138,7 @@ internal static class WorkspaceArgument
             {
                 if (providers.Count == 0)
                     return ErrorText.Error(
-                        $"[invalid] workspace or provider is required: no provider is available to MCP (allow a folder with 'tasker mcp workspace add <path>')");
+                        $"[invalid] provider is required: no provider is available to MCP (allow a folder with 'tasker mcp provider add <path>')");
 
                 var chosen = await ChooseByProject(catalog, providers, projectId, ct);
                 scope = chosen.Scope;
@@ -149,7 +149,7 @@ internal static class WorkspaceArgument
             {
                 if (providers.Count == 0)
                     return ErrorText.Error(
-                        $"[invalid] workspace or provider is required: no provider is available to MCP (allow a folder with 'tasker mcp workspace add <path>')");
+                        $"[invalid] provider is required: no provider is available to MCP (allow a folder with 'tasker mcp provider add <path>')");
 
                 if (providers.Count == 1)
                 {
@@ -166,7 +166,7 @@ internal static class WorkspaceArgument
                 else
                 {
                     return ErrorText.Error(
-                        $"[invalid] workspace or provider is required: {providers.Count} providers are available ({string.Join(", ", providers.Select(Label))}); " +
+                        $"[invalid] provider or projectId is required: {providers.Count} providers are available ({string.Join(", ", providers.Select(Label))}); " +
                         $"{ProviderListTool} shows them. A tool with projectId can also be called with projectId alone.");
                 }
             }
@@ -210,13 +210,13 @@ internal static class WorkspaceArgument
             if (all.Count == 0)
             {
                 return (null, ErrorText.Error(
-                    $"[invalid] {Argument} is required: no workspace is available to MCP (allow one with 'tasker mcp workspace add <path>')"));
+                    $"[invalid] provider is required: no provider is available to MCP (allow one with 'tasker mcp provider add <path>')"));
             }
 
             if (all.Count > 1)
             {
                 return (null, ErrorText.Error(
-                    $"[invalid] {Argument} is required: {all.Count} workspaces are available ({string.Join(", ", all.Select(x => x.Name))}); {ListTool} shows them"));
+                    $"[invalid] provider is required: {all.Count} providers are available ({string.Join(", ", all.Select(x => x.Name))}); {ProviderListTool} shows them"));
             }
 
             requested = all[0].Path;
@@ -234,15 +234,15 @@ internal static class WorkspaceArgument
             if (unavailable == null)
             {
                 // Неизвестная и не разрешённая — одинаковый ответ: по нему нельзя узнать, какие ещё папки есть на машине.
-                return (null, ErrorText.Error($"[not_found] Workspace '{requested}' not found; {ListTool} shows the available ones"));
+                return (null, ErrorText.Error($"[not_found] Provider '{requested}' not found; {ProviderListTool} shows the available ones"));
             }
 
             if (unavailable.Status == McpWorkspaceStatus.Failed)
             {
                 return (null, ErrorText.Error(
-                    $"[failed] Workspace '{unavailable.Name}' could not be opened"
+                    $"[failed] Provider '{unavailable.Name}' could not be opened"
                     + (unavailable.Error == null ? "" : $": {unavailable.Error}")
-                    + "; fix the folder (the server retries on its own every 30 s) or check status in " + ListTool));
+                    + "; fix the folder (the server retries on its own every 30 s) or check status in " + ProviderListTool));
             }
 
             // Opening (или уже Open, но Enter не удался из-за закрытия) — ждём.
@@ -250,7 +250,7 @@ internal static class WorkspaceArgument
             if (left <= TimeSpan.Zero)
             {
                 return (null, ErrorText.Error(
-                    $"[unavailable] Workspace '{unavailable.Name}' is opening, retry in {RetryAfterSeconds} s (this is temporary, not an error in the call)"));
+                    $"[unavailable] Provider '{unavailable.Name}' is opening, retry in {RetryAfterSeconds} s (this is temporary, not an error in the call)"));
             }
 
             await Task.Delay(left < OpenPoll ? left : OpenPoll, ct);

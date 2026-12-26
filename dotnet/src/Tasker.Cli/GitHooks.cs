@@ -38,7 +38,7 @@ internal sealed class GitHooks(IProcessRunner runner)
     {
         var workspace = CanonicalPath.Of(workspaceFolder);
         if (!Directory.Exists(Path.Combine(workspace, TaskerDirectory.Name)))
-            throw new CliException($"{workspace} is not a Tasker workspace: there is no {TaskerDirectory.Name} folder");
+            throw new CliException($"{workspace} is not a Tasker provider: there is no {TaskerDirectory.Name} folder");
 
         var top = await Git(workspace, "rev-parse", "--show-toplevel");
         // Абсолютный путь: core.hooksPath может быть относительным, а из подпапки git отдал бы путь от неё.
@@ -122,7 +122,7 @@ internal sealed class GitHooks(IProcessRunner runner)
         return new StringBuilder()
             .Append(Begin).Append('\n')
             .Append($"if {exists}; then\n")
-            .Append($"  {run} sync --quiet --workspace {workspace} || true\n")
+            .Append($"  {run} sync --quiet --provider {workspace} || true\n")
             .Append("fi\n")
             .Append(End).Append('\n')
             .ToString();

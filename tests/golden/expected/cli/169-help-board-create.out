@@ -12,8 +12,8 @@ Options:
   --column <column> (REQUIRED)          Column, left to right: "Name=status,status" (statuses by id or name). A task moved into the column gets the first of its statuses that belongs to the task type's status set
   --column-query <column-query>         Query of a column, in addition to its statuses (AND): "Column:query", the same language as the query bar over task lists, for example "Review:.Field.Component == \"API\" | sort -.Field.Estimate". Once per column; the column is named as in --column. A task is in the column only if its status fits and it matches the query; a | sort in it orders the column
   -?, -h, --help                        Show help and usage information
-  -w, --workspace <workspace>           Folder with the workspace (data lives in <folder>/.tasker). Default: the current folder
-  -p, --project <project>               Project (id or name) for commands inside a project. Default: the TASKER_PROJECT variable, or the only project of the workspace
+  --provider <provider>                 Folder that provides projects (its data lives in <folder>/.tasker). Default: the current folder
+  -p, --project <project>               Project (id or name) for commands inside a project. Default: the TASKER_PROJECT variable, or the only project of the provider
   --json                                Print the result as JSON
   -q, --quiet                           Print less: lists skip the first line with the number of found items ('Found N'), sync prints nothing unless something needs attention
   --no-wrap, --truncate                 Cut long lines of list output to the window width with an ellipsis instead of wrapping (default: on in a terminal and under watch - COLUMNS and LINES both set; off when redirected)

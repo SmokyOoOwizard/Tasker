@@ -61,7 +61,7 @@ public class DaemonTests : IDisposable
         var failed = status.Workspaces.Single(x => x.Kind == WorkspaceKind.Sqlite);
         Assert.Equal(WorkspaceState.Failed, failed.State);
         Assert.Contains("no longer supported", failed.Error);
-        Assert.Contains("tasker mcp workspace remove", failed.Error);
+        Assert.Contains("tasker mcp provider remove", failed.Error);
         Assert.Equal(WorkspaceState.Open, status.Workspaces.Single(x => x.Kind == WorkspaceKind.Files).State);
         Assert.Contains("no longer supported", (await _daemon.Mcp("status")).Out);
 

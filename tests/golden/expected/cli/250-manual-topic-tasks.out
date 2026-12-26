@@ -66,7 +66,7 @@
 
 ### Сколько найдено: первая строка списка
 
-Каждый текстовый список (`task list`, `task links`, `board tasks`, все `… list`, `mcp workspace list`) начинается строкой с количеством найденного, она идёт в **stdout** первой, до строк данных:
+Каждый текстовый список (`task list`, `task links`, `board tasks`, все `… list`, `mcp provider list`) начинается строкой с количеством найденного, она идёт в **stdout** первой, до строк данных:
 
     $ tasker task list --limit 2
     Found 106, shown 1-2 (use --offset/--limit)

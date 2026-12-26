@@ -39,7 +39,7 @@ tasker task list --field "Estimate>=3" --field "Priority!=Low"
 
 ### Пути
 
-- `-w`, `mcp workspace add|remove` принимают `C:\work\project`, `D:/work/project`, пути с пробелами и кириллицей (в кавычках) и `~`: PowerShell и cmd.exe её сами не раскрывают, `tasker` раскрывает сам (`~`, `~\work`, `~/work` — в папке профиля пользователя).
+- `--provider` (и прежний `-w`), `mcp provider add|remove` принимают `C:\work\project`, `D:/work/project`, пути с пробелами и кириллицей (в кавычках) и `~`: PowerShell и cmd.exe её сами не раскрывают, `tasker` раскрывает сам (`~`, `~\work`, `~/work` — в папке профиля пользователя).
 - Каталог данных Tasker (настройки, состояние демона, журналы) — `%LOCALAPPDATA%\Tasker`; `TASKER_HOME` переопределяет его: `$env:TASKER_HOME = 'D:\tasker-data'` (cmd.exe: `set TASKER_HOME=D:\tasker-data`).
 - Имя в блокировках (`tasker whoami`) — имя пользователя Windows без домена: `CORP\ivan` и `ivan@corp.local` превращаются в `ivan`. Сменить: `tasker whoami "Иван Петров"`.
 
@@ -56,7 +56,7 @@ while ($true) { Clear-Host; tasker task list --status 'В работе'; Start-S
 
 ### Автодополнение по Tab (PowerShell)
 
-`tasker completion pwsh` печатает скрипт (`Register-ArgumentCompleter -Native`): он работает в PowerShell 7 и Windows PowerShell 5.1, подсказывает команды, параметры и значения (проекты, статусы, задачи…) рабочей области текущей папки, названия с пробелами и кириллицей берёт в кавычки. **cmd.exe автодополнение не поддерживает** (в нём нельзя программировать Tab); пользуйтесь PowerShell.
+`tasker completion pwsh` печатает скрипт (`Register-ArgumentCompleter -Native`): он работает в PowerShell 7 и Windows PowerShell 5.1, подсказывает команды, параметры и значения (проекты, статусы, задачи…) текущего провайдера, названия с пробелами и кириллицей берёт в кавычки. **cmd.exe автодополнение не поддерживает** (в нём нельзя программировать Tab); пользуйтесь PowerShell.
 
 ```text
 tasker completion pwsh --install      # скрипт и помеченный блок в профиль (PowerShell 7 и 5.1), резервная копия

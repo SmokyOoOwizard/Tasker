@@ -15,7 +15,7 @@ public static class WorkspaceTools
 
     [McpServerTool(Name = WorkspaceArgument.ListTool, ReadOnly = true)]
     [Description(
-        "Deprecated alias for list_project_providers: lists the workspaces (folders with their own projects and tasks) this MCP server gives access to: " +
+        "Deprecated alias for list_project_providers: lists the legacy workspaces (provider folders with their own projects and tasks) this MCP server gives access to: " +
         "name (the key used by the legacy `workspace` argument), path, status (open/opening/failed) and the number of projects. " +
         "Prefer list_project_providers: it also gives the provider id and key. " +
         "Only these workspaces can be used: any other folder is not found.")]

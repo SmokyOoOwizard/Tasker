@@ -132,7 +132,7 @@ public class SlowOpenMcpTests : IDisposable
         var (isError, text) = await _daemon.CallToolResult(null, "list_projects");
 
         Assert.True(isError);
-        Assert.StartsWith("[unavailable] Workspace 'a' is opening, retry in 2 s", text);
+        Assert.StartsWith("[unavailable] Provider 'a' is opening, retry in 2 s", text);
         Assert.DoesNotContain("[invalid]", text);
 
         // Повтор после открытия проходит.

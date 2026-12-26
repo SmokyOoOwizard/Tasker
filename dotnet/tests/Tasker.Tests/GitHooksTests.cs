@@ -46,7 +46,7 @@ public class GitHooksTests : IDisposable
         {
             var text = await File.ReadAllTextAsync(_repo.Hook(name));
             Assert.StartsWith("#!/bin/sh\n", text);
-            Assert.Contains("sync --quiet --workspace \"$(git rev-parse --show-toplevel)\"", text);
+            Assert.Contains("sync --quiet --provider \"$(git rev-parse --show-toplevel)\"", text);
             Assert.Contains("|| true", text);
             Assert.True(IsExecutable(_repo.Hook(name)), $"{name} must be executable");
         }
@@ -154,7 +154,7 @@ public class GitHooksTests : IDisposable
 
         var noWorkspace = await Tasker("hooks", "install", "-w", _repo.Folder(""));
         Assert.Equal(1, noWorkspace.Code);
-        Assert.Contains("is not a Tasker workspace", noWorkspace.Err);
+        Assert.Contains("is not a Tasker provider", noWorkspace.Err);
     }
 
     // ---- хуки в деле ----

@@ -3,7 +3,7 @@
     "content": [
       {
         "type": "text",
-        "text": "[not_found] Workspace 'nowhere' not found; list_workspaces shows the available ones"
+        "text": "[not_found] Provider 'nowhere' not found; list_project_providers shows the available ones"
       }
     ],
     "isError": true

@@ -27,7 +27,7 @@ public interface IWorkspaceRegistrar
 /// <summary>
 /// Registers a folder through <see cref="SettingsStore.AddWorkspace"/> so the running daemon
 /// (which watches settings.json) opens it and publishes it in <c>/daemon/status</c>; this is
-/// the same code path as <c>tasker mcp workspace add</c>. Writes are locked and atomic.
+/// the same code path as <c>tasker mcp provider add</c>. Writes are locked and atomic.
 /// </summary>
 public sealed class TaskerWorkspaceRegistrar : IWorkspaceRegistrar
 {

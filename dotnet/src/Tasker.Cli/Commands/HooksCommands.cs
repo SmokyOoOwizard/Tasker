@@ -12,7 +12,7 @@ internal static class HooksCommands
     public static Command Build(GlobalOptions g)
     {
         var hooks = new GitHooks(new SystemProcessRunner());
-        string Folder(ParseResult parse) => parse.GetValue(g.Workspace) ?? Directory.GetCurrentDirectory();
+        string Folder(ParseResult parse) => g.Folder(parse) ?? Directory.GetCurrentDirectory();
 
         return Kit.Group("hooks", "Git hooks that keep the cache up to date after pull, checkout, merge and rebase",
             Kit.Plain(g, "install", "Installs the hooks (post-merge, post-checkout, post-rewrite) that run 'tasker sync'", _ => { }, async (parse, ctx) =>

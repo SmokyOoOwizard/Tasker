@@ -21,14 +21,15 @@ internal static class SyncCommands
     {
         var quiet = g.Quiet;
 
-        return Kit.Plain(g, "sync", "Brings the cache of a workspace up to date with its files (after git pull, checkout, merge)",
+        return Kit.Plain(g, "sync", "Brings the cache of the provider up to date with its files (after git pull, checkout, merge)",
             _ => { }, async (parse, ctx) =>
             {
-                var location = Locate(parse.GetValue(g.Workspace), parse.GetValue(quiet));
+                var folder = g.Folder(parse);
+                var location = Locate(folder, parse.GetValue(quiet));
                 if (location == null)
                     return;
 
-                var (result, via) = await Sync(location, parse.GetValue(g.Workspace), ctx);
+                var (result, via) = await Sync(location, folder, ctx);
                 Show(ctx, result, via, parse.GetValue(quiet));
             });
     }
@@ -50,7 +51,7 @@ internal static class SyncCommands
         {
             if (quiet)
                 return null;
-            throw new CliException($"{location.Path} is not a Tasker workspace: there is no {TaskerDirectory.Name} folder");
+            throw new CliException($"{location.Path} is not a Tasker provider: there is no {TaskerDirectory.Name} folder");
         }
 
         return location;
@@ -92,7 +93,7 @@ internal static class SyncCommands
             lines.Add($"{result.ProblemCount} file(s) cannot be read and are missing from the lists until fixed:");
             lines.AddRange(result.Problems.Select(x => $"  {x.Path}: {x.Error}"));
             if (result.ProblemCount > result.Problems.Length)
-                lines.Add($"  … and {result.ProblemCount - result.Problems.Length} more (see the problems list of the workspace)");
+                lines.Add($"  … and {result.ProblemCount - result.Problems.Length} more (see the problems list of the provider)");
         }
 
         foreach (var project in result.Series)

@@ -185,7 +185,7 @@ public class SyncTests : IDisposable
 
         var loud = await Cli("sync", "-w", empty);
         Assert.Equal(1, loud.Code);
-        Assert.Contains("is not a Tasker workspace", loud.Err);
+        Assert.Contains("is not a Tasker provider", loud.Err);
         Assert.False(Directory.Exists(Path.Combine(empty, ".tasker")), "sync must not create a workspace");
 
         var quiet = await Cli("sync", "--quiet", "-w", empty);

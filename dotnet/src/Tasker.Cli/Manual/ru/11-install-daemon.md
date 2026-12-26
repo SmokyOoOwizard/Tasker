@@ -22,11 +22,11 @@ Expand-Archive tasker-0.1.0-win-x64.zip .
 
 Другие варианты: `install.sh --from ФАЙЛ.tar.gz|КАТАЛОГ`, `--url АДРЕС` (проверяется `.sha256` рядом), `--prefix КАТАЛОГ`, `--no-autostart`, `--no-completion`, `--from-source` (сборка из исходников для разработчиков, нужен .NET SDK 10). У `install.ps1`: `-From`, `-Url`, `-Prefix`, `-NoPath`, `-NoCompletion`, `-NoAutostart`, `-DryRun` (показать, что будет сделано). Обновление — тот же скрипт нового релиза ещё раз; удаление — `install.sh --uninstall` / `install.ps1 -Uninstall` (данные Tasker остаются).
 
-Демон: разрешить рабочие области, запустить, проверить.
+Демон: разрешить провайдеры (папки с проектами), запустить, проверить.
 
 ```bash
-tasker mcp workspace add ~/work/project-a
-tasker mcp workspace add ~/work/project-b
+tasker mcp provider add ~/work/project-a
+tasker mcp provider add ~/work/project-b
 tasker mcp start
 tasker mcp status
 ```
@@ -60,7 +60,7 @@ $ tasker mcp status
 
 - Демон — отдельная программа `tasker-mcpd` рядом с `tasker`; релиз всегда содержит обе (только `install.sh --from-source --no-daemon` ставит одну консоль, и тогда `tasker mcp start` не заработает).
 - После обновления `tasker` установщик (macOS, Linux) сам переводит работавший демон на новую сборку (`tasker mcp upgrade`): команда проверяет сборку пробным запуском и перезапускает демон. На время перезапуска порт закрыт, начатые вызовы обрываются. Сборка не прошла проверку — старый демон работает дальше, установщик печатает причину.
-- Области из `mcp workspace add` открываются и закрываются на лету, перезапуск не нужен; порт применяется после `restart`.
+- Провайдеры из `mcp provider add` открываются и закрываются на лету, перезапуск не нужен; порт применяется после `restart`. Прежние `mcp workspace add|remove|list` — псевдонимы.
 - Порт занят (десктопом или другой программой) — смените его командой `tasker mcp port <номер>` и перезапустите демон.
 - `tasker mcp run` запускает демон в этом терминале до Ctrl+C: удобно для отладки.
 - Автозапуск на macOS — агент launchd, на Linux — служба systemd пользователя, на Windows — задача Планировщика заданий (ниже).

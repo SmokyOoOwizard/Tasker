@@ -1180,13 +1180,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The folder is not allowed in the MCP daemon (tasker mcp workspace add)"
+            "value" : "The folder is not allowed in the MCP daemon (tasker mcp provider add)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Папка не разрешена MCP-демону (tasker mcp workspace add)"
+            "value" : "Папка не разрешена MCP-демону (tasker mcp provider add)"
           }
         }
       }
@@ -20211,13 +20211,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The MCP address `%1$@` is shared by all folders of the tasker-mcpd daemon; a folder opened in Tasker is added to it automatically (list: `tasker mcp workspace list`). `list_project_providers` shows the providers (folders) and `list_projects` their projects. Pass `projectId` to a tool to select a project; if the same project exists in several providers, or the tool takes no `projectId`, pass `provider` (provider id or key). The legacy `workspace` argument (folder name or path) still works%2$@; with a single provider the argument can be omitted. An agent connected with the `%3$@` header acts only in this provider; to work with several folders, connect the agent without the header (in each folder it acts as that folder’s “agent”):"
+            "value" : "The MCP address `%1$@` is shared by all folders of the tasker-mcpd daemon; a folder opened in Tasker is added to it automatically (list: `tasker mcp provider list`). `list_project_providers` shows the providers (folders) and `list_projects` their projects. Pass `projectId` to a tool to select a project; if the same project exists in several providers, or the tool takes no `projectId`, pass `provider` (provider id or key). The legacy `workspace` argument (folder name or path) still works%2$@; with a single provider the argument can be omitted. An agent connected with the `%3$@` header acts only in this provider; to work with several folders, connect the agent without the header (in each folder it acts as that folder’s “agent”):"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Адрес MCP `%1$@` у демона tasker-mcpd один на все его папки; открытая в Tasker папка добавляется в них сама (список — `tasker mcp workspace list`). Провайдеров (папки) показывает `list_project_providers`, их проекты — `list_projects`. Инструменту передают `projectId`, чтобы выбрать проект; если один `projectId` есть в нескольких провайдерах или инструмент не принимает `projectId`, укажите `provider` (id или key провайдера). Прежний аргумент `workspace` (имя папки или её путь) тоже работает%2$@; если провайдер один, аргумент можно опустить. Агент в заголовке `%3$@` действует только в этом провайдере; чтобы работать с несколькими папками, подключите агента без заголовка (в каждой папке он работает от имени её агента «agent»):"
+            "value" : "Адрес MCP `%1$@` у демона tasker-mcpd один на все его папки; открытая в Tasker папка добавляется в них сама (список — `tasker mcp provider list`). Провайдеров (папки) показывает `list_project_providers`, их проекты — `list_projects`. Инструменту передают `projectId`, чтобы выбрать проект; если один `projectId` есть в нескольких провайдерах или инструмент не принимает `projectId`, укажите `provider` (id или key провайдера). Прежний аргумент `workspace` (имя папки или её путь) тоже работает%2$@; если провайдер один, аргумент можно опустить. Агент в заголовке `%3$@` действует только в этом провайдере; чтобы работать с несколькими папками, подключите агента без заголовка (в каждой папке он работает от имени её агента «agent»):"
           }
         }
       }
@@ -20925,13 +20925,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The MCP daemon is running, but this folder is not in its list (tasker mcp workspace add)."
+            "value" : "The MCP daemon is running, but this folder is not in its list (tasker mcp provider add)."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Демон MCP работает, но этой папки нет в его списке (tasker mcp workspace add)."
+            "value" : "Демон MCP работает, но этой папки нет в его списке (tasker mcp provider add)."
           }
         }
       }

@@ -3,11 +3,10 @@
 --no-truncate
 --no-wrap
 --project
+--provider
 --quiet
 --truncate
 --width
---workspace
 -h
 -p
 -q
--w
