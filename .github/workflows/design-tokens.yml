@@ -3,7 +3,7 @@ name: Design tokens
 
 on:
   push:
-    branches: [main]
+    branches: [develop, main]
     paths:
       - 'design/**'
       - 'macos/Sources/Tasker/Generated/**'
@@ -13,7 +13,7 @@ on:
       - 'scripts/gen-design-tokens.py'
       - '.github/workflows/design-tokens.yml'
   pull_request:
-    branches: [main]
+    branches: [develop, main]
     paths:
       - 'design/**'
       - 'macos/Sources/Tasker/Generated/**'
