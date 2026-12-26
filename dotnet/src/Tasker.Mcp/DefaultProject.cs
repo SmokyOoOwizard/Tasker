@@ -48,7 +48,7 @@ internal static class DefaultProject
                 schema.Remove("required");
         }
 
-        const string Note = " Optional if the workspace has exactly one project: then that project is used; with several projects it is required.";
+        const string Note = " Optional if the provider has exactly one project: then that project is used; with several projects it is required.";
         if (schema["properties"]?[Argument] is JsonObject property && !(property["description"]?.GetValue<string>() ?? "").Contains(Note))
             property["description"] = (property["description"]?.GetValue<string>() ?? "").TrimEnd() + Note;
 
@@ -74,11 +74,11 @@ internal static class DefaultProject
 
                 case 0:
                     await TaskActivityAudit.RecordProjectSelectionFailure(services, context.Params?.Name);
-                    return ErrorText.Error($"[invalid] projectId is required: this workspace has no projects (only a person can create one: in the Tasker app or with `tasker project create`)");
+                    return ErrorText.Error($"[invalid] projectId is required: this provider has no projects (only a person can create one: in the Tasker app or with `tasker project create`)");
 
                 default:
                     await TaskActivityAudit.RecordProjectSelectionFailure(services, context.Params?.Name);
-                    return ErrorText.Error($"[invalid] projectId is required: this workspace has {found.TotalCount} projects; list_projects shows them");
+                    return ErrorText.Error($"[invalid] projectId is required: this provider has {found.TotalCount} projects; list_projects shows them");
             }
         };
 

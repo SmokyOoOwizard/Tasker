@@ -22,7 +22,7 @@ internal static class MigrateCommands
         var dryRun = new Option<bool>("--dry-run") { Description = "Write nothing, only show which files would be migrated" };
         var check = new Option<bool>("--check") { Description = "Write nothing; exit with code 2 if any file is not in the current format or needs attention (for scripts and CI)" };
 
-        return Kit.Leaf(g, "migrate", "Brings the files of the workspace to the current file format (formatVersion, order of keys in task files) and names the files of project entities after their names (titles of tasks)",
+        return Kit.Leaf(g, "migrate", "Brings the files of the provider to the current file format (formatVersion, order of keys in task files) and names the files of project entities after their names (titles of tasks)",
             c =>
             {
                 c.Options.Add(dryRun);
@@ -33,13 +33,13 @@ internal static class MigrateCommands
                 if (ctx.GetOptional<IFileMigration>() is not { } migration)
                 {
                     ctx.Print(new { applicable = false },
-                        "This workspace is a database: there are no files to migrate (the server applies database migrations on startup)");
+                        "This provider is a database: there are no files to migrate (the server applies database migrations on startup)");
                     return;
                 }
 
                 var report = await migration.Run(new MigrationOptions(readOnly), ctx.Ct);
                 if (!readOnly)
-                    await DaemonClient.Sync(Session.Locate(new WorkspaceSettings(UserPath.Expand(parse.GetValue(g.Workspace)))), ctx.Ct);
+                    await DaemonClient.Sync(Session.Locate(new WorkspaceSettings(UserPath.Expand(g.Folder(parse)))), ctx.Ct);
                 Show(ctx, report, parse.GetValue(dryRun), parse.GetValue(check));
 
                 if (parse.GetValue(check))

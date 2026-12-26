@@ -65,7 +65,7 @@ internal static class Sources
 
     public static ValueSource Agents { get; } = Names(x => UserNames(x, UserKind.Agent));
 
-    /// <summary>Области, разрешённые в MCP (<c>mcp workspace remove</c>): пути из глобальных настроек, без хранилища области.</summary>
+    /// <summary>Области, разрешённые в MCP (<c>mcp provider remove</c>): пути из глобальных настроек, без хранилища области.</summary>
     public static ValueSource McpWorkspaces { get; } = new(
         _ => Task.FromResult<IEnumerable<string>>(new SettingsStore().Load().Mcp.Workspaces.Select(w => w.Path).ToArray()),
         NeedsWorkspace: false);

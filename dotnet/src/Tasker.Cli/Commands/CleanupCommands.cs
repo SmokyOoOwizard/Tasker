@@ -37,7 +37,7 @@ internal static class CleanupCommands
                 var readOnly = parse.GetValue(dryRun) || parse.GetValue(check);
                 if (!readOnly)
                 {
-                    var folder = Session.Locate(new WorkspaceSettings(parse.GetValue(g.Workspace))).Path;
+                    var folder = Session.Locate(new WorkspaceSettings(g.Folder(parse))).Path;
                     if (await git.InProgress(folder) is { } operation)
                         throw new CliException(
                             $"A git {operation} is in progress: cleanup would treat half-merged files as final. Finish or abort it, then run cleanup again "

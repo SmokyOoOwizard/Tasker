@@ -70,7 +70,7 @@ public sealed record WorkspaceEntry(WorkspaceKind Kind, string Path)
     [JsonIgnore]
     public string? Unsupported => Kind == WorkspaceKind.Files
         ? null
-        : $"SQLite workspaces are no longer supported; the file is not touched, remove this entry with: tasker mcp workspace remove \"{Path}\"";
+        : $"SQLite workspaces are no longer supported; the file is not touched, remove this entry with: tasker mcp provider remove \"{Path}\"";
 
     public static WorkspaceEntry Of(WorkspaceLocation location) => new(WorkspaceKind.Files, location.Path);
 

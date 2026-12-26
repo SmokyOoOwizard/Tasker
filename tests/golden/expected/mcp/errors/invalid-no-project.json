@@ -3,7 +3,7 @@
     "content": [
       {
         "type": "text",
-        "text": "[invalid] projectId is required: this workspace has 2 projects; list_projects shows them"
+        "text": "[invalid] projectId is required: this provider has 2 projects; list_projects shows them"
       }
     ],
     "isError": true

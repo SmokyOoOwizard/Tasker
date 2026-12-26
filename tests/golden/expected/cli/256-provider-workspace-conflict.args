@@ -1,0 +1,6 @@
+project
+list
+--provider
+<ROOT>/golden
+--workspace
+<ROOT>/missing

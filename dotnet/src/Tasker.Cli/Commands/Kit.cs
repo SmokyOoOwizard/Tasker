@@ -208,7 +208,7 @@ internal static class Kit
     /// </summary>
     public static Command Plain(GlobalOptions g, string name, string description, Action<Command> configure, Func<ParseResult, Context, Task> action, bool usesWorkspace = true)
     {
-        var command = usesWorkspace ? new Command(name, description) : new WorkspaceFreeCommand(name, description, [g.Workspace, g.Project]);
+        var command = usesWorkspace ? new Command(name, description) : new WorkspaceFreeCommand(name, description, [g.Provider, g.Workspace, g.Project]);
         configure(command);
         command.SetAction((parse, ct) => g.RunPlain(parse, ct, ctx => action(parse, ctx)));
         return command;

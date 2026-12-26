@@ -248,7 +248,7 @@ public class McpSettingsCommandTests : IDisposable
 
         var added = await Cli("mcp", "workspace", "add", a);
         Assert.Equal(0, added.Code);
-        Assert.StartsWith("Added files workspace", added.Out);
+        Assert.StartsWith("Added files provider", added.Out);
         await Cli("mcp", "workspace", "add", b);
 
         var listed = await Cli("mcp", "workspace", "list");
@@ -261,6 +261,21 @@ public class McpSettingsCommandTests : IDisposable
         Assert.StartsWith("Removed", (await Cli("mcp", "workspace", "remove", a)).Out);
         var left = (await Cli("mcp", "workspace", "list", "--json")).Json.AsArray();
         Assert.Equal(WorkspaceLocation.Files(b).Path, Assert.Single(left)!["path"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Provider_subcommands_alias_the_workspace_subcommands()
+    {
+        var a = Folder("provider-alias");
+
+        var added = await Cli("mcp", "provider", "add", a);
+        Assert.Equal(0, added.Code);
+        Assert.StartsWith("Added files provider", added.Out);
+        Assert.Contains(WorkspaceLocation.Files(a).Path, (await Cli("mcp", "provider", "list")).Out);
+        Assert.Contains(WorkspaceLocation.Files(a).Path, (await Cli("mcp", "workspace", "list")).Out);
+
+        Assert.Equal(0, (await Cli("mcp", "provider", "remove", a)).Code);
+        Assert.Empty(_home.Store.Load().Mcp.Workspaces);
     }
 
     [Fact]
@@ -285,7 +300,7 @@ public class McpSettingsCommandTests : IDisposable
         var added = await Cli("mcp", "workspace", "add", db);
 
         Assert.NotEqual(0, added.Code);
-        Assert.Contains("is a file: a workspace is a folder, SQLite files are no longer supported", added.Err);
+        Assert.Contains("is a file: a provider is a folder, SQLite files are no longer supported", added.Err);
         Assert.Empty(_home.Store.Load().Mcp.Workspaces);
     }
 
@@ -308,7 +323,7 @@ public class McpSettingsCommandTests : IDisposable
         Assert.Equal(0, listed.Code);
         Assert.Contains(db, listed.Out);
         Assert.Contains("no longer supported", listed.Out);
-        Assert.Contains("tasker mcp workspace remove", listed.Out);
+        Assert.Contains("tasker mcp provider remove", listed.Out);
 
         var removed = await Cli("mcp", "workspace", "remove", db);
         Assert.Equal(0, removed.Code);

@@ -74,7 +74,7 @@ public class DefaultProjectMcpTests : IDisposable
             var schema = tool["inputSchema"]!;
             var required = schema["required"]?.AsArray().Select(x => x!.GetValue<string>()).ToArray() ?? [];
             Assert.DoesNotContain("projectId", required);
-            Assert.Contains("Optional if the workspace has exactly one project", schema["properties"]!["projectId"]!["description"]!.GetValue<string>());
+            Assert.Contains("Optional if the provider has exactly one project", schema["properties"]!["projectId"]!["description"]!.GetValue<string>());
         }
 
         // Остальные обязательные параметры остались обязательными.
@@ -88,7 +88,7 @@ public class DefaultProjectMcpTests : IDisposable
 
         // Повторный запрос списка не дописывает примечание второй раз.
         var again = (await _daemon.Rpc("tools/list"))["tools"]!.AsArray().First(x => x!["name"]!.GetValue<string>() == "list_statuses")!;
-        Assert.Equal(2, again["inputSchema"]!["properties"]!["projectId"]!["description"]!.GetValue<string>().Split("Optional if the workspace has exactly one project").Length);
+        Assert.Equal(2, again["inputSchema"]!["properties"]!["projectId"]!["description"]!.GetValue<string>().Split("Optional if the provider has exactly one project").Length);
     }
 
     // ---- один проект ----

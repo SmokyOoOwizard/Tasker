@@ -67,7 +67,7 @@ TSK-10    Todo         Task  Третье
 
 ### Сколько найдено: первая строка списка
 
-Каждый текстовый список (`task list`, `task links`, `board tasks`, все `… list`, `mcp workspace list`) начинается строкой с количеством найденного, она идёт в **stdout** первой, до строк данных:
+Каждый текстовый список (`task list`, `task links`, `board tasks`, все `… list`, `mcp provider list`) начинается строкой с количеством найденного, она идёт в **stdout** первой, до строк данных:
 
 ```text
 $ tasker task list --limit 2

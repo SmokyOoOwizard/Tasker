@@ -15,7 +15,7 @@ public static class ProjectProviderTools
 
     [McpServerTool(Name = WorkspaceArgument.ProviderListTool, ReadOnly = true)]
     [Description(
-        "Lists the project providers (local workspace folders with their own projects and users) this MCP server gives access to: " +
+        "Lists the project providers (local folders that provide projects, with their own projects and users) this MCP server gives access to: " +
         "id (stable hash of the path, the providerId of /api/project-catalog), key (the folder key used by /w/{key} and the legacy `workspace` argument), " +
         "name, path, state (ready/opening/error), projectCount (open providers only) and error. " +
         "A tool that takes projectId can be called with projectId alone: its provider is found by the project across all open providers. " +

@@ -53,7 +53,18 @@ public static class CliApp
                 return Task.FromResult(1);
             }
             var project = parsed.GetValue(options.Globals.Project) ?? Environment.GetEnvironmentVariable("TASKER_PROJECT");
-            return Interactive.InteractiveMode.Run(parsed.GetValue(options.Globals.Workspace), project, error);
+            string? folder;
+            try
+            {
+                folder = options.Globals.Folder(parsed);
+            }
+            catch (CliException e)
+            {
+                error.WriteLine(GlobalOptions.ErrorText(e));
+                return Task.FromResult(1);
+            }
+
+            return Interactive.InteractiveMode.Run(folder, project, error);
         }
         return parsed.InvokeAsync(new InvocationConfiguration { Output = output, Error = error, ProcessTerminationTimeout = TimeSpan.FromSeconds(15) });
     }
@@ -62,7 +73,7 @@ public static class CliApp
     internal static RootCommand BuildRoot(TextWriter output, TextWriter error, IServiceManager? service = null, TextReader? input = null, bool? interactive = null, ManualCatalog? manual = null, string? only = null, Terminal? terminal = null)
     {
         var globals = new GlobalOptions(output, error, input, interactive, terminal);
-        var root = new RootCommand("Tasker command line: works with a workspace folder (data in <folder>/.tasker)");
+        var root = new RootCommand("Tasker command line: works with a provider folder (data in <folder>/.tasker)");
         globals.AddTo(root);
         var interactiveOption = new Option<bool>("--interactive", "-i")
         {

@@ -21,7 +21,7 @@ claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tas
 - Агент — пользователь с типом `agent`: участвует в проектах и подчиняется тем же правам, но без почты и пароля, не бывает админом и не управляет пользователями, агентами, токенами и участниками.
 - Токен агента принимает только MCP, JWT людей в MCP не принимается.
 - На сервере агентов создают люди (`POST /api/agents`), токены — `POST /api/agents/{id}/tokens`: значение `tsk_…` показывается один раз, токенов может быть несколько, срок действия необязателен, отзыв — `DELETE /api/agents/{id}/tokens/{tokenId}`. Доступ к проектам — участником проекта ([Настройка-и-сервер](Настройка-и-сервер)).
-- В локальном режиме у каждого провайдера (области) свои пользователи: id из `X-Tasker-Agent` проверяется в выбранном провайдере — в том числе когда он выбран по `projectId` (в чужом — `[forbidden]`).
+- В локальном режиме у каждого провайдера (папки) свои пользователи: id из `X-Tasker-Agent` проверяется в выбранном провайдере — в том числе когда он выбран по `projectId` (в чужом — `[forbidden]`).
 
 ### Права агента
 
@@ -36,15 +36,15 @@ claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tas
 
 - Права проверяются в сервисах ядра, поэтому одинаково действуют в демоне и на сервере. Отказ — `[forbidden] Agent '<имя>' has no right '<право>' in this project…`, в REST — 403 с кодом `agent.rightMissing` и параметрами `agent`, `right`.
 - Проекты создают только люди: `create_project` от агента — `[forbidden]` (`user.personOnly`).
-- Локально права задаются агенту целиком и действуют во всех проектах области. Они хранятся в файле агента `.tasker/users/<id>.yaml` (строки `rights:` со списком прав; `rights: []` — только чтение) и попадают в git вместе с остальными файлами. Задать их можно в приложении (админ-панель, «Агенты») или `PATCH /api/agents/{id}` с `rights`.
+- Локально права задаются агенту целиком и действуют во всех проектах провайдера. Они хранятся в файле агента `.tasker/users/<id>.yaml` (строки `rights:` со списком прав; `rights: []` — только чтение) и попадают в git вместе с остальными файлами. Задать их можно в приложении (админ-панель, «Агенты») или `PATCH /api/agents/{id}` с `rights`.
 - На сервере права выдаются на участие агента в проекте: `POST /api/projects/{id}/members` с `rights` при добавлении и `PATCH /api/projects/{id}/members/{userId}` потом; в приложении — «Настройки проекта → Участники». `rights` в `PATCH /api/agents/{id}` на сервере — ошибка `agent.rightsOnMembership`.
 - Нет записи прав (агенты, созданные до появления прав, и новые по умолчанию) — полный доступ, как раньше.
 - Агент видит свои права: `whoami` возвращает `rights` (локально) или `projects` — права по проектам (на сервере), `get_project` — `rights` в этом проекте.
 
 ## Провайдер и проект
 
-Локальный MCP обслуживает несколько провайдеров — рабочих областей (папок) со своими проектами и пользователями.
-Провайдер выбирается по проекту (`projectId`) или аргументом; прежний аргумент `workspace` остался как совместимый псевдоним.
+Локальный MCP обслуживает несколько провайдеров — папок, которые дают проекты, со своими проектами и пользователями.
+Провайдер выбирается по проекту (`projectId`) или аргументом `provider`; прежний аргумент `workspace` остался как совместимый псевдоним.
 
 | Аргумент | Что значит | Если не передан |
 |---|---|---|
@@ -52,19 +52,19 @@ claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tas
 | `provider` (локально, любой инструмент) | id (хэш пути) или ключ из `list_project_providers`, например `a` или `a2b3c4d5e6f7` | обычно не нужен: инструмент с `projectId` находит провайдера по проекту; нужен при одинаковом `projectId` в нескольких провайдерах и для инструментов без `projectId` |
 | `workspace` (локально, устаревший псевдоним) | имя папки из `list_workspaces` (повторы: `name`, `name-2`) или её путь | как `provider`; можно передать вместе с `provider`, если они указывают на одного провайдера |
 
-- `list_project_providers` — список провайдеров: `id`, `key` (`null`, пока область не открыта), `name`, `path`, `state` (`ready`, `opening`, `error`), `projectCount` (только у открытых), `error`. `id` и `key` те же, что `providerId` и `key` в `GET /api/project-catalog`.
+- `list_project_providers` — список провайдеров: `id`, `key` (`null`, пока провайдер не открыт), `name`, `path`, `state` (`ready`, `opening`, `error`), `projectCount` (только у открытых), `error`. `id` и `key` те же, что `providerId` и `key` в `GET /api/project-catalog`.
 - `list_workspaces` оставлен устаревшим псевдонимом прежнего вида: `name`, `path`, `status` (`open`, `opening`, `failed`), `projects`, `error`.
-- Без `workspace`/`provider` инструмент с `projectId` ищет провайдера по проекту среди всех открытых. Один проект с таким id — его провайдер; несколько (одинаковый id проекта в разных провайдерах) — `[invalid] projectId '…' exists in N providers (…); pass provider (its id or key) or workspace (its name or path) to choose one`; ни в одном — `[not_found]`.
-- `list_projects` без `workspace`/`provider` собирает проекты всех открытых провайдеров; у каждого проекта, кроме полей проекта, есть `providerId`, `providerKey`, `providerName`. С `workspace`/`provider` — только проекты этого провайдера. На сервере `list_projects` по-прежнему отдаёт проекты, где агент участник, без этих полей.
-- Остальным инструментам без `projectId` (`whoami`, `list_users`, `create_project`, `list_workspace_problems`) при нескольких провайдерах нужен `provider` или прежний `workspace`: `[invalid] workspace or provider is required: N providers are available (…); list_project_providers shows them. A tool with projectId can also be called with projectId alone.`
-- Если разрешён ровно один провайдер, ни `provider`, ни `workspace`, ни `projectId` можно не указывать (как и раньше).
-- На сервере провайдер один: аргументов `workspace` и `provider`, а также инструментов `list_workspaces` и `list_project_providers` нет.
-- Разрешены только области демона (`tasker mcp workspace add`); неразрешённая и несуществующая одинаково дают `[not_found]`.
-- Разрешённая область, которая ещё открывается, ждётся до 5 с (`TASKER_MCP_OPEN_WAIT_MS`), затем `[unavailable]` (повторить через пару секунд); не открылась (папку удалили, диск не подключён) — `[failed]` с причиной, демон пробует снова раз в 30 с.
+- Без `provider` (и его прежнего псевдонима `workspace`) инструмент с `projectId` ищет провайдера по проекту среди всех открытых. Один проект с таким id — его провайдер; несколько (одинаковый id проекта в разных провайдерах) — `[invalid] projectId '…' exists in N providers (…); pass provider (its id or key) or workspace (its name or path) to choose one`; ни в одном — `[not_found]`.
+- `list_projects` без `provider` собирает проекты всех открытых провайдеров; у каждого проекта, кроме полей проекта, есть `providerId`, `providerKey`, `providerName`. С `provider` (или прежним `workspace`) — только проекты этого провайдера. На сервере `list_projects` по-прежнему отдаёт проекты, где агент участник, без этих полей.
+- Остальным инструментам без `projectId` (`whoami`, `list_users`, `create_project`, `list_workspace_problems`) при нескольких провайдерах нужен `provider` (или прежний `workspace`): `[invalid] provider or projectId is required: N providers are available (…); list_project_providers shows them. A tool with projectId can also be called with projectId alone.`
+- Если разрешён ровно один провайдер, ни `provider`, ни прежний `workspace`, ни `projectId` можно не указывать (как и раньше).
+- На сервере провайдер один: аргументов `provider` и `workspace`, а также инструментов `list_project_providers` и `list_workspaces` нет.
+- Разрешены только провайдеры демона (`tasker mcp provider add`; прежний `tasker mcp workspace add` — псевдоним); неразрешённая и несуществующая одинаково дают `[not_found]`.
+- Разрешённый провайдер, который ещё открывается, ждётся до 5 с (`TASKER_MCP_OPEN_WAIT_MS`), затем `[unavailable]` (повторить через пару секунд); не открылся (папку удалили, диск не подключён) — `[failed]` с причиной, демон пробует снова раз в 30 с.
 
 ## Инструменты
 
-Всего 69 инструментов локального MCP (67 на сервере); все, кроме `list_workspaces` и `list_project_providers`, принимают необязательные `workspace` и `provider` (в серверном режиме их нет), проектные — ещё и `projectId`.
+Всего 69 инструментов локального MCP (67 на сервере); все, кроме `list_project_providers` и его устаревшего псевдонима `list_workspaces`, принимают необязательный `provider` (канонический) и прежний `workspace` (в серверном режиме их нет), проектные — ещё и `projectId`.
 
 | Группа | Инструменты | Для чего |
 |---|---|---|
@@ -94,14 +94,14 @@ claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tas
 
 | Код | Когда |
 |---|---|
-| `[invalid]` | неверные аргументы; не выбран провайдер или `projectId`; `projectId` есть в нескольких провайдерах без `provider`/`workspace` |
+| `[invalid]` | неверные аргументы; не выбран провайдер или `projectId`; `projectId` есть в нескольких провайдерах без `provider` (или прежнего `workspace`) |
 | `[forbidden]` | нет прав; неизвестный агент в `X-Tasker-Agent` |
-| `[not_found]` | нет сущности, проекта или разрешённой области |
+| `[not_found]` | нет сущности, проекта или разрешённого провайдера |
 | `[in_use]` | удаляемая сущность используется |
 | `[modified]` | устаревший `version` |
 | `[locked]` | сущность занята другим; в тексте имя владельца |
-| `[unavailable]` | область открывается: повторить |
-| `[failed]` | область не открылась (локальный режим) |
+| `[unavailable]` | провайдер открывается: повторить |
+| `[failed]` | провайдер не открылся (локальный режим) |
 
 - `update_*` и `delete_*` требуют `version`: сначала `get_*`, затем правка. `[modified]` — перечитать и повторить.
 - Одиночным правкам блокировка не нужна. Для серии связанных вызовов: `lock_entity` (сущности `project`, `task`, `taskType`, `linkType`, `field`, `enum`, `status`, `statusSet`, `board`, `series`), повторный вызов продлевает; блокировка сама истекает через 2 минуты; `unlock_entity` снимает.

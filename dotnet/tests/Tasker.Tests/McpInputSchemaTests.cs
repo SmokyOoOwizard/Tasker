@@ -16,7 +16,7 @@ namespace Tasker.Tests;
 /// <summary>
 /// <c>inputSchema</c> инструментов MCP .NET (сервер, вход по токену агента, в процессе теста): совпадает с эталоном
 /// <c>tests/golden/expected/mcp/tools-list.json</c>, по которому сверяется и демон <c>tasker-mcpd</c>, с поправкой на то,
-/// что у сервера одна область — нет <c>list_workspaces</c>/<c>list_project_providers</c> и аргументов <c>workspace</c>/<c>provider</c>;
+/// что у сервера одна область — нет <c>list_workspaces</c>/<c>list_project_providers</c> и аргументов <c>provider</c>/<c>workspace</c>;
 /// во вложенных объектах (<c>columns[]</c>, <c>fields[]</c>…)
 /// в <c>required</c> только то, без чего не обойтись: вызов без необязательных вложенных свойств проходит.
 /// </summary>
@@ -136,12 +136,12 @@ public class McpInputSchemaTests : IAsyncLifetime
         Assert.Equal(["list_project_providers", "list_workspaces"], expected.Keys.Except(actual.Keys).Order(StringComparer.Ordinal).ToArray());
         Assert.Empty(actual.Keys.Except(expected.Keys));
 
-        // У общих инструментов отличие одно — необязательные аргументы workspace и provider (последние); без них схема та же байт в байт.
+        // У общих инструментов отличие одно — необязательные аргументы provider и workspace (последние); без них схема та же байт в байт.
         foreach (var (name, tool) in actual)
         {
             var golden = expected[name].DeepClone();
             var properties = golden["inputSchema"]!["properties"]!.AsObject();
-            Assert.Equal(["workspace", "provider"], properties.Skip(properties.Count - 2).Select(x => x.Key).ToArray());
+            Assert.Equal(["provider", "workspace"], properties.Skip(properties.Count - 2).Select(x => x.Key).ToArray());
             properties.Remove("workspace");
             properties.Remove("provider");
             Assert.Equal(0, golden["inputSchema"]!["required"]?.AsArray().Count(x => x!.GetValue<string>() is "workspace" or "provider") ?? 0);

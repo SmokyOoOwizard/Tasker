@@ -1,0 +1,1 @@
+Error: --provider and --workspace point to different folders: use --provider (--workspace is a deprecated alias)

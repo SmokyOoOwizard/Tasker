@@ -9,6 +9,7 @@
 --no-wrap
 --offset
 --project
+--provider
 --query
 --quiet
 --series
@@ -18,4 +19,3 @@
 --type
 --version
 --width
---workspace

@@ -145,7 +145,7 @@ internal static class Completer
             Context? ctx = null;
             if (source.NeedsWorkspace)
             {
-                var settings = new WorkspaceSettings(Expand(Safe(() => parse.GetValue(g.Workspace))));
+                var settings = new WorkspaceSettings(Expand(Safe(() => g.Folder(parse))));
 
                 session = await Session.Open(settings, cts.Token, forCompletion: true);
                 ctx = new Context(session, TextWriter.Null, TextWriter.Null, false,
