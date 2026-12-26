@@ -65,6 +65,8 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
+        # На self-hosted Mac уже стоит .NET SDK; не качаем SDK заново на медленной сети.
+        if: matrix.os != 'tasker-macos'
         with:
           dotnet-version: '10.0.x'
       - name: dotnet build dotnet/Tasker.slnx
@@ -111,9 +113,12 @@ jobs:
           git config --global user.name ci
           git config --global init.defaultBranch main
       - uses: actions/setup-dotnet@v4
+        if: matrix.os != 'tasker-macos'
         with:
           dotnet-version: '10.0.x'
       - uses: actions/setup-python@v5
+        # На self-hosted Mac уже есть python3.
+        if: matrix.os != 'tasker-macos'
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
