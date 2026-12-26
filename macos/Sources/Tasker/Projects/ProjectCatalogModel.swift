@@ -12,6 +12,22 @@ typealias CatalogResponse = Components.Schemas.ProjectCatalogResponse
 struct ProjectIdentity: Codable, Hashable, Sendable {
     var providerId: String
     var projectId: String
+
+    init(providerId: String, projectId: String) {
+        self.providerId = providerId
+        // The catalog sends lowercase UUID strings; UUID.uuidString returns
+        // uppercase. Normalize here so tab labels, tooltips and remembered
+        // projects all compare through one representation.
+        self.projectId = projectId.lowercased()
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        providerId = try container.decode(String.self, forKey: .providerId)
+        projectId = try container.decode(String.self, forKey: .projectId).lowercased()
+    }
+
+    private enum CodingKeys: String, CodingKey { case providerId, projectId }
 }
 
 enum ProjectLabelBasis: String, Sendable {
