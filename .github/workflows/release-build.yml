@@ -22,6 +22,7 @@ on:
       - 'scripts/install-desktop.ps1'
       - 'scripts/package-desktop-velopack.ps1'
       - 'scripts/macos-build.sh'
+      - 'scripts/package-macos-dmg.sh'
       - 'macos/**'
       - 'design/**'
       - 'frontend/**'
@@ -145,16 +146,30 @@ jobs:
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
           mkdir check
-          ditto -x -k "dist/Tasker-$version-${{ matrix.rid }}.zip" check
+          base="Tasker-$version-${{ matrix.rid }}"
+          ditto -x -k "dist/$base.zip" check
           ls -la check/Tasker.app/Contents/Helpers
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' check/Tasker.app/Contents/Info.plist | grep -qxF "$version"
           codesign --verify --deep --strict check/Tasker.app
           file check/Tasker.app/Contents/Helpers/tasker check/Tasker.app/Contents/Helpers/tasker-mcpd
+          (cd dist && shasum -a 256 -c "$base.zip.sha256" && shasum -a 256 -c "$base.dmg.sha256")
+          test -f "dist/$base.dmg"
+          hdiutil verify "dist/$base.dmg" >/dev/null
+          mount="$(mktemp -d)"
+          hdiutil attach "dist/$base.dmg" -nobrowse -readonly -mountpoint "$mount" >/dev/null
+          trap 'hdiutil detach "$mount" -quiet >/dev/null 2>&1 || true' EXIT
+          test -d "$mount/Tasker.app"
+          test -L "$mount/Applications"
+          test "$(readlink "$mount/Applications")" = "/Applications"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$mount/Tasker.app/Contents/Info.plist" | grep -qxF "$version"
+          hdiutil detach "$mount" -quiet >/dev/null
+          trap - EXIT
       - uses: actions/upload-artifact@v4
         with:
           name: tasker-${{ matrix.rid }}
           path: |
             dist/*.zip
+            dist/*.dmg
             dist/*.sha256
           if-no-files-found: error
           retention-days: 14
@@ -260,7 +275,7 @@ jobs:
           cp scripts/install.sh scripts/install.ps1 dist/
           sed -i 's/\r$//' dist/*.sha256
           (cd dist && cat *.sha256 | sort -k2 > SHA256SUMS && sha256sum -c SHA256SUMS)
-          ls -la dist
+          ls -la dist dist/*.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: tasker-release

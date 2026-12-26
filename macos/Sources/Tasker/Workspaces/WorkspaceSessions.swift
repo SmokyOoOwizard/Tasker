@@ -440,6 +440,19 @@ final class WorkspaceSessions {
         (layout.window(window)?.tabs ?? []).filter { hasUnsaved($0.id) }.map { WorkspacePath.name($0.path) }
     }
 
+    /// Unsaved editor drafts in every window, without duplicates. The update
+    /// confirmation uses this list to warn before the app restarts.
+    func unsavedTabNames() -> [String] {
+        var names: [String] = []
+        for window in layout.windows {
+            for tab in window.tabs where hasUnsaved(tab.id) {
+                let name = WorkspacePath.name(tab.path)
+                if !names.contains(name) { names.append(name) }
+            }
+        }
+        return names
+    }
+
     func close(_ tab: UUID, _ l: Localizer) {
         if hasUnsaved(tab) {
             layout.select(tab)

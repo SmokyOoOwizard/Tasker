@@ -77,6 +77,7 @@ case "$action" in
     rm -f "$out/$name" "$out/$name.sha256"
     /usr/bin/ditto -c -k --keepParent "$derived/Build/Products/Release/Tasker.app" "$out/$name"
     (cd "$out" && shasum -a 256 "$name" > "$name.sha256")
+    "$root/scripts/package-macos-dmg.sh" --output "$out" --rid "$rid" --version "$TASKER_VERSION" "$out/$name"
     echo "$out/$name"
     ;;
   test)

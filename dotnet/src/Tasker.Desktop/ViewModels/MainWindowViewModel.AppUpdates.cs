@@ -18,16 +18,16 @@ public partial class MainWindowViewModel
 
     public bool IsAppUpdateUnavailable => !_appUpdates.IsSupported;
 
-    public string AppUpdateTitle => T(L10nKeys.AppUpdateTitle);
+    public string AppUpdateTitle => T(L10nKeys.DesktopUpdateTitle);
 
     public string AppUpdateCurrentVersionText =>
-        string.Format(T(L10nKeys.AppUpdateCurrentVersion), _appUpdates.CurrentVersion);
+        string.Format(T(L10nKeys.DesktopUpdateCurrentVersion), _appUpdates.CurrentVersion);
 
-    public string AppUpdateCheckLabel => T(L10nKeys.AppUpdateCheck);
+    public string AppUpdateCheckLabel => T(L10nKeys.DesktopUpdateCheck);
 
-    public string AppUpdateUnavailableText => T(L10nKeys.AppUpdateUnavailable);
+    public string AppUpdateUnavailableText => T(L10nKeys.DesktopUpdateUnavailable);
 
-    public string AppUpdateNotesHeader => T(L10nKeys.AppUpdateNotes);
+    public string AppUpdateNotesHeader => T(L10nKeys.DesktopUpdateNotes);
 
     public bool CanCheckForAppUpdates =>
         _appUpdates.IsSupported &&
@@ -42,8 +42,8 @@ public partial class MainWindowViewModel
         _appUpdateStatus.State is AppUpdateState.Available or AppUpdateState.Ready;
 
     public string AppUpdateActionLabel => _appUpdateStatus.State == AppUpdateState.Ready
-        ? T(L10nKeys.AppUpdateRestartInstall)
-        : T(L10nKeys.AppUpdateDownload);
+        ? T(L10nKeys.DesktopUpdateRestartInstall)
+        : T(L10nKeys.DesktopUpdateDownload);
 
     public bool IsAppUpdateProgressVisible =>
         _appUpdateStatus.State is AppUpdateState.Downloading or AppUpdateState.Ready;
@@ -64,13 +64,13 @@ public partial class MainWindowViewModel
             var version = _appUpdateStatus.AvailableVersion ?? string.Empty;
             return _appUpdateStatus.State switch
             {
-                AppUpdateState.Checking => T(L10nKeys.AppUpdateChecking),
-                AppUpdateState.Available => string.Format(T(L10nKeys.AppUpdateAvailable), version),
-                AppUpdateState.Downloading => string.Format(T(L10nKeys.AppUpdateDownloading), _appUpdateStatus.Progress),
-                AppUpdateState.Ready => string.Format(T(L10nKeys.AppUpdateReady), version),
-                AppUpdateState.UpToDate => T(L10nKeys.AppUpdateUpToDate),
+                AppUpdateState.Checking => T(L10nKeys.DesktopUpdateChecking),
+                AppUpdateState.Available => string.Format(T(L10nKeys.DesktopUpdateAvailable), version),
+                AppUpdateState.Downloading => string.Format(T(L10nKeys.DesktopUpdateDownloading), _appUpdateStatus.Progress),
+                AppUpdateState.Ready => string.Format(T(L10nKeys.DesktopUpdateReady), version),
+                AppUpdateState.UpToDate => T(L10nKeys.DesktopUpdateUpToDate),
                 AppUpdateState.Error => string.Empty,
-                _ => T(L10nKeys.AppUpdateIdle),
+                _ => T(L10nKeys.DesktopUpdateIdle),
             };
         }
     }
@@ -80,7 +80,7 @@ public partial class MainWindowViewModel
     public bool HasAppUpdateError => _appUpdateStatus.State == AppUpdateState.Error;
 
     public string AppUpdateErrorText => HasAppUpdateError
-        ? string.Format(T(L10nKeys.AppUpdateError), _appUpdateStatus.Reason ?? string.Empty)
+        ? string.Format(T(L10nKeys.DesktopUpdateError), _appUpdateStatus.Reason ?? string.Empty)
         : string.Empty;
 
     public string AppUpdateNotesText => _appUpdateStatus.Notes ?? string.Empty;
