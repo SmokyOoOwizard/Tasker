@@ -112,7 +112,7 @@ private struct WorkspaceTabLabel: View {
     }
 }
 
-private struct WorkspaceTabItem: View {
+struct WorkspaceTabItem: View {
     let tab: WorkspaceTab
     let window: WorkspaceWindow
     let title: String
@@ -160,10 +160,13 @@ private struct WorkspaceTabItem: View {
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .contextMenu { WorkspaceTabMenu(tab: tab.id, window: window) }
-            .help(helpText)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityAction { layout.select(tab.id) }
+            // Keep .help after the combine: before it, every combined child
+            // inherits the help and the tab's accessibility help repeats the
+            // full path once per child.
+            .help(helpText)
     }
 
     @MainActor
