@@ -59,6 +59,7 @@ import Testing
             .environment(workspaces)
             .environment(sessions)
             .environment(catalog)
+            .environment(ServerConnectionModel(defaults: defaults))
             .environment(\.localizer, Localizer(language: .en))
 
         let windowTitle = "tasker-tab-help-test-\(UUID().uuidString)"
@@ -84,7 +85,8 @@ import Testing
         return ([], fullPath)
     }
 
-    @Test func tabHelpIsTheFullPathExactlyOnce() async throws {
+    @Test(.enabled(if: AXIsProcessTrusted(), "Accessibility access is required to read the test host's AX tree"))
+    func tabHelpIsTheFullPathExactlyOnce() async throws {
         let (helps, fullPath) = try await hostedTabButtonHelp()
         #expect(helps == [fullPath])
         #expect(helps == ["/tmp/one/DentaCRM"])

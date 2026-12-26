@@ -12,6 +12,7 @@ struct TaskerApp: App {
     @State private var runner: CommandRunner
     @State private var opener: LinkOpener
     @State private var notifier: TaskNotifier
+    @State private var updates: AppUpdateModel
     @AppStorage(AppLanguage.storageKey) private var storedLanguage = AppLanguage.system.rawValue
 
     init() {
@@ -52,6 +53,7 @@ struct TaskerApp: App {
             Task { await notifier.handle(update, path: path) }
         }
         _notifier = State(initialValue: notifier)
+        _updates = State(initialValue: AppUpdateModel.live())
         AppTheme.current().apply()
         Task { await server.resume() }
     }
@@ -88,6 +90,8 @@ struct TaskerApp: App {
                 .localized()
                 .environment(\.taskNotifier, notifier)
                 .environment(server)
+                .environment(updates)
+                .environment(sessions)
         }
     }
 }
