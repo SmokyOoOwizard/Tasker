@@ -2,7 +2,7 @@ name: macOS API client
 
 on:
   push:
-    branches: [main]
+    branches: [develop, main]
     paths:
       - 'graphql/**'
       - 'docs/api/openapi.json'
@@ -12,7 +12,7 @@ on:
       - 'scripts/gen-openapi-client.sh'
       - '.github/workflows/macos-api-client.yml'
   pull_request:
-    branches: [main]
+    branches: [develop, main]
     paths:
       - 'graphql/**'
       - 'docs/api/openapi.json'

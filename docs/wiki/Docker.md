@@ -1,6 +1,21 @@
 # Docker
 
-`Tasker.Server` можно запустить в Docker: API и веб-интерфейс работают в одном контейнере на порту `5156`. Образ собирается из исходников репозитория; готового образа в registry пока нет.
+`Tasker.Server` можно запустить в Docker: API и веб-интерфейс работают в одном контейнере на порту `5156`. Образ собирается из исходников или публикуется из `main` в GitHub Container Registry как `ghcr.io/smokyooowizard/tasker-server`; Docker Hub не используется.
+
+## Готовый образ из GHCR
+
+Workflow `.github/workflows/docker.yml` на push в `main` собирает образ и публикует его в GitHub Container Registry с тегами `latest`, `<версия из VERSION>`, `main` и `sha-<полный коммит>`. Для публикации используется встроенный `GITHUB_TOKEN` (`packages: write`), отдельный Docker Hub-аккаунт или PAT не нужны. На `develop` и в PR тот же workflow только собирает образ и запускает smoke-тест, ничего не публикуя.
+
+```bash
+docker pull ghcr.io/smokyooowizard/tasker-server:latest
+docker run -d --name tasker --restart unless-stopped \
+  -p 127.0.0.1:5156:5156 \
+  -v tasker-data:/data \
+  -e TASKER_AUTH_CONFIGS_SIGNING_KEY \
+  ghcr.io/smokyooowizard/tasker-server:latest
+```
+
+Для продакшена фиксируйте версию или `sha-…`-тег вместо `latest`. Видимость пакета GHCR задаётся в настройках пакета GitHub (`Packages → tasker-server → Package settings`): после первой публикации при необходимости переключите её на public. Для push из Actions достаточно прав `packages: write`; Docker Hub pull/push не требуется. Сборка образа под другую архитектуру (например, `linux/arm64`) сейчас не публикуется — workflow собирает `linux/amd64`.
 
 ## Сборка
 

@@ -1,4 +1,6 @@
-# Сборка релиза Tasker (.NET: консоль tasker — NativeAOT, демон tasker-mcpd — один файл с рантаймом) на всех платформах; macOS — Tasker.app с ними внутри.
+# Сборка релиза Tasker (.NET: консоль tasker — NativeAOT, демон tasker-mcpd — один файл с рантаймом) на всех платформах; macOS — Tasker.app с ними внутри,
+# Windows — ещё и нативное Avalonia-приложение Tasker.Desktop.
+# Запускается только на push в main (и на теги v*): develop/PR — только тесты; Docker-образ публикуется из .github/workflows/docker.yml.
 # Архивы — scripts/release.sh --rid <RID> на машине своей ОС и архитектуры (Windows — в Git Bash, Linux musl x64 — в контейнере Alpine,
 # Linux musl arm64 — через --builder docker: JavaScript-действия GitHub не работают в Alpine на arm64) — остаются артефактами прогона;
 # релизы и теги этот workflow не создаёт и никуда ничего не публикует. Тесты — .NET tests.
@@ -6,7 +8,7 @@ name: Release build
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['v*']
     paths:
       - 'dotnet/src/**'
@@ -15,6 +17,8 @@ on:
       - 'scripts/release.sh'
       - 'scripts/install.sh'
       - 'scripts/install.ps1'
+      - 'scripts/package-desktop.ps1'
+      - 'scripts/install-desktop.ps1'
       - 'scripts/macos-build.sh'
       - 'macos/**'
       - 'design/**'
@@ -95,8 +99,8 @@ jobs:
           [ "$shown" = "$version" ]
           "${run[@]+"${run[@]}"}" "check/$name/app/tasker-mcpd$exe" --help > /dev/null
           mkdir -p check/ws
-          "${run[@]+"${run[@]}"}" "check/$name/app/tasker$exe" project create Smoke -w check/ws
-          "${run[@]+"${run[@]}"}" "check/$name/app/tasker$exe" project list -w check/ws
+          "${run[@]+"${run[@]}"}" "check/$name/app/tasker$exe" project create Smoke --provider check/ws
+          "${run[@]+"${run[@]}"}" "check/$name/app/tasker$exe" project list --provider check/ws
           case "${{ matrix.rid }}" in
             linux-*)
               file "check/$name/app/tasker"; (ldd "check/$name/app/tasker" || true)
@@ -153,8 +157,44 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  windows-desktop:
+    name: Tasker Desktop Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: scripts/package-desktop.ps1 -Runtime win-x64
+        shell: pwsh
+        run: ./scripts/package-desktop.ps1 -Runtime win-x64
+      - name: check the Windows desktop package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content VERSION -Raw).Trim()
+          $archive = "artifacts/desktop/packages/Tasker-Desktop-$version-win-x64.zip"
+          if (-not (Test-Path -LiteralPath $archive)) { throw "Archive not found: $archive" }
+          $hashFile = "$archive.sha256"
+          if (-not (Test-Path -LiteralPath $hashFile)) { throw "Hash file not found: $hashFile" }
+          $expected = (Get-Content -LiteralPath $hashFile -Raw).Split(' ')[0].Trim()
+          $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "SHA256 mismatch for $archive" }
+          $check = Join-Path $env:RUNNER_TEMP 'desktop-check'
+          Expand-Archive -LiteralPath $archive -DestinationPath $check -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $check 'Tasker.Desktop.exe'))) { throw 'Tasker.Desktop.exe missing from archive' }
+          if (-not (Test-Path -LiteralPath (Join-Path $check 'install-desktop.ps1'))) { throw 'install-desktop.ps1 missing from archive' }
+          Get-ChildItem -LiteralPath $check | Select-Object -First 8 Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tasker-desktop-windows
+          path: artifacts/desktop/packages/*
+          if-no-files-found: error
+          retention-days: 14
+
   collect:
-    needs: [build, macos-app]
+    needs: [build, macos-app, windows-desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -169,6 +209,7 @@ jobs:
           mkdir dist
           cp parts/* dist/
           cp scripts/install.sh scripts/install.ps1 dist/
+          sed -i 's/\r$//' dist/*.sha256
           (cd dist && cat *.sha256 | sort -k2 > SHA256SUMS && sha256sum -c SHA256SUMS)
           ls -la dist
       - uses: actions/upload-artifact@v4

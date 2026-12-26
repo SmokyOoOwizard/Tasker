@@ -2,7 +2,7 @@ name: Design strings
 
 on:
   push:
-    branches: [main]
+    branches: [develop, main]
     paths:
       - 'design/strings.json'
       - 'docs/mockups/web/main-design.html'
@@ -13,7 +13,7 @@ on:
       - 'scripts/gen-strings.py'
       - '.github/workflows/design-strings.yml'
   pull_request:
-    branches: [main]
+    branches: [develop, main]
     paths:
       - 'design/strings.json'
       - 'docs/mockups/web/main-design.html'
