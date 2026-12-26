@@ -245,7 +245,7 @@ struct NewProjectSheet: View {
                     await catalog.refreshNow()
                     let section = ProjectOpener.targetSection(current: session.section, hasProject: session.selection.current != nil)
                     let opener = ProjectOpener(layout: workspaces.layout, catalog: catalog, sessions: sessions)
-                    if let project = catalog.project(providerId: provider.id, projectId: id.uuidString) {
+                    if let project = catalog.project(providerId: provider.id, projectId: id.uuidString.lowercased()) {
                         opener.open(project, in: window, section: section)
                     } else {
                         opener.open(provider: provider, projectID: id, in: window, section: section)
