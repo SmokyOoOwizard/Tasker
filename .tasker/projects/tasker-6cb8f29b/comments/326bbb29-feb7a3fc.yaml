@@ -1,0 +1,8 @@
+formatVersion: 14
+id: feb7a3fc-d4a5-474e-967c-9ddd10942e76
+taskId: 326bbb29-19d9-4d65-84a2-1b71f9af2621
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T18:44:58.3310430+00:00
+body: 'Дополнил PR #180: native-пары light RU/EN, dark EN, narrow 1305×815; все 12 глифов сверены с native CoreGraphics-рендером из tokens (найдены/исправлены review,done; MAE 0.57); type-tag палитра в light; sort popover 366×280.69 vs native 281. Native hover-скриншот не снят: system pointer approval timed out; web forced-hover совпадает с --hov/--tx. Скриншоты в docs/screenshots/native-parity/leftovers/.'

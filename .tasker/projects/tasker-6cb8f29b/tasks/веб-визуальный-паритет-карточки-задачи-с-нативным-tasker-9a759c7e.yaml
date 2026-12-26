@@ -2,10 +2,10 @@ formatVersion: 14
 id: 9a759c7e-57d8-44d7-8f65-2b6649b79c72
 title: 'Веб: визуальный паритет карточки задачи с нативным Tasker'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdBy: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
 createdAt: 2026-12-23T08:17:58.1286330+00:00
-updatedAt: 2026-12-23T08:43:16.6190990+00:00
+updatedAt: 2026-12-23T18:24:21.8689180+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 360

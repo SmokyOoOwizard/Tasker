@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 043f4960-c6ca-410d-b10b-1b054844d884
+taskId: 326bbb29-19d9-4d65-84a2-1b71f9af2621
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T18:58:06.6305780+00:00
+body: 'Финальный проход (PR #180, commit c0e39cb7): native hover снят после разрешения system input (ghost + Создать задачу) и цвета совпали с --hov; narrow-only line-height 1.45 + margins: whole MAE 12.94→12.15, content 22.08→20.47; полная галерея positional progress 21 доля из наборов 2..8 — MAE 0.51, 0.1% >24. Детали и скриншоты в docs/screenshots/native-parity/leftovers/README.md.'

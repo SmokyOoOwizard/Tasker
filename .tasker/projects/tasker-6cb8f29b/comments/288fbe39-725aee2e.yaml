@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 725aee2e-e5a4-410a-940f-597d00281b7a
+taskId: 288fbe39-de80-491e-bde0-d5bf859671c4
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T23:41:37.9352980+00:00
+body: 'PR #182 влит в main (merge 712afc8c); пересобирается установленный Tasker.'

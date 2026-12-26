@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 3c6d10bc-8fe2-488a-aa80-330f8177b994
+taskId: 326bbb29-19d9-4d65-84a2-1b71f9af2621
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T18:35:55.3476380+00:00
+body: 'PR #180: https://github.com/SmokyOoOwizard/Tasker/pull/180 — профиль whoami, native Admin Agents, board topbar+Livestatus, native status-глифы, sort popover, light/EN/narrow проверки. Скриншоты: docs/screenshots/native-parity/leftovers/README.md.'

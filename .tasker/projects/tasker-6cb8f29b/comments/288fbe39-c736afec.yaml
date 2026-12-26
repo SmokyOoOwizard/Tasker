@@ -1,0 +1,8 @@
+formatVersion: 14
+id: c736afec-407c-47f4-8a66-534f3df35519
+taskId: 288fbe39-de80-491e-bde0-d5bf859671c4
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T23:30:55.2043420+00:00
+body: 'Сделано в PR #182 (commit da81e5f9): см. описание и тесты в PR. Frontend build/lint чистые.'

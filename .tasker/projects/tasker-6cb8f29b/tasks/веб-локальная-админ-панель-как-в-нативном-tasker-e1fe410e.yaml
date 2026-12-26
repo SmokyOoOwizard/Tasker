@@ -2,11 +2,14 @@ formatVersion: 14
 id: e1fe410e-58aa-4663-a7de-e3e0e2694ccd
 title: 'Веб: локальная админ-панель как в нативном Tasker'
 typeId: 52c69d59-658f-467b-8e64-0eb42c3dd961
-statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
+statusId: 30300951-beb2-495f-a290-2b36ae0f4920
 createdBy: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
 createdAt: 2026-12-23T08:52:44.8050740+00:00
-updatedAt: 2026-12-23T08:55:38.7232400+00:00
+updatedAt: 2026-12-23T18:24:21.9164650+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 362
+links:
+- typeId: 9fdfc900-1e6f-8733-ac44-aad690f1a850
+  taskId: 326bbb29-19d9-4d65-84a2-1b71f9af2621
 description: Добавить в локальный desktop sidebar «Админ-панель», экран с вторичной навигацией Профиль/Агенты/Проблемы/Демон, использовать локальные Problems/Agents/Profile; парные скриншоты Admin Problems.

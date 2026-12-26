@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 34e3c8bd-aa9a-4a72-8822-7e7814fb888a
+taskId: 326bbb29-19d9-4d65-84a2-1b71f9af2621
+authorId: 18eb2e4c-3cf0-c534-9672-09f1e08ff515
+authorName: tsarstvennyyartem
+authorKind: human
+createdAt: 2026-12-23T23:50:09.6905800+00:00
+body: 'Остаток read-only Admin → Демон закрыт в PR #183 (fix/web-daemon-admin, e9a14583): локальный API состояния/настройки, port/web/workspaces/autostart/stop/restart, native-like UI; OpenAPI golden обновлён. Проверено на изолированном демоне 5759.'
