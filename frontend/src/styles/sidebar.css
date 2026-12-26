@@ -494,3 +494,9 @@
   width: 9px;
   height: 9px;
 }
+
+
+/* Keep the admin entry at the bottom of the sidebar even when no project is open. */
+.sidebar-item-admin {
+  margin-top: auto;
+}

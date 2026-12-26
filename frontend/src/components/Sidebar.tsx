@@ -240,7 +240,7 @@ function Sidebar() {
           </>
         )}
         {(localMode || user?.isAdmin) && (
-          <NavLink aria-label={t('section.admin')} title={t('section.admin')} to="/admin" className={({ isActive }) => (isActive ? 'sidebar-item active' : 'sidebar-item')}>
+          <NavLink aria-label={t('section.admin')} title={t('section.admin')} to="/admin" className={({ isActive }) => `sidebar-item sidebar-item-admin${isActive ? ' active' : ''}`}>
             <span className="sidebar-icon"><IconShield /></span>
             <span className="sidebar-label">{t('section.admin')}</span>
           </NavLink>
