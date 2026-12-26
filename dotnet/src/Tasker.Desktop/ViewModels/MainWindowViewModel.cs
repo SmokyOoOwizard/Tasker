@@ -962,7 +962,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         PlatformServices? platform = null,
         IWorkspaceRegistrar? workspaceRegistrar = null,
         ITaskerTaskSearchSource? taskSearchSource = null,
-        TimeSpan? taskQueryDebounce = null)
+        TimeSpan? taskQueryDebounce = null,
+        IAppUpdateService? appUpdates = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -1000,6 +1001,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _liveRefreshDebounce = liveRefreshDebounce ?? TimeSpan.FromMilliseconds(300);
         _localProfile = localProfile ?? new LocalProfileStore();
         _platform = platform ?? PlatformServices.Stubs;
+        _appUpdates = appUpdates ?? UnsupportedAppUpdateService.Instance;
+        _appUpdateStatus = _appUpdates.Status;
         _workspaceRegistrar = workspaceRegistrar;
         _taskSearchSource = taskSearchSource ??
             taskDetailSource as ITaskerTaskSearchSource ??
@@ -15598,5 +15601,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         NotifyTaskListChanged();
         NotifyTaskCardChanged();
         NotifyPlatformLocalization();
+        NotifyAppUpdateLocalization();
     }
 }

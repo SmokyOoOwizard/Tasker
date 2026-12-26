@@ -1,9 +1,11 @@
 # Сборка релиза Tasker (.NET: консоль tasker — NativeAOT, демон tasker-mcpd — один файл с рантаймом) на всех платформах; macOS — Tasker.app с ними внутри,
-# Windows — ещё и нативное Avalonia-приложение Tasker.Desktop.
+# Windows — ещё и нативное Avalonia-приложение Tasker.Desktop: portable zip и отдельный Velopack Setup.exe (артефакт desktop-velopack-windows,
+# его файлы прикладываются к стабильному GitHub Release для автообновления; collect его не забирает — шаблон tasker-*).
 # Запускается только на push в main (и на теги v*): develop/PR — только тесты; Docker-образ публикуется из .github/workflows/docker.yml.
 # Архивы — scripts/release.sh --rid <RID> на машине своей ОС и архитектуры (Windows — в Git Bash, Linux musl x64 — в контейнере Alpine,
-# Linux musl arm64 — через --builder docker: JavaScript-действия GitHub не работают в Alpine на arm64) — остаются артефактами прогона;
-# релизы и теги этот workflow не создаёт и никуда ничего не публикует. Тесты — .NET tests.
+# Linux musl arm64 — через --builder docker: JavaScript-действия GitHub не работают в Alpine на arm64).
+# Push в main и теги только собирают артефакты; тег v<версия> дополнительно публикует GitHub Release с этими ассетами
+# (включая Velopack Setup.exe/full/delta-пакеты и DMG) для автообновления клиентов. Тесты — .NET tests.
 name: Release build
 
 on:
@@ -19,7 +21,9 @@ on:
       - 'scripts/install.ps1'
       - 'scripts/package-desktop.ps1'
       - 'scripts/install-desktop.ps1'
+      - 'scripts/package-desktop-velopack.ps1'
       - 'scripts/macos-build.sh'
+      - 'scripts/package-macos-dmg.sh'
       - 'macos/**'
       - 'design/**'
       - 'frontend/**'
@@ -143,16 +147,30 @@ jobs:
           set -euo pipefail
           version="$(tr -d '[:space:]' < VERSION)"
           mkdir check
-          ditto -x -k "dist/Tasker-$version-${{ matrix.rid }}.zip" check
+          base="Tasker-$version-${{ matrix.rid }}"
+          ditto -x -k "dist/$base.zip" check
           ls -la check/Tasker.app/Contents/Helpers
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' check/Tasker.app/Contents/Info.plist | grep -qxF "$version"
           codesign --verify --deep --strict check/Tasker.app
           file check/Tasker.app/Contents/Helpers/tasker check/Tasker.app/Contents/Helpers/tasker-mcpd
+          (cd dist && shasum -a 256 -c "$base.zip.sha256" && shasum -a 256 -c "$base.dmg.sha256")
+          test -f "dist/$base.dmg"
+          hdiutil verify "dist/$base.dmg" >/dev/null
+          mount="$(mktemp -d)"
+          hdiutil attach "dist/$base.dmg" -nobrowse -readonly -mountpoint "$mount" >/dev/null
+          trap 'hdiutil detach "$mount" -quiet >/dev/null 2>&1 || true' EXIT
+          test -d "$mount/Tasker.app"
+          test -L "$mount/Applications"
+          test "$(readlink "$mount/Applications")" = "/Applications"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$mount/Tasker.app/Contents/Info.plist" | grep -qxF "$version"
+          hdiutil detach "$mount" -quiet >/dev/null
+          trap - EXIT
       - uses: actions/upload-artifact@v4
         with:
           name: tasker-${{ matrix.rid }}
           path: |
             dist/*.zip
+            dist/*.dmg
             dist/*.sha256
           if-no-files-found: error
           retention-days: 14
@@ -166,6 +184,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Install Velopack CLI 1.2.158
+        shell: pwsh
+        run: |
+          dotnet tool update --global vpk --version 1.2.158 --allow-downgrade
+          if ($LASTEXITCODE -ne 0) { dotnet tool install --global vpk --version 1.2.158 }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install Velopack CLI 1.2.158' }
+          $tools = Join-Path $env:USERPROFILE '.dotnet\tools'
+          $tools | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $help = (& (Join-Path $tools 'vpk.exe') -h 2>&1 | Out-String)
+          if ($help -notmatch 'Velopack CLI 1\.2\.158') { throw 'Velopack CLI 1.2.158 was not installed' }
       - name: scripts/package-desktop.ps1 -Runtime win-x64
         shell: pwsh
         run: ./scripts/package-desktop.ps1 -Runtime win-x64
@@ -192,6 +220,43 @@ jobs:
           path: artifacts/desktop/packages/*
           if-no-files-found: error
           retention-days: 14
+      - name: scripts/package-desktop-velopack.ps1 (Setup.exe + update packages)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/package-desktop-velopack.ps1
+      - name: check the Velopack Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content VERSION -Raw).Trim()
+          $dir = 'artifacts/desktop/velopack'
+          $expected = @(
+            'TaskerDesktop-win-x64-Setup.exe',
+            "TaskerDesktop-$version-win-x64-full.nupkg",
+            'TaskerDesktop-win-x64-Portable.zip',
+            'releases.win-x64.json'
+          )
+          foreach ($name in $expected) {
+            if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw "Velopack asset missing: $name" }
+          }
+          $feed = Get-Content -LiteralPath (Join-Path $dir 'releases.win-x64.json') -Raw | ConvertFrom-Json
+          if (-not ($feed.Assets | Where-Object { $_.Version -eq $version -and $_.Type -eq 'Full' })) {
+            throw "releases.win-x64.json has no full $version asset"
+          }
+          $deltas = @(Get-ChildItem -LiteralPath $dir -Filter "TaskerDesktop-$version-win-x64-delta.nupkg")
+          if ($deltas.Count -gt 0) {
+            Write-Host "Delta package for $version present: $($deltas[0].Name)"
+          } else {
+            Write-Host 'No delta package for this version (no previous Velopack release assets).'
+          }
+          Get-ChildItem -LiteralPath $dir | Select-Object Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-velopack-windows
+          path: artifacts/desktop/velopack/*
+          if-no-files-found: error
+          retention-days: 14
 
   collect:
     needs: [build, macos-app, windows-desktop]
@@ -211,9 +276,44 @@ jobs:
           cp scripts/install.sh scripts/install.ps1 dist/
           sed -i 's/\r$//' dist/*.sha256
           (cd dist && cat *.sha256 | sort -k2 > SHA256SUMS && sha256sum -c SHA256SUMS)
-          ls -la dist
+          ls -la dist dist/*.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: tasker-release
           path: dist/
           retention-days: 14
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [collect, windows-desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tag matches VERSION
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "Tag ${GITHUB_REF_NAME} != v${version}" >&2; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: tasker-release
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-velopack-windows
+          path: release-assets
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+              --title "Tasker ${TAG#v}" --generate-notes
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release-assets/*

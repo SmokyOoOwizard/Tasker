@@ -27,6 +27,7 @@ public partial class App : Application
             var platform = DesktopPlatformServices.Create(() => desktop.MainWindow);
             PlatformServices = platform;
             var workspaceSource = new TaskerWorkspaceConnection();
+            var appUpdates = new AppUpdateService(new VelopackAppUpdateManager());
             var viewModel = new MainWindowViewModel(
                 store.Load(),
                 store,
@@ -37,7 +38,8 @@ public partial class App : Application
                 boardSource: workspaceSource,
                 platform: platform,
                 workspaceRegistrar: new TaskerWorkspaceRegistrar(),
-                taskSearchSource: workspaceSource);
+                taskSearchSource: workspaceSource,
+                appUpdates: appUpdates);
 
             ThemeManager.Apply(viewModel.SelectedTheme);
             viewModel.ThemeChanged += (_, theme) => ThemeManager.Apply(theme);

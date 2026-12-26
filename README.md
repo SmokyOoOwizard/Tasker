@@ -34,7 +34,7 @@
 
 ## Установка
 
-Готовые архивы — в [GitHub Releases](https://github.com/SmokyOoOwizard/Tasker/releases). Сборка из исходников (нужен .NET SDK 10):
+Готовые установщики (Windows `Setup.exe`, macOS DMG) и архивы — в [GitHub Releases](https://github.com/SmokyOoOwizard/Tasker/releases). Сборка из исходников (нужен .NET SDK 10):
 
 ```bash
 scripts/macos-build.sh release             # macOS: Tasker.app с консолью и демоном внутри

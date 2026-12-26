@@ -5148,6 +5148,77 @@
                              TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
+              <Border x:Name="AppUpdateCard"
+                      Background="{DynamicResource DesignBgBrush}"
+                      CornerRadius="{StaticResource DesignCornerRadiusControl}"
+                      Padding="12,10">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding AppUpdateTitle}"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource DesignTxBrush}" />
+                  <TextBlock x:Name="AppUpdateCurrentVersionTextBlock"
+                             Text="{Binding AppUpdateCurrentVersionText}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBlock x:Name="AppUpdateUnavailableTextBlock"
+                             Text="{Binding AppUpdateUnavailableText}"
+                             IsVisible="{Binding IsAppUpdateUnavailable}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             TextWrapping="Wrap" />
+                  <TextBlock x:Name="AppUpdateStatusTextBlock"
+                             Text="{Binding AppUpdateStatusText}"
+                             IsVisible="{Binding HasAppUpdateStatusText}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignTxBrush}"
+                             TextWrapping="Wrap" />
+                  <ProgressBar x:Name="AppUpdateProgressBar"
+                               Minimum="0"
+                               Maximum="100"
+                               Value="{Binding AppUpdateProgress}"
+                               IsVisible="{Binding IsAppUpdateProgressVisible}"
+                               Height="4"
+                               MinHeight="4"
+                               Margin="0,2,0,0" />
+                  <StackPanel x:Name="AppUpdateNotesPanel"
+                              Spacing="2"
+                              IsVisible="{Binding IsAppUpdateNotesVisible}">
+                    <TextBlock Text="{Binding AppUpdateNotesHeader}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource DesignTxBrush}" />
+                    <TextBlock x:Name="AppUpdateNotesTextBlock"
+                               Text="{Binding AppUpdateNotesText}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               TextWrapping="Wrap"
+                               MaxHeight="120" />
+                  </StackPanel>
+                  <TextBlock x:Name="AppUpdateErrorTextBlock"
+                             Text="{Binding AppUpdateErrorText}"
+                             IsVisible="{Binding HasAppUpdateError}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignRedBrush}"
+                             TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal"
+                              Spacing="8"
+                              Margin="0,4,0,0">
+                    <Button x:Name="AppUpdateCheckButton"
+                            Classes="comment-secondary"
+                            Command="{Binding CheckForAppUpdatesCommand}"
+                            Content="{Binding AppUpdateCheckLabel}"
+                            IsEnabled="{Binding CanCheckForAppUpdates}"
+                            AutomationProperties.Name="{Binding AppUpdateCheckLabel}" />
+                    <Button x:Name="AppUpdateActionButton"
+                            Classes="comment-primary"
+                            Command="{Binding RunAppUpdateActionCommand}"
+                            Content="{Binding AppUpdateActionLabel}"
+                            IsVisible="{Binding IsAppUpdateActionVisible}"
+                            IsEnabled="{Binding CanRunAppUpdateAction}"
+                            AutomationProperties.Name="{Binding AppUpdateActionLabel}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
             </StackPanel>
           </ScrollViewer>
           <Border Grid.Row="2"
