@@ -1,6 +1,12 @@
 # Сборка .NET-решения dotnet/Tasker.slnx (консоль, демон, сервер, общие библиотеки, стенд) и тесты dotnet/tests/Tasker.Tests
 # на Linux, macOS и Windows. Консоль tasker и демон tasker-mcpd кладёт рядом с тестами сама сборка тестов (ссылки на их проекты).
 # Фронтенд в сборку не встраивается (-p:EmbedFrontend=false): тестам веб-слоя интерфейс не нужен, Node.js в этом прогоне не ставится.
+# Решение собирается один раз на платформу (job build), упаковывается в tar.gz и передаётся шардам как artifact.
+# Тесты разбиты на 10 сбалансированных шардов на платформу (30 маленьких test job'ов вместо трёх ~25-минутных);
+# они только скачивают готовый билд (tar сохраняет executable-биты, upload-artifact сам их не сохраняет) и запускают VSTest.
+# macOS build и тесты идут на локальном self-hosted раннере с меткой tasker-macos (3 инстанса на этом Mac).
+# Распределение методов и веса — scripts/ci/dotnet_test_shards.py и scripts/ci/dotnet-test-weights.json;
+# каждый шард получает точный VSTest-фильтр, все обнаруженные тесты входят ровно в один шард.
 name: .NET tests
 
 on:
@@ -13,6 +19,7 @@ on:
       - 'scripts/install.sh'
       - 'scripts/install.ps1'
       - 'scripts/release.sh'
+      - 'scripts/ci/**'
       - 'VERSION'
       - '.github/workflows/dotnet-tests.yml'
   pull_request:
@@ -24,6 +31,7 @@ on:
       - 'scripts/install.sh'
       - 'scripts/install.ps1'
       - 'scripts/release.sh'
+      - 'scripts/ci/**'
       - 'VERSION'
       - '.github/workflows/dotnet-tests.yml'
   workflow_dispatch:
@@ -39,16 +47,71 @@ env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  DOTNET_TEST_SHARDS: '10'
 
 jobs:
-  test:
-    name: dotnet test (${{ matrix.os }})
+  build:
+    name: build .NET (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, tasker-macos, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        # На self-hosted Mac уже стоит .NET SDK; не качаем SDK заново на медленной сети.
+        if: matrix.os != 'tasker-macos'
+        with:
+          dotnet-version: '10.0.x'
+      - name: dotnet build dotnet/Tasker.slnx
+        run: dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false
+      - name: graphql/schema.graphql matches the code
+        run: dotnet run --project dotnet/tools/Tasker.GraphSchema --no-build -p:EmbedFrontend=false -- --check
+      - name: Archive built tests
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          archive="artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz"
+          # tar сохраняет executable-биты программ tasker/tasker-mcpd, которые upload-artifact теряет.
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C dotnet/tests/Tasker.Tests/bin/Debug/net10.0 .
+          ls -lh "$archive"
+      - uses: actions/upload-artifact@v4
+        if: matrix.os != 'tasker-macos'
+        with:
+          name: dotnet-build-${{ matrix.os }}
+          path: artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+      # Все три self-hosted macOS runner'а работают на одном Mac под одним
+      # пользователем: отдаём билд шардам локально, не гоняя 58 МБ через GitHub.
+      - name: Publish built tests locally for self-hosted shards
+        if: matrix.os == 'tasker-macos'
+        run: |
+          set -euo pipefail
+          shared="/tmp/tasker-ci-builds/${{ github.run_id }}"
+          mkdir -p "$shared"
+          cp "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz" "$shared/build.tar.gz"
+          echo "local build: $shared/build.tar.gz"
+          find /tmp/tasker-ci-builds -mindepth 1 -maxdepth 1 -type d -mtime +1 -exec rm -rf {} +
+
+  test:
+    name: dotnet test (${{ matrix.os }}, shard ${{ matrix.shard }}/10)
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, tasker-macos, windows-latest]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    runs-on: ${{ matrix.os }}
+    # GitHub считает таймаут с момента постановки в очередь: macOS-раннеры
+    # иногда ждут десятки минут, поэтому не отменяем шард до его запуска.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -62,24 +125,70 @@ jobs:
           git config --global user.name ci
           git config --global init.defaultBranch main
       - uses: actions/setup-dotnet@v4
+        if: matrix.os != 'tasker-macos'
         with:
           dotnet-version: '10.0.x'
-      - name: dotnet build dotnet/Tasker.slnx
-        run: dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false
-      - name: graphql/schema.graphql matches the code
-        run: dotnet run --project dotnet/tools/Tasker.GraphSchema --no-build -p:EmbedFrontend=false -- --check
-      # Тест, который висит дольше 10 минут, снимается с дампом и называется в выводе; остальные результаты — в trx.
-      - name: dotnet test dotnet/tests/Tasker.Tests
-        run: >-
-          dotnet test dotnet/tests/Tasker.Tests --no-build -p:EmbedFrontend=false
-          --blame-hang-timeout 10m --blame-hang-dump-type none
-          --results-directory TestResults
-          --logger "trx;LogFileName=tasker-tests.trx"
-          --logger "console;verbosity=normal"
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/setup-python@v5
+        # На self-hosted Mac уже есть python3.
+        if: matrix.os != 'tasker-macos'
         with:
-          name: dotnet-test-results-${{ matrix.os }}
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        if: matrix.os != 'tasker-macos'
+        with:
+          name: dotnet-build-${{ matrix.os }}
+          path: artifacts
+      - name: Take locally built tests for self-hosted shard
+        if: matrix.os == 'tasker-macos'
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cp "/tmp/tasker-ci-builds/${{ github.run_id }}/build.tar.gz" \
+            "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz"
+      - name: Restore built test binaries
+        run: |
+          set -euo pipefail
+          dest=dotnet/tests/Tasker.Tests/bin/Debug/net10.0
+          mkdir -p "$dest"
+          tar -xzf "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz" -C "$dest"
+          test -f "$dest/Tasker.Tests.dll"
+          case "${{ matrix.os }}" in
+            windows-latest) test -f "$dest/programs/tasker.exe" ;;
+            *) test -x "$dest/programs/tasker" ;;
+          esac
+      - name: Resolve shard ${{ matrix.shard }}/10
+        run: |
+          test_dll="$PWD/dotnet/tests/Tasker.Tests/bin/Debug/net10.0/Tasker.Tests.dll"
+          dotnet vstest "$test_dll" --ListTests > "$RUNNER_TEMP/dotnet-tests-list.txt"
+          python3 scripts/ci/dotnet_test_shards.py \
+            --platform "${{ matrix.os }}" --shard "${{ matrix.shard }}" --count "$DOTNET_TEST_SHARDS" \
+            --test-list "$RUNNER_TEMP/dotnet-tests-list.txt" \
+            --runsettings "$RUNNER_TEMP/dotnet-tests-shard.runsettings"
+      # Каждый шард запускает только свои методы напрямую из собранной DLL;
+      # фильтр лежит в runsettings, чтобы не упереться в ограничение длины командной строки Windows.
+      # Зависший больше 10 минут тест снимает blame-коллектор из runsettings (HangDumpType=none).
+      - name: dotnet test dotnet/tests/Tasker.Tests (shard ${{ matrix.shard }}/10)
+        run: >-
+          dotnet vstest dotnet/tests/Tasker.Tests/bin/Debug/net10.0/Tasker.Tests.dll
+          --Settings:"$RUNNER_TEMP/dotnet-tests-shard.runsettings"
+          --ResultsDirectory:TestResults
+          --Logger:"trx;LogFileName=tasker-tests-shard-${{ matrix.shard }}.trx"
+          --Logger:"console;verbosity=normal"
+      - name: Save test results locally
+        if: always() && matrix.os == 'tasker-macos'
+        run: |
+          set -euo pipefail
+          if [ -d TestResults ]; then
+            shared="/tmp/tasker-ci-results/${{ github.run_id }}"
+            mkdir -p "$shared"
+            cp -R TestResults "$shared/shard-${{ matrix.shard }}"
+            echo "local results: $shared/shard-${{ matrix.shard }}"
+            find /tmp/tasker-ci-results -mindepth 1 -maxdepth 1 -type d -mtime +1 -exec rm -rf {} +
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.os != 'tasker-macos'
+        with:
+          name: dotnet-test-results-${{ matrix.os }}-shard-${{ matrix.shard }}
           path: TestResults/
           if-no-files-found: warn
           retention-days: 14
