@@ -94,7 +94,9 @@ jobs:
         os: [ubuntu-latest, macos-15, windows-latest]
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # GitHub считает таймаут с момента постановки в очередь: macOS-раннеры
+    # иногда ждут десятки минут, поэтому не отменяем шард до его запуска.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
