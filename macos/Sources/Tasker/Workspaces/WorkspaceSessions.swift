@@ -404,6 +404,8 @@ final class WorkspaceSessions {
     @ObservationIgnored private var lives: [String: LiveWorkspace] = [:]
     @ObservationIgnored let idle: WorkspaceTabSession
     @ObservationIgnored var onUpdate: ((String, LiveUpdate) -> Void)?
+    /// The optional server connection; local-folder paths never resolve here.
+    @ObservationIgnored var server: ServerConnectionModel?
 
     init(layout: WorkspaceLayout, defaults: UserDefaults = .standard, makeLive: @escaping () -> LiveWorkspace = { LiveWorkspace() }) {
         self.layout = layout
@@ -494,13 +496,17 @@ final class WorkspaceSessions {
             lives[path] = nil
         }
         for path in open {
-            live(for: path).follow(state, selected: path)
+            if ServerProviderPath.isServer(path) {
+                live(for: path).follow(server: server, path: path)
+            } else {
+                live(for: path).follow(state, selected: path)
+            }
         }
     }
 
     func sync(with connection: DaemonConnection) {
         sync(with: connection.state)
-        for path in layout.openPaths {
+        for path in layout.openPaths where !ServerProviderPath.isServer(path) {
             let live = live(for: path)
             live.refreshFormatWarning { await connection.formatCounts(for: path) }
         }

@@ -5,6 +5,7 @@ enum WorkspacePath {
     static let dataFolder = ".tasker"
 
     static func canonical(_ path: String) -> String {
+        if ServerProviderPath.isServer(path) { return path }
         var resolved = resolve(path)
         let url = URL(fileURLWithPath: resolved)
         if url.lastPathComponent.lowercased() == dataFolder {
@@ -18,6 +19,7 @@ enum WorkspacePath {
     }
 
     static func name(_ path: String) -> String {
+        if let server = ServerProviderPath.displayName(path) { return server }
         let last = URL(fileURLWithPath: path).lastPathComponent
         return last.isEmpty ? path : last
     }
