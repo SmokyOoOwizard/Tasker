@@ -4,6 +4,7 @@
 # Решение собирается один раз на платформу (job build), упаковывается в tar.gz и передаётся шардам как artifact.
 # Тесты разбиты на 10 сбалансированных шардов на платформу (30 маленьких test job'ов вместо трёх ~25-минутных);
 # они только скачивают готовый билд (tar сохраняет executable-биты, upload-artifact сам их не сохраняет) и запускают VSTest.
+# macOS build и тесты идут на локальном self-hosted раннере с меткой tasker-macos (3 инстанса на этом Mac).
 # Распределение методов и веса — scripts/ci/dotnet_test_shards.py и scripts/ci/dotnet-test-weights.json;
 # каждый шард получает точный VSTest-фильтр, все обнаруженные тесты входят ровно в один шард.
 name: .NET tests
@@ -54,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: [ubuntu-latest, tasker-macos, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -91,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: [ubuntu-latest, tasker-macos, windows-latest]
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ${{ matrix.os }}
     # GitHub считает таймаут с момента постановки в очередь: macOS-раннеры
