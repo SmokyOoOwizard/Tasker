@@ -74,9 +74,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          tar -czf "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz" \
-            -C dotnet/tests/Tasker.Tests/bin/Debug/net10.0 .
-          ls -lh "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz"
+          archive="artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz"
+          # obj/project.assets.json нужен тестам, которые запускают дочерний
+          # `dotnet test --no-build` (TaskBatchCrashTests). tar также сохраняет
+          # executable-биты программ tasker/tasker-mcpd, которые upload-artifact теряет.
+          paths=(dotnet/tests/Tasker.Tests/bin/Debug/net10.0)
+          while IFS= read -r dir; do paths+=("$dir"); done < <(find dotnet -type d -name obj -prune)
+          echo "archiving ${#paths[@]} paths"
+          COPYFILE_DISABLE=1 tar -czf "$archive" "${paths[@]}"
+          ls -lh "$archive"
       - uses: actions/upload-artifact@v4
         with:
           name: dotnet-build-${{ matrix.os }}
@@ -119,10 +125,10 @@ jobs:
       - name: Restore built test binaries
         run: |
           set -euo pipefail
+          tar -xzf "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz" -C .
           dest=dotnet/tests/Tasker.Tests/bin/Debug/net10.0
-          mkdir -p "$dest"
-          tar -xzf "artifacts/dotnet-tests-build-${{ matrix.os }}.tar.gz" -C "$dest"
           test -f "$dest/Tasker.Tests.dll"
+          test -f dotnet/tests/Tasker.Tests/obj/project.assets.json
           case "${{ matrix.os }}" in
             windows-latest) test -f "$dest/programs/tasker.exe" ;;
             *) test -x "$dest/programs/tasker" ;;
