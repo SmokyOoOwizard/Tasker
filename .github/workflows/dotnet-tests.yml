@@ -174,8 +174,19 @@ jobs:
           --ResultsDirectory:TestResults
           --Logger:"trx;LogFileName=tasker-tests-shard-${{ matrix.shard }}.trx"
           --Logger:"console;verbosity=normal"
+      - name: Save test results locally
+        if: always() && matrix.os == 'tasker-macos'
+        run: |
+          set -euo pipefail
+          if [ -d TestResults ]; then
+            shared="/tmp/tasker-ci-results/${{ github.run_id }}"
+            mkdir -p "$shared"
+            cp -R TestResults "$shared/shard-${{ matrix.shard }}"
+            echo "local results: $shared/shard-${{ matrix.shard }}"
+            find /tmp/tasker-ci-results -mindepth 1 -maxdepth 1 -type d -mtime +1 -exec rm -rf {} +
+          fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.os != 'tasker-macos'
         with:
           name: dotnet-test-results-${{ matrix.os }}-shard-${{ matrix.shard }}
           path: TestResults/
