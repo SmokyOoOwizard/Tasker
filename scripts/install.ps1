@@ -49,7 +49,7 @@ Show what would be done and change nothing (the same as -WhatIf).
 .EXAMPLE
 .\install.ps1
 .EXAMPLE
-.\install.ps1 -From C:\Downloads\tasker-0.1.0-win-x64.zip -NoAutostart
+.\install.ps1 -From C:\Downloads\tasker-1.0.0-win-x64.zip -NoAutostart
 .EXAMPLE
 .\install.ps1 -Uninstall
 #>

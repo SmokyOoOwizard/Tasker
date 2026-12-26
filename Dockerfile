@@ -18,6 +18,9 @@ RUN dotnet publish dotnet/src/Tasker.Server/Tasker.Server.csproj \
     -c Release --no-restore --no-self-contained -p:UseAppHost=false -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+LABEL org.opencontainers.image.source="https://github.com/SmokyOoOwizard/Tasker" \
+      org.opencontainers.image.title="Tasker Server" \
+      org.opencontainers.image.description="Tasker server mode: tasks, boards and projects with web UI"
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
