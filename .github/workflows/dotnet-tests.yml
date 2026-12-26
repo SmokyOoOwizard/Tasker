@@ -140,6 +140,7 @@ jobs:
             --runsettings "$RUNNER_TEMP/dotnet-tests-shard.runsettings"
       # Каждый шард запускает только свои методы напрямую из собранной DLL;
       # фильтр лежит в runsettings, чтобы не упереться в ограничение длины командной строки Windows.
+      # Зависший больше 10 минут тест снимает blame-коллектор из runsettings (HangDumpType=none).
       - name: dotnet test dotnet/tests/Tasker.Tests (shard ${{ matrix.shard }}/10)
         run: >-
           dotnet vstest dotnet/tests/Tasker.Tests/bin/Debug/net10.0/Tasker.Tests.dll

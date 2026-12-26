@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build a balanced VSTest filter and runsettings for one .NET test CI shard.
 
-The workflow first runs `dotnet test --list-tests` (after building the test
-project) and passes that output to this script. Every discovered method is
+The workflow first runs `dotnet vstest --ListTests` (on the built test DLL)
+and passes that output to this script. Every discovered method is
 assigned to exactly one shard; methods are packed greedily by measured duration
 (longest first) into the least-loaded bucket.
 
@@ -93,6 +93,22 @@ def write_runsettings(path: Path, test_filter: str) -> None:
     settings = ET.Element("RunSettings")
     configuration = ET.SubElement(settings, "RunConfiguration")
     ET.SubElement(configuration, "TestCaseFilter").text = test_filter
+    # Preserve the hang protection of the old `dotnet test --blame-hang-...`
+    # invocation when tests are run directly with `dotnet vstest`: a test stuck
+    # for more than 10 minutes fails its shard and leaves Sequence.xml instead
+    # of occupying a runner indefinitely.
+    collection = ET.SubElement(settings, "DataCollectionRunSettings")
+    collectors = ET.SubElement(collection, "DataCollectors")
+    collector = ET.SubElement(
+        collectors, "DataCollector", friendlyName="blame", enabled="true"
+    )
+    collector_configuration = ET.SubElement(collector, "Configuration")
+    ET.SubElement(
+        collector_configuration,
+        "CollectDumpOnTestSessionHang",
+        TestTimeout="10m",
+        HangDumpType="none",
+    )
     ET.indent(settings, space="  ")
     ET.ElementTree(settings).write(path, encoding="utf-8", xml_declaration=True)
 
