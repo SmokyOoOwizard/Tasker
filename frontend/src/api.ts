@@ -10,7 +10,7 @@ import {
 } from './auth.ts'
 import type { Page } from './types'
 import { isLocalMode } from './runtime.ts'
-import { apiUrl, subscribeActiveProviderTransport } from './transport.ts'
+import { apiUrl, getActiveProviderTransport, subscribeActiveProviderTransport } from './transport.ts'
 import { parseWorkspaceChange, workspaceChangesQuery, type WorkspaceChange } from './live/liveChanges.ts'
 
 export { apiUrl } from './transport.ts'
@@ -140,7 +140,10 @@ const changesQuery = workspaceChangesQuery
  * with the new bearer token. Local requests need no sign-in.
  */
 function currentChangeStreamAuth(): string | null {
-  if (isLocalMode()) return 'local'
+  // The local stream is scoped to the active provider (`/w/<key>/api`). Wait
+  // until the shell has resolved it from the catalog: opening the stream at
+  // the bare `/api/graphql` before that is a 404 on the local daemon.
+  if (isLocalMode()) return getActiveProviderTransport() ? 'local' : null
   const session = getSession()
   return session ? `${session.user.id}\u0000${session.accessToken}` : null
 }

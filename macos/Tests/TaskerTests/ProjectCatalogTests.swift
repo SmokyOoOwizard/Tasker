@@ -307,6 +307,31 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         #expect(title.hasPrefix("Alpha — "))
     }
 
+    @Test func catalogProjectsWithLowercaseUUIDsStillResolveIdentityLabels() async throws {
+        // UUID.uuidString is uppercase while the catalog sends lowercase ids.
+        // Tab titles, full-path tooltips and remembered projects all also go
+        // through the catalog identity lookup.
+        let id = "c24cad56-b4fe-46ca-90d2-21988fe3ffae"
+        let project = makeProject("p1", id, "DentaCRM")
+        let model = ProjectCatalogModel(defaults: isoDefaults(), fetch: { _ in makeResponse([alphaProvider], [project]) })
+        model.follow(.running(makeStatus(workspaces: [(path: "/tmp/one", state: "open", key: "one")])))
+        #expect(await model.refreshNow())
+
+        let uuid = UUID(uuidString: id)!
+        #expect(model.label(forTabPath: "/tmp/one", project: uuid)?.projectId == id)
+        #expect(model.tabTitle(path: "/tmp/one", project: uuid) == "DentaCRM")
+        #expect(model.tabTitle(path: "/tmp/one", project: uuid) != "one")
+
+        model.remember(providerId: "p1", projectId: uuid.uuidString)
+        #expect(model.memory == ProjectIdentity(providerId: "p1", projectId: id))
+        #expect(model.project(model.memory!) != nil)
+
+        // Old memory records were saved from UUID.uuidString (uppercase).
+        let oldMemory = Data(#"{"providerId":"p1","projectId":"C24CAD56-B4FE-46CA-90D2-21988FE3FFAE"}"#.utf8)
+        #expect(try JSONDecoder().decode(ProjectIdentity.self, from: oldMemory)
+            == ProjectIdentity(providerId: "p1", projectId: id))
+    }
+
     @Test func remembersRecentProjectsAndResolvesTheirLabels() async {
         let defaults = isoDefaults()
         let response = makeResponse([alphaProvider, betaProvider], [alpha, beta])
