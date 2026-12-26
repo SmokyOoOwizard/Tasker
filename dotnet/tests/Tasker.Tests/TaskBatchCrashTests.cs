@@ -86,10 +86,8 @@ public class TaskBatchCrashTests
     {
         var root = Path.Combine(Path.GetTempPath(), "tasker-crash-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var project = FindProject();
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        foreach (var arg in new[] { "test", project, "--no-build", "--configuration", configuration, "--filter", "FullyQualifiedName~TaskBatchCrashTests.Process_killed_during_batch_is_recovered_on_restart" })
+        foreach (var arg in ChildArguments("Process_killed_during_batch_is_recovered_on_restart"))
             start.ArgumentList.Add(arg);
         start.Environment["TASKER_CRASH_TEST_ROOT"] = root;
         start.Environment["TASKER_CRASH_TEST_CHECKPOINT"] = phase;
@@ -141,10 +139,8 @@ public class TaskBatchCrashTests
     {
         var root = Path.Combine(Path.GetTempPath(), "tasker-crash-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
-        var project = FindProject();
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        foreach (var arg in new[] { "test", project, "--no-build", "--configuration", configuration, "--filter", "FullyQualifiedName~TaskBatchCrashTests.Process_killed_during_mixed_batch_is_recovered_on_restart" })
+        foreach (var arg in ChildArguments("Process_killed_during_mixed_batch_is_recovered_on_restart"))
             start.ArgumentList.Add(arg);
         start.Environment["TASKER_CRASH_TEST_ROOT"] = root;
         start.Environment["TASKER_CRASH_TEST_CHECKPOINT"] = phase;
@@ -193,13 +189,18 @@ public class TaskBatchCrashTests
         }
     }
 
-    private static string FindProject()
+    private static string[] ChildArguments(string method)
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
-        {
-            var path = Path.Combine(dir.FullName, "Tasker.Tests.csproj");
-            if (File.Exists(path)) return path;
-        }
-        throw new FileNotFoundException("Cannot find Tasker.Tests.csproj");
+        // Run the already built test DLL in a child testhost. Unlike
+        // `dotnet test Tasker.Tests.csproj`, this does not need MSBuild,
+        // package restore or obj/ metadata in the child process, so the same
+        // command works for a sharded CI job that only downloaded the build.
+        return
+        [
+            "vstest",
+            typeof(TaskBatchCrashTests).Assembly.Location,
+            "--TestCaseFilter:FullyQualifiedName~TaskBatchCrashTests." + method,
+            "--Logger:console;verbosity=minimal",
+        ];
     }
 }
