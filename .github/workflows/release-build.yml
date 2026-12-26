@@ -1,5 +1,6 @@
 # Сборка релиза Tasker (.NET: консоль tasker — NativeAOT, демон tasker-mcpd — один файл с рантаймом) на всех платформах; macOS — Tasker.app с ними внутри,
-# Windows — ещё и нативное Avalonia-приложение Tasker.Desktop.
+# Windows — ещё и нативное Avalonia-приложение Tasker.Desktop: portable zip и отдельный Velopack Setup.exe (артефакт desktop-velopack-windows,
+# его файлы прикладываются к стабильному GitHub Release для автообновления; collect его не забирает — шаблон tasker-*).
 # Запускается только на push в main (и на теги v*): develop/PR — только тесты; Docker-образ публикуется из .github/workflows/docker.yml.
 # Архивы — scripts/release.sh --rid <RID> на машине своей ОС и архитектуры (Windows — в Git Bash, Linux musl x64 — в контейнере Alpine,
 # Linux musl arm64 — через --builder docker: JavaScript-действия GitHub не работают в Alpine на arm64) — остаются артефактами прогона;
@@ -19,6 +20,7 @@ on:
       - 'scripts/install.ps1'
       - 'scripts/package-desktop.ps1'
       - 'scripts/install-desktop.ps1'
+      - 'scripts/package-desktop-velopack.ps1'
       - 'scripts/macos-build.sh'
       - 'macos/**'
       - 'design/**'
@@ -166,6 +168,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Install Velopack CLI 1.2.158
+        shell: pwsh
+        run: |
+          dotnet tool update --global vpk --version 1.2.158 --allow-downgrade
+          if ($LASTEXITCODE -ne 0) { dotnet tool install --global vpk --version 1.2.158 }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install Velopack CLI 1.2.158' }
+          $tools = Join-Path $env:USERPROFILE '.dotnet\tools'
+          $tools | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $help = (& (Join-Path $tools 'vpk.exe') -h 2>&1 | Out-String)
+          if ($help -notmatch 'Velopack CLI 1\.2\.158') { throw 'Velopack CLI 1.2.158 was not installed' }
       - name: scripts/package-desktop.ps1 -Runtime win-x64
         shell: pwsh
         run: ./scripts/package-desktop.ps1 -Runtime win-x64
@@ -190,6 +202,43 @@ jobs:
         with:
           name: tasker-desktop-windows
           path: artifacts/desktop/packages/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: scripts/package-desktop-velopack.ps1 (Setup.exe + update packages)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/package-desktop-velopack.ps1
+      - name: check the Velopack Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content VERSION -Raw).Trim()
+          $dir = 'artifacts/desktop/velopack'
+          $expected = @(
+            'TaskerDesktop-win-x64-Setup.exe',
+            "TaskerDesktop-$version-win-x64-full.nupkg",
+            'TaskerDesktop-win-x64-Portable.zip',
+            'releases.win-x64.json'
+          )
+          foreach ($name in $expected) {
+            if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw "Velopack asset missing: $name" }
+          }
+          $feed = Get-Content -LiteralPath (Join-Path $dir 'releases.win-x64.json') -Raw | ConvertFrom-Json
+          if (-not ($feed.Assets | Where-Object { $_.Version -eq $version -and $_.Type -eq 'Full' })) {
+            throw "releases.win-x64.json has no full $version asset"
+          }
+          $deltas = @(Get-ChildItem -LiteralPath $dir -Filter "TaskerDesktop-$version-win-x64-delta.nupkg")
+          if ($deltas.Count -gt 0) {
+            Write-Host "Delta package for $version present: $($deltas[0].Name)"
+          } else {
+            Write-Host 'No delta package for this version (no previous Velopack release assets).'
+          }
+          Get-ChildItem -LiteralPath $dir | Select-Object Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-velopack-windows
+          path: artifacts/desktop/velopack/*
           if-no-files-found: error
           retention-days: 14
 
