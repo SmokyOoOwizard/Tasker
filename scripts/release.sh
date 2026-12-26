@@ -17,7 +17,7 @@
 #   docker — Linux musl в контейнере mcr.microsoft.com/dotnet/sdk:10.0-alpine той же архитектуры, что и машина.
 #   Все платформы сразу — workflow .github/workflows/release-build.yml (каждая на машине своей ОС и архитектуры).
 #
-# Версия — файл VERSION в корне репозитория (0.1.0, 0.2.0-rc.1): её показывает `tasker --version`. Если текущий коммит помечен
+# Версия — файл VERSION в корне репозитория (1.0.0, 1.1.0-rc.1): её показывает `tasker --version`. Если текущий коммит помечен
 # тегом v*, тег должен совпасть с файлом (иначе ошибка). --version задаёт номер вручную (для пробной сборки).
 #
 # Результат (по умолчанию artifacts/release/<версия>/):
@@ -119,14 +119,14 @@ valid_version() {
 FILE_VERSION="$(tr -d '[:space:]' < "$REPO/VERSION" 2>/dev/null || true)"
 VERSION="${VERSION_OVERRIDE:-$FILE_VERSION}"
 [ -n "$VERSION" ] || fail "no version: put it in the VERSION file or pass --version"
-valid_version "$VERSION" || fail "bad version '$VERSION': expected x.y.z or x.y.z-label (for example 0.1.0 or 0.2.0-rc.1)"
+valid_version "$VERSION" || fail "bad version '$VERSION': expected x.y.z or x.y.z-label (for example 1.0.0 or 1.1.0-rc.1)"
 
 COMMIT="$(git -C "$REPO" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 if [ "$COMMIT" != unknown ] && [ -n "$(git -C "$REPO" status --porcelain 2>/dev/null)" ]; then
   COMMIT="$COMMIT-dirty"
 fi
 
-# Тег на текущем коммите должен совпадать с номером: иначе выпустят архив «0.1.0» из коммита с тегом v0.2.0.
+# Тег на текущем коммите должен совпадать с номером: иначе выпустят архив «1.0.0» из коммита с тегом v1.1.0.
 if TAGS="$(git -C "$REPO" tag --points-at HEAD 2>/dev/null | grep -E '^v[0-9]' || true)" && [ -n "$TAGS" ] && [ -z "$VERSION_OVERRIDE" ]; then
   echo "$TAGS" | grep -qxF "v$VERSION" || fail "the commit is tagged $(echo "$TAGS" | tr '\n' ' ')but the VERSION file says $VERSION: fix one of them"
 fi
