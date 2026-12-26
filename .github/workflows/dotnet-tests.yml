@@ -1,6 +1,9 @@
 # Сборка .NET-решения dotnet/Tasker.slnx (консоль, демон, сервер, общие библиотеки, стенд) и тесты dotnet/tests/Tasker.Tests
 # на Linux, macOS и Windows. Консоль tasker и демон tasker-mcpd кладёт рядом с тестами сама сборка тестов (ссылки на их проекты).
 # Фронтенд в сборку не встраивается (-p:EmbedFrontend=false): тестам веб-слоя интерфейс не нужен, Node.js в этом прогоне не ставится.
+# Тесты разбиты на 6 сбалансированных шардов на платформу (18 маленьких job'ов вместо трёх ~25-минутных).
+# Распределение методов и веса — scripts/ci/dotnet_test_shards.py и scripts/ci/dotnet-test-weights.json;
+# каждый шард получает точный VSTest-фильтр, все обнаруженные тесты входят ровно в один шард.
 name: .NET tests
 
 on:
@@ -39,16 +42,18 @@ env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  DOTNET_TEST_SHARDS: '6'
 
 jobs:
   test:
-    name: dotnet test (${{ matrix.os }})
+    name: dotnet test (${{ matrix.os }}, shard ${{ matrix.shard }}/6)
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -64,22 +69,36 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: dotnet build dotnet/Tasker.slnx
         run: dotnet build dotnet/Tasker.slnx -p:EmbedFrontend=false
       - name: graphql/schema.graphql matches the code
         run: dotnet run --project dotnet/tools/Tasker.GraphSchema --no-build -p:EmbedFrontend=false -- --check
+      - name: Resolve shard ${{ matrix.shard }}/6
+        run: |
+          dotnet test dotnet/tests/Tasker.Tests --no-build -p:EmbedFrontend=false --list-tests \
+            > "$RUNNER_TEMP/dotnet-tests-list.txt"
+          python scripts/ci/dotnet_test_shards.py \
+            --platform "${{ matrix.os }}" --shard "${{ matrix.shard }}" --count "$DOTNET_TEST_SHARDS" \
+            --test-list "$RUNNER_TEMP/dotnet-tests-list.txt" \
+            --runsettings "$RUNNER_TEMP/dotnet-tests-shard.runsettings"
+      # Каждый шард запускает только свои методы; фильтр лежит в runsettings,
+      # чтобы не упереться в ограничение длины командной строки Windows.
       # Тест, который висит дольше 10 минут, снимается с дампом и называется в выводе; остальные результаты — в trx.
-      - name: dotnet test dotnet/tests/Tasker.Tests
+      - name: dotnet test dotnet/tests/Tasker.Tests (shard ${{ matrix.shard }}/6)
         run: >-
           dotnet test dotnet/tests/Tasker.Tests --no-build -p:EmbedFrontend=false
+          --settings "$RUNNER_TEMP/dotnet-tests-shard.runsettings"
           --blame-hang-timeout 10m --blame-hang-dump-type none
           --results-directory TestResults
-          --logger "trx;LogFileName=tasker-tests.trx"
+          --logger "trx;LogFileName=tasker-tests-shard-${{ matrix.shard }}.trx"
           --logger "console;verbosity=normal"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dotnet-test-results-${{ matrix.os }}
+          name: dotnet-test-results-${{ matrix.os }}-shard-${{ matrix.shard }}
           path: TestResults/
           if-no-files-found: warn
           retention-days: 14
