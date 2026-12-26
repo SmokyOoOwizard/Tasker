@@ -32,9 +32,11 @@ final class StubServer: Sendable {
     typealias Handler = @Sendable (RecordedRequest, Int) async -> StubResponse
 
     let id = UUID().uuidString.lowercased()
+    let serverHost: String
     private let state = OSAllocatedUnfairLock(initialState: (requests: [RecordedRequest](), handler: Optional<Handler>.none))
 
     init(_ handler: @escaping Handler) {
+        serverHost = "server-\(id).test"
         state.withLock { $0.handler = handler }
         StubRegistry.shared.add(self)
     }
@@ -56,6 +58,22 @@ final class StubServer: Sendable {
         return TaskerAPIClient(endpoint: endpoint(authorization: authorization, timeout: timeout), session: URLSession(configuration: configuration))
     }
 
+    /// A server-mode endpoint: APIs live at the host root (`/api/...`), not
+    /// under the local daemon's `/w/{key}` prefix.
+    func serverEndpoint(authorization: any TaskerAuthorization = NoAuthorization(), timeout: TimeInterval = 5) -> TaskerEndpoint {
+        TaskerEndpoint(
+            baseURL: URL(string: "http://\(serverHost)")!, authorization: authorization, requestTimeout: timeout)
+    }
+
+    func serverClient(authorization: any TaskerAuthorization = NoAuthorization(), timeout: TimeInterval = 5) -> TaskerAPIClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        configuration.timeoutIntervalForRequest = timeout
+        return TaskerAPIClient(
+            endpoint: serverEndpoint(authorization: authorization, timeout: timeout),
+            session: URLSession(configuration: configuration))
+    }
+
     func respond(to request: RecordedRequest) async -> StubResponse {
         let (handler, index) = state.withLock { state -> (Handler?, Int) in
             state.requests.append(request)
@@ -67,20 +85,36 @@ final class StubServer: Sendable {
 
 final class StubRegistry: Sendable {
     static let shared = StubRegistry()
-    private let servers = OSAllocatedUnfairLock(initialState: [String: StubServer]())
+    private let servers = OSAllocatedUnfairLock(initialState: StubRegistry.State())
+
+    private struct State {
+        var byId: [String: StubServer] = [:]
+        var byHost: [String: StubServer] = [:]
+    }
 
     func add(_ server: StubServer) {
-        servers.withLock { $0[server.id] = server }
+        servers.withLock {
+            $0.byId[server.id] = server
+            $0.byHost[server.serverHost] = server
+        }
     }
 
     func remove(_ id: String) {
-        _ = servers.withLock { $0.removeValue(forKey: id) }
+        servers.withLock {
+            if let server = $0.byId.removeValue(forKey: id) {
+                $0.byHost.removeValue(forKey: server.serverHost)
+            }
+        }
     }
 
     func server(for url: URL) -> StubServer? {
+        if let host = url.host, host != "stub.test" {
+            return servers.withLock { $0.byHost[host] }
+        }
         let components = url.pathComponents
         guard let index = components.firstIndex(of: "w"), index + 1 < components.count else { return nil }
-        return servers.withLock { $0[components[index + 1]] }
+        let id = components[index + 1]
+        return servers.withLock { $0.byId[id] }
     }
 }
 

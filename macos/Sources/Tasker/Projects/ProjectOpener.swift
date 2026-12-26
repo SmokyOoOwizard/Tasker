@@ -32,8 +32,7 @@ struct ProjectOpener {
     /// window gets its first tab.
     @discardableResult
     func open(provider: CatalogProvider, projectID: UUID?, in window: UUID, section: AppSection?) -> UUID? {
-        guard provider.kind == .localFolder, let path = catalog.localPath(for: provider) else { return nil }
-        let canonical = WorkspacePath.canonical(path)
+        guard let canonical = providerPath(provider) else { return nil }
         guard let target = layout.window(window) else { return nil }
         if let current = target.selectedTab {
             if layout.retarget(current.id, path: canonical, project: projectID, section: section) {
@@ -42,6 +41,20 @@ struct ProjectOpener {
             return current.id
         }
         return layout.newTab(canonical, project: projectID, section: section, in: window)
+    }
+
+    /// A local folder keeps its filesystem path; a server gets a synthetic
+    /// provider path that names its address. A tab can then retarget between
+    /// both kinds of providers with the usual current-tab rules.
+    private func providerPath(_ provider: CatalogProvider) -> String? {
+        switch provider.kind {
+        case .localFolder:
+            guard let path = catalog.localPath(for: provider) else { return nil }
+            return WorkspacePath.canonical(path)
+        case .server:
+            guard let baseURL = catalog.serverBaseURL(for: provider) else { return nil }
+            return ServerProviderPath.make(baseURL: baseURL)
+        }
     }
 
     /// Opens the globally remembered project in a brand-new window, when the

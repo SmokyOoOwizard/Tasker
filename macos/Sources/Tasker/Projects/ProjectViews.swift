@@ -35,6 +35,7 @@ struct ProjectSwitcher: View {
     @Environment(WorkspaceTabSession.self) private var session
     @Environment(ProjectSelection.self) private var selection
     @Environment(\.workspaceWindow) private var window
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.localizer) private var l
     @State private var hovering = false
     @State private var creating = false
@@ -107,6 +108,7 @@ struct ProjectSwitcher: View {
             if !catalog.labels.isEmpty { Divider() }
             Button(l.string(.projectNew)) { creating = true }
                 .disabled(catalog.readyProviders.isEmpty)
+            Button(l.string(.appSettingsServer)) { openSettings() }
         } label: {
             HStack(spacing: DesignSpacing.gap8) {
                 Text(String((currentLabel?.name ?? selection.current?.name ?? l.string(.appLogoLetter)).prefix(1)).uppercased())

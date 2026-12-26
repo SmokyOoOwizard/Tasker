@@ -6,6 +6,7 @@ struct WorkspaceTabBar: View {
     @Environment(WorkspaceSessions.self) private var sessions
     @Environment(DaemonConnection.self) private var connection
     @Environment(ProjectCatalogModel.self) private var catalog
+    @Environment(ServerConnectionModel.self) private var server
     static let gap: CGFloat = 96
     static let space = "workspaceTabBar"
 
@@ -25,7 +26,9 @@ struct WorkspaceTabBar: View {
                             window: window,
                             title: title(tab),
                             selected: window.selected == tab.id,
-                            status: WorkspaceTabStatus(path: tab.path, in: connection.state.status)
+                            status: ServerProviderPath.isServer(tab.path)
+                                ? server.tabStatus(for: tab.path)
+                                : WorkspaceTabStatus(path: tab.path, in: connection.state.status)
                         )
                         .padding(.leading, insertion == index ? Self.gap : 0)
                         .background(GeometryReader { proxy in
@@ -121,6 +124,7 @@ struct WorkspaceTabItem: View {
     @Environment(WorkspaceController.self) private var workspaces
     @Environment(WorkspaceSessions.self) private var sessions
     @Environment(ProjectCatalogModel.self) private var catalog
+    @Environment(ServerConnectionModel.self) private var server
     @Environment(\.localizer) private var l
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
@@ -201,7 +205,12 @@ struct WorkspaceTabItem: View {
     private var helpText: String {
         switch status {
         case .failed(let message): l.string(.workspaceFailed, message)
-        case .absent: l.string(.workspaceAbsent)
+        case .absent:
+            if ServerProviderPath.isServer(tab.path) {
+                l.string(server.baseURL == nil ? .appSettingsServerUnavailable : .appSettingsServerSignInRequired)
+            } else {
+                l.string(.workspaceAbsent)
+            }
         case .opening: l.string(.workspaceOpening)
         case .open: catalog.label(forTabPath: tab.path, project: tab.project)?.fullPath ?? tab.path
         }

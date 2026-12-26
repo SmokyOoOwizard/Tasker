@@ -7,6 +7,7 @@ struct TaskerApp: App {
     @State private var workspaces: WorkspaceController
     @State private var sessions: WorkspaceSessions
     @State private var catalog: ProjectCatalogModel
+    @State private var server: ServerConnectionModel
     @State private var palette: CommandPalette
     @State private var runner: CommandRunner
     @State private var opener: LinkOpener
@@ -17,10 +18,14 @@ struct TaskerApp: App {
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
         let workspaces = WorkspaceController.live()
         _workspaces = State(initialValue: workspaces)
-        let sessions = WorkspaceSessions(layout: workspaces.layout)
-        _sessions = State(initialValue: sessions)
         let catalog = ProjectCatalogModel()
         _catalog = State(initialValue: catalog)
+        let server = ServerConnectionModel()
+        _server = State(initialValue: server)
+        catalog.attach(server: server)
+        let sessions = WorkspaceSessions(layout: workspaces.layout)
+        sessions.server = server
+        _sessions = State(initialValue: sessions)
         workspaces.layout.onProjectChanged = { [weak catalog] tab in
             guard let catalog, let project = tab.project?.uuidString,
                   let provider = catalog.provider(forPath: tab.path) else { return }
@@ -48,6 +53,7 @@ struct TaskerApp: App {
         }
         _notifier = State(initialValue: notifier)
         AppTheme.current().apply()
+        Task { await server.resume() }
     }
 
     var body: some Scene {
@@ -58,6 +64,7 @@ struct TaskerApp: App {
                 .environment(workspaces)
                 .environment(sessions)
                 .environment(catalog)
+                .environment(server)
                 .environment(\.commandPalette, palette)
                 .environment(\.commandRunner, runner)
                 .environment(\.taskNotifier, notifier)
@@ -80,6 +87,7 @@ struct TaskerApp: App {
             AppSettingsView()
                 .localized()
                 .environment(\.taskNotifier, notifier)
+                .environment(server)
         }
     }
 }

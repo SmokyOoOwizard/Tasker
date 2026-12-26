@@ -8,14 +8,22 @@ enum LiveConnection: Equatable, Sendable {
     case offline
 }
 
+enum LiveWorkspaceBackend: Hashable, Sendable {
+    case daemon(port: Int, key: String)
+    case server(baseURL: URL, accountID: String)
+}
+
 struct LiveWorkspaceAddress: Hashable, Sendable {
-    var port: Int
-    var key: String
+    var backend: LiveWorkspaceBackend
     var name: String
 
     init(port: Int, key: String, name: String) {
-        self.port = port
-        self.key = key
+        backend = .daemon(port: port, key: key)
+        self.name = name
+    }
+
+    init(server baseURL: URL, accountID: String, name: String) {
+        backend = .server(baseURL: baseURL, accountID: accountID)
         self.name = name
     }
 
@@ -24,6 +32,24 @@ struct LiveWorkspaceAddress: Hashable, Sendable {
             workspace.state == "open" && workspace.key != nil && (path.map { WorkspacePath.same($0, workspace.path) } ?? true)
         }), let key = workspace.key else { return nil }
         self.init(port: status.port, key: key, name: WorkspacePath.name(workspace.path))
+    }
+
+    var port: Int {
+        if case .daemon(let port, _) = backend { return port }
+        return 0
+    }
+
+    var key: String {
+        if case .daemon(_, let key) = backend { return key }
+        return ""
+    }
+
+    /// The change author that means "my own edit" for this connection.
+    var ownAuthorKey: String {
+        switch backend {
+        case .daemon: ChangeAuthor.localKey
+        case .server(_, let accountID): "user:\(accountID.lowercased())"
+        }
     }
 }
 
@@ -125,19 +151,41 @@ final class LiveWorkspace {
 
     private func follow(_ address: LiveWorkspaceAddress?) {
         guard let address else {
-            stop()
-            self.address = nil
-            client = nil
-            projects = nil
+            clearConnection()
             return
         }
         guard address != self.address else { return }
         start(address)
     }
 
-    func start(_ address: LiveWorkspaceAddress) {
+    /// Rebinds a server-provider tab to the signed-in server client. Stops and
+    /// clears when there is no matching server session: a local folder never
+    /// resolves here.
+    func follow(server: ServerConnectionModel?, path: String) {
+        guard let server, let baseURL = server.baseURL, ServerProviderPath.matches(path, baseURL: baseURL),
+              let account = server.account, let client = server.client else {
+            clearConnection()
+            return
+        }
+        let address = LiveWorkspaceAddress(
+            server: baseURL, accountID: account.id, name: ServerAddress.displayName(baseURL))
+        guard address != self.address || self.client !== client else { return }
+        start(address, client: client)
+    }
+
+    private func clearConnection() {
         stop()
-        let client = makeClient(address)
+        address = nil
+        client = nil
+        projects = nil
+    }
+
+    func start(_ address: LiveWorkspaceAddress) {
+        start(address, client: makeClient(address))
+    }
+
+    func start(_ address: LiveWorkspaceAddress, client: TaskerAPIClient) {
+        stop()
         self.address = address
         self.client = client
         connection = .connecting
@@ -205,7 +253,7 @@ final class LiveWorkspace {
             connection = .offline
         case .update(let update):
             revision += 1
-            if let message = LiveToastMessage(update, ownAuthorKey: ownAuthorKey) { show(message) }
+            if let message = LiveToastMessage(update, ownAuthorKey: address?.ownAuthorKey ?? ownAuthorKey) { show(message) }
             onUpdate?(update)
         }
     }

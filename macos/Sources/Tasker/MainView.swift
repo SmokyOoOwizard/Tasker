@@ -46,6 +46,7 @@ struct MainView: View {
     @Environment(WorkspaceController.self) private var workspaces
     @Environment(WorkspaceSessions.self) private var sessions
     @Environment(ProjectCatalogModel.self) private var catalog
+    @Environment(ServerConnectionModel.self) private var server
     @Environment(\.localizer) private var l
     @Environment(\.commandRunner) private var runner
 
@@ -98,6 +99,8 @@ struct MainView: View {
                 Group {
                     if selection.wrappedValue == .admin {
                         SectionContentView(section: selection.wrappedValue)
+                    } else if let path = session.path, ServerProviderPath.isServer(path) {
+                        WorkspaceGate { SectionContentView(section: selection.wrappedValue) }
                     } else {
                         DaemonGate {
                             WorkspaceGate {
@@ -154,6 +157,9 @@ struct MainView: View {
             catalog.follow(connection.state)
         }
         .onChange(of: layout.openPaths) {
+            sessions.sync(with: connection)
+        }
+        .onChange(of: server.phase) {
             sessions.sync(with: connection)
         }
     }

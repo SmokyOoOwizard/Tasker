@@ -22,12 +22,14 @@ struct ProjectIdentity: Codable, Hashable, Sendable {
     }
 
     init(from decoder: Decoder) throws {
+
         let container = try decoder.container(keyedBy: CodingKeys.self)
         providerId = try container.decode(String.self, forKey: .providerId)
         projectId = try container.decode(String.self, forKey: .projectId).lowercased()
     }
 
     private enum CodingKeys: String, CodingKey { case providerId, projectId }
+
 }
 
 enum ProjectLabelBasis: String, Sendable {
@@ -183,6 +185,9 @@ final class ProjectCatalogModel {
     @ObservationIgnored private(set) var port: Int?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetch: @Sendable (Int) async throws -> CatalogResponse
+    @ObservationIgnored private weak var server: ServerConnectionModel?
+    @ObservationIgnored private var localResponse: CatalogResponse?
+    @ObservationIgnored private var serverResponse: CatalogResponse?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var lastAttempt: Date?
@@ -215,7 +220,10 @@ final class ProjectCatalogModel {
     }
 
     var readyProviders: [CatalogProvider] {
-        providers.filter { $0.kind == .localFolder && $0.state == .ready && localPath(for: $0) != nil }
+        providers.filter { provider in
+            guard provider.state == .ready else { return false }
+            return provider.kind == .server || localPath(for: provider) != nil
+        }
     }
 
     func provider(id: String) -> CatalogProvider? {
@@ -223,6 +231,12 @@ final class ProjectCatalogModel {
     }
 
     func provider(forPath path: String) -> CatalogProvider? {
+        if ServerProviderPath.isServer(path) {
+            return providers.first { provider in
+                guard provider.kind == .server, let baseURL = serverBaseURL(for: provider) else { return false }
+                return ServerProviderPath.matches(path, baseURL: baseURL)
+            }
+        }
         if let match = providers.first(where: { provider in
             provider.kind == .localFolder && provider.path.map { WorkspacePath.same($0, path) } == true
         }) { return match }
@@ -232,6 +246,11 @@ final class ProjectCatalogModel {
         }
     }
 
+    func serverBaseURL(for provider: CatalogProvider) -> URL? {
+        guard provider.kind == .server, let path = provider.path else { return nil }
+        return URL(string: path)
+    }
+
     func localPath(for provider: CatalogProvider) -> String? {
         if let path = provider.path, !path.isEmpty { return path }
         guard !provider.pathSegments.isEmpty else { return nil }
@@ -239,15 +258,16 @@ final class ProjectCatalogModel {
     }
 
     func project(_ identity: ProjectIdentity) -> CatalogProject? {
-        projects.first { $0.id == identity.projectId && $0.providerId == identity.providerId }
+        projects.first { ProjectIdentity(providerId: $0.providerId, projectId: $0.id) == identity }
     }
 
     func project(providerId: String, projectId: String) -> CatalogProject? {
-        projects.first { $0.id == projectId && $0.providerId == providerId }
+        let identity = ProjectIdentity(providerId: providerId, projectId: projectId)
+        return projects.first { ProjectIdentity(providerId: $0.providerId, projectId: $0.id) == identity }
     }
 
     func label(for identity: ProjectIdentity) -> ProjectLabel? {
-        labels.first { $0.providerId == identity.providerId && $0.projectId == identity.projectId }
+        labels.first { ProjectIdentity(providerId: $0.providerId, projectId: $0.projectId) == identity }
     }
 
     func label(for project: CatalogProject) -> ProjectLabel? {
@@ -285,8 +305,40 @@ final class ProjectCatalogModel {
     }
 
     func client(for provider: CatalogProvider) -> TaskerAPIClient? {
+        if provider.kind == .server { return server?.client }
         guard let port, let url = URL(string: "http://127.0.0.1:\(port)\(provider.basePath)") else { return nil }
         return TaskerAPIClient(endpoint: TaskerEndpoint(baseURL: url))
+    }
+
+    /// Merges the optional server catalog with the local daemon catalog. The
+    /// server provider keeps working alongside every local-folder provider;
+    /// when no signed-in server exists it simply contributes nothing.
+    func attach(server: ServerConnectionModel) {
+        self.server = server
+        server.onCatalogChange = { [weak self] in self?.serverDidChange() }
+        serverDidChange()
+    }
+
+    func serverDidChange() {
+        serverResponse = server?.catalog
+        rebuild()
+    }
+
+    func setServerCatalog(_ response: CatalogResponse?) {
+        serverResponse = response
+        rebuild()
+    }
+
+    private func rebuild() {
+        var providers = localResponse?.providers ?? []
+        var projects = localResponse?.projects ?? []
+        if let serverResponse {
+            providers.append(contentsOf: serverResponse.providers)
+            projects.append(contentsOf: serverResponse.projects)
+        }
+        self.providers = providers
+        self.projects = projects
+        labels = ProjectDisplayLabels.make(providers: providers, projects: projects)
     }
 
     /// Records the globally last chosen project as a providerId + projectId pair.
@@ -368,6 +420,12 @@ final class ProjectCatalogModel {
 
     @discardableResult
     func refreshNow() async -> Bool {
+        let local = await refreshLocalNow()
+        if let server { _ = await server.refreshCatalog() }
+        return local
+    }
+
+    private func refreshLocalNow() async -> Bool {
         guard let port else { return false }
         refreshTask?.cancel()
         refreshTask = nil
@@ -387,9 +445,8 @@ final class ProjectCatalogModel {
     }
 
     private func apply(_ response: CatalogResponse) {
-        providers = response.providers
-        projects = response.projects
-        labels = ProjectDisplayLabels.make(providers: response.providers, projects: response.projects)
+        localResponse = response
+        rebuild()
         isLoaded = true
         lastError = nil
         lastAttempt = Date()
