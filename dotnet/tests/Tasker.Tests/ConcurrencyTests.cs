@@ -68,6 +68,46 @@ public class ConcurrencyTests : IDisposable
     }
 
     [Fact]
+    public async Task FileLock_queue_that_keeps_moving_does_not_time_out()
+    {
+        // Таймаут — сколько блокировку могут не отпускать, а не сколько запрос стоит в очереди: на медленном
+        // диске (windows-latest с антивирусом) несколько писателей подряд проходят дольше 30 с, и таймер,
+        // заведённый на старте ожидания, бросал TimeoutException последнему из очереди (TSK-164).
+        var timeout = TimeSpan.FromSeconds(1);
+        using var first = await FileLock.Acquire(LockPath, timeout: timeout);
+        var second = FileLock.Acquire(LockPath, timeout: timeout);
+        var third = FileLock.Acquire(LockPath, timeout: timeout);
+
+        await Task.Delay(200);
+        first.Dispose(); // очередь пошла: next получит блокировку
+
+        var next = await Task.WhenAny(second, third).WaitAsync(TimeSpan.FromSeconds(5));
+        using (await next)
+            await Task.Delay(900); // одна блокировка держится меньше timeout, а всё ожидание уже больше
+
+        var last = next == second ? third : second;
+        using var rest = await last.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task FileLock_queue_timeout_still_fires_when_a_holder_stops_releasing()
+    {
+        // Движение очереди не отменяет таймаут: если держащий блокировку перестал её отпускать, ждущий получает тот же
+        // TimeoutException — настоящее зависание не маскируется.
+        var timeout = TimeSpan.FromMilliseconds(500);
+        using var first = await FileLock.Acquire(LockPath, timeout: timeout);
+        var second = FileLock.Acquire(LockPath, timeout: timeout);
+        var third = FileLock.Acquire(LockPath, timeout: timeout);
+
+        await Task.Delay(100);
+        first.Dispose();
+        using var held = await second.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var error = await Assert.ThrowsAsync<TimeoutException>(() => third.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Contains("is busy", error.Message);
+    }
+
+    [Fact]
     public async Task FileLock_run_serializes_read_modify_write()
     {
         var counter = Path.Combine(_root, "counter.txt");

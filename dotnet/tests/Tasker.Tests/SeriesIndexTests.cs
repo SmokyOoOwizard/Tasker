@@ -387,6 +387,9 @@ public class SeriesIndexTests : IDisposable
                 return next;
             });
         })).ToArray();
+        // Все 30 писателей стоят в очереди write.lock одного процесса. На медленном Windows-раннере очередь может
+        // идти дольше 30 с (TSK-164), но блокировка при этом переходит от писателя к писателю: FileLock считает
+        // таймаутом время без освобождения, а не всё ожидание. Limit здесь — только защита от настоящей взаимоблокировки.
         await Task.WhenAll(work).WaitAsync(Limit);
 
         var numbers = (await _h.Tasks.GetRange(_h.ProjectId, null, new Page { Limit = 200 })).Data
