@@ -10,6 +10,7 @@ protocol AdminSource: Sendable {
     func renameAgent(_ agent: AdminAgent, name: String) async throws
     func deleteAgent(_ agent: AdminAgent) async throws
     func setRights(_ agent: AdminAgent, rights: AgentRightsValue) async throws
+    func issueAgentToken(agent: UUID) async throws -> String
     func cleanup(project: UUID) async throws -> AdminCleanupResult
 }
 
@@ -44,7 +45,7 @@ struct GraphQLAdminSource: AdminSource {
         let data = try await client.graphQL.fetch(AdminMcpQuery()).workspaceMcp
         return AdminMcp(
             daemon: data.daemon, port: data.port, url: data.url, workspace: data.workspace, workspaceState: data.workspaceState,
-            error: data.error, agentHeader: data.agentHeader)
+            error: data.error, agentHeader: data.agentHeader, agentTokenHeader: data.agentTokenHeader)
     }
 
     func mode() async -> ProjectMode {
@@ -119,6 +120,17 @@ struct GraphQLAdminSource: AdminSource {
                 path: .init(id: agent.id.wire), body: .json(.init(version: agent.version, rights: .init(value1: rights.wire)))
             ).ok.body.json
         }
+    }
+
+    /// Issues a local MCP token for the agent (the value is shown once) — the daemon checks it together with the agent id.
+    func issueAgentToken(agent: UUID) async throws -> String {
+        let issued = try await client.rest.perform {
+            try await $0.createAgentMcpToken(
+                path: .init(id: agent.uuidString.lowercased()),
+                body: .json(.init(name: "Claude Code"))
+            ).created.body.json
+        }
+        return issued.token
     }
 
     func cleanup(project: UUID) async throws -> AdminCleanupResult {

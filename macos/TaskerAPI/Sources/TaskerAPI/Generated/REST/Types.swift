@@ -29,6 +29,15 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/agents/{id}/activity`.
     /// - Remark: Generated from `#/paths//api/agents/{id}/activity/get(getAgentActivity)`.
     func getAgentActivity(_ input: Operations.GetAgentActivity.Input) async throws -> Operations.GetAgentActivity.Output
+    /// - Remark: HTTP `GET /api/agents/{id}/mcp-tokens`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/mcp-tokens/get(getAgentMcpTokens)`.
+    func getAgentMcpTokens(_ input: Operations.GetAgentMcpTokens.Input) async throws -> Operations.GetAgentMcpTokens.Output
+    /// - Remark: HTTP `POST /api/agents/{id}/mcp-tokens`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/mcp-tokens/post(createAgentMcpToken)`.
+    func createAgentMcpToken(_ input: Operations.CreateAgentMcpToken.Input) async throws -> Operations.CreateAgentMcpToken.Output
+    /// - Remark: HTTP `DELETE /api/agents/{id}/mcp-tokens/{tokenId}`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/mcp-tokens/{tokenId}/delete(revokeAgentMcpToken)`.
+    func revokeAgentMcpToken(_ input: Operations.RevokeAgentMcpToken.Input) async throws -> Operations.RevokeAgentMcpToken.Output
     /// - Remark: HTTP `POST /api/agents/{id}/tokens`.
     /// - Remark: Generated from `#/paths//api/agents/{id}/tokens/post(createAgentToken)`.
     func createAgentToken(_ input: Operations.CreateAgentToken.Input) async throws -> Operations.CreateAgentToken.Output
@@ -359,6 +368,41 @@ extension APIProtocol {
         try await getAgentActivity(Operations.GetAgentActivity.Input(
             path: path,
             query: query,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `GET /api/agents/{id}/mcp-tokens`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/mcp-tokens/get(getAgentMcpTokens)`.
+    public func getAgentMcpTokens(
+        path: Operations.GetAgentMcpTokens.Input.Path,
+        headers: Operations.GetAgentMcpTokens.Input.Headers = .init()
+    ) async throws -> Operations.GetAgentMcpTokens.Output {
+        try await getAgentMcpTokens(Operations.GetAgentMcpTokens.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// - Remark: HTTP `POST /api/agents/{id}/mcp-tokens`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/mcp-tokens/post(createAgentMcpToken)`.
+    public func createAgentMcpToken(
+        path: Operations.CreateAgentMcpToken.Input.Path,
+        headers: Operations.CreateAgentMcpToken.Input.Headers = .init(),
+        body: Operations.CreateAgentMcpToken.Input.Body
+    ) async throws -> Operations.CreateAgentMcpToken.Output {
+        try await createAgentMcpToken(Operations.CreateAgentMcpToken.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `DELETE /api/agents/{id}/mcp-tokens/{tokenId}`.
+    /// - Remark: Generated from `#/paths//api/agents/{id}/mcp-tokens/{tokenId}/delete(revokeAgentMcpToken)`.
+    public func revokeAgentMcpToken(
+        path: Operations.RevokeAgentMcpToken.Input.Path,
+        headers: Operations.RevokeAgentMcpToken.Input.Headers = .init()
+    ) async throws -> Operations.RevokeAgentMcpToken.Output {
+        try await revokeAgentMcpToken(Operations.RevokeAgentMcpToken.Input(
+            path: path,
             headers: headers
         ))
     }

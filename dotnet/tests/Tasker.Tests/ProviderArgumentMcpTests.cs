@@ -293,7 +293,7 @@ public class ProviderArgumentMcpTests : IDisposable
 
         // Локальный агент области a действует в её проекте и неизвестен в пользователях области b.
         var agentA = (await Call(a, "whoami"))["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agentA };
+        var headers = await _daemon.AgentHeaders(a, agentA);
         var (isError, text) = await _daemon.CallToolResult(null, "list_statuses", new { projectId = alpha }, headers);
         Assert.False(isError, text);
 
@@ -318,7 +318,7 @@ public class ProviderArgumentMcpTests : IDisposable
 
         (isError, text) = await _daemon.CallToolResult(null, "create_status",
             new { projectId = alpha, name = "Nope", color = "#112233" },
-            new Dictionary<string, string> { ["X-Tasker-Agent"] = agentId });
+            await _daemon.AgentHeaders(a, agentId));
         Assert.True(isError);
         Assert.StartsWith("[forbidden] Agent 'reader' has no right 'configureProject'", text);
     }

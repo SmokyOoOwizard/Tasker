@@ -28,13 +28,17 @@ internal sealed class Session : IAsyncDisposable
     private readonly CoreServices _services;
     private readonly FileWorkspaceStorage _files;
 
-    private Session(FileWorkspaceStorage files)
+    private Session(FileWorkspaceStorage files, WorkspaceLocation location)
     {
         _files = files;
+        Location = location;
         _services = new CoreServices(files.Storage, new NoCurrentUser(), new OpenProjectAccess(), new UserOptions(RequireCredentials: false),
             new SettingsLocalEditor(new SettingsStore(), "cli", " (console)"),
             localHuman: new LocalHuman(new SettingsLocalPerson(new SettingsStore(), TimeProvider.System)));
     }
+
+    /// <summary>Рабочая область команды: путь и его id — id провайдера MCP.</summary>
+    public WorkspaceLocation Location { get; }
 
     public T Get<T>() where T : class => GetOptional<T>() ?? throw new InvalidOperationException($"{typeof(T).Name} is not available in this workspace");
 
@@ -72,7 +76,7 @@ internal sealed class Session : IAsyncDisposable
         var files = FileWorkspaceStorage.Open(location.Path);
         try
         {
-            var session = new Session(files);
+            var session = new Session(files, location);
             PerfTrace.Mark("storage-open");
             if (!forCompletion)
                 await files.Lifecycle.Start(ct);

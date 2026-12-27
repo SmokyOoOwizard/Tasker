@@ -480,6 +480,76 @@ public class DaemonTests : IDisposable
         Assert.Equal(first.Workspaces.Single().Path, second.Workspaces.Single().Path);
     }
 
+    [Fact]
+    public async Task Agent_connect_issues_a_local_token_and_prints_the_claude_command()
+    {
+        var folder = await _daemon.Workspace("a", "Alpha");
+        var status = await _daemon.Start();
+        var key = KeyOf(status.Workspaces[0]);
+
+        var created = await TaskerProcess.Run("agent", "create", "reviewer", "--json", "-w", folder);
+        Assert.Equal(0, created.Code);
+        var agentId = created.Json["id"]!.GetValue<string>();
+
+        var connect = await TaskerProcess.Run("agent", "connect", "reviewer", "--json", "-w", folder);
+        Assert.Equal(0, connect.Code);
+        var token = connect.Json["token"]!.GetValue<string>();
+        Assert.StartsWith("tskl_", token);
+        var command = connect.Json["command"]!.GetValue<string>();
+        Assert.Contains($"claude mcp add --transport http tasker {_daemon.McpUrl}", command);
+        Assert.Contains($"--header \"X-Tasker-Agent: {agentId}\"", command);
+        Assert.Contains($"--header \"X-Tasker-Agent-Token: {token}\"", command);
+
+        var who = await _daemon.CallToolResult(key, "whoami", headers: new Dictionary<string, string>
+        {
+            ["X-Tasker-Agent"] = agentId,
+            ["X-Tasker-Agent-Token"] = token
+        });
+        Assert.False(who.IsError, who.Text);
+        Assert.Equal(agentId, JsonNode.Parse(who.Text)!["id"]!.GetValue<string>());
+
+        // Секрет не попал в .tasker и не хранится в файле открытым текстом — только его хэш, и только в каталоге данных Tasker.
+        var tokenFile = Path.Combine(_daemon.Home.Path, "mcp", "agent-tokens.json");
+        Assert.True(File.Exists(tokenFile));
+        Assert.DoesNotContain(token, await File.ReadAllTextAsync(tokenFile));
+        Assert.DoesNotContain(token, Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(tokenFile));
+    }
+
+    [Fact]
+    public async Task Local_agent_tokens_are_listed_and_revoked_from_the_console()
+    {
+        var folder = await _daemon.Workspace("a", "Alpha");
+        var status = await _daemon.Start();
+        var key = KeyOf(status.Workspaces[0]);
+
+        var created = await TaskerProcess.Run("agent", "create", "reviewer", "--json", "-w", folder);
+        Assert.Equal(0, created.Code);
+        var agentId = created.Json["id"]!.GetValue<string>();
+        var connect = await TaskerProcess.Run("agent", "connect", "reviewer", "--json", "-w", folder);
+        var token = connect.Json["token"]!.GetValue<string>();
+        var tokenId = connect.Json["tokenId"]!.GetValue<string>();
+        var headers = new Dictionary<string, string>
+        {
+            ["X-Tasker-Agent"] = agentId,
+            ["X-Tasker-Agent-Token"] = token
+        };
+        Assert.False((await _daemon.CallToolResult(key, "whoami", headers: headers)).IsError);
+
+        // Список показывает токен (id, начало, имя), но не его значение.
+        var listed = await TaskerProcess.Run("agent", "token", "list", "reviewer", "--json", "-w", folder);
+        Assert.Equal(0, listed.Code);
+        Assert.Contains(tokenId, listed.Out);
+        Assert.DoesNotContain(token, listed.Out);
+
+        var revoked = await TaskerProcess.Run("agent", "token", "revoke", "reviewer", tokenId, "-w", folder);
+        Assert.Equal(0, revoked.Code);
+        var denied = await _daemon.CallToolResult(key, "whoami", headers: headers);
+        Assert.True(denied.IsError);
+        Assert.StartsWith("[forbidden] X-Tasker-Agent-Token", denied.Text);
+    }
+
     private static bool IsAlive(int pid)
     {
         try

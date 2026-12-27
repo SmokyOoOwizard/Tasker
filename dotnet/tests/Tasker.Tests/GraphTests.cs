@@ -20,7 +20,7 @@ public class GraphTests
 {
     private sealed class EmptyModule : Autofac.Module;
 
-    private static readonly HashSet<string> Extensions = ["WorkspaceMcp.agentHeader"];
+    private static readonly HashSet<string> Extensions = ["WorkspaceMcp.agentHeader", "WorkspaceMcp.agentTokenHeader"];
 
     [Fact]
     public async Task The_schema_file_matches_the_code()

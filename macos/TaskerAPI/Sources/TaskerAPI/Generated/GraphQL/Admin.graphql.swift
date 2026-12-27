@@ -113,6 +113,7 @@ public struct AdminMcpQuery: GraphQLQuery {
         workspaceState
         error
         agentHeader
+        agentTokenHeader
       }
     }
     """
@@ -125,7 +126,8 @@ public struct AdminMcpQuery: GraphQLQuery {
             GraphQLField("workspace"),
             GraphQLField("workspaceState"),
             GraphQLField("error"),
-            GraphQLField("agentHeader")
+            GraphQLField("agentHeader"),
+            GraphQLField("agentTokenHeader")
         ])
     ]
 
@@ -148,8 +150,9 @@ public struct AdminMcpQuery: GraphQLQuery {
             public var workspaceState: WorkspaceState?
             public var error: String?
             public var agentHeader: String
+            public var agentTokenHeader: String
 
-            public init(daemon: DaemonState, port: Int?, url: String?, workspace: String?, workspaceState: WorkspaceState?, error: String?, agentHeader: String) {
+            public init(daemon: DaemonState, port: Int?, url: String?, workspace: String?, workspaceState: WorkspaceState?, error: String?, agentHeader: String, agentTokenHeader: String) {
                 self.daemon = daemon
                 self.port = port
                 self.url = url
@@ -157,6 +160,7 @@ public struct AdminMcpQuery: GraphQLQuery {
                 self.workspaceState = workspaceState
                 self.error = error
                 self.agentHeader = agentHeader
+                self.agentTokenHeader = agentTokenHeader
             }
         }
     }

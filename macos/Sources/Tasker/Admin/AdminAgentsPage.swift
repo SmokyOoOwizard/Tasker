@@ -33,9 +33,13 @@ struct AdminAgentsPage: View {
                         } meta: {
                             Text(verbatim: agent.id.uuidString.lowercased()).font(.design(DesignTypography.smallSize, mono: true))
                         } actions: {
-                            if let command = model.mcp?.command(agent: agent.id) {
-                                Button(l.string(.adminAgentCopy)) { copy(command) }
-                                    .controlSize(.small)
+                            if model.mcp != nil {
+                                Button(l.string(.adminAgentCopy)) {
+                                    Task {
+                                        if let command = await model.connectCommand(agent) { copy(command) }
+                                    }
+                                }
+                                .controlSize(.small)
                             }
                             SettingsIconButton(icon: .shield, help: l.string(.adminRightsEdit)) { granting = agent }
                             SettingsIconButton(icon: .pen, help: l.string(.adminAgentRename)) { editing = .rename(agent) }

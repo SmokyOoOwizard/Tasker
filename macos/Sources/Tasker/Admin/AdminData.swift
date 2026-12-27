@@ -20,13 +20,16 @@ struct AdminMcp: Equatable, Sendable {
     var workspaceState: WorkspaceState?
     var error: String?
     var agentHeader: String
+    var agentTokenHeader: String
 
     var isReady: Bool { daemon == .running && workspaceState == .open && url != nil }
 
-    func command(agent: UUID?) -> String? {
+    /// The agent id alone no longer selects the agent: the local token issued for that agent goes in the second header.
+    func command(agent: UUID?, token: String? = nil) -> String? {
         guard let url else { return nil }
         var text = "claude mcp add --transport http tasker \(url)"
         if let agent { text += " --header \"\(agentHeader): \(agent.uuidString.lowercased())\"" }
+        if let token { text += " --header \"\(agentTokenHeader): \(token)\"" }
         return text
     }
 }

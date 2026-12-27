@@ -155,6 +155,18 @@ final class AdminModel {
         await run(.adminRightsSaved, agent.name) { try await source.setRights(agent, rights: rights) }
     }
 
+    /// Issues a local MCP token for the agent and returns the ready `claude mcp add` command (the token is shown once).
+    func connectCommand(_ agent: AdminAgent) async -> String? {
+        guard let mcp else { return nil }
+        do {
+            let token = try await source.issueAgentToken(agent: agent.id)
+            return mcp.command(agent: agent.id, token: token)
+        } catch {
+            onNotice?(SettingsModel.failure(error, l: localizer))
+            return nil
+        }
+    }
+
     func cleanInvalidLinks(project: UUID) async -> String? {
         guard !busy else { return nil }
         busy = true

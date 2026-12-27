@@ -25,6 +25,7 @@ query AdminMcp {
     workspaceState
     error
     agentHeader
+    agentTokenHeader
   }
 }
 

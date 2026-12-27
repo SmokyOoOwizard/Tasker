@@ -90,6 +90,7 @@ export type LocalMcp = {
   workspaceState: 'open' | 'opening' | 'failed' | null
   error: string | null
   agentHeader: string
+  agentTokenHeader: string
 }
 
 type ProjectPage<K extends string, T> = { project: { [key in K]: Page<T> } | null }
@@ -529,7 +530,7 @@ export function loadAgentTokens(agentId: string): Promise<AgentToken[]> {
 
 export async function loadWorkspaceMcp(): Promise<LocalMcp> {
   return (
-    await graphql<{ workspaceMcp: LocalMcp }>('{ workspaceMcp { daemon port url workspace workspaceState error agentHeader } }')
+    await graphql<{ workspaceMcp: LocalMcp }>('{ workspaceMcp { daemon port url workspace workspaceState error agentHeader agentTokenHeader } }')
   ).workspaceMcp
 }
 

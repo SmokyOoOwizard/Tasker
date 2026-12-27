@@ -29,7 +29,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         var original = await daemon.CallToolResult(key, "create_status", new { name = "private status", color = "#112233" });
         Assert.False(original.IsError, original.Text);
         var entity = JsonNode.Parse(original.Text)!;
-        var result = await daemon.CallToolResult(key, "update_status", new { statusId = entity["id"]!.GetValue<string>(), version = entity["version"]!.GetValue<string>(), name = "rejected" }, new Dictionary<string, string> { ["X-Tasker-Agent"] = id });
+        var result = await daemon.CallToolResult(key, "update_status", new { statusId = entity["id"]!.GetValue<string>(), version = entity["version"]!.GetValue<string>(), name = "rejected" }, await daemon.AgentHeaders(key, id));
         Assert.True(result.IsError);
         var activity = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + id + "/activity"))!.AsArray();
         var entry = Assert.Single(activity)!["entry"]!;
@@ -50,7 +50,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         created.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!;
         var agentId = agent["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agentId };
+        var headers = await daemon.AgentHeaders(key, agentId);
         async Task<JsonNode> Call(string tool, object args)
         {
             var result = await daemon.CallToolResult(key, tool, args, headers);
@@ -103,7 +103,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         var type = await Human("create_task_type", new { name = "Task", statusSetId = Id(set) });
         var a = Id(await Human("create_task", new { title = "secret-one", typeId = Id(type) }));
         var b = Id(await Human("create_task", new { title = "secret-two", typeId = Id(type) }));
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agentId };
+        var headers = await daemon.AgentHeaders(key, agentId);
         foreach (var tool in new[] { "link_tasks", "unlink_tasks" })
         {
             var result = await daemon.CallToolResult(key, tool, new { taskId = a[..8], link = "relates to", otherTaskId = b[..8] }, headers);
@@ -131,7 +131,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "writer" });
         created.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         async Task<JsonNode> Call(string tool, object args, bool asAgent = true)
         {
             var result = await daemon.CallToolResult(key, tool, args, asAgent ? headers : null);
@@ -175,7 +175,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "linkbot" });
         created.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         async Task<JsonNode> Call(string tool, object args)
         {
             var result = await daemon.CallToolResult(key, tool, args, headers);
@@ -222,7 +222,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "historybot" });
         created.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         async Task<JsonNode> Call(string tool, object args)
         {
             var response = await daemon.CallToolResult(key, tool, args, headers);
@@ -288,7 +288,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "seriesbot" });
         created.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         async Task<JsonNode> Call(string tool, object args)
         {
             var result = await daemon.CallToolResult(key, tool, args, headers);
@@ -332,7 +332,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "auditbot" });
         created.EnsureSuccessStatusCode();
         var agentId = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agentId };
+        var headers = await daemon.AgentHeaders(key, agentId);
         async Task<JsonNode> Call(string tool, object args)
         {
             var result = await daemon.CallToolResult(key, tool, args, headers);
@@ -418,7 +418,7 @@ public sealed class TaskActivityMcpTests : IDisposable
         using var created = await http.PostAsJsonAsync(api + "/agents", new { username = "namesbot" });
         created.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         async Task<JsonNode> Call(string tool, object args)
         {
             var response = await daemon.CallToolResult(key, tool, args, headers);

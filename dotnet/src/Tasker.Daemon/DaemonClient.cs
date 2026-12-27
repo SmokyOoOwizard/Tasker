@@ -15,7 +15,7 @@ public static class DaemonClient
     public const string ControlHeader = "X-Tasker-Control";
 
     /// <summary>Заголовок вызова MCP демона: id агента области; без него вызов идёт от локального агента области.</summary>
-    public const string AgentHeader = "X-Tasker-Agent";
+    public const string AgentHeader = Tasker.Core.Agents.LocalAgentAuth.AgentHeader;
 
     /// <returns>null — демон не работает или не отвечает.</returns>
     public static async Task<DaemonStatus?> GetStatus(CancellationToken ct = default)

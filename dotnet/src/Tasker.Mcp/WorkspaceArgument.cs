@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Tasker.Core.Agents;
 using Tasker.Core.Projects;
 using Tasker.Core.Users;
 
@@ -28,7 +29,8 @@ namespace Tasker.Mcp;
 /// провайдера и подменяет сервисы вызова на контейнер этой области. Сами инструменты не знают о выборе провайдера.
 /// </para>
 /// <para>
-/// Агент в области: заголовок <see cref="McpRegistration.AgentHeader"/> (агент этой области) или её локальный агент.
+/// Агент в области: заголовок <see cref="McpRegistration.AgentHeader"/> (id агента этой области) вместе с его локальным
+/// токеном <see cref="McpRegistration.AgentTokenHeader"/>; без заголовков — её локальный агент <c>agent</c>.
 /// </para>
 /// </summary>
 internal static class WorkspaceArgument
@@ -176,12 +178,12 @@ internal static class WorkspaceArgument
                 var http = services.GetRequiredService<IHttpContextAccessor>().HttpContext;
                 if (http != null)
                 {
-                    if (await AgentOf(http, scope, ct) is not { } agentId)
-                        return ErrorText.Error(
-                            $"[forbidden] {McpRegistration.AgentHeader}: no agent with id '{http.Request.Headers[McpRegistration.AgentHeader]}' in provider '{scope.Name}'");
+                    var (agentId, failure) = await AgentOf(http, scope, services, ct);
+                    if (agentId is not { } actor)
+                        return ErrorText.Error(failure!);
 
                     http.User = new ClaimsPrincipal(new ClaimsIdentity(
-                        [new Claim(AgentTokenAuthenticationHandler.UserIdClaim, agentId.ToString())], "LocalAgent"));
+                        [new Claim(AgentTokenAuthenticationHandler.UserIdClaim, actor.ToString())], "LocalAgent"));
                 }
 
                 context.Services = scope.Services;
@@ -359,17 +361,42 @@ internal static class WorkspaceArgument
         return value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var id) ? id : null;
     }
 
-    /// <summary>Агент вызова: из заголовка (агент этой области) или локальный агент области; null — в заголовке чужой id.</summary>
-    private static async Task<Guid?> AgentOf(HttpContext http, McpWorkspaceScope scope, CancellationToken ct)
+    /// <summary>
+    /// Агент вызова. Без заголовков — локальный агент области (как и раньше): вызов без заголовка разрешён.
+    /// Заголовок id действует только вместе с локальным токеном именно этого агента в выбранной области:
+    /// один id (чужой или свой) без секрета писать от имени агента не даёт.
+    /// </summary>
+    private static async Task<(Guid? Id, string? Failure)> AgentOf(
+        HttpContext http, McpWorkspaceScope scope, IServiceProvider services, CancellationToken ct)
     {
-        var header = http.Request.Headers[McpRegistration.AgentHeader].ToString();
-        if (string.IsNullOrEmpty(header))
-            return await scope.Services.GetRequiredService<LocalMcpAgent>().GetId(scope.Services, ct);
+        var idHeader = http.Request.Headers[McpRegistration.AgentHeader].ToString();
+        var tokenHeader = http.Request.Headers[McpRegistration.AgentTokenHeader].ToString();
 
-        return Guid.TryParse(header, out var id)
-            && await scope.Services.GetRequiredService<IUserStorage>().GetById(id, ct) is { IsAgent: true }
-            ? id
-            : null;
+        if (string.IsNullOrEmpty(idHeader) && string.IsNullOrEmpty(tokenHeader))
+            return (await scope.Services.GetRequiredService<LocalMcpAgent>().GetId(scope.Services, ct), null);
+
+        if (string.IsNullOrEmpty(idHeader))
+            return (null,
+                $"[forbidden] {McpRegistration.AgentHeader} is required with {McpRegistration.AgentTokenHeader}: " +
+                "pass the agent id in that header together with its local token");
+
+        // Неизвестный id (в том числе из чужой области) — как и раньше: такого агента здесь нет.
+        if (!Guid.TryParse(idHeader, out var id)
+            || await scope.Services.GetRequiredService<IUserStorage>().GetById(id, ct) is not { IsAgent: true })
+            return (null, $"[forbidden] {McpRegistration.AgentHeader}: no agent with id '{idHeader}' in provider '{scope.Name}'");
+
+        if (string.IsNullOrEmpty(tokenHeader))
+            return (null,
+                $"[forbidden] {McpRegistration.AgentTokenHeader} is required with {McpRegistration.AgentHeader}: " +
+                "an agent id alone is not enough; issue a local agent token with 'tasker agent connect <agent>' and pass it in that header");
+
+        var tokens = services.GetService<ILocalAgentTokens>();
+        if (tokens == null || !await tokens.Verify(scope.Provider.Id, id, tokenHeader, ct))
+            return (null,
+                $"[forbidden] {McpRegistration.AgentTokenHeader}: invalid token for agent '{id}' in provider '{scope.Name}'; " +
+                "issue a new one with 'tasker agent connect <agent>'");
+
+        return (id, null);
     }
 
     /// <summary>Забирает аргумент из аргументов вызова (инструмент его не знает). false — значение не строка.</summary>

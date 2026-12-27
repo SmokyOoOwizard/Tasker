@@ -112,10 +112,10 @@ public sealed class Stand : IAsyncDisposable
 
     public bool DaemonRunning => _daemonPid != 0;
 
-    private readonly Dictionary<string, List<(string Name, Guid Id)>> _agents = [];
+    private readonly Dictionary<string, List<(string Name, Guid Id, string Token)>> _agents = [];
 
     /// <summary>Агент номер <paramref name="index"/> области: у каждого клиента-MCP свой — отсюда разные держатели блокировок (пользователи у каждой папки свои).</summary>
-    public (string Name, Guid Id) AgentOf(Area area, int index)
+    public (string Name, Guid Id, string Token) AgentOf(Area area, int index)
     {
         var list = _agents[area.Path];
         return list[index % list.Count];
@@ -124,12 +124,13 @@ public sealed class Stand : IAsyncDisposable
     /// <summary>Создаёт агентов в области (до запуска клиентов MCP).</summary>
     public async Task CreateAgents(Area area)
     {
-        var list = new List<(string Name, Guid Id)>();
+        var list = new List<(string Name, Guid Id, string Token)>();
         for (var i = 0; i < Math.Max(_options.Clients, 2); i++)
         {
             var name = $"agent{i}";
             var created = await Must(area, false, "agent", "create", name, "--json");
-            list.Add((name, Guid.Parse(created.Json["id"]!.GetValue<string>())));
+            var connected = await Must(area, false, "agent", "connect", name, "--json");
+            list.Add((name, Guid.Parse(created.Json["id"]!.GetValue<string>()), connected.Json["token"]!.GetValue<string>()));
         }
 
         _agents[area.Path] = list;

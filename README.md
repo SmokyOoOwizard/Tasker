@@ -59,7 +59,7 @@ tasker mcp autostart enable
 claude mcp add --transport http tasker http://127.0.0.1:5719/mcp
 ```
 
-Интеграция с другими MCP-клиентами, инструменты и токены: [MCP и агенты](https://github.com/SmokyOoOwizard/Tasker/wiki/MCP-и-агенты).
+Без заголовков вызовы идут от локального агента `agent`; от имени конкретного агента — по локальному токену: `tasker agent connect <агент>` печатает готовую команду с заголовками `X-Tasker-Agent` и `X-Tasker-Agent-Token`. Интеграция с другими MCP-клиентами, инструменты и токены: [MCP и агенты](https://github.com/SmokyOoOwizard/Tasker/wiki/MCP-и-агенты).
 
 ## Документация и разработка
 

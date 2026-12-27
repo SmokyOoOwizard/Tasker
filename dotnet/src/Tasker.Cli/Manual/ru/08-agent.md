@@ -21,16 +21,22 @@ tasker mcp start
 claude mcp add --transport http tasker http://127.0.0.1:5719/mcp
 ```
 
-Чтобы агент действовал от своего имени, создайте его и передайте его id заголовком:
+Без заголовков вызовы идут от локального агента `agent` папки.
+
+Чтобы агент действовал от своего имени, создайте его и выпустите для него локальный токен:
 
 ```bash
 tasker agent create reviewer
-tasker agent list
+tasker agent connect reviewer
 ```
 
+`tasker agent connect reviewer` печатает готовую команду `claude mcp add …` с двумя заголовками:
+
 ```text
-claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tasker-Agent: <id агента>"
+claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header "X-Tasker-Agent: <id агента>" --header "X-Tasker-Agent-Token: <токен>"
 ```
+
+Токен показывается один раз и хранится только как хэш в каталоге данных Tasker (не в `.tasker`). Он привязан к агенту и папке: один id без верного токена — `[forbidden]`. Повторный `tasker agent connect` выпускает новый токен; список — `tasker agent token list reviewer`, отзыв — `tasker agent token revoke reviewer <id>`.
 
 ## Пример
 
@@ -49,5 +55,5 @@ list_tasks {"projectId": "<id проекта>"}
 - Агент видит только провайдеры, разрешённые командой `tasker mcp provider add`; других папок он открыть не может. `tasker mcp provider list` показывает, что разрешено (прежний `tasker mcp workspace …` — псевдоним).
 - Если провайдеров несколько, а `projectId`/`provider`/`workspace` не переданы, `list_projects` собирает все открытые, а остальные инструменты отвечают `[invalid]` со списком доступных.
 - Если один и тот же `projectId` есть в нескольких провайдерах, без `provider` или `workspace` — `[invalid]` со списком провайдеров.
-- Без заголовка `X-Tasker-Agent` вызовы идут от локального агента `agent` выбранной папки; id агента проверяется в провайдере: в другой папке он неизвестен.
-- Адрес слушает только `127.0.0.1`: доступ только с этой машины, без токена.
+- Без заголовков `X-Tasker-Agent` и `X-Tasker-Agent-Token` вызовы идут от локального агента `agent` выбранной папки. Заголовок `X-Tasker-Agent: <id>` без верного локального токена — `[forbidden]`: id проверяется в провайдере и только вместе с токеном, выданным для этого агента и папки.
+- Адрес слушает только `127.0.0.1`: доступ только с этой машины.

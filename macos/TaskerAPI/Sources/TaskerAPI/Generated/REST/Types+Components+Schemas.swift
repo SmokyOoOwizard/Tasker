@@ -1126,6 +1126,29 @@ extension Components {
                 case hierarchical
             }
         }
+        /// - Remark: Generated from `#/components/schemas/CreateLocalAgentToken`.
+        public struct CreateLocalAgentToken: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/CreateLocalAgentToken/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/CreateLocalAgentToken/expiresAt`.
+            public var expiresAt: Foundation.Date?
+            /// Creates a new `CreateLocalAgentToken`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - expiresAt:
+            public init(
+                name: Swift.String? = nil,
+                expiresAt: Foundation.Date? = nil
+            ) {
+                self.name = name
+                self.expiresAt = expiresAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case expiresAt
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/CreateProject`.
         public struct CreateProject: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/CreateProject/name`.
@@ -1989,6 +2012,94 @@ extension Components {
                 case title
                 case statusId
                 case seriesNumbers
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalAgentToken`.
+        public struct LocalAgentToken: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/providerId`.
+            public var providerId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/agentId`.
+            public var agentId: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/prefix`.
+            public var prefix: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/createdAt`.
+            public var createdAt: Foundation.Date
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/expiresAt`.
+            public var expiresAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/lastUsedAt`.
+            public var lastUsedAt: Foundation.Date?
+            /// - Remark: Generated from `#/components/schemas/LocalAgentToken/revokedAt`.
+            public var revokedAt: Foundation.Date?
+            /// Creates a new `LocalAgentToken`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - providerId:
+            ///   - agentId:
+            ///   - name:
+            ///   - prefix:
+            ///   - createdAt:
+            ///   - expiresAt:
+            ///   - lastUsedAt:
+            ///   - revokedAt:
+            public init(
+                id: Swift.String,
+                providerId: Swift.String,
+                agentId: Swift.String,
+                name: Swift.String,
+                prefix: Swift.String,
+                createdAt: Foundation.Date,
+                expiresAt: Foundation.Date? = nil,
+                lastUsedAt: Foundation.Date? = nil,
+                revokedAt: Foundation.Date? = nil
+            ) {
+                self.id = id
+                self.providerId = providerId
+                self.agentId = agentId
+                self.name = name
+                self.prefix = prefix
+                self.createdAt = createdAt
+                self.expiresAt = expiresAt
+                self.lastUsedAt = lastUsedAt
+                self.revokedAt = revokedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case providerId
+                case agentId
+                case name
+                case prefix
+                case createdAt
+                case expiresAt
+                case lastUsedAt
+                case revokedAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LocalAgentTokenIssued`.
+        public struct LocalAgentTokenIssued: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LocalAgentTokenIssued/token`.
+            public var token: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LocalAgentTokenIssued/info`.
+            public var info: Components.Schemas.LocalAgentToken
+            /// Creates a new `LocalAgentTokenIssued`.
+            ///
+            /// - Parameters:
+            ///   - token:
+            ///   - info:
+            public init(
+                token: Swift.String,
+                info: Components.Schemas.LocalAgentToken
+            ) {
+                self.token = token
+                self.info = info
+            }
+            public enum CodingKeys: String, CodingKey {
+                case token
+                case info
             }
         }
         /// - Remark: Generated from `#/components/schemas/LocalDaemonActionAccepted`.

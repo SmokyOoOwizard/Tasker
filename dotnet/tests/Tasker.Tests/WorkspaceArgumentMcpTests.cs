@@ -324,15 +324,89 @@ public class WorkspaceArgumentMcpTests : IDisposable
     // ---- агент в области ----
 
     [Fact]
-    public async Task The_agent_header_is_checked_against_the_chosen_workspace()
+    public async Task A_call_without_agent_headers_acts_as_the_local_agent()
+    {
+        var status = await StartWithTwo();
+        var a = KeyOf(status, "a");
+
+        // Без заголовков всё по-прежнему: локальный агент области «agent» (и в каждой области свой).
+        var me = await Call(a, "whoami");
+        Assert.Equal("agent", me["username"]!.GetValue<string>());
+        Assert.Equal(me["id"]!.GetValue<string>(), (await Call(a, "whoami"))["id"]!.GetValue<string>());
+        Assert.NotEqual(me["id"]!.GetValue<string>(), (await Call(KeyOf(status, "b"), "whoami"))["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_agent_id_without_a_token_is_forbidden()
+    {
+        var status = await StartWithTwo();
+        var a = KeyOf(status, "a");
+        var agent = await _daemon.CreateAgent(a, "reviewer");
+        var id = agent["id"]!.GetValue<string>();
+
+        // id агента без секрета не даёт ни читать, ни писать от его имени.
+        var asAgent = new Dictionary<string, string> { ["X-Tasker-Agent"] = id };
+        var (isError, text) = await _daemon.CallToolResult(a, "whoami", headers: asAgent);
+        Assert.True(isError);
+        Assert.StartsWith("[forbidden] X-Tasker-Agent-Token", text);
+
+        (isError, text) = await _daemon.CallToolResult(a, "create_status", new { name = "Forged", color = "#112233" }, asAgent);
+        Assert.True(isError);
+        Assert.StartsWith("[forbidden]", text);
+        Assert.Equal(0, (await Call(a, "list_statuses"))["totalCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task A_valid_local_agent_token_makes_the_call_on_behalf_of_that_agent()
+    {
+        var status = await StartWithTwo();
+        var a = KeyOf(status, "a");
+        var b = KeyOf(status, "b");
+        var agent = await _daemon.CreateAgent(a, "reviewer");
+        var id = agent["id"]!.GetValue<string>();
+        var headers = await _daemon.AgentHeaders(a, id);
+
+        var (isError, text) = await _daemon.CallToolResult(a, "whoami", headers: headers);
+        Assert.False(isError, text);
+        Assert.Equal(id, JsonNode.Parse(text)!["id"]!.GetValue<string>());
+        Assert.Equal("reviewer", JsonNode.Parse(text)!["username"]!.GetValue<string>());
+
+        // Токен привязан к провайдеру: в другой области и этот id, и этот токен не действуют.
+        (isError, text) = await _daemon.CallToolResult(b, "whoami", headers: headers);
+        Assert.True(isError);
+        Assert.StartsWith("[forbidden] X-Tasker-Agent", text);
+
+        // Секрет другого агента не подходит к этому id.
+        var other = await _daemon.CreateAgent(a, "other");
+        var otherHeaders = await _daemon.AgentHeaders(a, other["id"]!.GetValue<string>());
+        (isError, text) = await _daemon.CallToolResult(a, "whoami", headers: new Dictionary<string, string>
+        {
+            ["X-Tasker-Agent"] = id,
+            ["X-Tasker-Agent-Token"] = otherHeaders["X-Tasker-Agent-Token"]
+        });
+        Assert.True(isError);
+        Assert.StartsWith("[forbidden] X-Tasker-Agent-Token", text);
+
+        // Неизвестный токен — тоже отказ.
+        (isError, text) = await _daemon.CallToolResult(a, "whoami", headers: new Dictionary<string, string>
+        {
+            ["X-Tasker-Agent"] = id,
+            ["X-Tasker-Agent-Token"] = "tskl_not-a-token"
+        });
+        Assert.True(isError);
+        Assert.StartsWith("[forbidden] X-Tasker-Agent-Token", text);
+    }
+
+    [Fact]
+    public async Task The_agent_token_is_checked_against_the_chosen_workspace()
     {
         var status = await StartWithTwo();
         var a = KeyOf(status, "a");
         var b = KeyOf(status, "b");
 
-        // Локальный агент области a: его id действует в a и не действует в b (у каждой области свои пользователи).
+        // Локальный агент области a: его токен действует в a и не действует в b (у каждой области свои пользователи).
         var agentA = (await Call(a, "whoami"))["id"]!.GetValue<string>();
-        var asAgent = new Dictionary<string, string> { ["X-Tasker-Agent"] = agentA };
+        var asAgent = await _daemon.AgentHeaders(a, agentA);
 
         var (isError, text) = await _daemon.CallToolResult(a, "whoami", headers: asAgent);
         Assert.False(isError, text);
