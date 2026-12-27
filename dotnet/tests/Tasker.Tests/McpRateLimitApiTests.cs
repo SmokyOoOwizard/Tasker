@@ -98,7 +98,9 @@ public class McpRateLimitApiTests
     [Fact]
     public async Task Mcp_calls_are_limited_per_agent_and_reset_after_the_window()
     {
-        await using var host = await Host.Start(["--mcpratelimit=2", "--mcpratewindow=00:00:01"]);
+        // 1 second was shorter than three sequential MCP requests on a busy CI
+        // runner, so the window could reset before the limited call.
+        await using var host = await Host.Start(["--mcpratelimit=2", "--mcpratewindow=00:00:10"]);
         var ownerToken = await LoginOwner(host);
         var firstAgent = await AgentToken(host, ownerToken, "bot-one");
         var secondAgent = await AgentToken(host, ownerToken, "bot-two");
@@ -109,12 +111,12 @@ public class McpRateLimitApiTests
         {
             Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
             Assert.Equal("mcp.rateLimited", JsonNode.Parse(await limited.Content.ReadAsStringAsync())!["code"]!.GetValue<string>());
-            Assert.InRange(int.Parse(limited.Headers.GetValues("Retry-After").Single()), 1, 2);
+            Assert.InRange(int.Parse(limited.Headers.GetValues("Retry-After").Single()), 1, 10);
         }
 
         using (var other = await ListTools(host, secondAgent)) Assert.Equal(HttpStatusCode.OK, other.StatusCode);
 
-        await Task.Delay(1300);
+        await Task.Delay(10300);
         using (var afterWindow = await ListTools(host, firstAgent)) Assert.Equal(HttpStatusCode.OK, afterWindow.StatusCode);
     }
 }
