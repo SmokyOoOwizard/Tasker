@@ -39,7 +39,7 @@ public static class CliApp
         PerfTrace.Mark("env-check");
         // Дерево с одной веткой — только для обычного вызова «tasker <команда> ...»; директивы ([suggest]) и параметры вперёд команды — полное.
         var only = !completing && args.Length > 0 && args[0] is not ['-' or '[' or '/', ..] ? args[0] : null;
-        var root = BuildRoot(output, error, service, input, interactive, manual, only, terminal);
+        var root = BuildRoot(output, error, service, input, interactive, manual, only, terminal, args);
         PerfTrace.Mark("build-root");
         var parsed = root.Parse(args);
         PerfTrace.Mark("parse");
@@ -70,7 +70,7 @@ public static class CliApp
     }
 
     /// <summary>Дерево всех команд <c>tasker</c>; по нему и разбирают аргументы, и проверяют справку в тестах.</summary>
-    internal static RootCommand BuildRoot(TextWriter output, TextWriter error, IServiceManager? service = null, TextReader? input = null, bool? interactive = null, ManualCatalog? manual = null, string? only = null, Terminal? terminal = null)
+    internal static RootCommand BuildRoot(TextWriter output, TextWriter error, IServiceManager? service = null, TextReader? input = null, bool? interactive = null, ManualCatalog? manual = null, string? only = null, Terminal? terminal = null, string[]? args = null)
     {
         var globals = new GlobalOptions(output, error, input, interactive, terminal);
         var root = new RootCommand("Tasker command line: works with a provider folder (data in <folder>/.tasker)");
@@ -83,7 +83,7 @@ public static class CliApp
         Roots.AddOrUpdate(root, new RootOptions(globals, interactiveOption));
         // Вместо директивы System.CommandLine — своя тихая и ограниченная (Completion/CompleteDirective.cs).
         root.Directives.Clear();
-        root.Directives.Add(new CompleteDirective());
+        root.Directives.Add(new CompleteDirective(args));
 
         // Для одной команды строим только её ветку: все дерево нужно справке, автодополнению и разбору ошибок (only == null).
         void Add(string name, Func<Command> make)
@@ -116,7 +116,7 @@ public static class CliApp
 
         // Имени нет среди команд (опечатка, справка): нужно всё дерево, чтобы ошибка подсказала верные команды.
         if (only != null && root.Subcommands.Count == 0)
-            return BuildRoot(output, error, service, input, interactive, manual, null, terminal);
+            return BuildRoot(output, error, service, input, interactive, manual, null, terminal, args);
 
         return root;
     }
