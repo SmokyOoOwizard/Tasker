@@ -444,7 +444,10 @@ public class DaemonTests : IDisposable
 
         using var kill = Process.Start("kill", ["-INT", process.Id.ToString()])!;
         await kill.WaitForExitAsync();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        // Выход command-line ждёт и закрытия его stdout: этот пайп унаследован демоном, поэтому под нагрузкой
+        // (когда штатная остановка демона идёт дольше обычного) тест ждёт выхода демона, а не только CLI.
+        // Запас больше ProcessTerminationTimeout (60 с) в CliApp: иначе тест сдался бы раньше форсированного выхода.
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(90));
 
         Assert.Equal(0, process.ExitCode);
         Assert.Contains("Stopping the MCP server", await output);
@@ -505,13 +508,14 @@ public class DaemonTests : IDisposable
 
     private static async Task Eventually(Func<Task<bool>> condition)
     {
-        for (var i = 0; i < 150; i++)
+        // Открытие области под нагрузкой может занять больше прежних 15 с (старт процесса, скан индекса).
+        for (var i = 0; i < 600; i++)
         {
             if (await condition())
                 return;
             await Task.Delay(100);
         }
 
-        Assert.True(await condition(), "the condition did not become true in 15 seconds");
+        Assert.True(await condition(), "the condition did not become true in 60 seconds");
     }
 }

@@ -66,7 +66,17 @@ public static class CliApp
 
             return Interactive.InteractiveMode.Run(folder, project, error);
         }
-        return parsed.InvokeAsync(new InvocationConfiguration { Output = output, Error = error, ProcessTerminationTimeout = TimeSpan.FromSeconds(15) });
+        // SIGINT/SIGTERM: System.CommandLine отменяет токен команды, а если она не завершилась за этот срок,
+        // сам завершает процесс с кодом 130. У mcp run штатная остановка — SIGTERM демону, ожидание его выхода
+        // (DaemonHost.StopTimeout, 20 с) и только потом Kill; прежние 15 с истекали раньше, чем Stop успевал
+        // доработать, и CLI уходил с 130, оставляя демона (и унаследованный им stdout) живым.
+        // Срок с запасом больше 20-секундного ожидания демона.
+        return parsed.InvokeAsync(new InvocationConfiguration
+        {
+            Output = output,
+            Error = error,
+            ProcessTerminationTimeout = TimeSpan.FromSeconds(60)
+        });
     }
 
     /// <summary>Дерево всех команд <c>tasker</c>; по нему и разбирают аргументы, и проверяют справку в тестах.</summary>
