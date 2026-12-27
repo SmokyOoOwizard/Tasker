@@ -231,19 +231,37 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     public async Task<ListDto<WorkspaceProblem>> GetProblems(Page page, CancellationToken ct = default)
     {
         await EnsureReady();
-        // Файлы, которые не удалось прочитать, и вторые папки проектов (их файлы в списках, но папки нужно слить).
+        // Файлы, которые не удалось прочитать, дубли id (сбой переименования), и вторые папки проектов
+        // (их файлы в списках, но папки нужно слить).
         var problems = await Cache(async connection =>
         {
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT path, error FROM files WHERE error IS NOT NULL ORDER BY path";
-
             var found = new List<WorkspaceProblem>();
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-                found.Add(new WorkspaceProblem(reader.GetString(0), reader.GetString(1)));
+            await using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT path, error FROM files WHERE error IS NOT NULL ORDER BY path";
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                    found.Add(new WorkspaceProblem(reader.GetString(0), reader.GetString(1)));
+            }
+
+            // Один id в нескольких файлах: так остаётся сбой переименования, если время изменения файлов не дало выбрать
+            // победителя (см. EntityDuplicateRecovery). Пока файлы не разобраны, показываем их как проблему области.
+            await using (var duplicates = connection.CreateCommand())
+            {
+                duplicates.CommandText = """
+                    SELECT path, id FROM (
+                        SELECT path, id, count(*) OVER (PARTITION BY kind, project_id, id) AS copies
+                        FROM files WHERE error IS NULL
+                    ) WHERE copies > 1 ORDER BY path
+                    """;
+                await using var reader = await duplicates.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                    found.Add(new WorkspaceProblem(reader.GetString(0), EntityDuplicateRecovery.DuplicateReason(Guid.Parse(reader.GetString(1)))));
+            }
             return found;
         }, ct);
         problems.AddRange(ProjectFolders.SecondFolderProblems(directory));
+        problems.AddRange(EntityDuplicateRecovery.SavedCopyProblems(directory));
         // Как ORDER BY path в SQLite: побайтно (UTF-8).
         var sorted = problems.OrderBy(x => Encoding.UTF8.GetBytes(x.Path), ByteOrder.Instance).ToArray();
         return new ListDto<WorkspaceProblem>
@@ -376,15 +394,30 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
 
     public async Task<string?> EntityPath(IndexKind kind, Guid projectId, Guid id, CancellationToken ct = default)
     {
+        var paths = await EntityPaths(kind, projectId, id, ct);
+        return paths.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Все файлы сущности с этим id, известные индексу. Обычно один; больше одного — остаток сбоя переименования или
+    /// слияния git (см. <see cref="Storages.EntityDuplicateRecovery"/>), и вызывающий должен их разобрать.
+    /// Подсказка, а не истина: индекс мог отстать от диска.
+    /// </summary>
+    public async Task<string[]> EntityPaths(IndexKind kind, Guid projectId, Guid id, CancellationToken ct = default)
+    {
         await EnsureReady();
         return await Cache(async connection =>
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT path FROM files WHERE kind = @kind AND project_id = @project AND id = @id AND error IS NULL LIMIT 1";
+            command.CommandText = "SELECT path FROM files WHERE kind = @kind AND project_id = @project AND id = @id AND error IS NULL ORDER BY path";
             command.Parameters.AddWithValue("@kind", kind.ToString());
             command.Parameters.AddWithValue("@project", Key(projectId));
             command.Parameters.AddWithValue("@id", Key(id));
-            return await command.ExecuteScalarAsync(ct) is string relative ? Path.Combine(directory.Root, relative.Replace('/', Path.DirectorySeparatorChar)) : null;
+            var paths = new List<string>();
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                paths.Add(Path.Combine(directory.Root, reader.GetString(0).Replace('/', Path.DirectorySeparatorChar)));
+            return paths.ToArray();
         }, ct);
     }
 
@@ -1516,8 +1549,16 @@ internal sealed partial class WorkspaceIndex : IWorkspaceIndex, IDisposable
     {
         await using var connection = await Open(CancellationToken.None);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT count(*) FROM files WHERE error IS NOT NULL";
-        return Convert.ToInt32(await command.ExecuteScalarAsync());
+        // Нечитаемые файлы, строки-дубли id (сбой переименования) и сохранённые копии .dup.yaml.
+        command.CommandText = """
+            SELECT (SELECT count(*) FROM files WHERE error IS NOT NULL)
+                 + (SELECT count(*) FROM (
+                        SELECT path, count(*) OVER (PARTITION BY kind, project_id, id) AS copies
+                        FROM files WHERE error IS NULL
+                    ) WHERE copies > 1)
+            """;
+        var count = Convert.ToInt32(await command.ExecuteScalarAsync());
+        return count + EntityDuplicateRecovery.SavedCopyProblems(directory).Count;
     }
 
     private async Task<SqliteConnection> Open(CancellationToken ct)

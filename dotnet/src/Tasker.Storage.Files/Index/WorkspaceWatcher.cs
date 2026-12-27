@@ -189,9 +189,13 @@ internal sealed class WorkspaceWatcher(TaskerDirectory directory, WorkspaceIndex
     }
 }
 
-/// <summary>Завершает committed batch journals до любой первоначальной индексации рабочей области.</summary>
+/// <summary>Завершает committed batch journals и убирает дубли файлов сущностей до любой первоначальной индексации рабочей области.</summary>
 internal static class FileWorkspaceRecovery
 {
     public static Task Run(TaskerDirectory directory, CancellationToken ct) =>
-        FileLock.Run(directory.WriteLock, () => TaskBatchJournal.Recover(directory, ct), ct);
+        FileLock.Run(directory.WriteLock, async () =>
+        {
+            await TaskBatchJournal.Recover(directory, ct);
+            await EntityDuplicateRecovery.RecoverAll(directory, ct);
+        }, ct);
 }

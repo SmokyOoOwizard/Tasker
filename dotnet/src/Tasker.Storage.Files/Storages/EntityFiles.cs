@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Tasker.Core.IO;
 using Tasker.Storage.Files.Index;
 
@@ -110,34 +111,85 @@ internal sealed class EntityFiles<T>(
     /// Файл сущности и сама сущность: сначала там, где файл знает индекс, затем поиск по имени во всех папках проекта (вторая папка после
     /// слияния git — тоже его). Файл пропал до чтения (его переименовал или удалил другой процесс, папку проекта перенесло переименование
     /// проекта) — поиск повторяется: «нет сущности» — только если её действительно нет.
+    /// <para>
+    /// Если по id нашлось несколько файлов (остаток сбоя переименования, слияние git), вызывается
+    /// <see cref="EntityDuplicateRecovery"/>: он оставляет один файл, а прежний сохраняет как <c>.dup.yaml</c>, после чего
+    /// поиск повторяется уже по обновлённому индексу.
+    /// </para>
     /// </summary>
     private async Task<(string Path, T Entity)?> Resolve(Guid projectId, Guid id, CancellationToken ct)
     {
         for (var attempt = 0; attempt < ResolveAttempts; attempt++)
         {
             var vanished = false;
-            var indexed = await index.EntityPath(folder.Kind, projectId, id, ct);
-            if (indexed != null)
+            var found = new List<(string Path, T Entity)>();
+            var seen = new HashSet<string>(PathRules.Comparer);
+            Exception? readError = null;
+            var indexed = await index.EntityPaths(folder.Kind, projectId, id, ct);
+            foreach (var path in indexed)
             {
-                if (await read(projectId, indexed, ct) is { } entity && idOf(entity) == id)
-                    return (indexed, entity);
-                vanished |= !File.Exists(indexed);
+                seen.Add(path);
+                await ReadCandidate(path);
             }
 
-            var projects = directory.ProjectDirs(projectId);
-            foreach (var path in projects.SelectMany(x => x.FindFiles(folder, id)))
+            // Обычный случай: индекс знает один файл, и он прочитался, — папку не обходим.
+            if (indexed.Length == 1 && found.Count == 1)
+                return found[0];
+
+            if (found.Count > 1 && await RecoverAsync())
+                continue;
+
+            if (found.Count == 0)
             {
-                if (indexed != null && PathRules.SamePath(path, indexed))
+                var projects = directory.ProjectDirs(projectId);
+                foreach (var path in projects.SelectMany(x => x.FindFiles(folder, id)))
+                {
+                    if (seen.Add(path))
+                        await ReadCandidate(path);
+                }
+
+                if (found.Count > 1 && await RecoverAsync())
                     continue;
-                if (await read(projectId, path, ct) is { } entity && idOf(entity) == id)
-                    return (path, entity);
-                vanished |= !File.Exists(path);
+                if (found.Count == 0)
+                {
+                    if (readError != null)
+                        ExceptionDispatchInfo.Capture(readError).Throw();
+
+                    // Во время переноса папки проекта список папок может её не увидеть вовсе.
+                    vanished |= projects.Length == 0 || projects.Any(x => !Directory.Exists(x.Root));
+                    if (!vanished)
+                        break;
+                    continue;
+                }
             }
 
-            // Во время переноса папки проекта список папок может её не увидеть вовсе.
-            vanished |= projects.Length == 0 || projects.Any(x => !Directory.Exists(x.Root));
-            if (!vanished)
-                break;
+            return found[0];
+
+            // Дубль убран (или его не удалось уверенно разобрать): перечитываем по обновлённому индексу.
+            async Task<bool> RecoverAsync()
+            {
+                var changed = await EntityDuplicateRecovery.RecoverFor(directory, folder, projectId, id, ct);
+                if (changed.Length == 0)
+                    return false;
+                await index.Refresh(changed, ct);
+                return true;
+            }
+
+            async Task ReadCandidate(string path)
+            {
+                try
+                {
+                    if (await read(projectId, path, ct) is { } entity && idOf(entity) == id)
+                        found.Add((path, entity));
+                    else
+                        vanished |= !File.Exists(path);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // Читаемый файл по этому id ещё может найтись (например, у соседнего файла совпал суффикс из имени).
+                    readError ??= e;
+                }
+            }
         }
         return null;
     }
