@@ -234,16 +234,18 @@ public sealed class CliClient(string name, StressContext ctx, Area area) : Stres
     protected override Task<(bool, string)> CleanupRaw() => Run("cleanup", "--json");
 }
 
-/// <summary>MCP: JSON-RPC по HTTP к демону стенда, у каждого агента свой заголовок <c>X-Tasker-Agent</c> (свой держатель блокировок).</summary>
+/// <summary>MCP: JSON-RPC по HTTP к демону стенда, у каждого агента свой id и локальный токен (свой держатель блокировок).</summary>
 public sealed class McpClient : StressClient
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(120) };
     private readonly Guid _agent;
+    private readonly string _token;
     private int _id;
 
-    public McpClient(string name, StressContext ctx, Area area, (string Name, Guid Id) agent) : base(name, "mcp", ctx, area)
+    public McpClient(string name, StressContext ctx, Area area, (string Name, Guid Id, string Token) agent) : base(name, "mcp", ctx, area)
     {
         _agent = agent.Id;
+        _token = agent.Token;
     }
 
     public Guid AgentId => _agent;
@@ -267,6 +269,7 @@ public sealed class McpClient : StressClient
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Accept.ParseAdd("text/event-stream");
         request.Headers.Add("X-Tasker-Agent", _agent.ToString());
+        request.Headers.Add("X-Tasker-Agent-Token", _token);
 
         using var response = await _http.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();

@@ -1301,6 +1301,7 @@ enum L10nKey: String, CaseIterable, Sendable {
     case webAgentsConnectRun = "web.agents.connectRun"
     case webAgentsConnectWorkspace = "web.agents.connectWorkspace"
     case webAgentsConnectDetails = "web.agents.connectDetails"
+    case webAgentsConnectTokenOnce = "web.agents.connectTokenOnce"
     case webAgentsDaemonKeepsRunning = "web.agents.daemonKeepsRunning"
     case webAgentsDone = "web.agents.done"
     case webAgentsCopied = "web.agents.copied"

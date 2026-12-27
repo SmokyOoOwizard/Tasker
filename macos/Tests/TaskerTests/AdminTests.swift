@@ -13,7 +13,7 @@ final class StubAdminSource: AdminSource, @unchecked Sendable {
     private let lock = NSLock()
     private var _calls: [String] = []
     var agentsValue: [AdminAgent] = []
-    var mcpValue = AdminMcp(daemon: .running, port: 5719, url: "http://127.0.0.1:5719/mcp", workspace: "demo", workspaceState: .open, error: nil, agentHeader: "X-Tasker-Agent")
+    var mcpValue = AdminMcp(daemon: .running, port: 5719, url: "http://127.0.0.1:5719/mcp", workspace: "demo", workspaceState: .open, error: nil, agentHeader: "X-Tasker-Agent", agentTokenHeader: "X-Tasker-Agent-Token")
     var problemsValue = AdminProblems()
     var failure: TaskerAPIError?
     var cleanupValue = AdminCleanupResult(changes: 2, skipped: false)
@@ -46,6 +46,11 @@ final class StubAdminSource: AdminSource, @unchecked Sendable {
         if let failure { throw failure }
         record("rights \(agent.name) \(rights.count)")
         agentsValue = agentsValue.map { $0.id == agent.id ? AdminAgent(id: $0.id, name: $0.name, version: "3", rights: rights) : $0 }
+    }
+
+    func issueAgentToken(agent: UUID) async throws -> String {
+        record("token \(agent.uuidString.lowercased())")
+        return "tskl_test"
     }
 
     func cleanup(project: UUID) async throws -> AdminCleanupResult {
@@ -213,11 +218,12 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
     }
 
     @Test func mcpCommandForAgentAndLocal() {
-        let mcp = AdminMcp(daemon: .running, port: 5719, url: "http://127.0.0.1:5719/mcp", workspace: "demo", workspaceState: .open, error: nil, agentHeader: "X-Tasker-Agent")
+        let mcp = AdminMcp(daemon: .running, port: 5719, url: "http://127.0.0.1:5719/mcp", workspace: "demo", workspaceState: .open, error: nil, agentHeader: "X-Tasker-Agent", agentTokenHeader: "X-Tasker-Agent-Token")
         let agent = UUID()
 
         #expect(mcp.command(agent: nil) == "claude mcp add --transport http tasker http://127.0.0.1:5719/mcp")
         #expect(mcp.command(agent: agent) == "claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header \"X-Tasker-Agent: \(agent.uuidString.lowercased())\"")
+        #expect(mcp.command(agent: agent, token: "tskl_test") == "claude mcp add --transport http tasker http://127.0.0.1:5719/mcp --header \"X-Tasker-Agent: \(agent.uuidString.lowercased())\" --header \"X-Tasker-Agent-Token: tskl_test\"")
         #expect(mcp.isReady)
         var stopped = mcp
         stopped.daemon = .stopped

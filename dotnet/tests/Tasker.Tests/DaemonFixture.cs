@@ -96,6 +96,39 @@ public sealed class DaemonFixture : IDisposable
     /// <summary>Адрес MCP демона: один на все рабочие области.</summary>
     public string McpUrl => $"http://127.0.0.1:{Port}/mcp";
 
+    /// <summary>Создаёт агента в области через REST интерфейса (то же, что делает кнопка «Создать»).</summary>
+    public async Task<JsonNode> CreateAgent(string workspaceKey, string username)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        using var response = await http.PostAsync(
+            $"http://127.0.0.1:{Port}/w/{workspaceKey}/api/agents",
+            new StringContent(new JsonObject { ["username"] = username }.ToJsonString(), Encoding.UTF8, new MediaTypeHeaderValue("application/json")));
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"{(int)response.StatusCode}: {body}");
+        return JsonNode.Parse(body)!;
+    }
+
+    /// <summary>
+    /// Заголовки вызова MCP от имени агента: его id и только что выпущенный локальный токен (REST выпуска токена области).
+    /// </summary>
+    public async Task<Dictionary<string, string>> AgentHeaders(string workspaceKey, string agentId)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        using var response = await http.PostAsync(
+            $"http://127.0.0.1:{Port}/w/{workspaceKey}/api/agents/{agentId}/mcp-tokens",
+            new StringContent(new JsonObject { ["name"] = "test" }.ToJsonString(), Encoding.UTF8, new MediaTypeHeaderValue("application/json")));
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"{(int)response.StatusCode}: {body}");
+        var token = JsonNode.Parse(body)!["token"]!.GetValue<string>();
+        return new Dictionary<string, string>
+        {
+            ["X-Tasker-Agent"] = agentId,
+            ["X-Tasker-Agent-Token"] = token
+        };
+    }
+
     public async Task<string> CreateProject(string workspaceKey, string name)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };

@@ -1305,6 +1305,7 @@ public static class L10nKeys
     public const string WebAgentsConnectRun = "web.agents.connectRun";
     public const string WebAgentsConnectWorkspace = "web.agents.connectWorkspace";
     public const string WebAgentsConnectDetails = "web.agents.connectDetails";
+    public const string WebAgentsConnectTokenOnce = "web.agents.connectTokenOnce";
     public const string WebAgentsDaemonKeepsRunning = "web.agents.daemonKeepsRunning";
     public const string WebAgentsDone = "web.agents.done";
     public const string WebAgentsCopied = "web.agents.copied";
@@ -2769,7 +2770,8 @@ internal static class L10nData
         [L10nKeys.WebAgentsConnectTitle] = "Подключение агента «{0}» в Claude Code.",
         [L10nKeys.WebAgentsConnectRun] = "Выполните команду: агент будет работать с задачами этой папки от своего имени.",
         [L10nKeys.WebAgentsConnectWorkspace] = ": для этой — `{0}`",
-        [L10nKeys.WebAgentsConnectDetails] = "Адрес MCP `{0}` у демона tasker-mcpd один на все его папки; открытая в Tasker папка добавляется в них сама (список — `tasker mcp provider list`). Провайдеров (папки) показывает `list_project_providers`, их проекты — `list_projects`. Инструменту передают `projectId`, чтобы выбрать проект; если один `projectId` есть в нескольких провайдерах или инструмент не принимает `projectId`, укажите `provider` (id или key провайдера). Прежний аргумент `workspace` (имя папки или её путь) тоже работает{1}; если провайдер один, аргумент можно опустить. Агент в заголовке `{2}` действует только в этом провайдере; чтобы работать с несколькими папками, подключите агента без заголовка (в каждой папке он работает от имени её агента «agent»):",
+        [L10nKeys.WebAgentsConnectDetails] = "Адрес MCP `{0}` у демона tasker-mcpd один на все его папки; открытая в Tasker папка добавляется в них сама (список — `tasker mcp provider list`). Провайдеров (папки) показывает `list_project_providers`, их проекты — `list_projects`. Инструменту передают `projectId`, чтобы выбрать проект; если один `projectId` есть в нескольких провайдерах или инструмент не принимает `projectId`, укажите `provider` (id или key провайдера). Прежний аргумент `workspace` (имя папки или её путь) тоже работает{1}; если провайдер один, аргумент можно опустить. Агент в заголовке `{2}` действует только в этом провайдере и только вместе с локальным токеном в заголовке `{3}`; чтобы работать с несколькими папками, подключите агента без заголовков (в каждой папке он работает от имени её агента «agent»):",
+        [L10nKeys.WebAgentsConnectTokenOnce] = "Токен показан один раз: в файле и в интерфейсе остаётся только его начало. Следующее «Подключить» выпустит новый токен; отозвать токен — `tasker agent token revoke <агент> <id>`.",
         [L10nKeys.WebAgentsDaemonKeepsRunning] = "Демон работает и после закрытия Tasker.",
         [L10nKeys.WebAgentsDone] = "Готово",
         [L10nKeys.WebAgentsCopied] = "Скопировано",
@@ -4232,7 +4234,8 @@ internal static class L10nData
         [L10nKeys.WebAgentsConnectTitle] = "Connect agent “{0}” in Claude Code.",
         [L10nKeys.WebAgentsConnectRun] = "Run the command: the agent will work with this folder’s tasks as itself.",
         [L10nKeys.WebAgentsConnectWorkspace] = ": for this one — `{0}`",
-        [L10nKeys.WebAgentsConnectDetails] = "The MCP address `{0}` is shared by all folders of the tasker-mcpd daemon; a folder opened in Tasker is added to it automatically (list: `tasker mcp provider list`). `list_project_providers` shows the providers (folders) and `list_projects` their projects. Pass `projectId` to a tool to select a project; if the same project exists in several providers, or the tool takes no `projectId`, pass `provider` (provider id or key). The legacy `workspace` argument (folder name or path) still works{1}; with a single provider the argument can be omitted. An agent connected with the `{2}` header acts only in this provider; to work with several folders, connect the agent without the header (in each folder it acts as that folder’s “agent”):",
+        [L10nKeys.WebAgentsConnectDetails] = "The MCP address `{0}` is shared by all folders of the tasker-mcpd daemon; a folder opened in Tasker is added to it automatically (list: `tasker mcp provider list`). `list_project_providers` shows the providers (folders) and `list_projects` their projects. Pass `projectId` to a tool to select a project; if the same project exists in several providers, or the tool takes no `projectId`, pass `provider` (provider id or key). The legacy `workspace` argument (folder name or path) still works{1}; with a single provider the argument can be omitted. An agent connected with the `{2}` header acts only in this provider and only together with its local token in the `{3}` header; to work with several folders, connect the agent without headers (in each folder it acts as that folder’s “agent”):",
+        [L10nKeys.WebAgentsConnectTokenOnce] = "The token is shown only once: only its prefix is kept in the file and in the interface. The next “Connect” issues a new token; revoke one with `tasker agent token revoke <agent> <id>`.",
         [L10nKeys.WebAgentsDaemonKeepsRunning] = "The daemon keeps running after Tasker is closed.",
         [L10nKeys.WebAgentsDone] = "Done",
         [L10nKeys.WebAgentsCopied] = "Copied",

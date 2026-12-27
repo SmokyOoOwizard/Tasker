@@ -22,7 +22,8 @@ public class AgentRightsDaemonTests : IDisposable
 
     private async Task<(string Result, bool IsError)> Mcp(string key, string agent, string tool, object? args = null)
     {
-        var (isError, text) = await _daemon.CallToolResult(key, tool, args, new Dictionary<string, string> { ["X-Tasker-Agent"] = agent });
+        var headers = await _daemon.AgentHeaders(key, agent);
+        var (isError, text) = await _daemon.CallToolResult(key, tool, args, headers);
         return (text, isError);
     }
 

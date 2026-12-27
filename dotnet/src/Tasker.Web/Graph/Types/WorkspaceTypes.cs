@@ -29,6 +29,7 @@ internal sealed class WorkspaceMcpType : ObjectType<WorkspaceMcp>
         descriptor.Field(x => x.WorkspaceState);
         descriptor.Field(x => x.Error);
         descriptor.Field("agentHeader").Type<NonNullType<StringType>>().Resolve(DaemonClient.AgentHeader);
+        descriptor.Field("agentTokenHeader").Type<NonNullType<StringType>>().Resolve(Tasker.Mcp.McpRegistration.AgentTokenHeader);
     }
 }
 

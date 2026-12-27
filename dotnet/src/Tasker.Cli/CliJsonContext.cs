@@ -45,6 +45,8 @@ namespace Tasker.Cli;
 [JsonSerializable(typeof(TaskType))]
 [JsonSerializable(typeof(ListDto<TaskTypeListItem>))]
 [JsonSerializable(typeof(User))]
+[JsonSerializable(typeof(Tasker.Core.Agents.LocalAgentToken))]
+[JsonSerializable(typeof(List<Tasker.Core.Agents.LocalAgentToken>))]
 [JsonSerializable(typeof(ListDto<User>))]
 [JsonSerializable(typeof(MigrationFile))]
 [JsonSerializable(typeof(MigrationProblem))]

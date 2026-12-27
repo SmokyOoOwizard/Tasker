@@ -225,6 +225,10 @@ internal sealed class Context(Session? session, TextWriter output, TextWriter er
     public T Get<T>() where T : class =>
         (session ?? throw new InvalidOperationException("The command has no workspace")).Get<T>();
 
+    /// <summary>Рабочая область команды: путь и его id — id провайдера MCP.</summary>
+    public WorkspaceLocation Location =>
+        (session ?? throw new InvalidOperationException("The command has no workspace")).Location;
+
     /// <summary>Сервис, которого может не быть в этой области (например, миграция файлов — только у папок); null — нет.</summary>
     public T? GetOptional<T>() where T : class =>
         (session ?? throw new InvalidOperationException("The command has no workspace")).GetOptional<T>();

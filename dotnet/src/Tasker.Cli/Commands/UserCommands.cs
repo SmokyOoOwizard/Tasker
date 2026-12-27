@@ -4,6 +4,7 @@ using Tasker.Core;
 using Tasker.Core.Dto;
 using Tasker.Core.Agents;
 using Tasker.Core.Users;
+using Tasker.Global;
 
 namespace Tasker.Cli.Commands;
 
@@ -130,6 +131,90 @@ internal static class UserCommands
                 var agent = await Find(ctx, parse.GetRequiredValue(reference), UserKind.Agent);
                 await ctx.Get<AgentService>().Delete(agent.Id, parse.GetValue(expected) ?? agent.Version, ctx.Ct);
                 ctx.Print(new { deleted = agent.Id }, Kit.Deleted("agent", agent.Username, agent.Id));
+            }),
+            Connect(g),
+            Token(g));
+    }
+
+    /// <summary>Готовый <c>claude mcp add</c> с id агента и его локальным токеном.</summary>
+    private static string ClaudeCommand(string url, Guid agentId, string token) =>
+        $"claude mcp add --transport http tasker {url} --header \"{LocalAgentAuth.AgentHeader}: {agentId}\" " +
+        $"--header \"{LocalAgentAuth.TokenHeader}: {token}\"";
+
+    private static string LocalMcpUrl() => $"http://127.0.0.1:{new SettingsStore().Load().Mcp.Port}/mcp";
+
+    /// <summary>
+    /// Выдаёт локальный токен агента (демон проверяет его по заголовку <c>X-Tasker-Agent-Token</c>) и печатает готовую
+    /// команду подключения. Токен привязан к области, в которой выполнена команда, и лежит вне <c>.tasker</c>.
+    /// </summary>
+    private static Command Connect(GlobalOptions g)
+    {
+        var name = new Option<string?>("--name") { Description = "Token name for people (default: MCP)" };
+        var days = new Option<int?>("--days") { Description = "Lifetime in days (default: no expiry)" };
+        var refArg = Kit.Ref("Agent");
+        refArg.Suggests(g, Sources.Agents);
+
+        return Kit.Leaf(g, "connect", "Issues a local MCP token for the agent and prints the claude mcp add command (the token is shown once)", c =>
+        {
+            c.Arguments.Add(refArg);
+            c.Options.Add(name);
+            c.Options.Add(days);
+        }, async (parse, ctx) =>
+        {
+            var agent = await Find(ctx, parse.GetRequiredValue(refArg), UserKind.Agent);
+            DateTimeOffset? expiresAt = parse.GetValue(days) is { } lifetime ? DateTimeOffset.UtcNow.AddDays(lifetime) : null;
+            var store = new LocalAgentTokenStore();
+            var issued = await store.Create(ctx.Location.Id, agent.Id, parse.GetValue(name), expiresAt, ctx.Ct);
+            var url = LocalMcpUrl();
+            var command = ClaudeCommand(url, agent.Id, issued.Value);
+            ctx.Print(new
+            {
+                agentId = agent.Id,
+                agent = agent.Username,
+                tokenId = issued.Token.Id,
+                token = issued.Value,
+                url,
+                command
+            }, command + "\n\n" +
+                $"The token is shown only now: only its hash is kept ({store.FilePath}). Revoke it with: tasker agent token revoke {agent.Username} {issued.Token.Id}");
+        });
+    }
+
+    private static Command Token(GlobalOptions g)
+    {
+        var listAgent = Kit.Ref("Agent");
+        listAgent.Suggests(g, Sources.Agents);
+        var revokeAgent = Kit.Ref("Agent");
+        revokeAgent.Suggests(g, Sources.Agents);
+        var tokenId = new Argument<Guid>("token-id") { Description = "Token id (shown by 'tasker agent token list')" };
+
+        return Kit.Group("token", "Local MCP agent tokens (kept in the Tasker data folder, not in .tasker)",
+            Kit.Leaf(g, "list", "Lists the local MCP tokens of the agent", c => c.Arguments.Add(listAgent), async (parse, ctx) =>
+            {
+                var agent = await Find(ctx, parse.GetRequiredValue(listAgent), UserKind.Agent);
+                var tokens = new LocalAgentTokenStore().List(ctx.Location.Id, agent.Id);
+                ctx.PrintAll(tokens, tokens, x => [
+                    ShortId.Of(x.Id),
+                    x.Name,
+                    x.Prefix + "…",
+                    x.RevokedAt != null ? "revoked"
+                        : x.ExpiresAt is { } at && at <= DateTimeOffset.UtcNow ? "expired"
+                        : x.ExpiresAt is { } until ? "until " + until.ToString("yyyy-MM-dd")
+                        : "no expiry",
+                    x.LastUsedAt?.ToString("yyyy-MM-dd HH:mm") ?? "never used"
+                ]);
+            }),
+            Kit.Leaf(g, "revoke", "Revokes a local MCP token of the agent", c =>
+            {
+                c.Arguments.Add(revokeAgent);
+                c.Arguments.Add(tokenId);
+            }, async (parse, ctx) =>
+            {
+                var agent = await Find(ctx, parse.GetRequiredValue(revokeAgent), UserKind.Agent);
+                var id = parse.GetValue(tokenId);
+                if (!await new LocalAgentTokenStore().Revoke(ctx.Location.Id, agent.Id, id, ctx.Ct))
+                    throw new CliException($"No active local MCP token {id} for agent '{agent.Username}'");
+                ctx.Print(new { revoked = id }, $"Revoked local MCP token {id} of agent '{agent.Username}'");
             }));
     }
 }

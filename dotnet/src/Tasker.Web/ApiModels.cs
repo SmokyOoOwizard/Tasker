@@ -17,6 +17,12 @@ public sealed record HealthStatus(string Status, string Mode);
 
 public sealed record AgentTokenIssued(string Token, AgentToken Info);
 
+/// <summary>Локальный токен агента (демон MCP): значение показывается один раз.</summary>
+public sealed record LocalAgentTokenIssued(string Token, LocalAgentToken Info);
+
+/// <summary>Тело выпуска локального токена: имя необязательно (по умолчанию «MCP»), срок тоже.</summary>
+public sealed record CreateLocalAgentToken(string? Name, DateTimeOffset? ExpiresAt);
+
 public sealed record WorkspaceMcpInfo(
     DaemonState Daemon,
     int? Port,

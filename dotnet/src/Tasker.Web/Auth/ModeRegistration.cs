@@ -57,6 +57,8 @@ internal static class ModeRegistration
             builder.RegisterInstance(new UserOptions(RequireCredentials: false));
             builder.RegisterType<OpenProjectAccess>().As<IProjectAccess>().SingleInstance();
             builder.RegisterType<WorkspaceRegistry>().AsSelf().SingleInstance();
+            // Локальные токены агентов (демон MCP): файл в каталоге данных Tasker, не в .tasker.
+            builder.RegisterType<Tasker.Global.LocalAgentTokenStore>().AsSelf().As<Tasker.Core.Agents.ILocalAgentTokens>().SingleInstance();
             // Демон: область MCP — аргумент вызова, какие области доступны агентам, знает реестр.
             if (localMcp)
             {

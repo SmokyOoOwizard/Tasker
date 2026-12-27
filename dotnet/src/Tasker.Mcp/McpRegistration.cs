@@ -30,7 +30,13 @@ public static class McpRegistration
     public static string LocalUrl(int port) => $"http://127.0.0.1:{port}{Path}";
 
     /// <summary>Десктоп и демон: id агента области, от имени которого работает MCP. Без заголовка — локальный агент области.</summary>
-    public const string AgentHeader = "X-Tasker-Agent";
+    public const string AgentHeader = LocalAgentAuth.AgentHeader;
+
+    /// <summary>
+    /// Демон: локальный токен агента (выдаётся <c>tasker agent connect</c> и хранится вне <c>.tasker</c>).
+    /// Идёт в паре с <see cref="AgentHeader"/>: одного id без токена недостаточно.
+    /// </summary>
+    public const string AgentTokenHeader = LocalAgentAuth.TokenHeader;
 
     /// <param name="requireAgentToken">
     /// Сервер: вход по токену агента, область одна. Иначе (десктоп, демон) — провайдер выбирается по projectId

@@ -27,7 +27,7 @@ public sealed class TaskActivityCoverageTests : IDisposable
         using var response = await http.PostAsJsonAsync(api + "/agents", new { username = "entitybot" });
         response.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         async Task<JsonNode> Call(string name, object args)
         {
             var result = await daemon.CallToolResult(key, name, args, headers);
@@ -101,7 +101,7 @@ public sealed class TaskActivityCoverageTests : IDisposable
         var created = await daemon.CallToolResult(key, "create_series", new { name = "private series", prefix = "PRIV" });
         Assert.False(created.IsError, created.Text);
         var series = JsonNode.Parse(created.Text)!;
-        var rejected = await daemon.CallToolResult(key, "update_series", new { seriesId = series["id"]!.GetValue<string>(), version = series["version"]!.GetValue<string>(), name = "rejected" }, new Dictionary<string, string> { ["X-Tasker-Agent"] = id });
+        var rejected = await daemon.CallToolResult(key, "update_series", new { seriesId = series["id"]!.GetValue<string>(), version = series["version"]!.GetValue<string>(), name = "rejected" }, await daemon.AgentHeaders(key, id));
         Assert.True(rejected.IsError);
         Assert.StartsWith("[forbidden]", rejected.Text);
         var entries = JsonNode.Parse(await http.GetStringAsync(api + "/agents/" + id + "/activity"))!.AsArray();
@@ -125,7 +125,7 @@ public sealed class TaskActivityCoverageTests : IDisposable
         var agent = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
         var held = await daemon.CallToolResult(key, "lock_entity", new { entity = "project" });
         Assert.False(held.IsError, held.Text);
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         var rejected = await daemon.CallToolResult(key, "lock_entity", new { entity = "project" }, headers);
         Assert.True(rejected.IsError);
         Assert.StartsWith("[locked]", rejected.Text);
@@ -151,7 +151,7 @@ public sealed class TaskActivityCoverageTests : IDisposable
         using var response = await http.PostAsJsonAsync(api + "/agents", new { username = "lockbot" });
         response.EnsureSuccessStatusCode();
         var agent = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["id"]!.GetValue<string>();
-        var headers = new Dictionary<string, string> { ["X-Tasker-Agent"] = agent };
+        var headers = await daemon.AgentHeaders(key, agent);
         foreach (var tool in new[] { "lock_entity", "unlock_entity", "unlock_entity" })
         {
             var result = await daemon.CallToolResult(key, tool, new { entity = "project" }, headers);

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import { useSession, type AgentRights, type User } from '../../auth'
 import Avatar from '../../components/Avatar'
@@ -7,6 +7,7 @@ import { useConfirm, useToast } from '../../components/feedback'
 import RichText from '../../components/RichText'
 import { EmptyState, ErrorState, IconButton, LoadingState, RenameForm } from '../../components/ui'
 import { useAction } from '../../hooks/useAction'
+import { errorText } from '../../errors'
 import { useLocale, useT, type StringKey, type Translate } from '../../i18n'
 import { useLoad } from '../../hooks/useLoad'
 import { loadAgents, loadAgentTokens, loadUsers, loadWorkspaceMcp, type LocalMcp } from '../../reads'
@@ -507,9 +508,23 @@ function IssuedToken({ name, value, onClose }: { name: string; value: string; on
   )
 }
 
-function LocalConnect({ agent, mcp, onClose }: { agent: User; mcp: { url: string; workspace: string | null; agentHeader: string }; onClose: () => void }) {
+function LocalConnect({ agent, mcp, onClose }: { agent: User; mcp: { url: string; workspace: string | null; agentHeader: string; agentTokenHeader: string }; onClose: () => void }) {
   const t = useT()
-  const command = `claude mcp add --transport http tasker ${mcp.url} --header "${mcp.agentHeader}: ${agent.id}"`
+  // The agent id alone no longer selects the agent: the daemon checks a local token bound to this agent and folder.
+  // The token is issued on opening the panel and shown only once (the daemon keeps its hash).
+  const [token, setToken] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    api<{ token: string }>(`/agents/${agent.id}/mcp-tokens`, { method: 'POST', body: { name: 'Claude Code' } })
+      .then((issued) => { if (alive) setToken(issued.token) })
+      .catch((err) => { if (alive) setFailure(errorText(err)) })
+    return () => { alive = false }
+  }, [agent.id])
+
+  const command = token === null
+    ? null
+    : `claude mcp add --transport http tasker ${mcp.url} --header "${mcp.agentHeader}: ${agent.id}" --header "${mcp.agentTokenHeader}: ${token}"`
   const commonCommand = `claude mcp add --transport http tasker ${mcp.url}`
 
   return (
@@ -517,10 +532,16 @@ function LocalConnect({ agent, mcp, onClose }: { agent: User; mcp: { url: string
       <p>
         <strong>{t('web.agents.connectTitle', agent.username)}</strong> {t('web.agents.connectRun')}
       </p>
-      <CopyField value={command} />
+      {failure && <div className="error-message" role="alert">{failure}</div>}
+      {command ? (
+        <>
+          <CopyField value={command} />
+          <p className="muted">{t('web.agents.connectTokenOnce')}</p>
+        </>
+      ) : !failure && <LoadingState />}
       <p className="muted">
         <RichText
-          text={t('web.agents.connectDetails', mcp.url, mcp.workspace ? t('web.agents.connectWorkspace', mcp.workspace) : '', mcp.agentHeader)}
+          text={t('web.agents.connectDetails', mcp.url, mcp.workspace ? t('web.agents.connectWorkspace', mcp.workspace) : '', mcp.agentHeader, mcp.agentTokenHeader)}
         />
       </p>
       <CopyField value={commonCommand} />

@@ -15,9 +15,11 @@ Options:
   --width                  Line width for --truncate in characters (minimum 20); 0 or 'auto' - the terminal width, 'off' - never cut. Default: the TASKER_WIDTH variable (off or 0 - never cut), else the terminal
 
 Commands:
-  create <name>        Creates an agent
-  list                 Lists agents
-  get <id-or-name>     Shows an agent
-  update <id-or-name>  Renames an agent
-  delete <id-or-name>  Deletes an agent
+  create <name>         Creates an agent
+  list                  Lists agents
+  get <id-or-name>      Shows an agent
+  update <id-or-name>   Renames an agent
+  delete <id-or-name>   Deletes an agent
+  connect <id-or-name>  Issues a local MCP token for the agent and prints the claude mcp add command (the token is shown once)
+  token                 Local MCP agent tokens (kept in the Tasker data folder, not in .tasker)
 

@@ -516,8 +516,11 @@ internal static class TaskerApi
             NoContentOrNotFound(await agents.Delete(id, version, ct)))
             .RespondsNoContent("deleteAgent");
 
-        if (mode != TaskerMode.Server)
+        if (mode == TaskerMode.Local)
+        {
+            MapLocalAgentTokens(root);
             return;
+        }
 
         // Значение токена — только в этом ответе: сохраняется лишь его хэш.
         root.MapPost("/agents/{id:guid}/tokens", async (AgentService agents, Guid id, CreateAgentToken command, CancellationToken ct) =>
@@ -530,6 +533,39 @@ internal static class TaskerApi
             NoContentOrNotFound(await agents.RevokeToken(id, tokenId, ct)))
             .RespondsNoContent("revokeAgentToken");
     }
+
+    /// <summary>
+    /// Локальный режим (демон MCP): токены агента для выбора агента в <c>/mcp</c>. В отличие от серверных токенов
+    /// привязаны к провайдеру (папке) запроса и лежат в каталоге данных Tasker, а не в <c>.tasker</c>.
+    /// Значение показывается один раз; хранится только его хэш. Больше нигде в REST токен не принимается.
+    /// </summary>
+    private static void MapLocalAgentTokens(IEndpointRouteBuilder root)
+    {
+        root.MapPost("/agents/{id:guid}/mcp-tokens", async (HttpContext http, AgentService agents, LocalAgentTokenStore tokens,
+            Guid id, CreateLocalAgentToken command, CancellationToken ct) =>
+        {
+            if (await agents.GetById(id, ct) == null)
+                return NotFoundResult();
+            var issued = await tokens.Create(ProviderIdOf(http), id, command.Name, command.ExpiresAt, ct);
+            return Created(new LocalAgentTokenIssued(issued.Value, issued.Token));
+        }).RespondsCreated<LocalAgentTokenIssued>("createAgentMcpToken");
+
+        root.MapGet("/agents/{id:guid}/mcp-tokens", async (HttpContext http, AgentService agents, LocalAgentTokenStore tokens,
+            Guid id, CancellationToken ct) =>
+            await agents.GetById(id, ct) == null
+                ? NotFoundResult()
+                : Results.Ok(tokens.List(ProviderIdOf(http), id)))
+            .RespondsOk<IReadOnlyList<LocalAgentToken>>("getAgentMcpTokens");
+
+        root.MapDelete("/agents/{id:guid}/mcp-tokens/{tokenId:guid}", async (HttpContext http, AgentService agents,
+            LocalAgentTokenStore tokens, Guid id, Guid tokenId, CancellationToken ct) =>
+            NoContentOrNotFound(await agents.GetById(id, ct) != null && await tokens.Revoke(ProviderIdOf(http), id, tokenId, ct)))
+            .RespondsNoContent("revokeAgentMcpToken");
+    }
+
+    private static string ProviderIdOf(HttpContext http) =>
+        http.Features.Get<WorkspaceFeature>()?.Location.Id
+        ?? throw TaskerErrors.WorkspaceNotInAddress("No workspace in the address: use /w/{folder}/api/…");
 
     /// <summary>Участники проекта (только сервер). Доступ к проекту уже проверен фильтром группы.</summary>
     private static void MapMembers(IEndpointRouteBuilder project)
