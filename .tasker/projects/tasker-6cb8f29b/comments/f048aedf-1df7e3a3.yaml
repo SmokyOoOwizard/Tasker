@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 1df7e3a3-d0e6-4aca-90a2-6393030861c5
+taskId: f048aedf-fdc4-46c6-8a4d-1fd718670ca8
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T05:10:12.9793230+00:00
+body: 'Готово к ревью: ветка `fix/TSK-151-console-suggest`, commit `136e7110`. Фикс в dotnet-порте `CompleteDirective` (строка из args[1] до разбора System.CommandLine), новый тест на `-p` в начале/конце, `--json=x task`, `@foo task`, обновлён golden. CompletionTests: 63 passed; golden проходят. PR ещё не открыт.'

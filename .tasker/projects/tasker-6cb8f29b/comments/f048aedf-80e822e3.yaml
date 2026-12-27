@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 80e822e3-bfc5-4969-9d5d-3d1f81545ea7
+taskId: f048aedf-fdc4-46c6-8a4d-1fd718670ca8
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T04:16:59.0505890+00:00
+body: 'Уточнение по коду: Rust CLI и `rust/crates/tasker-cli/src/suggest/` удалены 03.11.2026; актуальный порт — `dotnet/src/Tasker.Cli/Completion/CompleteDirective.cs`. Баг воспроизводится в dotnet-порте: System.CommandLine режет второй аргумент, начинающийся с известной опции (`-p`, `--json=...`, `@...`). Тестовый хелпер `Suggest(ws,line)` маскировал баг, добавляя `--workspace` в начало. Агент чинит dotnet-порт и добавляет прямые тесты директивы на три случая.'

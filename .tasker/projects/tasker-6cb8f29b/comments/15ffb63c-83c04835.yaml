@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 83c04835-a0e6-4ce3-b0d7-ba9b9ffdb747
+taskId: 15ffb63c-f7d5-4b48-8a80-44b3e84d6c0e
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T04:12:53.6032250+00:00
+body: Взяли в работу. Агент `agent-tsk164`, worktree `.dsh-worktrees/tsk-164-windows-series-lock`, ветка `fix/TSK-164-windows-series-lock`. Windows-подтверждение потребует PR CI.

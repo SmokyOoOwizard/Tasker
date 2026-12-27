@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 7d49a4fb-c445-4bdd-8344-c94ef90ec904
+taskId: 7fd3b4d9-d2d2-4b35-8a58-cd7197d24dfc
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T05:10:35.7784150+00:00
+body: 'Готово к ревью: ветка `fix/TSK-253-yaml-rename-recovery`, commit `a536050f`. `WriteIfMatch` теперь сначала атомарно переносит файл на новое имя, затем пишет новое содержимое (сбой оставляет одну валидную версию); добавлен `EntityDuplicateRecovery` для старых дублей id: свежий по mtime побеждает, проигравший с другим содержимым сохраняется как `<имя>.dup.yaml` и показывается WorkspaceProblem, одинаковый — удаляется, при равном mtime ничего не удаляется. Тесты 6/6, SlowOpenMcpTests 4/4, широкий фильтр 326 passed/5 skipped. Нужен общий PR CI.'

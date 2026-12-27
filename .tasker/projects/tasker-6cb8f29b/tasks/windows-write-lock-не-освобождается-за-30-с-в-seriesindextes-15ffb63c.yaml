@@ -1,10 +1,10 @@
-formatVersion: 11
+formatVersion: 14
 id: 15ffb63c-f7d5-4b48-8a80-44b3e84d6c0e
 title: 'Windows: write.lock не освобождается за 30 с в SeriesIndexTests при параллельной нумерации из двух контейнеров'
 typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
-statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+statusId: 4ce1556d-867c-4e2a-a7a6-8de92081babc
 createdAt: 2026-10-11T12:52:01.0198900+00:00
-updatedAt: 2026-11-06T16:08:53.9923210+00:00
+updatedAt: 2026-12-27T05:10:09.9550600+00:00
 series:
 - seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
   number: 164

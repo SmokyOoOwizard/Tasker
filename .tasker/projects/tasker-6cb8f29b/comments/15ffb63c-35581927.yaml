@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 35581927-c83e-40a6-a3a1-67c61c0da05c
+taskId: 15ffb63c-f7d5-4b48-8a80-44b3e84d6c0e
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T05:10:13.0127570+00:00
+body: 'Готово к ревью: ветка `fix/TSK-164-windows-series-lock`, commit `6feb5c1d`. `FileLock` теперь считает таймаутом время без освобождения блокировки, а не ожидание in-process очереди. 2 новых теста (движущаяся очередь проходит, настоящий дедлок по-прежнему timeout), комментарий в SeriesIndexTests, новый label-triggered stress workflow `windows-series-lock-stress.yml` на 30 прогонов windows-latest. На macOS SeriesIndexTests 30/30, смежные 64/64. Нужно Windows-подтверждение в PR CI (метка `windows-series-stress`).'

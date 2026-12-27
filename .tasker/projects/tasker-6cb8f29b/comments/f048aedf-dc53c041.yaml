@@ -1,0 +1,8 @@
+formatVersion: 14
+id: dc53c041-3f2a-45e5-8725-2f03f13b514f
+taskId: f048aedf-fdc4-46c6-8a4d-1fd718670ca8
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T04:12:53.6466750+00:00
+body: Взяли в работу. Агент `agent-tsk151`, worktree `.dsh-worktrees/tsk-151-console-suggest`, ветка `fix/TSK-151-console-suggest`.

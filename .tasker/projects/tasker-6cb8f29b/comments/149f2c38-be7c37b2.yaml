@@ -1,0 +1,17 @@
+formatVersion: 14
+id: be7c37b2-2325-4e67-8b07-d1006386dab2
+taskId: 149f2c38-be55-4e34-8170-b5b4ef398d32
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T05:09:32.7772310+00:00
+body: |-
+  Готово, ветка `fix/TSK-145-flaky-tests-load`, commit bfebdf7f (запушен, PR не открывал).
+
+  Причины — ожидание, не гонка продукта:
+  - `SettingsTests.Parallel_updates_are_not_lost`: 20 AddWorkspace стоят в очереди in-process семафора FileLock, а 30-с дедлайн FileLock.DefaultTimeout считается с начала вызова каждого ждущего. Под нагрузкой последний в очереди получает TimeoutException «Lock … settings.lock is busy … more than 30 s», хотя под самой блокировкой — миллисекунды. Потерь обновлений не было. `SettingsStore.Update` теперь ждёт settings.lock до 120 с (LockTimeout).
+  - `DaemonTests.Foreground_run_stops_on_interrupt_and_cleans_up`: перекос таймаутов. System.CommandLine форсирует выход CLI через 15 с (ProcessTerminationTimeout), а DaemonHost.Stop ждёт демона 20 с (StopTimeout) и только потом Kill; graceful shutdown демона — несколько последовательных 5-с ожиданий. При остановке >15 с CLI выходил с 130, а дочерний tasker-mcpd держал унаследованный stdout → Process.WaitForExitAsync (ждёт и EOF) висел до 30-с WaitAsync. Воспроизведено вставкой Task.Delay(16 c) в shutdown: Expected 0 / Actual 130 [30 s]; после правки тот же опыт проходит [17 s]. ProcessTerminationTimeout 15 → 60 с; ожидания теста 30 → 90 с и 15 → 60 с.
+
+  Проверка: до правки 70 циклов целевого фильтра под нагрузкой (load до ~35, потом двумя полными dotnet test до load 127) — 0 падений (Settings 60–387 мс, Daemon 1–19 с). CI dotnet-tests.yml на ветке (run 52057726355): attempt 1 — 2 нецелевых флейка (DbLinkStorageTests SQLite pool, DaemonTests.Restart_applies_a_changed_port NRE под нагрузкой), attempt 2 после rerun --failed — success, 0 failed; целевые тесты прошли на ubuntu (shard 7 и 10) и macOS (shard 3 и 9; job-наборы 160964272870 / 160964272965 в attempt 1).
+
+  Follow-up (отдельные причины): SeriesDbStorageTests.Exclusive… и DbLinkStorageTests — гонка пула Microsoft.Data.Sqlite 10.0.12 (dotnet/efcore#39008, #39253), лечится обновлением EF Core Sqlite/Microsoft.Data.Sqlite до >=10.0.13; TaskActivityMcpTests.Basic_mutations… — TaskActivityAudit.WriteTimeout = 2 с, best-effort запись аудита проглатывает отмену/ошибку (11→10 событий).

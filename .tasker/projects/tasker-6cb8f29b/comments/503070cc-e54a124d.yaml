@@ -1,0 +1,8 @@
+formatVersion: 14
+id: e54a124d-c712-4ca3-bd21-cb9231279f3a
+taskId: 503070cc-9048-4f88-9939-b124b52acd65
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T04:12:53.4395260+00:00
+body: Взяли в работу. Агент `agent-tsk13`, worktree `.dsh-worktrees/tsk-13-mcp-agent-auth`, ветка `fix/TSK-13-mcp-agent-auth`. Результат будет готов к ревью и PR без merge.

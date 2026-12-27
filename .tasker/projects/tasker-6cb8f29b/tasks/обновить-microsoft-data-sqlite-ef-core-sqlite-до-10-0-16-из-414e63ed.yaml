@@ -1,0 +1,29 @@
+formatVersion: 14
+id: 414e63ed-3854-4ef6-89b0-a7e736fee590
+title: Обновить Microsoft.Data.Sqlite / EF Core SQLite до 10.0.16 из-за гонки пула соединений
+typeId: 97e160a1-7791-45ea-aa77-9e590c3536eb
+statusId: 943a8e7d-9573-4e9f-a4e4-7f67d8473c7a
+createdBy: 83562623-cb26-4d3b-9786-453d25aa0854
+createdAt: 2026-12-27T05:10:49.3240240+00:00
+updatedAt: 2026-12-27T05:10:49.3240240+00:00
+series:
+- seriesId: d7ef1523-7d8d-46f8-b3c1-996e24fbd2c1
+  number: 364
+description: |-
+  Проблема
+  После шардинга .NET-тестов в CI и локальных прогонов проявились редкие SQLite-флейки:
+  - SeriesDbStorageTests.Exclusive_gives_unique_consecutive_numbers_under_parallel_load — `SQLite Error 1: cannot start a transaction within a transaction` (стек в WriteScope.RunInTransaction / BeginTransaction);
+  - DbLinkStorageTests.Parallel_links_from_one_source_with_strict_cyclic_and_symmetric_types_finish_without_deadlock_or_loss и Parallel_adds_of_a_default_type... — `SQLite Error 5: database is locked` в SqliteConnectionPool.ReclaimLeakedConnections / ObjectDisposedException SQLitePCL.sqlite3.
+
+  Агент TSK-145 выяснил, что это, вероятно, известная гонка пула Microsoft.Data.Sqlite 10.0.12, исправленная в 10.0.13+: dotnet/efcore#39008, dotnet/efcore#39253. На NuGet доступен 10.0.16.
+
+  Где
+  - dotnet/src/Tasker.Storage.Db/Tasker.Storage.Db.csproj: Microsoft.EntityFrameworkCore, Microsoft.EntityFrameworkCore.Design, Microsoft.EntityFrameworkCore.Sqlite — 10.0.12
+  - dotnet/src/Tasker.Storage.Files/Tasker.Storage.Files.csproj: Microsoft.Data.Sqlite — 10.0.12
+
+  Что сделать
+  - Обновить связанные пакеты Microsoft.Data.Sqlite и Microsoft.EntityFrameworkCore.* до >=10.0.13 (желательно до актуальной 10.0.16, согласованно во всех проектах).
+  - Проверить совместимость EF-провайдеров и тестов, обновить lock-файлы/сгенерированные артефакты, если они есть.
+  - Прогнать затронутые тесты (SeriesDbStorageTests, DbLinkStorageTests, SetUp/миграции, Postgres-интеграцию) и стресс-повтор SeriesIndexTests/WriteScope; убедиться, что флейки с SQLite-пулом не воспроизводятся и нет новых предупреждений/ошибок.
+
+  Критерий готовности: единая версия SQLite-пакетов >=10.0.13, сборка и затронутые тесты зелёные, в описании результата — реальные версии и прогоны.

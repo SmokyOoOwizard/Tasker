@@ -1,0 +1,8 @@
+formatVersion: 14
+id: 27869cb0-24ea-440f-9067-e2e5822c1671
+taskId: 7fd3b4d9-d2d2-4b35-8a58-cd7197d24dfc
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T04:12:53.7208360+00:00
+body: Взяли в работу. Агент `agent-tsk253`, worktree `.dsh-worktrees/tsk-253-yaml-rename-recovery`, ветка `fix/TSK-253-yaml-rename-recovery`.

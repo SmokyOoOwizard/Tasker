@@ -1,0 +1,8 @@
+formatVersion: 14
+id: cb69385e-9231-4a69-9a6d-db6274b753d7
+taskId: 149f2c38-be55-4e34-8170-b5b4ef398d32
+authorId: 83562623-cb26-4d3b-9786-453d25aa0854
+authorName: agent
+authorKind: agent
+createdAt: 2026-12-27T04:12:53.5564730+00:00
+body: Взяли в работу. Агент `agent-tsk145`, worktree `.dsh-worktrees/tsk-145-flaky-tests-load`, ветка `fix/TSK-145-flaky-tests-load`. Плюс проверяем новые флейки после шардинга CI.
