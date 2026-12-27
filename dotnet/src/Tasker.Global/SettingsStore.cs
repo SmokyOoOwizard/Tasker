@@ -22,6 +22,11 @@ public sealed class SettingsStore(string? directory = null)
 
     private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(200);
 
+    // Сколько ждать settings.lock. Сама правка под блокировкой — миллисекунды, но перед ней может выстроиться
+    // очередь одновременных писателей: под нагрузкой 20 параллельных AddWorkspace не укладывались в общий
+    // 30-секундный предел FileLock. Это ожидание очереди, а не взаимоблокировка, поэтому для настроек срок больше.
+    private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(120);
+
     private readonly string _directory = directory ?? AppDirectories.Data;
 
     public string FilePath => Path.Combine(_directory, "settings.json");
@@ -64,7 +69,7 @@ public sealed class SettingsStore(string? directory = null)
 
             AtomicFile.WriteAllTextSync(FilePath, text);
             return Task.FromResult(updated);
-        }, ct);
+        }, ct, LockTimeout);
 
     /// <summary>
     /// Путь записи в настройках уже канонический: его записал <see cref="WorkspaceEntry.Of(WorkspaceLocation)"/>.

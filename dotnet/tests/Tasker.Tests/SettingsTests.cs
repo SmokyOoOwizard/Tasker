@@ -132,6 +132,8 @@ public class SettingsTests : IDisposable
     [Fact]
     public async Task Parallel_updates_are_not_lost()
     {
+        // 20 писателей стоят в очереди settings.lock; под нагрузкой очередь может идти дольше общего 30-секундного
+        // предела FileLock, поэтому сам SettingsStore ждёт свою блокировку до 120 с (см. SettingsStore.LockTimeout).
         var store = _home.Store;
         await Task.WhenAll(Enumerable.Range(0, 20).Select(i =>
             Task.Run(() => store.AddWorkspace(WorkspaceLocation.Files(Folder($"w{i}"))))));
