@@ -39,6 +39,21 @@ public class CompletionTests
         (await Suggest(ws, line)).Where(x => !x.StartsWith('-')).ToArray();
 
     /// <summary>
+    /// Что предложит Tab после <paramref name="line"/> в области <paramref name="ws"/>, когда строка передана директивой как
+    /// есть — без подмешанного в начало «--workspace»: рабочая область — текущая папка процесса (<see cref="TaskerProcess.RunIn"/>).
+    /// </summary>
+    private static async Task<string[]> SuggestFromFolder(TestWorkspace ws, string line)
+    {
+        var result = await TaskerProcess.RunIn(ws.Root, $"[suggest:{line.Length}]", line);
+        Assert.Equal(0, result.Code);
+        Assert.Empty(result.Err);
+        return result.Out.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private static async Task<string[]> ValuesFromFolder(TestWorkspace ws, string line) =>
+        (await SuggestFromFolder(ws, line)).Where(x => !x.StartsWith('-')).ToArray();
+
+    /// <summary>
     /// Проект «Мой проект», статусы «В работе», «Готово», «Лишний» (набор «Основной» — первые два), тип «Фича» на этом наборе, серия TSK и
     /// 11 задач TSK-1…TSK-11, перечисление «Приоритет» (с пробелом в значении «Очень срочно»), поля «Приоритет», «Готово» и «StoryPoints»,
     /// доска «Основная доска» с колонками «Все» и «Сделано».
@@ -306,6 +321,29 @@ public class CompletionTests
         // Сами проекты не зависят от выбора.
         Assert.Equal(["Второй", "Мой проект"], await Values(ws, "task list --project "));
         Assert.Equal(["Второй"], await Values(ws, "project get Вт"));
+    }
+
+    /// <summary>
+    /// Строка директивы — ровно второй аргумент программы, без повторного разбора всей командной строки. System.CommandLine
+    /// режет её, если она начата известной опцией («-p X…», «--json=x task»), и раскрывает «@…» как файл ответов; выше это
+    /// начало маскировал подмешанный «--workspace» (TSK-151).
+    /// </summary>
+    [Theory, MemberData(nameof(TestWorkspace.Storages), MemberType = typeof(TestWorkspace))]
+    public async Task The_directive_line_is_the_second_argument_as_is(string storage)
+    {
+        using var ws = TestWorkspace.Create(storage);
+        await Seed(ws);
+        await Ok(ws.Run("project", "create", "Второй"));
+
+        // -p в начале строки выбирает проект, как и -p в конце.
+        Assert.Equal(["В работе", "Готово", "Лишний"], await ValuesFromFolder(ws, "-p \"Мой проект\" status get "));
+        Assert.Equal(["В работе", "Готово", "Лишний"], await ValuesFromFolder(ws, "status get -p \"Мой проект\" "));
+
+        // «--json=x» и «@…» не отнимают у строки начало: «task» дополняется так же, как без них.
+        var tasks = await SuggestFromFolder(ws, "task ");
+        Assert.NotEmpty(tasks);
+        Assert.Equal(tasks, await SuggestFromFolder(ws, "--json=x task "));
+        Assert.Equal(tasks, await SuggestFromFolder(ws, "@foo task "));
     }
 
     [Fact]

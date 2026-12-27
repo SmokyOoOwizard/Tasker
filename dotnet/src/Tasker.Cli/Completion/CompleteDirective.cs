@@ -12,7 +12,14 @@ namespace Tasker.Cli.Completion;
 /// </summary>
 internal sealed class CompleteDirective : Directive
 {
-    public CompleteDirective() : base("suggest") => Action = new Suggest(this);
+    // Аргументы программы целиком: строку директивы берём из args[1], не доверяя разбору System.CommandLine.
+    private readonly string[] _args;
+
+    public CompleteDirective(string[]? args = null) : base("suggest")
+    {
+        _args = args ?? [];
+        Action = new Suggest(this);
+    }
 
     private sealed class Suggest(CompleteDirective directive) : SynchronousCommandLineAction
     {
@@ -21,7 +28,10 @@ internal sealed class CompleteDirective : Directive
         {
             try
             {
-                var text = parseResult.Tokens.LastOrDefault(x => x.Type != TokenType.Directive)?.Value ?? "";
+                // Строка — второй аргумент программы целиком. System.CommandLine при разборе массива аргументов режет её,
+                // если она начата известной опцией («-p X…» → Option[-p] + Argument[" X…"], «--json=x task» → Option[--json]
+                // + Argument["x task"]), а «@…» и вовсе раскрывает как файл ответов. Поэтому берём args[1] до этого разбора.
+                var text = directive._args.Length > 1 ? directive._args[1] : "";
                 // Значение директивы: «ПОЗИЦИЯ» или «ПОЗИЦИЯ:pwsh» (строка набрана в PowerShell).
                 var argument = parseResult.GetResult(directive)?.Values is [var value] ? value.Split(':') : [];
                 var dialect = argument is [_, "pwsh"] ? ShellDialect.PowerShell : ShellDialect.Posix;
