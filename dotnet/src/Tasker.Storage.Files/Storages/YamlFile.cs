@@ -55,6 +55,11 @@ internal static partial class YamlFile
     // Блокировки «сравнить версию и записать» — по одной на файл, в пределах процесса.
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(PathRules.Comparer);
 
+    // Тестовая точка искусственного сбоя: вызывается сразу после атомарного переноса файла на новое имя, до записи
+    // нового содержимого. В production не устанавливается (как у TaskBatchJournal.CrashTestCheckpoint).
+    private static readonly AsyncLocal<Action<string>?> Checkpoint = new();
+    internal static Action<string>? RenameTestCheckpoint { get => Checkpoint.Value; set => Checkpoint.Value = value; }
+
     public static async Task<Versioned<T>?> Read<T>(string path, CancellationToken ct) where T : class
     {
         var bytes = await ReadBytes(path, ct);
@@ -112,8 +117,15 @@ internal static partial class YamlFile
                 : null);
 
     /// <summary>
-    /// Перезапись с переименованием: если файл <paramref name="path"/> не изменился с версии <paramref name="expectedVersion"/>, модель
-    /// записывается в <paramref name="newPath"/> (то же имя — на месте), а прежний файл удаляется. Всё под блокировкой записи.
+    /// Перезапись с переименованием: если файл <paramref name="path"/> не изменился с версии <paramref name="expectedVersion"/>, файл
+    /// сначала атомарно переносится на новое имя <paramref name="newPath"/> (содержимое пока прежнее), а затем в него пишется модель
+    /// (то же имя — на месте). Всё под блокировкой записи.
+    /// <para>
+    /// Сбой в любой точке оставляет одну целую версию сущности: перенос и запись атомарны, а порядок «сначала перенос,
+    /// потом содержимое» не даёт двум файлам одного id с разным содержимым появиться. Если сбой случился после переноса, файл
+    /// лежит под новым именем со старым содержимым (его версия равна ожидаемой), и повторная запись с той же ожидаемой версией
+    /// просто завершается. Старые дубли, оставшиеся от прежнего порядка, убирает <see cref="EntityDuplicateRecovery"/>.
+    /// </para>
     /// </summary>
     /// <returns>Новая версия; null — файл изменён или удалён.</returns>
     /// <exception cref="IOException">Под новым именем уже лежит другой файл (его не затираем).</exception>
@@ -129,9 +141,12 @@ internal static partial class YamlFile
             if (File.Exists(newPath))
                 throw new IOException($"Cannot rename '{Path.GetFileName(path)}' to '{Path.GetFileName(newPath)}': the file exists");
 
-            var version = await WriteUnlocked(newPath, model, ct);
-            AtomicFile.Delete(path);
-            return version;
+            if (File.Exists(path))
+            {
+                AtomicFile.Move(path, newPath, overwrite: false);
+                RenameTestCheckpoint?.Invoke("after-rename");
+            }
+            return await WriteUnlocked(newPath, model, ct);
         });
 
     /// <summary>Переименование файла под блокировкой записи. Файл под новым именем уже есть — не затираем.</summary>
