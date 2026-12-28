@@ -1,0 +1,58 @@
+# TSK-365: TaskBatchCrashTests в цикле на windows-latest — подтверждение, что остановка дерева дочерних
+# процессов (dotnet vstest → testhost) больше не падает с «Access is denied», когда дочерний процесс уже
+# завершается. Обычный PR-прогон запускает класс один раз, поэтому стресс включается меткой
+# windows-crash-stress на PR (или вручную через workflow_dispatch после слияния): тогда тест класса
+# гоняется 30 раз подряд.
+name: Windows crash recovery stress
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Сколько раз прогнать TaskBatchCrashTests'
+        required: false
+        default: '30'
+  pull_request:
+    branches: [develop, main]
+    types: [labeled, synchronize, opened, reopened]
+    paths:
+      - 'dotnet/**'
+      - '.github/workflows/windows-crash-recovery-stress.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-crash-recovery-stress-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stress:
+    name: TaskBatchCrashTests x ${{ github.event.inputs.runs || '30' }} (windows-latest)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'windows-crash-stress')
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Как в dotnet-tests.yml: эталоны сравниваются байт в байт, переводы строк не переводим в CRLF.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Tasker.Tests
+        run: dotnet build dotnet/tests/Tasker.Tests/Tasker.Tests.csproj -p:EmbedFrontend=false
+      - name: TaskBatchCrashTests in a loop
+        run: |
+          set -euo pipefail
+          runs="${{ github.event.inputs.runs || 30 }}"
+          test_dll="$PWD/dotnet/tests/Tasker.Tests/bin/Debug/net10.0/Tasker.Tests.dll"
+          for i in $(seq 1 "$runs"); do
+            echo "::group::TaskBatchCrashTests run $i/$runs"
+            dotnet vstest "$test_dll" \
+              --TestCaseFilter:"FullyQualifiedName~Tasker.Tests.TaskBatchCrashTests" \
+              --Logger:"console;verbosity=minimal"
+            echo "::endgroup::"
+          done

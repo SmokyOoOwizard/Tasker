@@ -42,6 +42,7 @@ public class TaskBatchCrashTests
             TaskBatchJournal.CrashTestCheckpoint = phase =>
             {
                 if (phase != checkpoint) return;
+                File.WriteAllText(Path.Combine(childRoot, "pid"), Environment.ProcessId.ToString());
                 File.WriteAllText(Path.Combine(childRoot, "ready"), phase);
                 Thread.Sleep(Timeout.Infinite);
             };
@@ -70,6 +71,7 @@ public class TaskBatchCrashTests
             TaskBatchJournal.CrashTestCheckpoint = phase =>
             {
                 if (phase != checkpoint) return;
+                File.WriteAllText(Path.Combine(childRoot, "pid"), Environment.ProcessId.ToString());
                 File.WriteAllText(Path.Combine(childRoot, "ready"), phase);
                 Thread.Sleep(Timeout.Infinite);
             };
@@ -102,19 +104,20 @@ public class TaskBatchCrashTests
                 await Task.Delay(25);
             if (!File.Exists(ready))
             {
-                if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+                await ProcessTreeKill.KillAsync(process);
                 throw new Exception($"Child did not reach {phase}: {await output}\n{await error}");
             }
             var ids = (await File.ReadAllLinesAsync(Path.Combine(root, "ids"))).Select(Guid.Parse).ToArray();
+            var testhost = int.Parse(await File.ReadAllTextAsync(Path.Combine(root, "pid")));
             var directory = new TaskerDirectory(root);
             var journal = Assert.Single(Directory.EnumerateDirectories(directory.BatchTransactions));
             Assert.Contains(phase == "before-commit" ? "\"committed\": false" : "\"committed\": true", await File.ReadAllTextAsync(Path.Combine(journal, "manifest.json")));
             var tasksFolder = directory.Project(ids[0]).Tasks;
             Assert.Equal(phase == "before-commit" ? 0 : 1, Directory.Exists(tasksFolder) ? Directory.GetFiles(tasksFolder).Length : 0);
 
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
+            await ProcessTreeKill.KillAsync(process);
             Assert.NotEqual(0, process.ExitCode);
+            await AssertProcessExited(testhost);
             using (var storage = FileWorkspaceStorage.Open(root))
             {
                 await storage.Lifecycle.Start(default);
@@ -130,7 +133,7 @@ public class TaskBatchCrashTests
         }
         finally
         {
-            if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+            await ProcessTreeKill.KillAsync(process);
             try { Directory.Delete(root, recursive: true); } catch (IOException) { }
         }
     }
@@ -155,19 +158,20 @@ public class TaskBatchCrashTests
                 await Task.Delay(25);
             if (!File.Exists(ready))
             {
-                if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+                await ProcessTreeKill.KillAsync(process);
                 throw new Exception($"Child did not reach {phase}: {await output}\n{await error}");
             }
             var ids = (await File.ReadAllLinesAsync(Path.Combine(root, "ids"))).Select(Guid.Parse).ToArray();
+            var testhost = int.Parse(await File.ReadAllTextAsync(Path.Combine(root, "pid")));
             var directory = new TaskerDirectory(root);
             var journal = Assert.Single(Directory.EnumerateDirectories(directory.BatchTransactions));
             Assert.Contains(phase == "before-commit" ? "\"committed\": false" : "\"committed\": true", await File.ReadAllTextAsync(Path.Combine(journal, "manifest.json")));
             var tasksFolder = directory.Project(ids[0]).Tasks;
             Assert.Equal(phase == "before-commit" ? 1 : 2, Directory.Exists(tasksFolder) ? Directory.GetFiles(tasksFolder).Length : 0);
 
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
+            await ProcessTreeKill.KillAsync(process);
             Assert.NotEqual(0, process.ExitCode);
+            await AssertProcessExited(testhost);
             using (var storage = FileWorkspaceStorage.Open(root))
             {
                 await storage.Lifecycle.Start(default);
@@ -184,8 +188,40 @@ public class TaskBatchCrashTests
         }
         finally
         {
-            if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+            await ProcessTreeKill.KillAsync(process);
             try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>
+    /// Дочерний testhost — процесс, который держал журнал в контрольной точке. После остановки дерева
+    /// он должен действительно завершиться, а не только перестать быть видимым для Process.Kill.
+    /// </summary>
+    private static async Task AssertProcessExited(int pid)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (IsRunning(pid))
+        {
+            if (DateTime.UtcNow >= deadline)
+                Assert.Fail($"Child testhost process {pid} is still running after its process tree was terminated");
+            await Task.Delay(25);
+        }
+
+        static bool IsRunning(int pid)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                return !process.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                return false; // Такого процесса уже нет.
+            }
+            catch (InvalidOperationException)
+            {
+                return false; // Процесс завершился между получением и проверкой HasExited.
+            }
         }
     }
 
