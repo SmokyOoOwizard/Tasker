@@ -28,7 +28,6 @@ struct AppSettingsView: View {
             Text(l.string(.startupNote))
                 .font(.design(DesignTypography.smallSize))
                 .foregroundStyle(DesignColor.mut.color)
-            ServerSettingsSection()
             UpdateSettingsSection()
             Section(l.string(.notificationsHeading)) {
                 Toggle(l.string(.notificationsEnabled), isOn: $notificationsEnabled)

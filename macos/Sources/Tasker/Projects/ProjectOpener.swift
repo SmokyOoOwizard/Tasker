@@ -24,23 +24,42 @@ struct ProjectOpener {
         return open(provider: provider, projectID: UUID(uuidString: project.id), in: window, section: section)
     }
 
-    /// Selecting a project retargets the window's current tab to the project's
-    /// provider. It never switches to another tab: tab titles are projects, so
-    /// two tabs may show the same provider+project. Switching to an already
-    /// open tab is an explicit tab selection (`WorkspaceLayout.select`, used by
-    /// the "Open tabs" menu). Other tabs and their drafts stay; an empty
-    /// window gets its first tab.
+    /// A tab is a source: its path never changes because a project was picked.
+    /// Within the current source picking a project only changes the project.
+    /// A project of another source is shown in that source's tab: an already
+    /// open one is selected, otherwise a new tab for the source is opened.
+    /// Other tabs and their drafts stay; an empty window gets its first tab.
     @discardableResult
     func open(provider: CatalogProvider, projectID: UUID?, in window: UUID, section: AppSection?) -> UUID? {
         guard let canonical = providerPath(provider) else { return nil }
         guard let target = layout.window(window) else { return nil }
-        if let current = target.selectedTab {
+        if let current = target.selectedTab, current.path == canonical {
             if layout.retarget(current.id, path: canonical, project: projectID, section: section) {
                 sessions?.projectDidSwitch(tab: current.id)
             }
             return current.id
         }
+        if let open = target.tabs.first(where: { $0.path == canonical }) {
+            if layout.retarget(open.id, path: canonical, project: projectID, section: section) {
+                sessions?.projectDidSwitch(tab: open.id)
+            }
+            layout.select(open.id)
+            return open.id
+        }
         return layout.newTab(canonical, project: projectID, section: section, in: window)
+    }
+
+    /// Opens a source itself (a folder or a server) in the window, selecting
+    /// its tab when it is already open. The project of that tab is kept.
+    @discardableResult
+    func openSource(path: String, in window: UUID) -> UUID? {
+        let canonical = WorkspacePath.canonical(path)
+        guard layout.window(window) != nil else { return nil }
+        if let existing = layout.window(window)?.tabs.first(where: { $0.path == canonical }) {
+            layout.select(existing.id)
+            return existing.id
+        }
+        return layout.newTab(canonical, in: window)
     }
 
     /// A local folder keeps its filesystem path; a server gets a synthetic

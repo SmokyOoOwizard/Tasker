@@ -404,8 +404,8 @@ final class WorkspaceSessions {
     @ObservationIgnored private var lives: [String: LiveWorkspace] = [:]
     @ObservationIgnored let idle: WorkspaceTabSession
     @ObservationIgnored var onUpdate: ((String, LiveUpdate) -> Void)?
-    /// The optional server connection; local-folder paths never resolve here.
-    @ObservationIgnored var server: ServerConnectionModel?
+    /// The optional server list; local-folder paths never resolve here.
+    @ObservationIgnored var servers: ServersModel?
 
     init(layout: WorkspaceLayout, defaults: UserDefaults = .standard, makeLive: @escaping () -> LiveWorkspace = { LiveWorkspace() }) {
         self.layout = layout
@@ -510,7 +510,7 @@ final class WorkspaceSessions {
         }
         for path in open {
             if ServerProviderPath.isServer(path) {
-                live(for: path).follow(server: server, path: path)
+                live(for: path).follow(servers: servers, path: path)
             } else {
                 live(for: path).follow(state, selected: path)
             }

@@ -46,6 +46,27 @@ public struct RESTClient: Sendable {
         return ServerSession(tokens: tokens, refresher: refresher(baseURL: baseURL, session: rest.session), onChange: onChange)
     }
 
+    /// Creates the first administrator on a server whose registration is open
+    /// (`POST /api/auth/register`) and returns the same session shape as
+    /// `signIn`. Only the first account is accepted by the server; later
+    /// attempts fail with the server's refusal.
+    public static func register(
+        baseURL: URL,
+        username: String,
+        email: String,
+        password: String,
+        session urlSession: URLSession? = nil,
+        onChange: @escaping @Sendable (ServerSession.Tokens?) -> Void = { _ in }
+    ) async throws -> ServerSession {
+        let rest = RESTClient(endpoint: TaskerEndpoint(baseURL: baseURL), session: urlSession ?? TaskerHTTP.makeSession(timeout: 30))
+        let auth = try await rest.perform { client in
+            try await client.register(body: .json(.init(username: username, email: email, password: password))).created.body.json
+        }
+        let tokens = ServerSession.Tokens(auth)
+        onChange(tokens)
+        return ServerSession(tokens: tokens, refresher: refresher(baseURL: baseURL, session: rest.session), onChange: onChange)
+    }
+
     public static func refresher(baseURL: URL, session: URLSession? = nil) -> ServerSession.Refresher {
         let rest = RESTClient(endpoint: TaskerEndpoint(baseURL: baseURL), session: session ?? TaskerHTTP.makeSession(timeout: 30))
         return { refreshToken in

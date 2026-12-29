@@ -117,6 +117,10 @@ final class LinkOpener {
             return preferred.1
         }
         guard let window = await anyWindow() else { return nil }
+        // A server source is not a daemon workspace: open its tab directly.
+        if ServerProviderPath.isServer(path) {
+            return layout.newTab(path, in: window)
+        }
         let inDaemon = connection.state.status?.workspaces.contains { WorkspacePath.same($0.path, path) } == true
         if inDaemon {
             return layout.newTab(path, in: window)

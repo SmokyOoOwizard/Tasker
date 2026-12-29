@@ -228,6 +228,7 @@ final class WorkspaceLayout {
             path: path, project: project, section: (section ?? .default).rawValue)
         addTab(tab, in: id)
         markOpened(path)
+        if project != nil, let changed = self.tab(tab.id) { onProjectChanged?(changed) }
         return tab.id
     }
 

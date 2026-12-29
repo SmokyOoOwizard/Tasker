@@ -282,15 +282,18 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         #expect(model.memory == ProjectIdentity(providerId: "p1", projectId: alpha.id))
     }
 
-    @Test func tabTitleUsesTheCatalogLabelAndFallsBackToThePathName() async {
+    @Test func tabTitleIsTheSourceNameNotTheProject() async {
         let response = makeResponse([alphaProvider, betaProvider], [alpha, beta])
         let model = ProjectCatalogModel(defaults: isoDefaults(), fetch: { _ in response })
         model.follow(.running(makeStatus(workspaces: [(path: "/tmp/one", state: "open", key: "one")])))
         #expect(await model.refreshNow())
-        #expect(model.tabTitle(path: "/tmp/one", project: UUID(uuidString: alpha.id)) == "Alpha")
-        #expect(model.tabTitle(path: "/tmp/one", project: nil) == "Alpha")
+        // A tab is a source: its title stays the folder name whichever project
+        // is selected inside it. Project labels still disambiguate in menus.
+        #expect(model.tabTitle(path: "/tmp/one", project: UUID(uuidString: alpha.id)) == "one")
+        #expect(model.tabTitle(path: "/tmp/one", project: nil) == "one")
         #expect(model.tabTitle(path: "/tmp/one", project: UUID()) == "one")
         #expect(model.tabTitle(path: "/tmp/unknown", project: nil) == "unknown")
+        #expect(model.sourceTitle(path: "/tmp/one") == "one")
 
         let sibling = makeProject("p2", "33333333-3333-3333-3333-333333333333", "Alpha")
         let duplicate = makeResponse([alphaProvider, betaProvider], [alpha, sibling])
@@ -300,11 +303,9 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
             (path: "/tmp/two", state: "open", key: "two"),
         ])))
         #expect(await duplicateModel.refreshNow())
-        let title = duplicateModel.tabTitle(path: "/tmp/one", project: UUID(uuidString: alpha.id))
-        #expect(title != "Alpha")
-        #expect(title == duplicateModel.label(
-            for: ProjectIdentity(providerId: "p1", projectId: alpha.id))?.label)
-        #expect(title.hasPrefix("Alpha — "))
+        #expect(duplicateModel.tabTitle(path: "/tmp/one", project: UUID(uuidString: alpha.id)) == "one")
+        let label = duplicateModel.label(for: ProjectIdentity(providerId: "p1", projectId: alpha.id))?.label
+        #expect(label?.hasPrefix("Alpha — ") == true)
     }
 
     @Test func catalogProjectsWithLowercaseUUIDsStillResolveIdentityLabels() async throws {
@@ -319,8 +320,7 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
 
         let uuid = UUID(uuidString: id)!
         #expect(model.label(forTabPath: "/tmp/one", project: uuid)?.projectId == id)
-        #expect(model.tabTitle(path: "/tmp/one", project: uuid) == "DentaCRM")
-        #expect(model.tabTitle(path: "/tmp/one", project: uuid) != "one")
+        #expect(model.tabTitle(path: "/tmp/one", project: uuid) == "one")
 
         model.remember(providerId: "p1", projectId: uuid.uuidString)
         #expect(model.memory == ProjectIdentity(providerId: "p1", projectId: id))
@@ -399,20 +399,24 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         #expect(layout.window(window)?.selectedTab?.section == AppSection.boards.rawValue)
     }
 
-    @Test func switchingProviderRetargetsTheCurrentTab() async {
+    @Test func selectingProjectOfAnotherSourceOpensThatSourceTab() async {
         let (layout, model, window) = await fixture()
         let opener = ProjectOpener(layout: layout, catalog: model)
         let first = opener.open(alpha, in: window, section: .boards)!
         let second = opener.open(beta, in: window, section: .tasks)
-        #expect(second == first)
-        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(second != first)
+        #expect(layout.window(window)?.tabs.count == 2)
         #expect(layout.window(window)?.selectedTab?.path == "/tmp/two")
         #expect(layout.window(window)?.selectedTab?.project?.uuidString == beta.id)
         #expect(layout.window(window)?.selectedTab?.section == AppSection.tasks.rawValue)
+        // The first source tab never changed its source or project.
+        #expect(layout.tab(first)?.path == "/tmp/one")
+        #expect(layout.tab(first)?.project?.uuidString == alpha.id)
 
         let back = opener.open(alpha, in: window, section: .tasks)
         #expect(back == first)
-        #expect(layout.window(window)?.tabs.count == 1)
+        #expect(layout.window(window)?.tabs.count == 2)
+        #expect(layout.window(window)?.selected == first)
         #expect(layout.window(window)?.selectedTab?.path == "/tmp/one")
         #expect(layout.window(window)?.selectedTab?.project?.uuidString == alpha.id)
     }
@@ -437,7 +441,7 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         _ = model
     }
 
-    @Test func selectingAnotherTabsProjectRetargetsTheCurrentTab() async {
+    @Test func selectingProjectOfAnotherOpenSourceSelectsThatSourceTab() async {
         let (layout, model, window) = await fixture()
         let opener = ProjectOpener(layout: layout, catalog: model)
         let alphaTab = opener.open(alpha, in: window, section: .boards)!
@@ -451,15 +455,16 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         #expect(layout.tab(betaTab)?.project?.uuidString == beta.id)
 
         let selected = opener.open(beta, in: window, section: .tasks)
-        #expect(selected == alphaTab)
-        #expect(layout.window(window)?.selected == alphaTab)
+        #expect(selected == betaTab)
+        #expect(layout.window(window)?.selected == betaTab)
         #expect(layout.window(window)?.tabs.map(\.id) == [alphaTab, betaTab])
-        #expect(layout.tab(alphaTab)?.path == "/tmp/two")
-        #expect(layout.tab(alphaTab)?.project?.uuidString == beta.id)
-        #expect(layout.tab(alphaTab)?.section == AppSection.tasks.rawValue)
+        // The current source tab stays exactly where it was.
+        #expect(layout.tab(alphaTab)?.path == "/tmp/one")
+        #expect(layout.tab(alphaTab)?.project?.uuidString == alpha.id)
+        #expect(layout.tab(alphaTab)?.section == AppSection.boards.rawValue)
         #expect(layout.tab(betaTab)?.path == "/tmp/two")
         #expect(layout.tab(betaTab)?.project?.uuidString == beta.id)
-        #expect(layout.tab(betaTab)?.section == AppSection.boards.rawValue)
+        #expect(layout.tab(betaTab)?.section == AppSection.tasks.rawValue)
     }
 
     @Test func selectingTheCurrentProjectIsANoOp() async {
@@ -507,7 +512,7 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         #expect(layout.tab(legacy)?.project?.uuidString == alpha.id)
     }
 
-    @Test func switchingRetargetsSessionLiveAndKeepsOtherTabsDrafts() async {
+    @Test func switchingProjectKeepsOtherSourceTabsAndTheirDrafts() async {
         let (layout, sessions, model, window) = await fixtureWithSessions()
         let opener = ProjectOpener(layout: layout, catalog: model, sessions: sessions)
         let alphaTabID = opener.open(alpha, in: window, section: .boards)!
@@ -523,17 +528,20 @@ private func makeStatus(port: Int = 5719, workspaces: [(path: String, state: Str
         switched.drafts.set("keep too", task: card, slot: "title")
 
         let betaTabID = opener.open(beta, in: window, section: .tasks)!
-        #expect(betaTabID == farTabID)
-        #expect(layout.window(window)?.tabs.count == 2)
+        #expect(betaTabID != farTabID)
+        #expect(layout.window(window)?.tabs.count == 3)
+        #expect(layout.window(window)?.selected == betaTabID)
+        #expect(layout.tab(betaTabID)?.path == "/tmp/two")
         #expect(layout.tab(alphaTabID)?.project?.uuidString == alpha.id)
         #expect(sessions.session(for: layout.tab(alphaTabID)!).navigator.card == card)
         #expect(alphaSession.drafts.text(task: card, slot: "title") == "keep")
-        #expect(switched.path == "/tmp/two")
-        #expect(switched.live === sessions.live(for: "/tmp/two"))
-        #expect(switched.navigator.card == nil)
+        #expect(switched.path == "/tmp/one")
+        #expect(switched.live === sessions.live(for: "/tmp/one"))
+        #expect(switched.navigator.card == card)
         #expect(switched.drafts.text(task: card, slot: "title") == "keep too")
         #expect(sessions.hasUnsaved(farTabID))
-        #expect(sessions.unsavedTabs(in: window) == ["one", "two"])
+        #expect(sessions.unsavedTabs(in: window).filter { $0 == "one" }.count == 2)
+        #expect(sessions.session(for: layout.tab(betaTabID)!).path == "/tmp/two")
     }
 
     @Test func openingNewWindowUsesRememberedProject() async {

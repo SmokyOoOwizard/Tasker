@@ -2,25 +2,71 @@ import SwiftUI
 
 struct DaemonStatusChip: View {
     @Environment(DaemonConnection.self) private var connection
+    @Environment(WorkspaceTabSession.self) private var session
+    @Environment(ServersModel.self) private var servers
     @Environment(\.localizer) private var l
 
     var body: some View {
-        let appearance = DaemonStateAppearance(connection.state)
-        HStack(spacing: DesignSpacing.gap8) {
-            Circle()
-                .fill(appearance.color.color)
-                .frame(width: 8, height: 8)
-            Text(l.string(.daemonTitle))
-                .foregroundStyle(DesignColor.mut.color)
-            Spacer(minLength: 0)
-            Text(l.string(appearance.label))
-                .foregroundStyle(appearance.color.color)
+        if let path = session.path, ServerProviderPath.isServer(path) {
+            let appearance = ServerChipAppearance(servers.tabState(for: path))
+            HStack(spacing: DesignSpacing.gap8) {
+                Circle()
+                    .fill(appearance.color.color)
+                    .frame(width: 8, height: 8)
+                Text(l.string(.serversChipLabel))
+                    .foregroundStyle(DesignColor.mut.color)
+                Spacer(minLength: 0)
+                Text(l.string(appearance.label))
+                    .foregroundStyle(appearance.color.color)
+            }
+            .font(.design(DesignTypography.captionSize))
+            .padding(.horizontal, DesignSpacing.rowPadX)
+            .padding(.vertical, DesignSpacing.rowPadY)
+            .help(servers.server(forPath: path)?.baseURL.absoluteString ?? "")
+            .accessibilityElement(children: .combine)
+        } else {
+            let appearance = DaemonStateAppearance(connection.state)
+            HStack(spacing: DesignSpacing.gap8) {
+                Circle()
+                    .fill(appearance.color.color)
+                    .frame(width: 8, height: 8)
+                Text(l.string(.daemonTitle))
+                    .foregroundStyle(DesignColor.mut.color)
+                Spacer(minLength: 0)
+                Text(l.string(appearance.label))
+                    .foregroundStyle(appearance.color.color)
+            }
+            .font(.design(DesignTypography.captionSize))
+            .padding(.horizontal, DesignSpacing.rowPadX)
+            .padding(.vertical, DesignSpacing.rowPadY)
+            .help(connection.state.status.map { "127.0.0.1:\($0.port)" } ?? "")
+            .accessibilityElement(children: .combine)
         }
-        .font(.design(DesignTypography.captionSize))
-        .padding(.horizontal, DesignSpacing.rowPadX)
-        .padding(.vertical, DesignSpacing.rowPadY)
-        .help(connection.state.status.map { "127.0.0.1:\($0.port)" } ?? "")
-        .accessibilityElement(children: .combine)
+    }
+}
+
+struct ServerChipAppearance {
+    var label: L10nKey
+    var color: DesignColor
+
+    init(_ state: ServerTabState) {
+        switch state {
+        case .connected:
+            label = .serversStatusConnected
+            color = .green
+        case .connecting:
+            label = .liveConnecting
+            color = .amber
+        case .needsSignIn:
+            label = .serversStatusNeedsSignIn
+            color = .amber
+        case .expired:
+            label = .serversStatusExpired
+            color = .amber
+        case .unavailable, .absent:
+            label = .serversStatusUnavailable
+            color = .red
+        }
     }
 }
 

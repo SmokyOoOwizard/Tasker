@@ -158,17 +158,17 @@ final class LiveWorkspace {
         start(address)
     }
 
-    /// Rebinds a server-provider tab to the signed-in server client. Stops and
-    /// clears when there is no matching server session: a local folder never
-    /// resolves here.
-    func follow(server: ServerConnectionModel?, path: String) {
-        guard let server, let baseURL = server.baseURL, ServerProviderPath.matches(path, baseURL: baseURL),
+    /// Rebinds a server-provider tab to the client of the server its path
+    /// names. Stops and clears when that server is missing or signed out: a
+    /// local folder never resolves here.
+    func follow(servers: ServersModel?, path: String) {
+        guard let servers, let server = servers.server(forPath: path),
               let account = server.account, let client = server.client else {
             clearConnection()
             return
         }
         let address = LiveWorkspaceAddress(
-            server: baseURL, accountID: account.id, name: ServerAddress.displayName(baseURL))
+            server: server.baseURL, accountID: account.id, name: server.name)
         guard address != self.address || self.client !== client else { return }
         start(address, client: client)
     }

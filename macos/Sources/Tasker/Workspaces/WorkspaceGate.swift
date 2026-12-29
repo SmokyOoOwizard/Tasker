@@ -5,8 +5,8 @@ struct WorkspaceGate<Content: View>: View {
     @Environment(WorkspaceTabSession.self) private var session
     @Environment(\.workspaceWindow) private var window
     @Environment(DaemonConnection.self) private var connection
-    @Environment(ServerConnectionModel.self) private var server
-    @Environment(\.openSettings) private var openSettings
+    @Environment(ServersModel.self) private var servers
+    @Environment(ServerUIModel.self) private var serverUI
     @Environment(\.localizer) private var l
     @ViewBuilder var content: () -> Content
 
@@ -45,31 +45,83 @@ struct WorkspaceGate<Content: View>: View {
         }
     }
 
-    /// Server tabs do not wait for the local daemon: they need the server
-    /// connection, and a missing / changed server address is fixed in Settings.
+    /// Server tabs do not wait for the local daemon: they need only their own
+    /// server. Sign-in, an expired session and an unreachable server are shown
+    /// inside the server tab itself; local tabs keep working.
     @ViewBuilder
     private func serverGate(_ path: String) -> some View {
-        if server.isSignedIn, let baseURL = server.baseURL, ServerProviderPath.matches(path, baseURL: baseURL) {
-            content()
-                .id(session.id)
-        } else if let baseURL = server.baseURL, ServerProviderPath.matches(path, baseURL: baseURL) {
-            if server.isBusy || server.phase == .connecting {
+        if let server = servers.server(forPath: path) {
+            switch server.status {
+            case .signedIn:
+                content()
+                    .id(session.id)
+            case .connecting:
                 message(l.string(.liveConnecting))
-            } else if let error = server.errorMessage {
-                message(error) {
-                    Button(l.string(.appSettingsServerRetry)) { Task { await server.retry() } }
-                    Button(l.string(.appSettingsServerOpenSettings)) { openSettings() }
+            case .needsSignIn:
+                gate(title: l.string(.serversGateLoginTitle), text: l.string(.serversGateLoginBody, server.name)) {
+                    loginActions(server)
                 }
-            } else {
-                message(l.string(.appSettingsServerSignInRequired)) {
-                    Button(l.string(.appSettingsServerOpenSettings)) { openSettings() }
+            case .expired:
+                gate(title: l.string(.serversGateExpiredTitle), text: l.string(.serversGateExpiredBody, server.name)) {
+                    loginActions(server)
+                }
+            case .unavailable:
+                gate(
+                    title: l.string(.serversGateUnavailableTitle),
+                    text: l.string(.serversGateUnavailableBody, server.baseURL.absoluteString)
+                ) {
+                    retryActions(server)
                 }
             }
         } else {
-            message(l.string(.appSettingsServerUnavailable)) {
-                Button(l.string(.appSettingsServerOpenSettings)) { openSettings() }
+            gate(title: l.string(.serversGateUnavailableTitle), text: l.string(.serversGateMissingBody)) {
+                serversAction
             }
         }
+    }
+
+    @ViewBuilder
+    private func loginActions(_ server: ServerConnectionModel) -> some View {
+        Button(l.string(.serversSignIn)) { serverUI.signIn(server.id, in: window) }
+            .buttonStyle(.borderedProminent)
+        serversAction
+    }
+
+    @ViewBuilder
+    private func retryActions(_ server: ServerConnectionModel) -> some View {
+        Button(l.string(.serversRetry)) { Task { await server.retry() } }
+            .buttonStyle(.borderedProminent)
+        serversAction
+    }
+
+    private var serversAction: some View {
+        Button(l.string(.serversGateServers)) { serverUI.showServers(in: window) }
+    }
+
+    private func gate<Actions: View>(title: String, text: String, @ViewBuilder actions: () -> Actions) -> some View {
+        VStack(spacing: DesignSpacing.gap10) {
+            Image(systemName: "server.rack")
+                .font(.system(size: 18))
+                .foregroundStyle(DesignColor.mut.color)
+                .frame(width: 44, height: 44)
+                .background(DesignColor.panel.color, in: RoundedRectangle(cornerRadius: DesignRadius.badge))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignRadius.badge)
+                        .strokeBorder(DesignColor.line2.color, lineWidth: DesignLayout.borderWidth)
+                )
+            Text(title)
+                .font(.design(DesignTypography.titleSize, weight: DesignTypography.semiboldWeight))
+                .foregroundStyle(DesignColor.tx.color)
+            Text(text)
+                .font(.design(DesignTypography.baseSize))
+                .foregroundStyle(DesignColor.mut.color)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            actions()
+        }
+        .frame(maxWidth: 520)
+        .padding(DesignSpacing.pagePadX)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func message(_ text: String) -> some View {
