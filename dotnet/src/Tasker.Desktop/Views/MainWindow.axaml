@@ -5936,7 +5936,7 @@
       </Grid>
     </Border>
 
-    <!-- «Серверы»: server list and the connect wizard (address → login / first administrator). -->
+    <!-- Servers: server list and the connect wizard (address → login / first administrator). -->
     <Border x:Name="ServersOverlay"
             Grid.RowSpan="2"
             Grid.ColumnSpan="2"

@@ -10,7 +10,7 @@ using Tasker.Desktop.Services;
 namespace Tasker.Desktop.ViewModels;
 
 /// <summary>
-/// Server sources: source tabs (local folder / server), the «Серверы» screen, the connection
+/// Server sources: source tabs (local folder / server), the Servers screen, the connection
 /// wizard and the gate placeholder of a server tab that cannot show its projects.
 /// </summary>
 public partial class MainWindowViewModel
@@ -107,8 +107,8 @@ public partial class MainWindowViewModel
                     IconKind = isServer ? MockupIconKind.Server : MockupIconKind.Folder,
                     ActivateCommand = new AsyncRelayCommand(() => ActivateSourceTabAsync(tab.Id)),
                     CloseCommand = new AsyncRelayCommand(() => CloseSourceTabAsync(tab.Id)),
-                    AutomationName = string.Format(ServerText("Вкладка источника: {0}", "Source tab: {0}"), title),
-                    CloseAutomationName = string.Format(ServerText("Закрыть вкладку {0}", "Close tab {0}"), title),
+                    AutomationName = string.Format(T(L10nKeys.SourcesTabAutomation), title),
+                    CloseAutomationName = string.Format(T(L10nKeys.SourcesTabCloseAutomation), title),
                 });
             }
 
@@ -438,11 +438,11 @@ public partial class MainWindowViewModel
 
     public string SourcesOpenFolderLabel => T(L10nKeys.WorkspaceOpen);
 
-    public string SourcesConnectServerLabel => ServerText("Подключить сервер…", "Connect a server…");
+    public string SourcesConnectServerLabel => T(L10nKeys.SourcesConnect);
 
-    public string SourcesServersLabel => ServerText("Серверы…", "Servers…");
+    public string SourcesServersLabel => T(L10nKeys.SourcesServers);
 
-    public string AddSourceHelp => ServerText("Добавить источник", "Add a source");
+    public string AddSourceHelp => T(L10nKeys.SourcesAddSource);
 
     [RelayCommand]
     private void ToggleAddSourceMenu() => IsAddSourceMenuOpen = !IsAddSourceMenuOpen;
@@ -495,14 +495,12 @@ public partial class MainWindowViewModel
 
             return ActiveServerSessionState switch
             {
-                ServerSessionState.Ready => ServerText("на связи", "online"),
-                ServerSessionState.Offline => ServerText("недоступен", "unavailable"),
-                _ => ServerText("нужен вход", "sign in required"),
+                ServerSessionState.Ready => T(L10nKeys.SourcesStatusOnline),
+                ServerSessionState.Offline => T(L10nKeys.SourcesStatusUnavailable),
+                _ => T(L10nKeys.SourcesStatusSignIn),
             };
         }
     }
-
-    private string ServerText(string ru, string en) => CurrentLanguage == Language.Ru ? ru : en;
 
     private static IBrush BrushForSession(ServerSessionState? state) => state switch
     {
@@ -516,7 +514,7 @@ public partial class MainWindowViewModel
     private ServerProfile? FindServer(string serverId) =>
         _servers.FirstOrDefault(server => server.Id == serverId);
 
-    // ---- «Серверы» screen -------------------------------------------------------------
+    // ---- Servers screen ---------------------------------------------------------------
 
     public IReadOnlyList<ServerListItem> ServerItems
     {
@@ -534,10 +532,10 @@ public partial class MainWindowViewModel
                 var state = session.State;
                 var status = state switch
                 {
-                    ServerSessionState.Ready => ServerText("на связи", "online"),
-                    ServerSessionState.Offline => ServerText("недоступен", "unavailable"),
-                    ServerSessionState.Expired => ServerText("нужен вход", "sign in required"),
-                    _ => ServerText("нужен вход", "sign in required"),
+                    ServerSessionState.Ready => T(L10nKeys.SourcesStatusOnline),
+                    ServerSessionState.Offline => T(L10nKeys.SourcesStatusUnavailable),
+                    ServerSessionState.Expired => T(L10nKeys.SourcesStatusSignIn),
+                    _ => T(L10nKeys.SourcesStatusSignIn),
                 };
                 var id = profile.Id;
                 items.Add(new ServerListItem
@@ -559,13 +557,13 @@ public partial class MainWindowViewModel
                     EditCommand = new RelayCommand(() => BeginEditServer(id)),
                     DeleteCommand = new AsyncRelayCommand(() => DeleteServerAsync(id)),
                     RetryCommand = new AsyncRelayCommand(() => RetryServerAsync(id)),
-                    OpenLabel = ServerText("Открыть", "Open"),
-                    LoginLabel = ServerText("Войти", "Sign in"),
-                    LogoutLabel = ServerText("Выйти", "Sign out"),
-                    EditLabel = ServerText("Изменить", "Edit"),
-                    DeleteLabel = ServerText("Удалить", "Delete"),
-                    RetryLabel = ServerText("Повторить", "Retry"),
-                    AutomationName = string.Format(ServerText("Сервер {0}", "Server {0}"), profile.Name),
+                    OpenLabel = T(L10nKeys.SourcesOpen),
+                    LoginLabel = T(L10nKeys.SourcesLoginButton),
+                    LogoutLabel = T(L10nKeys.AppSettingsServerSignOut),
+                    EditLabel = T(L10nKeys.SourcesEdit),
+                    DeleteLabel = T(L10nKeys.SourcesDelete),
+                    RetryLabel = T(L10nKeys.AppSettingsServerRetry),
+                    AutomationName = string.Format(T(L10nKeys.SourcesServerAutomation), profile.Name),
                 });
             }
 
@@ -591,23 +589,17 @@ public partial class MainWindowViewModel
 
     public bool IsServerWizardEnabled => !_isServerBusy;
 
-    public string ServersTitle => ServerText("Серверы", "Servers");
+    public string ServersTitle => T(L10nKeys.SourcesServersTitle);
 
-    public string ServersLead => ServerText(
-        "Сервер Tasker — ещё один источник проектов. Каждый сервер открывается своей вкладкой; локальные папки работают как раньше.",
-        "A Tasker server is another project source. Every server opens in its own tab; local folders keep working as before.");
+    public string ServersLead => T(L10nKeys.SourcesServersLead);
 
-    public string ServersAddLabel => ServerText("Добавить сервер", "Add a server");
+    public string ServersAddLabel => T(L10nKeys.SourcesAddServer);
 
-    public string ServersCloseLabel => ServerText("Готово", "Done");
+    public string ServersCloseLabel => T(L10nKeys.SourcesDone);
 
-    public string ServersHint => ServerText(
-        "Удаление сервера убирает из приложения его адрес и сессию; данные на самом сервере не трогаются.",
-        "Removing a server deletes its address and session from the app; data on the server is untouched.");
+    public string ServersHint => T(L10nKeys.SourcesRemoveHint);
 
-    public string ServersEmptyText => ServerText(
-        "Серверов пока нет. Добавьте сервер Tasker, чтобы открыть его проекты отдельной вкладкой.",
-        "No servers yet. Add a Tasker server to open its projects in a separate tab.");
+    public string ServersEmptyText => T(L10nKeys.SourcesEmpty);
 
     public string ServerListMessage => _serverListMessage;
 
@@ -622,32 +614,28 @@ public partial class MainWindowViewModel
     public bool HasServerWizardError => _serverWizardError.Length > 0;
 
     public string ServerAddressTitle => _wizardEditingExisting && _wizardServerId is not null
-        ? ServerText("Изменить сервер", "Edit server")
-        : ServerText("Подключить сервер", "Connect a server");
+        ? T(L10nKeys.SourcesEditServer)
+        : T(L10nKeys.SourcesConnectServer);
 
-    public string ServerAddressLead => ServerText(
-        "Сервер Tasker станет отдельным источником проектов и откроется новой вкладкой. Локальные папки не затрагиваются.",
-        "The Tasker server becomes a separate project source and opens in a new tab. Local folders are not affected.");
+    public string ServerAddressLead => T(L10nKeys.SourcesAddressLead);
 
-    public string ServerNameLabel => ServerText("Название", "Name");
+    public string ServerNameLabel => T(L10nKeys.SourcesName);
 
-    public string ServerNamePlaceholder => ServerText("Например, Рабочий сервер", "For example, Work server");
+    public string ServerNamePlaceholder => T(L10nKeys.SourcesNamePlaceholder);
 
-    public string ServerUrlLabel => ServerText("Адрес сервера", "Server address");
+    public string ServerUrlLabel => T(L10nKeys.SourcesUrl);
 
     public string ServerUrlPlaceholder => "https://tasker.example.com";
 
-    public string ServerAddressHint => ServerText(
-        "Нужен Tasker Server с включённым входом. Адрес проверяется перед входом.",
-        "A Tasker Server with sign-in enabled is required. The address is checked before signing in.");
+    public string ServerAddressHint => T(L10nKeys.SourcesAddressHint);
 
-    public string ServerCheckLabel => ServerText("Проверить сервер", "Check server");
+    public string ServerCheckLabel => T(L10nKeys.AppSettingsServerCheck);
 
-    public string ServerCancelLabel => ServerText("Отмена", "Cancel");
+    public string ServerCancelLabel => T(L10nKeys.SourcesCancel);
 
-    public string ServerBackLabel => ServerText("Назад", "Back");
+    public string ServerBackLabel => T(L10nKeys.SourcesBack);
 
-    public string ServerBackToListLabel => ServerText("Серверы", "Servers");
+    public string ServerBackToListLabel => T(L10nKeys.SourcesServersTitle);
 
     public string ServerWizardBackLinkLabel => _serversOverlayMode == ServersOverlayMode.Address
         ? "← " + ServerBackToListLabel
@@ -659,26 +647,24 @@ public partial class MainWindowViewModel
         {
             var name = _wizardServerId is not null ? FindServer(_wizardServerId)?.Name : null;
             return string.IsNullOrWhiteSpace(name)
-                ? ServerText("Вход на сервер", "Sign in to the server")
-                : string.Format(ServerText("Вход на сервер «{0}»", "Sign in to server \"{0}\""), name);
+                ? T(L10nKeys.SourcesLoginTitle)
+                : string.Format(T(L10nKeys.SourcesLoginTitleWithName), name);
         }
     }
 
-    public string ServerLoginLead => ServerText(
-        "Войдите в свой аккаунт на сервере Tasker.",
-        "Sign in to your Tasker server account.");
+    public string ServerLoginLead => T(L10nKeys.SourcesLoginLead);
 
-    public string ServerLoginFieldLabel => ServerText("Имя для входа или почта", "Username or email");
+    public string ServerLoginFieldLabel => T(L10nKeys.AppSettingsServerLogin);
 
-    public string ServerPasswordLabel => ServerText("Пароль", "Password");
+    public string ServerPasswordLabel => T(L10nKeys.AppSettingsServerPassword);
 
-    public string ServerLoginButtonLabel => ServerText("Войти", "Sign in");
+    public string ServerLoginButtonLabel => T(L10nKeys.SourcesLoginButton);
 
-    public string ServerFirstAdminLinkLabel => ServerText("Создать первого администратора", "Create the first administrator");
+    public string ServerFirstAdminLinkLabel => T(L10nKeys.SourcesFirstAdminLink);
 
-    public string ServerFirstAdminQuestion => ServerText("Первый запуск?", "First run?");
+    public string ServerFirstAdminQuestion => T(L10nKeys.SourcesFirstRunQuestion);
 
-    public string ServerRegisterTitle => ServerText("Первый администратор", "First administrator");
+    public string ServerRegisterTitle => T(L10nKeys.SourcesRegisterTitle);
 
     public string ServerRegisterLead
     {
@@ -686,28 +672,22 @@ public partial class MainWindowViewModel
         {
             var name = _wizardServerId is not null ? FindServer(_wizardServerId)?.Name : null;
             return string.IsNullOrWhiteSpace(name)
-                ? ServerText(
-                    "На сервере ещё нет пользователей. Первый аккаунт станет администратором.",
-                    "The server has no users yet. The first account becomes the administrator.")
-                : string.Format(
-                    ServerText(
-                        "На сервере «{0}» ещё нет пользователей. Первый аккаунт станет администратором.",
-                        "Server \"{0}\" has no users yet. The first account becomes the administrator."),
-                    name);
+                ? T(L10nKeys.SourcesRegisterLead)
+                : string.Format(T(L10nKeys.SourcesRegisterLeadWithName), name);
         }
     }
 
-    public string ServerRegisterUsernameLabel => ServerText("Имя пользователя", "Username");
+    public string ServerRegisterUsernameLabel => T(L10nKeys.SourcesUsername);
 
-    public string ServerRegisterEmailLabel => ServerText("Почта", "Email");
+    public string ServerRegisterEmailLabel => T(L10nKeys.SourcesEmail);
 
-    public string ServerRegisterPasswordRepeatLabel => ServerText("Повторите пароль", "Repeat the password");
+    public string ServerRegisterPasswordRepeatLabel => T(L10nKeys.SourcesPasswordRepeat);
 
-    public string ServerRegisterButtonLabel => ServerText("Создать и войти", "Create and sign in");
+    public string ServerRegisterButtonLabel => T(L10nKeys.SourcesRegisterButton);
 
-    public string ServerHaveAccountQuestion => ServerText("Уже есть аккаунт?", "Already have an account?");
+    public string ServerHaveAccountQuestion => T(L10nKeys.SourcesHaveAccountQuestion);
 
-    public string ServerHaveAccountLinkLabel => ServerText("Войти", "Sign in");
+    public string ServerHaveAccountLinkLabel => T(L10nKeys.SourcesLoginButton);
 
     public string ServerFirstAdminQuestionLabel => ServerFirstAdminQuestion;
 
@@ -800,9 +780,7 @@ public partial class MainWindowViewModel
         var url = ServerAddress.Normalize(ServerWizardUrl);
         if (url is null)
         {
-            SetServerWizardError(ServerText(
-                "Введите корректный адрес сервера — http:// или https://.",
-                "Enter a valid server address — http:// or https://."));
+            SetServerWizardError(T(L10nKeys.SourcesInvalidAddress));
             return;
         }
 
@@ -813,17 +791,13 @@ public partial class MainWindowViewModel
             var health = await _serverHub.ProbeAddressAsync(url);
             if (!health.IsReachable)
             {
-                SetServerWizardError(ServerText(
-                    "Сервер не отвечает. Проверьте адрес и соединение.",
-                    "The server does not respond. Check the address and connection."));
+                SetServerWizardError(T(L10nKeys.SourcesUnreachable));
                 return;
             }
 
             if (!health.IsTaskerServer)
             {
-                SetServerWizardError(ServerText(
-                    "По этому адресу нет сервера Tasker.",
-                    "There is no Tasker server at this address."));
+                SetServerWizardError(T(L10nKeys.AppSettingsServerNotServer));
                 return;
             }
 
@@ -898,9 +872,7 @@ public partial class MainWindowViewModel
         var login = ServerWizardLogin.Trim();
         if (login.Length == 0 || ServerWizardPassword.Length == 0)
         {
-            SetServerWizardError(ServerText(
-                "Введите имя для входа и пароль.",
-                "Enter your login and password."));
+            SetServerWizardError(T(L10nKeys.AppSettingsServerLoginRequired));
             return;
         }
 
@@ -940,23 +912,19 @@ public partial class MainWindowViewModel
         var email = ServerWizardEmail.Trim();
         if (username.Length == 0 || email.Length == 0)
         {
-            SetServerWizardError(ServerText(
-                "Заполните имя пользователя и почту.",
-                "Fill in the username and email."));
+            SetServerWizardError(T(L10nKeys.SourcesRegisterFieldsRequired));
             return;
         }
 
         if (ServerWizardPassword.Length < 8)
         {
-            SetServerWizardError(ServerText(
-                "Пароль должен быть не короче 8 символов.",
-                "The password must be at least 8 characters long."));
+            SetServerWizardError(T(L10nKeys.SourcesPasswordTooShort));
             return;
         }
 
         if (!string.Equals(ServerWizardPassword, ServerWizardPasswordRepeat, StringComparison.Ordinal))
         {
-            SetServerWizardError(ServerText("Пароли не совпадают.", "The passwords do not match."));
+            SetServerWizardError(T(L10nKeys.SourcesPasswordMismatch));
             return;
         }
 
@@ -1017,18 +985,12 @@ public partial class MainWindowViewModel
 
     private string DescribeServerAuthFailure(ServerAuthResult result) => result.Outcome switch
     {
-        ServerAuthOutcome.InvalidCredentials => ServerText(
-            "Неверное имя для входа или пароль.",
-            "Incorrect login or password."),
-        ServerAuthOutcome.RegistrationClosed => ServerText(
-            "Регистрация на сервере уже закрыта. Войдите существующим аккаунтом.",
-            "Registration on the server is already closed. Sign in with an existing account."),
-        ServerAuthOutcome.InvalidInput => ServerText("Проверьте поля: ", "Check the fields: ") +
+        ServerAuthOutcome.InvalidCredentials => T(L10nKeys.ErrorAuthInvalidCredentials),
+        ServerAuthOutcome.RegistrationClosed => T(L10nKeys.SourcesRegistrationClosed),
+        ServerAuthOutcome.InvalidInput => T(L10nKeys.SourcesAuthInvalidInput) +
                                            (result.Message ?? string.Empty),
-        ServerAuthOutcome.Offline => ServerText(
-            "Сервер недоступен. Проверьте адрес и соединение.",
-            "The server is unreachable. Check the address and connection."),
-        _ => ServerText("Не удалось войти: ", "Sign-in failed: ") + (result.Message ?? string.Empty),
+        ServerAuthOutcome.Offline => T(L10nKeys.SourcesAuthOffline),
+        _ => T(L10nKeys.SourcesAuthFailed) + (result.Message ?? string.Empty),
     };
 
     private void SyncServerTabTitle(ServerProfile profile)
@@ -1197,9 +1159,7 @@ public partial class MainWindowViewModel
         {
             var session = _serverHub.GetOrCreateSession(serverId);
             await session.SignOutAsync();
-            SetServerListMessage(ServerText(
-                "Вы вышли из аккаунта на этом сервере.",
-                "Signed out of this server."), false);
+            SetServerListMessage(T(L10nKeys.SourcesSignedOutMessage), false);
             RebuildServerItems();
             NotifySourceTabsChanged();
             if (ActiveSourceTab is { Kind: SourceTabKind.Server } tab && tab.ServerId == serverId)
@@ -1239,9 +1199,7 @@ public partial class MainWindowViewModel
 
         SaveSettings();
         RebuildServerItems();
-        SetServerListMessage(ServerText(
-            "Сервер удалён из приложения. Данные на сервере не тронуты.",
-            "The server was removed from the app. Data on the server is untouched."), false);
+        SetServerListMessage(T(L10nKeys.SourcesDeletedMessage), false);
         NotifySourceTabsChanged();
         if (removedActive)
         {
@@ -1280,15 +1238,11 @@ public partial class MainWindowViewModel
             var health = await _serverHub.ProbeAsync(serverId);
             if (!health.IsReachable)
             {
-                SetServerListMessage(ServerText(
-                    "Сервер не отвечает. Проверьте адрес и соединение.",
-                    "The server does not respond. Check the address and connection."), true);
+                SetServerListMessage(T(L10nKeys.SourcesUnreachable), true);
             }
             else if (!health.IsTaskerServer)
             {
-                SetServerListMessage(ServerText(
-                    "По этому адресу нет сервера Tasker.",
-                    "There is no Tasker server at this address."), true);
+                SetServerListMessage(T(L10nKeys.AppSettingsServerNotServer), true);
             }
             else
             {
@@ -1477,9 +1431,9 @@ public partial class MainWindowViewModel
 
     public string ServerGateTitle => CurrentServerGate switch
     {
-        TaskerServerGate.LoginRequired => ServerText("Нужен вход на сервер", "Sign in to the server"),
-        TaskerServerGate.SessionExpired => ServerText("Сессия истекла", "Session expired"),
-        TaskerServerGate.Unavailable => ServerText("Сервер недоступен", "Server unavailable"),
+        TaskerServerGate.LoginRequired => T(L10nKeys.SourcesGateLoginTitle),
+        TaskerServerGate.SessionExpired => T(L10nKeys.SourcesGateExpiredTitle),
+        TaskerServerGate.Unavailable => T(L10nKeys.SourcesGateOfflineTitle),
         _ => string.Empty,
     };
 
@@ -1488,35 +1442,29 @@ public partial class MainWindowViewModel
         get
         {
             var server = ActiveSourceTab?.ServerId is { } id ? FindServer(id) : null;
-            var name = server?.Name ?? ServerText("сервер", "server");
+            var name = server?.Name ?? T(L10nKeys.SourcesServerFallbackName);
             var url = server?.Url ?? string.Empty;
             return CurrentServerGate switch
             {
                 TaskerServerGate.LoginRequired => string.Format(
-                    ServerText(
-                        "Войдите на сервер «{0}», чтобы открыть его проекты. Локальные вкладки продолжают работать.",
-                        "Sign in to server \"{0}\" to open its projects. Local tabs keep working."),
+                    T(L10nKeys.SourcesGateLoginText),
                     name),
                 TaskerServerGate.SessionExpired => string.Format(
-                    ServerText(
-                        "Сессия на сервере «{0}» истекла. Войдите снова — локальные вкладки продолжат работать.",
-                        "The session on server \"{0}\" expired. Sign in again — local tabs keep working."),
+                    T(L10nKeys.SourcesGateExpiredText),
                     name),
                 TaskerServerGate.Unavailable => string.Format(
-                    ServerText(
-                        "Не удалось подключиться к {0}. Сервер не отвечает; локальные вкладки остаются доступны.",
-                        "Could not connect to {0}. The server does not respond; local tabs remain available."),
+                    T(L10nKeys.SourcesGateOfflineText),
                     url),
                 _ => string.Empty,
             };
         }
     }
 
-    public string ServerGateLoginLabel => ServerText("Войти", "Sign in");
+    public string ServerGateLoginLabel => T(L10nKeys.SourcesLoginButton);
 
-    public string ServerGateRetryLabel => ServerText("Повторить", "Retry");
+    public string ServerGateRetryLabel => T(L10nKeys.AppSettingsServerRetry);
 
-    public string ServerGateServersLabel => ServerText("Серверы…", "Servers…");
+    public string ServerGateServersLabel => T(L10nKeys.SourcesServers);
 
     [RelayCommand]
     private void ServerGateLogin()

@@ -3281,7 +3281,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     public string TabCloseHelp => T(L10nKeys.WorkspaceCloseTab);
 
     public string DaemonTitle => IsServerSource
-        ? ServerText("Сервер", "Server")
+        ? T(L10nKeys.SourcesDaemonTitle)
         : T(L10nKeys.DaemonTitle);
 
     public TaskerDaemonState DaemonState => _snapshot?.State ?? TaskerDaemonState.Starting;

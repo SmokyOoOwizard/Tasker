@@ -121,7 +121,7 @@ public sealed class ServerHub : IAsyncDisposable
         }
     }
 
-    /// <summary>Health probe plus session refresh used by the «Серверы» screen.</summary>
+    /// <summary>Health probe plus session refresh used by the Servers screen.</summary>
     public async Task<ServerHealthResult> ProbeAsync(string serverId, CancellationToken cancellationToken = default)
     {
         GetEntry(serverId);

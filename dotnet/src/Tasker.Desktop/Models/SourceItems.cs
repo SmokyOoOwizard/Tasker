@@ -32,7 +32,7 @@ public sealed class SourceTabItem
     public string CloseAutomationName { get; init; } = string.Empty;
 }
 
-/// <summary>One row of the «Серверы» screen.</summary>
+/// <summary>One row of the Servers screen.</summary>
 public sealed class ServerListItem
 {
     public string Id { get; init; } = string.Empty;
