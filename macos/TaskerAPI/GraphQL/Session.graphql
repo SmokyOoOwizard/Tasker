@@ -5,6 +5,7 @@ query Me {
     kind
     email
     isAdmin
+    createdAt
     version
   }
 }

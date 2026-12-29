@@ -99,10 +99,13 @@ struct MainView: View {
             VStack(spacing: 0) {
                 TopBarView(section: selection.wrappedValue, sidebarVisible: window.sidebarVisible, toggleSidebar: toggleSidebar)
                 Group {
-                    if selection.wrappedValue == .admin {
-                        SectionContentView(section: selection.wrappedValue)
-                    } else if let path = session.path, ServerProviderPath.isServer(path) {
+                    if let path = session.path, ServerProviderPath.isServer(path) {
                         WorkspaceGate { SectionContentView(section: selection.wrappedValue) }
+                    } else if selection.wrappedValue == .admin || selection.wrappedValue == .profile {
+                        // Local admin manages the daemon itself and the local
+                        // profile only edits settings.json: neither waits for
+                        // a running daemon.
+                        SectionContentView(section: selection.wrappedValue)
                     } else {
                         DaemonGate {
                             WorkspaceGate {

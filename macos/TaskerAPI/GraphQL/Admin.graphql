@@ -29,6 +29,22 @@ query AdminMcp {
   }
 }
 
+query AdminAgentTokens($agentId: UUID!) {
+  agentTokens(agentId: $agentId, limit: 200) {
+    totalCount
+    data {
+      id
+      agentId
+      name
+      prefix
+      createdAt
+      expiresAt
+      lastUsedAt
+      revokedAt
+    }
+  }
+}
+
 query AdminProblems {
   workspaceProblems(limit: 200) {
     totalCount

@@ -9,7 +9,7 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: DesignSpacing.gap2) {
             ProjectSwitcher()
             SearchField()
-            ForEach(AppSection.allCases.filter { $0 != .settings && $0 != .admin }) { section in
+            ForEach(AppSection.allCases.filter { $0 != .settings && $0 != .admin && $0 != .profile }) { section in
                 SidebarRow(section: section, selection: $selection)
                 if section == .boards {
                     SidebarBoardList()
@@ -123,8 +123,9 @@ private struct ProfileButton: View {
     @State private var hovering = false
 
     var body: some View {
+        let selected = session.section == .profile
         Button {
-            session.openAdmin(.profile)
+            session.setSection(.profile)
         } label: {
             HStack(spacing: DesignSpacing.gap8) {
                 Image(systemName: "person.crop.circle.fill")
@@ -137,11 +138,15 @@ private struct ProfileButton: View {
             }
             .padding(.horizontal, DesignSpacing.rowPadX)
             .padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: DesignRadius.control).fill(hovering ? DesignColor.hov.color : .clear))
+            .foregroundStyle(selected ? DesignColor.tx.color : DesignColor.mut.color)
+            .background(
+                RoundedRectangle(cornerRadius: DesignRadius.control)
+                    .fill(selected ? DesignColor.sel.color : hovering ? DesignColor.hov.color : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

@@ -166,6 +166,98 @@ public struct AdminMcpQuery: GraphQLQuery {
     }
 }
 
+public struct AdminAgentTokensQuery: GraphQLQuery {
+    public static let operationName = "AdminAgentTokens"
+    public static let document = """
+    query AdminAgentTokens($agentId: UUID!) {
+      agentTokens(agentId: $agentId, limit: 200) {
+        __typename
+        totalCount
+        data {
+          __typename
+          id
+          agentId
+          name
+          prefix
+          createdAt
+          expiresAt
+          lastUsedAt
+          revokedAt
+        }
+      }
+    }
+    """
+    public static let selections: [GraphQLField] = [
+        GraphQLField("agentTokens", arguments: ["agentId": .variable("agentId"), "limit": .value(.int(200))], selections: [
+            GraphQLField("__typename"),
+            GraphQLField("totalCount"),
+            GraphQLField("data", selections: [
+                GraphQLField("__typename"),
+                GraphQLField("id"),
+                GraphQLField("agentId"),
+                GraphQLField("name"),
+                GraphQLField("prefix"),
+                GraphQLField("createdAt"),
+                GraphQLField("expiresAt"),
+                GraphQLField("lastUsedAt"),
+                GraphQLField("revokedAt")
+            ])
+        ])
+    ]
+
+    public var agentId: UUID
+
+    public init(agentId: UUID) {
+        self.agentId = agentId
+    }
+
+    public var variables: [String: JSONValue] {
+        var result: [String: JSONValue] = [:]
+        result["agentId"] = agentId.graphQLValue
+        return result
+    }
+
+    public struct Data: Hashable, Sendable, Decodable {
+        public var agentTokens: AgentTokens?
+
+        public init(agentTokens: AgentTokens?) {
+            self.agentTokens = agentTokens
+        }
+
+        public struct AgentTokens: Hashable, Sendable, Decodable {
+            public var totalCount: Int
+            public var data: [DataItem]
+
+            public init(totalCount: Int, data: [DataItem]) {
+                self.totalCount = totalCount
+                self.data = data
+            }
+
+            public struct DataItem: Hashable, Sendable, Decodable {
+                public var id: UUID
+                public var agentId: UUID
+                public var name: String
+                public var prefix: String
+                public var createdAt: Date
+                public var expiresAt: Date?
+                public var lastUsedAt: Date?
+                public var revokedAt: Date?
+
+                public init(id: UUID, agentId: UUID, name: String, prefix: String, createdAt: Date, expiresAt: Date?, lastUsedAt: Date?, revokedAt: Date?) {
+                    self.id = id
+                    self.agentId = agentId
+                    self.name = name
+                    self.prefix = prefix
+                    self.createdAt = createdAt
+                    self.expiresAt = expiresAt
+                    self.lastUsedAt = lastUsedAt
+                    self.revokedAt = revokedAt
+                }
+            }
+        }
+    }
+}
+
 public struct AdminProblemsQuery: GraphQLQuery {
     public static let operationName = "AdminProblems"
     public static let document = """

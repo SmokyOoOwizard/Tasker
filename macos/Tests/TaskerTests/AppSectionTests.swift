@@ -15,6 +15,6 @@ struct AppSectionTests {
 
     @Test func shortcutsAreDistinctDigitsFromOne() {
         let keys = AppSection.allCases.map { String($0.shortcutKey) }
-        #expect(keys == ["1", "2", "3", "4"])
+        #expect(keys == ["1", "2", "3", "4", "5"])
     }
 }

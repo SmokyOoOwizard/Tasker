@@ -290,6 +290,17 @@ final class ServerConnectionModel {
         }
     }
 
+    /// Applies a profile saved through `PATCH /api/users/{id}`: the stored
+    /// account keeps the same id (the Keychain key) and gets the new name,
+    /// email and admin flag so the rest of the app shows them at once.
+    func updateAccount(username: String, email: String?, isAdmin: Bool) {
+        guard let current = account else { return }
+        let updated = ServerAccount(id: current.id, username: username, email: email, isAdmin: isAdmin)
+        guard updated != current else { return }
+        account = updated
+        onChange?()
+    }
+
     /// Points the record at another address. A previous session belongs to the
     /// old server, so it is revoked best-effort and dropped together with the
     /// catalog. The wizard confirms the new address before this is called.

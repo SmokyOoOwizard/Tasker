@@ -11,6 +11,9 @@ protocol AdminSource: Sendable {
     func deleteAgent(_ agent: AdminAgent) async throws
     func setRights(_ agent: AdminAgent, rights: AgentRightsValue) async throws
     func issueAgentToken(agent: UUID) async throws -> String
+    func agentTokens(agent: UUID) async throws -> [AdminAgentToken]
+    func createAgentToken(agent: UUID, name: String, expiresAt: Date?) async throws -> AdminIssuedAgentToken
+    func revokeAgentToken(agent: UUID, token: UUID) async throws
     func cleanup(project: UUID) async throws -> AdminCleanupResult
 }
 
@@ -131,6 +134,45 @@ struct GraphQLAdminSource: AdminSource {
             ).created.body.json
         }
         return issued.token
+    }
+
+    /// Server-only: the tokens of one agent with prefix, dates and status.
+    func agentTokens(agent: UUID) async throws -> [AdminAgentToken] {
+        let page = try await client.graphQL.fetch(AdminAgentTokensQuery(agentId: agent)).agentTokens
+        return (page?.data ?? []).map {
+            AdminAgentToken(
+                id: $0.id, agentId: $0.agentId, name: $0.name, prefix: $0.prefix,
+                createdAt: $0.createdAt, expiresAt: $0.expiresAt, lastUsedAt: $0.lastUsedAt, revokedAt: $0.revokedAt)
+        }
+    }
+
+    /// Server-only: `POST /api/agents/{id}/tokens`; the secret is in the reply
+    /// once and only its hash stays on the server.
+    func createAgentToken(agent: UUID, name: String, expiresAt: Date?) async throws -> AdminIssuedAgentToken {
+        let issued = try await client.rest.perform {
+            try await $0.createAgentToken(
+                path: .init(id: agent.uuidString.lowercased()),
+                body: .json(.init(name: name, expiresAt: expiresAt))
+            ).created.body.json
+        }
+        let info = issued.info
+        guard let id = UUID(uuidString: info.id), let agentId = UUID(uuidString: info.agentId) else {
+            throw TaskerAPIError.invalidResponse("Invalid agent token id")
+        }
+        return AdminIssuedAgentToken(
+            secret: issued.token,
+            info: AdminAgentToken(
+                id: id, agentId: agentId, name: info.name, prefix: info.prefix,
+                createdAt: info.createdAt, expiresAt: info.expiresAt, lastUsedAt: info.lastUsedAt, revokedAt: info.revokedAt))
+    }
+
+    /// Server-only: `DELETE /api/agents/{id}/tokens/{tokenId}`.
+    func revokeAgentToken(agent: UUID, token: UUID) async throws {
+        try await client.rest.perform {
+            try await $0.revokeAgentToken(
+                path: .init(id: agent.uuidString.lowercased(), tokenId: token.uuidString.lowercased())
+            ).noContent
+        }
     }
 
     func cleanup(project: UUID) async throws -> AdminCleanupResult {

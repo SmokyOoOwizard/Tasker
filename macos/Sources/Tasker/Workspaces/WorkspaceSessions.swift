@@ -46,6 +46,8 @@ final class WorkspaceTabSession: Identifiable {
     @ObservationIgnored private var settingsClient: TaskerAPIClient?
     @ObservationIgnored private var adminStore: AdminModel?
     @ObservationIgnored private var adminClient: TaskerAPIClient?
+    @ObservationIgnored private var profileStore: ProfileModel?
+    @ObservationIgnored private var profileOwner: String?
 
     init(tab: WorkspaceTab?, layout: WorkspaceLayout, live: LiveWorkspace, defaults: UserDefaults) {
         let id = tab?.id ?? UUID()
@@ -312,7 +314,6 @@ final class WorkspaceTabSession: Identifiable {
         model.onNotice = { [weak self] text in self?.notice(text) }
         adminStore = model
         adminClient = client
-        model.load()
         return model
     }
 
@@ -320,6 +321,47 @@ final class WorkspaceTabSession: Identifiable {
         adminStore?.stop()
         adminStore = nil
         adminClient = nil
+    }
+
+    var profileModel: ProfileModel? { profileStore }
+
+    /// The profile belongs to the source of this tab: a server profile is
+    /// created for that server's id (its source resolves the current client on
+    /// every call), a local one never asks the network. Returning to the tab
+    /// reuses the model with its drafts; switching to another server's tab
+    /// creates another model and reloads.
+    func attachProfile(server: ServerConnectionModel?, localizer: Localizer) -> ProfileModel {
+        // Server + signed-in account: another account on the same server gets
+        // its own model instead of inheriting the previous one's drafts.
+        let owner = server.map { "\($0.id.uuidString):\($0.account?.id ?? "")" } ?? "local"
+        if let profileStore, profileOwner == owner {
+            profileStore.localizer = localizer
+            if let server {
+                profileStore.updateServer(name: server.name, url: server.baseURL.absoluteString)
+            }
+            return profileStore
+        }
+        profileStore?.stop()
+        let model: ProfileModel
+        if let server {
+            model = ProfileModel(
+                source: GraphQLProfileSource(server: server),
+                server: ProfileServer(name: server.name, url: server.baseURL.absoluteString),
+                localizer: localizer)
+        } else {
+            model = ProfileModel(localizer: localizer)
+        }
+        model.localizer = localizer
+        model.onNotice = { [weak self] text in self?.notice(text) }
+        profileStore = model
+        profileOwner = owner
+        return model
+    }
+
+    func closeProfile() {
+        profileStore?.stop()
+        profileStore = nil
+        profileOwner = nil
     }
 
     func closeSettings() {
@@ -388,6 +430,7 @@ final class WorkspaceTabSession: Identifiable {
         closeBoard()
         closeSettings()
         closeAdmin()
+        closeProfile()
         listModel?.stop()
         listModel = nil
         settings.removeTabData()

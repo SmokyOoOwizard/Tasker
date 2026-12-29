@@ -13,6 +13,8 @@ struct SectionContentView: View {
             }
         } else if section == .settings {
             SettingsSection()
+        } else if section == .profile {
+            ProfileSection()
         } else {
             AdminSection()
         }

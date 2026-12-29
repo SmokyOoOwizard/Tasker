@@ -3,8 +3,8 @@ import Observation
 import TaskerAPI
 
 enum AdminPage: String, CaseIterable, Identifiable, Sendable {
-    case profile
     case agents
+    case tokens
     case problems
     case daemon
 
@@ -12,37 +12,19 @@ enum AdminPage: String, CaseIterable, Identifiable, Sendable {
 
     var titleKey: L10nKey {
         switch self {
-        case .profile: .adminPageProfile
         case .agents: .adminPageAgents
+        case .tokens: .adminTokensTitle
         case .problems: .adminPageProblems
         case .daemon: .adminPageDaemon
         }
     }
 }
 
-struct UserNameStore: Sendable {
-    var file: WorkspaceSettingsFile
-    var systemName: String
-
-    init(file: WorkspaceSettingsFile = WorkspaceSettingsFile(directory: DaemonPaths().dataDirectory), systemName: String = Self.currentSystemName()) {
-        self.file = file
-        self.systemName = systemName
-    }
-
-    static func currentSystemName() -> String { normalized(NSUserName()) }
-
-    static func normalized(_ name: String?) -> String {
-        var text = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if let slash = text.lastIndex(of: "\\") { text = String(text[text.index(after: slash)...]) }
-        if let at = text.firstIndex(of: "@"), at != text.startIndex { text = String(text[..<at]) }
-        return text.isEmpty ? "user" : text
-    }
-
-    func configured() throws -> String? { try file.userName() }
-
-    func current() throws -> String { try configured() ?? systemName }
-
-    func set(_ name: String?) throws { try file.setUserName(name) }
+/// Why a token action failed. `conflict` tells the dialog that the list was
+/// re-read after a 409 and the draft can be reviewed before retrying.
+struct AgentTokenFailure: Error, Equatable, Sendable {
+    var message: String
+    var conflict: Bool
 }
 
 @MainActor
@@ -52,22 +34,19 @@ final class AdminModel {
     private(set) var agents: [AdminAgent] = []
     private(set) var mcp: AdminMcp?
     private(set) var problems = AdminProblems()
-    private(set) var userName = ""
-    private(set) var configuredName: String?
-    private(set) var busy = false
     private(set) var mode: ProjectMode = .local
+    private(set) var tokens: [AdminAgentToken] = []
+    private(set) var tokensError: String?
+    private(set) var busy = false
 
     @ObservationIgnored var localizer = Localizer(choice: .system)
     @ObservationIgnored var onNotice: ((String) -> Void)?
     @ObservationIgnored private let source: any AdminSource
-    @ObservationIgnored private let names: UserNameStore
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
-    init(source: any AdminSource, names: UserNameStore = UserNameStore()) {
+    init(source: any AdminSource) {
         self.source = source
-        self.names = names
-        refreshName()
     }
 
     var problemCount: Int { problems.count }
@@ -95,18 +74,35 @@ final class AdminModel {
     }
 
     private func fetch(_ current: Int) async {
-        refreshName()
+        let newMode = await source.mode()
+        guard current == generation else { return }
+        mode = newMode
         do {
-            async let loadedAgents = source.agents()
-            async let loadedMcp = source.mcp()
-            async let loadedProblems = source.problems()
-            async let loadedMode = source.mode()
-            let (newAgents, newMcp, newProblems, newMode) = try await (loadedAgents, loadedMcp, loadedProblems, loadedMode)
+            let newAgents = try await source.agents()
             guard current == generation else { return }
             agents = newAgents
-            mcp = newMcp
-            problems = newProblems
-            mode = newMode
+            if newMode == .server {
+                // `workspaceMcp` and `workspaceProblems` are desktop-only
+                // queries: on a server they fail and must not block agents or
+                // tokens.
+                mcp = nil
+                problems = AdminProblems()
+                let loaded = await loadTokens(for: newAgents)
+                guard current == generation else { return }
+                tokens = loaded.tokens
+                tokensError = loaded.error
+            } else {
+                async let loadedMcp = source.mcp()
+                async let loadedProblems = source.problems()
+                let (newMcp, newProblems) = try await (loadedMcp, loadedProblems)
+                guard current == generation else { return }
+                mcp = newMcp
+                problems = newProblems
+                // Local tokens live in the MCP daemon, not on a server: never
+                // ask for server agent tokens in a local folder.
+                tokens = []
+                tokensError = nil
+            }
             phase = .ready
         } catch is CancellationError {
         } catch {
@@ -115,29 +111,26 @@ final class AdminModel {
         }
     }
 
-    private func refreshName() {
-        configuredName = (try? names.configured()) ?? nil
-        userName = configuredName ?? names.systemName
+    private func loadTokens(for agents: [AdminAgent]) async -> (tokens: [AdminAgentToken], error: String?) {
+        var result: [AdminAgentToken] = []
+        var failure: String?
+        for agent in agents {
+            if Task.isCancelled { return ([], nil) }
+            do {
+                result.append(contentsOf: try await source.agentTokens(agent: agent.id))
+            } catch is CancellationError {
+                return ([], nil)
+            } catch {
+                if failure == nil { failure = ServerErrorText.describe(error, l: localizer) }
+            }
+        }
+        result.sort { $0.createdAt > $1.createdAt }
+        return (result, failure)
     }
 
-    var systemName: String { names.systemName }
-
-    func saveName(_ text: String) -> String? {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.count > WorkspaceSettingsFile.maxUserNameLength {
-            return localizer.string(.adminProfileTooLong, String(WorkspaceSettingsFile.maxUserNameLength))
-        }
-        do {
-            try names.set(value.isEmpty ? nil : value)
-        } catch {
-            return localizer.string(.adminProfileSaveFailed, error.localizedDescription)
-        }
-        refreshName()
-        onNotice?(localizer.string(.adminProfileSaved, userName))
-        return nil
+    func agentName(for id: UUID) -> String {
+        agents.first { $0.id == id }?.name ?? id.uuidString.lowercased()
     }
-
-    func resetName() -> String? { saveName("") }
 
     func createAgent(_ name: String) async -> String? {
         await run(.adminAgentCreated, name) { try await source.createAgent(name: name) }
@@ -165,6 +158,58 @@ final class AdminModel {
             onNotice?(SettingsModel.failure(error, l: localizer))
             return nil
         }
+    }
+
+    /// Issues a server agent token. The secret is only in the returned value;
+    /// the model stores the token metadata and reloads the list.
+    func issueAgentToken(agent: UUID, name: String, expiresAt: Date?) async -> Result<AdminIssuedAgentToken, AgentTokenFailure> {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return .failure(AgentTokenFailure(message: localizer.string(.agentTokensNameRequired), conflict: false))
+        }
+        do {
+            let issued = try await source.createAgentToken(agent: agent, name: trimmed, expiresAt: expiresAt)
+            await reload()
+            return .success(issued)
+        } catch {
+            let conflict = ServerErrorText.isConflict(error)
+            if conflict { await reload() }
+            return .failure(AgentTokenFailure(message: tokenFailure(error, operation: .issue), conflict: conflict))
+        }
+    }
+
+    /// Revokes a server agent token. A 409 re-reads the list; the dialog stays
+    /// open with the error so the user can confirm again.
+    func revokeAgentToken(_ token: AdminAgentToken) async -> String? {
+        do {
+            try await source.revokeAgentToken(agent: token.agentId, token: token.id)
+            onNotice?(localizer.string(.adminTokenRevokedMessage, token.name))
+            await reload()
+            return nil
+        } catch {
+            if ServerErrorText.isConflict(error) { await reload() }
+            return tokenFailure(error, operation: .revoke)
+        }
+    }
+
+    private enum TokenOperation {
+        case issue
+        case revoke
+    }
+
+    private func tokenFailure(_ error: any Error, operation: TokenOperation) -> String {
+        if case TaskerAPIError.forbidden = error {
+            return operation == .issue
+                ? localizer.string(.agentTokensErrorForbidden)
+                : localizer.string(.agentTokensRevokeFailed, localizer.string(.serverErrorForbidden))
+        }
+        if ServerErrorText.isConflict(error) {
+            return localizer.string(.agentTokensErrorConflict)
+        }
+        let detail = ServerErrorText.describe(error, l: localizer)
+        return operation == .issue
+            ? localizer.string(.agentTokensIssueFailed, detail)
+            : localizer.string(.agentTokensRevokeFailed, detail)
     }
 
     func cleanInvalidLinks(project: UUID) async -> String? {
