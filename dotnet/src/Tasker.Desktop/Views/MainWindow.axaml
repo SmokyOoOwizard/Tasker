@@ -601,7 +601,12 @@
               </StackPanel>
             </Border>
 
-            <Button Classes="chrome sidebar-row profile-row">
+            <Button x:Name="SidebarProfileButton"
+                    Classes="chrome sidebar-row profile-row"
+                    Classes.selected="{Binding IsProfileSelected}"
+                    Command="{Binding OpenProfileCommand}"
+                    ToolTip.Tip="{Binding SidebarProfile}"
+                    AutomationProperties.Name="{Binding SidebarProfile}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <controls:MockupIcon Grid.Column="0"
                                      Kind="Account"
@@ -2530,57 +2535,6 @@
                                 Content="{Binding AdminIssuedTokenDoneLabel}" />
                       </StackPanel>
                     </Border>
-                    <Border x:Name="AdminProfilePanel"
-                            Classes="info-section"
-                            IsVisible="{Binding IsAdminLocalProfileVisible}">
-                      <StackPanel Spacing="8">
-                        <TextBlock Text="{Binding AdminProfileTitle}"
-                                   FontSize="{StaticResource DesignFontSizeBase}"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource DesignTxBrush}" />
-                        <TextBlock Text="{Binding AdminProfileLead}"
-                                   FontSize="{StaticResource DesignFontSizeSmall}"
-                                   Foreground="{DynamicResource DesignMutBrush}"
-                                   TextWrapping="Wrap" />
-                        <StackPanel Spacing="4" MaxWidth="420" HorizontalAlignment="Left">
-                          <TextBlock Text="{Binding AdminProfileNameLabel}"
-                                     FontSize="{StaticResource DesignFontSizeSmall}"
-                                     Foreground="{DynamicResource DesignMutBrush}" />
-                          <TextBox x:Name="AdminProfileNameTextBox"
-                                   Classes="field-input"
-                                   Text="{Binding AdminProfileName, Mode=TwoWay}"
-                                   AutomationProperties.Name="{Binding AdminProfileNameLabel}" />
-                          <TextBlock Text="{Binding AdminProfileHint}"
-                                     FontSize="{StaticResource DesignFontSizeSmall}"
-                                     Foreground="{DynamicResource DesignDimBrush}"
-                                     TextWrapping="Wrap" />
-                          <TextBlock x:Name="AdminProfileMessageText"
-                                     Classes="admin-profile-message"
-                                     Classes.error="{Binding IsAdminProfileError}"
-                                     Text="{Binding AdminProfileMessage}"
-                                     IsVisible="{Binding HasAdminProfileMessage}"
-                                     FontSize="{StaticResource DesignFontSizeSmall}"
-                                     TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <Button x:Name="ResetAdminProfileButton"
-                                  Classes="comment-secondary"
-                                  Command="{Binding ResetAdminProfileCommand}"
-                                  IsEnabled="{Binding CanResetAdminProfile}"
-                                  Content="{Binding AdminProfileResetLabel}" />
-                          <Button x:Name="SaveAdminProfileButton"
-                                  Classes="comment-primary"
-                                  Command="{Binding SaveAdminProfileCommand}"
-                                  IsEnabled="{Binding CanSaveAdminProfile}"
-                                  Content="{Binding AdminProfileSaveLabel}" />
-                        </StackPanel>
-                        <TextBlock x:Name="AdminProfileServerOnlyNote"
-                                   Text="{Binding AdminProfileServerOnlyNote}"
-                                   FontSize="{StaticResource DesignFontSizeSmall}"
-                                   Foreground="{DynamicResource DesignDimBrush}"
-                                   TextWrapping="Wrap" />
-                      </StackPanel>
-                    </Border>
                     <ItemsControl x:Name="AdminSections"
                                   ItemsSource="{Binding AdminSections}">
                       <ItemsControl.ItemTemplate>
@@ -2621,6 +2575,12 @@
                                   </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                               </Grid>
+                              <TextBlock Text="{Binding Hint}"
+                                         IsVisible="{Binding HasHint}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignMutBrush}"
+                                         TextWrapping="Wrap"
+                                         Margin="0,0,0,8" />
                               <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasRows}">
                                 <ItemsControl.ItemTemplate>
                                   <DataTemplate x:DataType="models:InfoRowItem">
@@ -2696,6 +2656,261 @@
                   </StackPanel>
                 </ScrollViewer>
               </Grid>
+            </Grid>
+            <!-- Profile of the current source: the account of the current server or the local name. -->
+            <Grid x:Name="ProfileScreen"
+                  IsVisible="{Binding IsProfileScreenVisible}">
+              <ScrollViewer x:Name="ProfileScrollViewer"
+                            HorizontalScrollBarVisibility="Disabled"
+                            VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="20,24,20,30"
+                            Spacing="12"
+                            MaxWidth="860"
+                            HorizontalAlignment="Left">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="ProfileTitleText"
+                               Text="{Binding ProfileTitle}"
+                               FontSize="18"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource DesignTxBrush}" />
+                    <TextBlock x:Name="ProfileLeadText"
+                               Text="{Binding ProfileLead}"
+                               FontSize="{StaticResource DesignFontSizeSmall}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel x:Name="ProfileServerContent"
+                              IsVisible="{Binding IsServerProfileVisible}"
+                              Spacing="12">
+                    <TextBlock x:Name="ProfileLoadingTextBlock"
+                               IsVisible="{Binding IsProfileLoading}"
+                               Text="{Binding ProfileLoadingText}"
+                               Foreground="{DynamicResource DesignMutBrush}"
+                               FontSize="{StaticResource DesignFontSizeBase}" />
+                    <StackPanel x:Name="ProfileErrorPanel"
+                                IsVisible="{Binding IsProfileError}"
+                                Spacing="10">
+                      <TextBlock x:Name="ProfileErrorTextBlock"
+                                 Text="{Binding ProfileErrorText}"
+                                 Foreground="{DynamicResource DesignMutBrush}"
+                                 FontSize="{StaticResource DesignFontSizeBase}"
+                                 TextWrapping="Wrap" />
+                      <Button x:Name="RetryProfileButton"
+                              Classes="comment-secondary"
+                              Command="{Binding RefreshProfileCommand}"
+                              IsEnabled="{Binding !IsProfileBusy}"
+                              Content="{Binding ProfileRetryLabel}"
+                              HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <StackPanel x:Name="ProfileReadyContent"
+                                IsVisible="{Binding IsProfileReady}"
+                                Spacing="12">
+                      <Border Classes="info-section">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                          <Border Width="44"
+                                  Height="44"
+                                  CornerRadius="22"
+                                  Background="{DynamicResource DesignAccbgBrush}"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center">
+                            <TextBlock x:Name="ProfileAvatarText"
+                                       Text="{Binding ProfileAvatarLetter}"
+                                       FontSize="18"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource DesignAccBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                          </Border>
+                          <StackPanel Grid.Column="1"
+                                      Spacing="2"
+                                      VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock x:Name="ProfileDisplayNameText"
+                                         Text="{Binding ProfileDisplayName}"
+                                         FontSize="15"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource DesignTxBrush}"
+                                         VerticalAlignment="Center" />
+                              <Border x:Name="ProfileAdminChip"
+                                      IsVisible="{Binding ProfileIsAdmin}"
+                                      CornerRadius="6"
+                                      BorderBrush="{DynamicResource DesignAccBrush}"
+                                      BorderThickness="1"
+                                      Background="{DynamicResource DesignAccbgBrush}"
+                                      Padding="6,0"
+                                      VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ProfileAdminLabel}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource DesignAccBrush}"
+                                           VerticalAlignment="Center" />
+                              </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="ProfileSinceTextBlock"
+                                       Text="{Binding ProfileSinceText}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       TextWrapping="Wrap" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                      <Border Classes="info-section">
+                        <StackPanel Spacing="10">
+                          <TextBlock Text="{Binding ProfileAccountTitle}"
+                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource DesignTxBrush}" />
+                          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <StackPanel Spacing="4">
+                              <TextBlock Text="{Binding ProfileUsernameLabel}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignMutBrush}" />
+                              <TextBox x:Name="ProfileUsernameTextBox"
+                                       Classes="field-input"
+                                       Text="{Binding ProfileUsernameDraft, Mode=TwoWay}"
+                                       IsEnabled="{Binding CanEditProfile}"
+                                       AutomationProperties.Name="{Binding ProfileUsernameLabel}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                              <TextBlock Text="{Binding ProfileEmailLabel}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignMutBrush}" />
+                              <TextBox x:Name="ProfileEmailTextBox"
+                                       Classes="field-input"
+                                       Text="{Binding ProfileEmailDraft, Mode=TwoWay}"
+                                       IsEnabled="{Binding CanEditProfile}"
+                                       AutomationProperties.Name="{Binding ProfileEmailLabel}" />
+                            </StackPanel>
+                          </Grid>
+                          <TextBlock x:Name="ProfileMessageText"
+                                     Classes="admin-profile-message"
+                                     Classes.error="{Binding IsProfileMessageError}"
+                                     Text="{Binding ProfileMessage}"
+                                     IsVisible="{Binding HasProfileMessage}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     TextWrapping="Wrap" />
+                          <Button x:Name="SaveProfileButton"
+                                  Classes="comment-primary"
+                                  Command="{Binding SaveProfileCommand}"
+                                  IsEnabled="{Binding CanSaveProfile}"
+                                  Content="{Binding ProfileSaveLabel}"
+                                  HorizontalAlignment="Left" />
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="info-section">
+                        <StackPanel Spacing="10">
+                          <TextBlock Text="{Binding ProfilePasswordTitle}"
+                                     FontSize="{StaticResource DesignFontSizeBase}"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource DesignTxBrush}" />
+                          <StackPanel Spacing="4" MaxWidth="420" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding ProfilePasswordCurrentLabel}"
+                                       FontSize="{StaticResource DesignFontSizeSmall}"
+                                       Foreground="{DynamicResource DesignMutBrush}" />
+                            <TextBox x:Name="ProfileCurrentPasswordTextBox"
+                                     Classes="field-input"
+                                     PasswordChar="●"
+                                     Text="{Binding ProfilePasswordCurrent, Mode=TwoWay}"
+                                     IsEnabled="{Binding CanEditProfile}"
+                                     AutomationProperties.Name="{Binding ProfilePasswordCurrentLabel}" />
+                          </StackPanel>
+                          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <StackPanel Spacing="4">
+                              <TextBlock Text="{Binding ProfilePasswordNewLabel}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignMutBrush}" />
+                              <TextBox x:Name="ProfileNewPasswordTextBox"
+                                       Classes="field-input"
+                                       PasswordChar="●"
+                                       Text="{Binding ProfilePasswordNew, Mode=TwoWay}"
+                                       IsEnabled="{Binding CanEditProfile}"
+                                       AutomationProperties.Name="{Binding ProfilePasswordNewLabel}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                              <TextBlock Text="{Binding ProfilePasswordRepeatLabel}"
+                                         FontSize="{StaticResource DesignFontSizeSmall}"
+                                         Foreground="{DynamicResource DesignMutBrush}" />
+                              <TextBox x:Name="ProfileRepeatPasswordTextBox"
+                                       Classes="field-input"
+                                       PasswordChar="●"
+                                       Text="{Binding ProfilePasswordRepeat, Mode=TwoWay}"
+                                       IsEnabled="{Binding CanEditProfile}"
+                                       AutomationProperties.Name="{Binding ProfilePasswordRepeatLabel}" />
+                            </StackPanel>
+                          </Grid>
+                          <TextBlock Text="{Binding ProfilePasswordHint}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     Foreground="{DynamicResource DesignDimBrush}"
+                                     TextWrapping="Wrap" />
+                          <TextBlock x:Name="ProfilePasswordMessageText"
+                                     Classes="admin-profile-message"
+                                     Classes.error="{Binding IsProfilePasswordMessageError}"
+                                     Text="{Binding ProfilePasswordMessage}"
+                                     IsVisible="{Binding HasProfilePasswordMessage}"
+                                     FontSize="{StaticResource DesignFontSizeSmall}"
+                                     TextWrapping="Wrap" />
+                          <Button x:Name="ChangeProfilePasswordButton"
+                                  Classes="comment-secondary"
+                                  Command="{Binding ChangeProfilePasswordCommand}"
+                                  IsEnabled="{Binding CanChangePassword}"
+                                  Content="{Binding ProfilePasswordChangeLabel}"
+                                  HorizontalAlignment="Left" />
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </StackPanel>
+                  <Border x:Name="ProfileLocalPanel"
+                          Classes="info-section"
+                          IsVisible="{Binding IsLocalProfileVisible}">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="{Binding ProfileLocalTitle}"
+                                 FontSize="{StaticResource DesignFontSizeBase}"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource DesignTxBrush}" />
+                      <TextBlock Text="{Binding ProfileLocalHint}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{DynamicResource DesignMutBrush}"
+                                 TextWrapping="Wrap" />
+                      <StackPanel Spacing="4" MaxWidth="420" HorizontalAlignment="Left">
+                        <TextBlock Text="{Binding ProfileLocalNameLabel}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignMutBrush}" />
+                        <TextBox x:Name="ProfileLocalNameTextBox"
+                                 Classes="field-input"
+                                 Text="{Binding ProfileLocalName, Mode=TwoWay}"
+                                 AutomationProperties.Name="{Binding ProfileLocalNameLabel}" />
+                        <TextBlock Text="{Binding ProfileLocalNameHint}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   Foreground="{DynamicResource DesignDimBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="ProfileLocalMessageText"
+                                   Classes="admin-profile-message"
+                                   Classes.error="{Binding IsProfileLocalMessageError}"
+                                   Text="{Binding ProfileLocalMessage}"
+                                   IsVisible="{Binding HasProfileLocalMessage}"
+                                   FontSize="{StaticResource DesignFontSizeSmall}"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ResetProfileLocalNameButton"
+                                Classes="comment-secondary"
+                                Command="{Binding ResetLocalProfileCommand}"
+                                IsEnabled="{Binding CanResetLocalProfile}"
+                                Content="{Binding ProfileLocalResetLabel}" />
+                        <Button x:Name="SaveProfileLocalNameButton"
+                                Classes="comment-primary"
+                                Command="{Binding SaveLocalProfileCommand}"
+                                IsEnabled="{Binding CanSaveLocalProfile}"
+                                Content="{Binding ProfileLocalSaveLabel}" />
+                      </StackPanel>
+                      <TextBlock x:Name="ProfileLocalServerOnlyNote"
+                                 Text="{Binding ProfileLocalServerOnlyNote}"
+                                 FontSize="{StaticResource DesignFontSizeSmall}"
+                                 Foreground="{DynamicResource DesignDimBrush}"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
             </Grid>
             <Grid IsVisible="{Binding IsTaskCardVisible}">
               <Grid RowDefinitions="Auto,*">
@@ -4988,6 +5203,25 @@
               <StackPanel x:Name="AdminTokenPanel"
                           IsVisible="{Binding IsAdminTokenDialogOpen}"
                           Spacing="4">
+                <TextBlock Text="{Binding AdminTokenAgentLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}" />
+                <ComboBox x:Name="AdminTokenAgentComboBox"
+                          Classes="create-task-menu"
+                          ItemsSource="{Binding AdminTokenAgents}"
+                          SelectedItem="{Binding SelectedAdminTokenAgent, Mode=TwoWay}"
+                          IsEnabled="{Binding CanEditAdminDialog}"
+                          HorizontalAlignment="Stretch"
+                          MinHeight="28"
+                          PlaceholderText="{Binding AdminTokenAgentLabel}"
+                          AutomationProperties.Name="{Binding AdminTokenAgentLabel}"
+                          Margin="0,0,0,6">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:AdminTokenAgentOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock Text="{Binding AdminTokenNameLabel}"
                            FontSize="{StaticResource DesignFontSizeSmall}"
                            Foreground="{DynamicResource DesignMutBrush}" />

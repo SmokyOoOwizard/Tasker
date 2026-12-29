@@ -382,6 +382,9 @@ public partial class MainWindowViewModel
         _adminPhase = AdministrationPhase.Idle;
         _adminError = string.Empty;
         _adminWorkspaceKey = null;
+        ResetProfileLoadedState();
+        PrepareProfileForCurrentSource();
+        NotifyProfileChanged();
         CancelListVocabularyRequest();
         _listVocabulary = null;
         _listVocabularyKey = null;

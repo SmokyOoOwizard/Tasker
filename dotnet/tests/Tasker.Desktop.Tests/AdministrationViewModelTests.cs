@@ -226,35 +226,37 @@ public sealed class AdministrationViewModelTests : IDisposable
         Assert.True(vm.CanRefreshAdmin);
         Assert.Equal("Admin panel", vm.AdminScreenTitle);
         Assert.Equal("Loading the admin panel…", vm.AdminLoadingText);
-        Assert.Equal("Agents, rights, tokens and profile.", vm.AdminHint);
+        Assert.Equal("Agents, rights and tokens.", vm.AdminHint);
         Assert.Equal(
-            ["Profile", "Users", "Agents", "Tokens"],
+            ["Users", "Agents", "Agent tokens"],
             vm.AdminSections.Select(section => section.Title));
-        Assert.Equal(["1", "2", "2", "4"], vm.AdminSections.Select(section => section.CountText));
+        Assert.Equal(["2", "2", "4"], vm.AdminSections.Select(section => section.CountText));
 
-        var profile = Assert.Single(vm.AdminSections[0].Rows);
-        Assert.Equal("Admin", profile.Title);
-        Assert.Equal("User · Administrator · admin@example.test", profile.Subtitle);
-        Assert.Contains("2026", profile.Meta);
-
-        var users = vm.AdminSections[1].Rows;
+        var users = vm.AdminSections[0].Rows;
         Assert.Equal(["Alice", "Bob"], users.Select(user => user.Title));
         Assert.Equal("User · alice@example.test", users[0].Subtitle);
         Assert.Equal("User · Administrator", users[1].Subtitle);
         Assert.Contains("2026", users[0].Meta);
 
-        var agents = vm.AdminSections[2].Rows;
+        var agents = vm.AdminSections[1].Rows;
         Assert.Equal(["Coder", "Reviewer"], agents.Select(agent => agent.Title));
         Assert.Equal("rights: 2 of 4", agents[0].Subtitle);
         Assert.Equal("read only", agents[1].Subtitle);
-        var tokens = vm.AdminSections[3].Rows;
+        Assert.DoesNotContain(agents.SelectMany(agent => agent.Actions), action => action.Label == "Issue token");
+        var tokensSection = vm.AdminSections[2];
+        Assert.Equal("Agent tokens", tokensSection.Title);
+        Assert.Equal(
+            "A token gives an agent access to the server over MCP. The agent sees only projects it is a member of.",
+            tokensSection.Hint);
+        Assert.Contains(tokensSection.Actions, action => action.Label == "Issue token");
+        var tokens = tokensSection.Rows;
         Assert.Equal(
             ["Coder · Claude", "Coder · Old token", "Reviewer · Review", "Reviewer · Expired"],
             tokens.Select(token => token.Title));
-        Assert.Equal("tsk_abc · Active", tokens[0].Subtitle);
-        Assert.Equal("tsk_old · Revoked", tokens[1].Subtitle);
-        Assert.Equal("tsk_rev · Active", tokens[2].Subtitle);
-        Assert.Equal("tsk_exp · Expired", tokens[3].Subtitle);
+        Assert.Equal("tsk_abc… · Active · no expiry", tokens[0].Subtitle);
+        Assert.Equal("tsk_old… · Revoked", tokens[1].Subtitle);
+        Assert.Equal("tsk_rev… · Active · no expiry", tokens[2].Subtitle);
+        Assert.Equal("tsk_exp… · Expired", tokens[3].Subtitle);
         Assert.Contains("2026", tokens[0].Meta);
     }
 
@@ -290,7 +292,7 @@ public sealed class AdministrationViewModelTests : IDisposable
         Assert.False(vm.IsAdminError);
         Assert.True(vm.IsAdminReady);
         Assert.Equal(string.Empty, vm.AdminErrorText);
-        Assert.Equal(4, vm.AdminSections.Count);
+        Assert.Equal(3, vm.AdminSections.Count);
         Assert.Equal(2, attempts);
 
         source.Snapshot = data.Snapshot(workspaceKey: "OtherWorkspace");
@@ -323,7 +325,7 @@ public sealed class AdministrationViewModelTests : IDisposable
         await vm.RefreshNowAsync();
 
         Assert.True(vm.IsAdminReady);
-        Assert.Equal(["Users", "Agents", "Tokens"], vm.AdminSections.Select(section => section.Title));
+        Assert.Equal(["Users", "Agents", "Agent tokens"], vm.AdminSections.Select(section => section.Title));
         Assert.Equal(["2", "2", "0"], vm.AdminSections.Select(section => section.CountText));
         var tokens = vm.AdminSections[2];
         Assert.False(tokens.HasRows);
@@ -434,9 +436,7 @@ public sealed class AdministrationViewModelTests : IDisposable
         await vm.RefreshNowAsync();
 
         Assert.True(vm.IsAdminReady);
-        Assert.Equal("Agents, rights, tokens and profile.", vm.AdminHint);
-        Assert.True(vm.IsAdminLocalProfileVisible);
-        Assert.Equal("sys-user", vm.AdminProfileName);
+        Assert.Equal("Agents, rights and tokens.", vm.AdminHint);
         Assert.False(vm.IsAdminBusy);
         Assert.False(vm.IsAdminDialogOpen);
         var agentsSection = vm.AdminSections.Single(section => section.Title == "Agents");
@@ -660,16 +660,14 @@ public sealed class AdministrationViewModelTests : IDisposable
         await vm.RefreshNowAsync();
 
         Assert.True(vm.IsAdminReady);
-        Assert.True(vm.IsAdminLocalProfileVisible);
-        Assert.Equal(
-            "Account, email and password are available only on the server.",
-            vm.AdminProfileServerOnlyNote);
         var agents = vm.AdminSections.Single(section => section.Title == "Agents");
         Assert.Contains(agents.Rows[0].Actions, action => action.Label == "Rights");
         Assert.DoesNotContain(agents.Rows.SelectMany(row => row.Actions), action => action.Label == "Issue token");
-        var tokens = vm.AdminSections.Single(section => section.Title == "Tokens");
+        var tokens = vm.AdminSections.Single(section => section.Title == "Agent tokens");
         Assert.Equal("Tokens are available only on the server.", tokens.EmptyText);
-        vm.BeginIssueAdminTokenCommand.Execute(fixture.AgentCoderId);
+        Assert.Empty(tokens.Actions);
+        Assert.Equal(string.Empty, tokens.Hint);
+        vm.BeginIssueAdminTokenCommand.Execute(null);
         Assert.False(vm.IsAdminDialogOpen);
         await vm.DisposeAsync();
 
@@ -683,14 +681,14 @@ public sealed class AdministrationViewModelTests : IDisposable
         var serverVm = CreateViewModel(serverSource, AppSection.Admin);
         await serverVm.RefreshNowAsync();
 
-        Assert.False(serverVm.IsAdminLocalProfileVisible);
         Assert.Equal(
-            ["Profile", "Users", "Agents", "Tokens"],
+            ["Users", "Agents", "Agent tokens"],
             serverVm.AdminSections.Select(section => section.Title));
         var serverAgents = serverVm.AdminSections.Single(section => section.Title == "Agents");
         Assert.DoesNotContain(serverAgents.Rows.SelectMany(row => row.Actions), action => action.Label == "Rights");
-        Assert.Contains(serverAgents.Rows[0].Actions, action => action.Label == "Issue token");
-        var serverTokens = serverVm.AdminSections.Single(section => section.Title == "Tokens");
+        Assert.DoesNotContain(serverAgents.Rows.SelectMany(row => row.Actions), action => action.Label == "Issue token");
+        var serverTokens = serverVm.AdminSections.Single(section => section.Title == "Agent tokens");
+        Assert.Contains(serverTokens.Actions, action => action.Label == "Issue token");
         Assert.Contains(
             serverTokens.Rows.Single(row => row.Title == "Coder · Claude").Actions,
             action => action.Label == "Revoke token");
@@ -732,10 +730,13 @@ public sealed class AdministrationViewModelTests : IDisposable
         var vm = CreateViewModel(source, AppSection.Admin);
         await vm.RefreshNowAsync();
 
-        vm.BeginIssueAdminTokenCommand.Execute(fixture.AgentCoderId);
+        vm.BeginIssueAdminTokenCommand.Execute(null);
         Assert.True(vm.IsAdminTokenDialogOpen);
-        Assert.Equal("New token for “Coder”", vm.AdminDialogTitle);
+        Assert.Equal("Issue token", vm.AdminDialogTitle);
         Assert.Equal("Issue token", vm.AdminDialogSubmitLabel);
+        Assert.Equal("Agent", vm.AdminTokenAgentLabel);
+        Assert.Equal(2, vm.AdminTokenAgents.Count);
+        Assert.Equal(fixture.AgentCoderId, vm.SelectedAdminTokenAgent!.Id);
         Assert.Equal(4, vm.AdminTokenLifetimes.Count);
         Assert.Equal("No expiry", vm.SelectedAdminTokenLifetime!.Label);
         Assert.False(vm.CanSubmitAdminDialog);
@@ -764,7 +765,7 @@ public sealed class AdministrationViewModelTests : IDisposable
         Assert.Equal("Token “Laptop” issued.", vm.AdminIssuedTokenTitle);
         Assert.Equal("Copy it now: it will not be shown again.", vm.AdminIssuedTokenCopyNowHint);
         Assert.Contains(
-            vm.AdminSections.Single(section => section.Title == "Tokens").Rows,
+            vm.AdminSections.Single(section => section.Title == "Agent tokens").Rows,
             row => row.Title == "Coder · Laptop");
         string? copied = null;
         vm.CopyTextRequested += text => copied = text;
@@ -792,14 +793,14 @@ public sealed class AdministrationViewModelTests : IDisposable
             Assert.Single(source.RevokeTokenCalls));
         Assert.Equal("Token “Claude” revoked", vm.AdminActionMessage);
         Assert.Empty(
-            vm.AdminSections.Single(section => section.Title == "Tokens")
+            vm.AdminSections.Single(section => section.Title == "Agent tokens")
                 .Rows.Single(row => row.Title == "Coder · Claude")
                 .Actions);
         Assert.True(vm.HasAdminIssuedToken == false);
     }
 
     [Fact]
-    public async Task Local_admin_profile_saves_resets_and_validates_local_name()
+    public async Task Local_profile_saves_resets_and_validates_local_name()
     {
         var fixture = new AdministrationFixture();
         var profile = new FakeLocalProfileStore { SystemName = "sys-user" };
@@ -808,49 +809,55 @@ public sealed class AdministrationViewModelTests : IDisposable
             Snapshot = fixture.Snapshot(),
             AdminDataHandler = (_, _) => Task.FromResult<TaskerAdminData?>(fixture.LocalAdmin()),
         };
-        var vm = CreateViewModel(source, AppSection.Admin, profile);
+        var vm = CreateViewModel(source, AppSection.Profile, profile);
         await vm.RefreshNowAsync();
 
-        Assert.Equal("Profile", vm.AdminProfileTitle);
-        Assert.Equal("Name", vm.AdminProfileNameLabel);
-        Assert.Equal("sys-user", vm.AdminProfileName);
-        Assert.Equal("Empty means the system user name: sys-user.", vm.AdminProfileHint);
-        Assert.False(vm.CanSaveAdminProfile);
-        Assert.False(vm.CanResetAdminProfile);
-        Assert.False(vm.HasAdminProfileMessage);
+        Assert.True(vm.IsProfileScreenVisible);
+        Assert.True(vm.IsLocalProfileVisible);
+        Assert.False(vm.IsServerProfileVisible);
+        Assert.Empty(source.AdminCalls);
+        Assert.Equal("Profile", vm.ProfileLocalTitle);
+        Assert.Equal("Name", vm.ProfileLocalNameLabel);
+        Assert.Equal("sys-user", vm.ProfileLocalName);
+        Assert.Equal("Empty means the system user name: sys-user.", vm.ProfileLocalNameHint);
+        Assert.Equal("Account, email and password are available only on the server.", vm.ProfileLocalServerOnlyNote);
+        Assert.False(vm.CanSaveLocalProfile);
+        Assert.False(vm.CanResetLocalProfile);
+        Assert.False(vm.HasProfileLocalMessage);
 
-        vm.AdminProfileName = "  Ivan  ";
-        Assert.True(vm.CanSaveAdminProfile);
-        vm.SaveAdminProfileCommand.Execute(null);
+        vm.ProfileLocalName = "  Ivan  ";
+        Assert.True(vm.CanSaveLocalProfile);
+        vm.SaveLocalProfileCommand.Execute(null);
         Assert.Equal("Ivan", profile.ConfiguredName);
-        Assert.Equal("Ivan", vm.AdminProfileName);
-        Assert.Equal("Name: Ivan", vm.AdminProfileMessage);
-        Assert.False(vm.IsAdminProfileError);
-        Assert.True(vm.CanResetAdminProfile);
-        Assert.False(vm.CanSaveAdminProfile);
+        Assert.Equal("Ivan", vm.ProfileLocalName);
+        Assert.Equal("Name: Ivan", vm.ProfileLocalMessage);
+        Assert.False(vm.IsProfileLocalMessageError);
+        Assert.True(vm.CanResetLocalProfile);
+        Assert.False(vm.CanSaveLocalProfile);
 
-        vm.ResetAdminProfileCommand.Execute(null);
+        vm.ResetLocalProfileCommand.Execute(null);
         Assert.Null(profile.ConfiguredName);
-        Assert.Equal("sys-user", vm.AdminProfileName);
-        Assert.Equal("Name: sys-user", vm.AdminProfileMessage);
-        Assert.False(vm.IsAdminProfileError);
-        Assert.False(vm.CanResetAdminProfile);
+        Assert.Equal("sys-user", vm.ProfileLocalName);
+        Assert.Equal("Name: sys-user", vm.ProfileLocalMessage);
+        Assert.False(vm.IsProfileLocalMessageError);
+        Assert.False(vm.CanResetLocalProfile);
 
-        vm.AdminProfileName = new string('x', 101);
-        vm.SaveAdminProfileCommand.Execute(null);
-        Assert.True(vm.IsAdminProfileError);
-        Assert.Equal("The name must be at most 100 characters.", vm.AdminProfileMessage);
+        vm.ProfileLocalName = new string('x', 101);
+        vm.SaveLocalProfileCommand.Execute(null);
+        Assert.True(vm.IsProfileLocalMessageError);
+        Assert.Equal("The name must be at most 100 characters.", vm.ProfileLocalMessage);
         Assert.Null(profile.ConfiguredName);
 
         profile.SaveFailure = new IOException("disk full");
-        vm.AdminProfileName = "Bob";
-        vm.SaveAdminProfileCommand.Execute(null);
-        Assert.True(vm.IsAdminProfileError);
-        Assert.Equal("Could not save the name: disk full", vm.AdminProfileMessage);
-        Assert.Equal("Bob", vm.AdminProfileName);
-        Assert.Equal("Empty means the system user name: sys-user.", vm.AdminProfileHint);
-        Assert.True(vm.CanSaveAdminProfile);
+        vm.ProfileLocalName = "Bob";
+        vm.SaveLocalProfileCommand.Execute(null);
+        Assert.True(vm.IsProfileLocalMessageError);
+        Assert.Equal("Could not save the name: disk full", vm.ProfileLocalMessage);
+        Assert.Equal("Bob", vm.ProfileLocalName);
+        Assert.Equal("Empty means the system user name: sys-user.", vm.ProfileLocalNameHint);
+        Assert.True(vm.CanSaveLocalProfile);
         Assert.Null(profile.ConfiguredName);
+        await vm.DisposeAsync();
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

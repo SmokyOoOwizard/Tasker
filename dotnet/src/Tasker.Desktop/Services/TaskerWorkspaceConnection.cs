@@ -282,6 +282,18 @@ public interface ITaskerAdministrationSource
         string workspaceKey,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Current user of the server (<c>query { me }</c>). The local daemon answers that
+    /// <c>me</c> is available only on the server; callers must not request it for local sources.
+    /// </summary>
+    async Task<TaskerAdminUser?> GetMeAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default)
+    {
+        var data = await GetAdminDataAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
+        return data?.Me;
+    }
+
     Task<TaskerAdminUser> CreateAgentAsync(
         string workspaceKey,
         string username,
@@ -1243,6 +1255,16 @@ public sealed class TaskerWorkspaceConnection :
         return client is null
             ? null
             : await client.GetAdminDataAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TaskerAdminUser?> GetMeAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default)
+    {
+        var client = EnsureClient();
+        return client is null
+            ? null
+            : await client.GetMeAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TaskerAdminUser> CreateAgentAsync(
