@@ -3041,7 +3041,9 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            throw new TaskerApiException($"GraphQL HTTP {(int)response.StatusCode}: {text}");
+            throw new TaskerApiException(
+                $"GraphQL HTTP {(int)response.StatusCode}: {text}",
+                statusCode: (int)response.StatusCode);
         }
 
         GraphQlResponse<T>? envelope;
