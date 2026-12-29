@@ -34,7 +34,7 @@ jobs:
       - run: python3 -I scripts/gen-graphql-client.py --check
 
   swift:
-    runs-on: macos-latest
+    runs-on: ${{ vars.TASKER_MACOS_RUNNER || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - run: scripts/gen-openapi-client.sh --check
