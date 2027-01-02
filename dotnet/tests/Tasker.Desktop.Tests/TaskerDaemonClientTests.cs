@@ -2561,6 +2561,9 @@ public sealed class TaskerDaemonClientTests
         Assert.Empty(agent.Tokens);
         Assert.True(agent.Rights!.EditTasks);
         Assert.Equal(2, handler.Requests.Count);
+        Assert.DoesNotContain(
+            handler.Requests,
+            request => request.Body?.Contains("agentTokens", StringComparison.Ordinal) == true);
     }
 
     [Fact]
@@ -3023,6 +3026,93 @@ public sealed class TaskerDaemonClientTests
         Assert.Equal(projectId, Variables(handler.Requests[0].Body).GetProperty("projectId").GetGuid());
     }
 
+
+    [Fact]
+    public async Task Me_query_reads_the_current_user_without_admin_lists_or_agent_tokens()
+    {
+        var meId = Guid.NewGuid();
+        var createdAt = new DateTimeOffset(2026, 12, 17, 3, 0, 0, TimeSpan.Zero);
+        var handler = new StubHandler((method, body) =>
+        {
+            Assert.Equal("POST", method);
+            Assert.Contains("query AdminMe", body);
+            Assert.DoesNotContain("agentTokens", body);
+            Assert.DoesNotContain("query AdminData", body);
+            Assert.DoesNotContain("query AgentTokens", body);
+            var user = new
+            {
+                id = meId,
+                username = "Admin",
+                kind = "human",
+                ownerId = (Guid?)null,
+                email = "admin@example.test",
+                isAdmin = true,
+                createdAt,
+                version = "u7",
+                isAgent = false,
+                rights = new { editTasks = true, deleteTasks = true, configureProject = true, manageSeries = true },
+            };
+            return JsonResponse(JsonSerializer.Serialize(new { data = new { me = user } }));
+        });
+        await using var client = CreateClient(handler, "token");
+
+        var me = await client.GetMeAsync("TaskerNew");
+
+        Assert.NotNull(me);
+        Assert.Equal(meId, me!.Id);
+        Assert.Equal("Admin", me.Username);
+        Assert.Equal("admin@example.test", me.Email);
+        Assert.True(me.IsAdmin);
+        Assert.False(me.IsAgent);
+        Assert.Equal(createdAt, me.CreatedAt);
+        Assert.Equal("u7", me.Version);
+        Assert.True(me.Rights!.IsFull);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("POST", request.Method);
+        Assert.Equal("/w/TaskerNew/api/graphql", request.Path);
+        Assert.Null(request.Control);
+    }
+
+    [Fact]
+    public async Task Profile_and_token_http_errors_keep_status_and_code()
+    {
+        var userId = Guid.NewGuid();
+        var agentId = Guid.NewGuid();
+        var cases = new (HttpStatusCode Status, string Code, string Message)[]
+        {
+            (HttpStatusCode.Unauthorized, "auth.sessionExpired", "The session has expired"),
+            (HttpStatusCode.Forbidden, "user.adminOnly", "Only an administrator can do this"),
+            (HttpStatusCode.Conflict, "entity.modified", "The agent was changed"),
+            (HttpStatusCode.TooManyRequests, "auth.tooManyAttempts", "Too many attempts"),
+        };
+        foreach (var item in cases)
+        {
+            var handler = new StubHandler((_, _) => new HttpResponseMessage(item.Status)
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(new { error = item.Message, code = item.Code }),
+                    Encoding.UTF8,
+                    "application/json"),
+            });
+            await using var client = CreateClient(handler, "token");
+
+            var update = await Assert.ThrowsAsync<TaskerApiException>(() =>
+                client.UpdateUserAsync("TaskerNew", userId, "Admin", "admin@example.test", "u1"));
+            Assert.Equal((int)item.Status, update.StatusCode);
+            Assert.Equal(item.Code, update.Code);
+            Assert.Equal(item.Message, update.Message);
+
+            var password = await Assert.ThrowsAsync<TaskerApiException>(() =>
+                client.ChangeUserPasswordAsync("TaskerNew", userId, "old-password", "new-password"));
+            Assert.Equal((int)item.Status, password.StatusCode);
+            Assert.Equal(item.Code, password.Code);
+
+            var token = await Assert.ThrowsAsync<TaskerApiException>(() =>
+                client.CreateAgentTokenAsync("TaskerNew", agentId, "Laptop", null));
+            Assert.Equal((int)item.Status, token.StatusCode);
+            Assert.Equal(item.Code, token.Code);
+        }
+    }
 
     private static TaskerDaemonClient CreateClient(StubHandler handler, string token)
     {

@@ -26,7 +26,9 @@ public partial class App : Application
             var store = new DesktopSettingsStore();
             var platform = DesktopPlatformServices.Create(() => desktop.MainWindow);
             PlatformServices = platform;
-            var workspaceSource = new TaskerWorkspaceConnection();
+            var localConnection = new TaskerWorkspaceConnection();
+            var serverHub = new ServerHub();
+            var workspaceSource = new DesktopSourceRouter(localConnection, serverHub);
             var appUpdates = new AppUpdateService(new VelopackAppUpdateManager());
             var viewModel = new MainWindowViewModel(
                 store.Load(),
@@ -39,7 +41,8 @@ public partial class App : Application
                 platform: platform,
                 workspaceRegistrar: new TaskerWorkspaceRegistrar(),
                 taskSearchSource: workspaceSource,
-                appUpdates: appUpdates);
+                appUpdates: appUpdates,
+                serverHub: serverHub);
 
             ThemeManager.Apply(viewModel.SelectedTheme);
             viewModel.ThemeChanged += (_, theme) => ThemeManager.Apply(theme);

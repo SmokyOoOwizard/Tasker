@@ -6,4 +6,5 @@ public enum AppSection
     Boards,
     Settings,
     Admin,
+    Profile,
 }
