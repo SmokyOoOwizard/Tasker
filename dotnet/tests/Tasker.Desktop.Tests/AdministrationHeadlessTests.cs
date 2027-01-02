@@ -107,18 +107,17 @@ public sealed class AdministrationHeadlessTests
             Assert.Equal("TaskerNew", Assert.Single(source.AdminCalls));
             var adminSections = window.FindControl<ItemsControl>("AdminSections")!;
             Assert.True(adminSections.IsVisible);
-            Assert.Equal(4, vm.AdminSections.Count);
+            Assert.Equal(3, vm.AdminSections.Count);
             texts = window.GetVisualDescendants().OfType<TextBlock>().Select(TextOf).ToArray();
             Assert.Contains("Admin panel", texts);
             Assert.Contains("Profile", texts);
             Assert.Contains("Users", texts);
             Assert.Contains("Agents", texts);
-            Assert.Contains("Tokens", texts);
-            Assert.Contains("Admin", texts);
+            Assert.Contains("Agent tokens", texts);
             Assert.Contains("Alice", texts);
             Assert.Contains("Coder", texts);
             Assert.Contains("Coder · Claude", texts);
-            Assert.Contains("tsk_abc · Active", texts);
+            Assert.Contains("tsk_abc… · Active · no expiry", texts);
             Assert.True(window.FindControl<Button>("RefreshAdminButton")!.IsEnabled);
 
             window.Close();
@@ -229,22 +228,7 @@ public sealed class AdministrationHeadlessTests
             var dialog = window.FindControl<Border>("AdminDialogOverlay")!;
             Assert.True(vm.IsAdminReady);
             Assert.False(dialog.IsVisible);
-            Assert.True(window.FindControl<Border>("AdminProfilePanel")!.IsVisible);
-            var profileBox = window.FindControl<TextBox>("AdminProfileNameTextBox")!;
-            Assert.Equal("sys-user", profileBox.Text);
-
-            // Local profile name (the same value as tasker whoami) is editable.
-            profileBox.Text = "Ivan";
-            Dispatcher.UIThread.RunJobs();
-            Assert.True(vm.CanSaveAdminProfile);
-            Click(window, window.FindControl<Button>("SaveAdminProfileButton")!);
-            Dispatcher.UIThread.RunJobs();
-            Assert.Equal("Ivan", profile.ConfiguredName);
-            Assert.Equal("Name: Ivan", vm.AdminProfileMessage);
-            Click(window, window.FindControl<Button>("ResetAdminProfileButton")!);
-            Dispatcher.UIThread.RunJobs();
-            Assert.Null(profile.ConfiguredName);
-            Assert.Equal("sys-user", profileBox.Text);
+            Assert.False(window.FindControl<Grid>("ProfileScreen")!.IsVisible);
 
             // The section action is a regular button: Enter opens the dialog and focuses its field.
             var createButton = FindAction("Create agent");
@@ -343,7 +327,7 @@ public sealed class AdministrationHeadlessTests
                 source.DeleteAgentCalls.Count == 1 &&
                 !vm.AdminSections.Any(section => section.Rows.Any(row => row.Title == "RenamedBot")));
             Assert.Equal("Agent deleted: RenamedBot", vm.AdminActionMessage);
-            Assert.Equal("Tokens are available only on the server.", vm.AdminSections.Single(section => section.Title == "Tokens").EmptyText);
+            Assert.Equal("Tokens are available only on the server.", vm.AdminSections.Single(section => section.Title == "Agent tokens").EmptyText);
             Assert.DoesNotContain(
                 window.GetVisualDescendants().OfType<Button>(),
                 button => AutomationProperties.GetName(button)?.StartsWith("Issue token", StringComparison.Ordinal) == true);
@@ -422,11 +406,12 @@ public sealed class AdministrationHeadlessTests
                                   AutomationProperties.GetName(button) == automationName);
 
             Assert.True(vm.IsAdminReady);
-            Assert.False(window.FindControl<Border>("AdminProfilePanel")!.IsVisible);
 
-            Click(window, FindAction("Issue token: Coder"));
+            Click(window, FindAction("Issue token"));
             Dispatcher.UIThread.RunJobs();
             Assert.True(window.FindControl<Border>("AdminDialogOverlay")!.IsVisible);
+            Assert.True(window.FindControl<ComboBox>("AdminTokenAgentComboBox")!.IsVisible);
+            Assert.Equal(data.AgentId, vm.SelectedAdminTokenAgent!.Id);
             var nameBox = window.FindControl<TextBox>("AdminTokenNameTextBox")!;
             await WaitUntilAsync(() => nameBox.IsFocused);
             nameBox.Text = "Laptop";

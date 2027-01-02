@@ -504,15 +504,18 @@ public sealed class TaskerWorkspaceConnectionTests
             TaskList = (_, _) => new TaskerTaskListData([], [], [], []),
             ProjectSettings = (_, _) => settings,
             AdminData = _ => admin,
+            Me = _ => me,
         };
         await using var connection = new TaskerWorkspaceConnection(() => info, _ => fake);
         await connection.RefreshAsync(null, null);
 
         var loadedSettings = await connection.GetProjectSettingsAsync("TaskerNew", projectId);
         var loadedAdmin = await connection.GetAdminDataAsync("TaskerNew");
+        var loadedMe = await connection.GetMeAsync("TaskerNew");
 
         Assert.Same(settings, loadedSettings);
         Assert.Same(admin, loadedAdmin);
+        Assert.Same(me, loadedMe);
     }
 
     [Fact]
@@ -1184,6 +1187,8 @@ public sealed class TaskerWorkspaceConnectionTests
 
         public Func<string, TaskerAdminData?> AdminData { get; init; } = _ => null;
 
+        public Func<string, TaskerAdminUser?> Me { get; init; } = _ => null;
+
         public Func<string, Guid, IReadOnlyList<TaskerAdminUser>> ProjectMembers { get; init; } = (_, _) => [];
 
         public Func<string, IReadOnlyList<TaskerAdminUser>> MemberCandidates { get; init; } = _ => [];
@@ -1594,6 +1599,13 @@ public sealed class TaskerWorkspaceConnectionTests
             CancellationToken cancellationToken = default)
         {
             return Task.FromResult(AdminData(workspaceKey));
+        }
+
+        public Task<TaskerAdminUser?> GetMeAsync(
+            string workspaceKey,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(Me(workspaceKey));
         }
 
         public Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(

@@ -129,6 +129,9 @@ public sealed class DesktopSourceRouter :
     public Task<TaskerAdminData?> GetAdminDataAsync(string workspaceKey, CancellationToken cancellationToken = default) =>
         Target<ITaskerAdministrationSource>(workspaceKey).GetAdminDataAsync(workspaceKey, cancellationToken);
 
+    public Task<TaskerAdminUser?> GetMeAsync(string workspaceKey, CancellationToken cancellationToken = default) =>
+        Target<ITaskerAdministrationSource>(workspaceKey).GetMeAsync(workspaceKey, cancellationToken);
+
     public Task<TaskerAdminUser> CreateAgentAsync(string workspaceKey, string username, CancellationToken cancellationToken = default) =>
         Target<ITaskerAdministrationSource>(workspaceKey).CreateAgentAsync(workspaceKey, username, cancellationToken);
 

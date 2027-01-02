@@ -11,6 +11,11 @@ public sealed class InfoSectionItem
 
     public string EmptyText { get; init; } = "—";
 
+    /// <summary>Optional explanatory line shown under the section title.</summary>
+    public string Hint { get; init; } = string.Empty;
+
+    public bool HasHint => Hint.Length > 0;
+
     public string SettingsKind { get; init; } = string.Empty;
 
     public string NewLabel { get; init; } = string.Empty;
