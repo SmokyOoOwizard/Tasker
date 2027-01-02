@@ -18,6 +18,14 @@ public sealed record DesktopSettings
     public Dictionary<string, TaskListState>? TaskListStates { get; init; }
 
     public bool NotificationsEnabled { get; init; } = true;
+
+    /// <summary>Added servers (names/addresses/accounts). Refresh tokens are stored separately.</summary>
+    public IReadOnlyList<ServerProfile>? Servers { get; init; }
+
+    /// <summary>Open source tabs: local folders and servers. Older settings have none and migrate to a local tab.</summary>
+    public IReadOnlyList<SourceTabState>? SourceTabs { get; init; }
+
+    public string? ActiveSourceTabId { get; init; }
 }
 
 /// <summary>The persisted task list controls of one project.</summary>

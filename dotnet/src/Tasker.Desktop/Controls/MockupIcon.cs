@@ -29,6 +29,7 @@ public enum MockupIconKind
     ChevronsUpDown,
     Account,
     Folder,
+    Server,
 }
 
 /// <summary>
@@ -178,6 +179,14 @@ public sealed class MockupIcon : Control
                 break;
             case MockupIconKind.Folder:
                 DrawFolder(context);
+                break;
+            case MockupIconKind.Server:
+                Box(context, 2.2, 2.5, 11.6, 4.6);
+                Box(context, 2.2, 8.9, 11.6, 4.6);
+                Line(context, 4.4, 4.8, 4.6, 4.8);
+                Line(context, 4.4, 11.2, 4.6, 11.2);
+                Line(context, 7, 4.8, 11, 4.8);
+                Line(context, 7, 11.2, 11, 11.2);
                 break;
         }
     }

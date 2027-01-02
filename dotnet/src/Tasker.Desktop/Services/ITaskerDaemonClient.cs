@@ -214,6 +214,12 @@ public interface ITaskerDaemonClient : IAsyncDisposable
         string workspaceKey,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Current user of the server (<c>query { me }</c>). Local daemons have no <c>me</c>.</summary>
+    Task<TaskerAdminUser?> GetMeAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default) =>
+        Task.FromException<TaskerAdminUser?>(new NotSupportedException("GetMeAsync is not supported"));
+
     Task<IReadOnlyList<TaskerAdminUser>> GetProjectMembersAsync(
         string workspaceKey,
         Guid projectId,

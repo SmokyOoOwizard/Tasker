@@ -291,7 +291,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private string _adminDeleteAgentName = string.Empty;
     private bool _isAdminTokenDialogOpen;
     private Guid? _adminTokenAgentId;
-    private string _adminTokenAgentName = string.Empty;
     private string _adminTokenNameDraft = string.Empty;
     private IReadOnlyList<AdminTokenLifetimeOption> _adminTokenLifetimes = [];
     private AdminTokenLifetimeOption? _selectedAdminTokenLifetime;
@@ -302,9 +301,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     private bool _hasAdminIssuedToken;
     private string _adminIssuedTokenName = string.Empty;
     private string _adminIssuedTokenValue = string.Empty;
-    private string _adminProfileName = string.Empty;
-    private string _adminProfileMessage = string.Empty;
-    private bool _isAdminProfileError;
+    private IReadOnlyList<AdminTokenAgentOption> _adminTokenAgents = [];
+    private AdminTokenAgentOption? _selectedAdminTokenAgent;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
     private CancellationTokenSource? _liveCts;
@@ -858,6 +856,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(AdminDeleteBody),
         nameof(IsAdminTokenDialogOpen),
         nameof(AdminTokenDialogTitle),
+        nameof(AdminTokenAgentLabel),
+        nameof(AdminTokenAgents),
+        nameof(SelectedAdminTokenAgent),
         nameof(AdminTokenNameLabel),
         nameof(AdminTokenNamePlaceholder),
         nameof(AdminTokenLifetimeLabel),
@@ -880,20 +881,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         nameof(AdminDialogSubmitLabel),
         nameof(IsAdminDialogDestructive),
         nameof(AdminDialogCancelLabel),
-        nameof(IsAdminLocalProfileVisible),
-        nameof(AdminProfileTitle),
-        nameof(AdminProfileLead),
-        nameof(AdminProfileNameLabel),
-        nameof(AdminProfileName),
-        nameof(AdminProfileHint),
-        nameof(AdminProfileResetLabel),
-        nameof(AdminProfileSaveLabel),
-        nameof(AdminProfileServerOnlyNote),
-        nameof(CanSaveAdminProfile),
-        nameof(CanResetAdminProfile),
-        nameof(AdminProfileMessage),
-        nameof(HasAdminProfileMessage),
-        nameof(IsAdminProfileError),
     ];
 
     private enum BoardPhase
@@ -963,7 +950,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IWorkspaceRegistrar? workspaceRegistrar = null,
         ITaskerTaskSearchSource? taskSearchSource = null,
         TimeSpan? taskQueryDebounce = null,
-        IAppUpdateService? appUpdates = null)
+        IAppUpdateService? appUpdates = null,
+        ServerHub? serverHub = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -1008,6 +996,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             taskDetailSource as ITaskerTaskSearchSource ??
             workspaceSource as ITaskerTaskSearchSource;
         _notificationsEnabled = settings.NotificationsEnabled;
+        _serverHub = serverHub;
         _localization = new LocalizationService(settings.Language, systemCulture);
         _selectedSection = settings.Section;
         _selectedTheme = settings.Theme;
@@ -1019,6 +1008,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 _taskListStates[pair.Key] = pair.Value;
             }
+        }
+
+        if (_serverHub is not null)
+        {
+            InitializeSources(settings, workspaceName, requestedWorkspacePath);
         }
     }
 
@@ -3016,8 +3010,28 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public bool IsAdminTokenDialogOpen => _isAdminTokenDialogOpen;
 
-    public string AdminTokenDialogTitle =>
-        string.Format(T(L10nKeys.AdminTokenIssueTitle), _adminTokenAgentName);
+    public string AdminTokenDialogTitle => T(L10nKeys.WebAgentsIssueToken);
+
+    public string AdminTokenAgentLabel => T(L10nKeys.AdminTokenAgentLabel);
+
+    public IReadOnlyList<AdminTokenAgentOption> AdminTokenAgents => _adminTokenAgents;
+
+    public AdminTokenAgentOption? SelectedAdminTokenAgent
+    {
+        get => _selectedAdminTokenAgent;
+        set
+        {
+            if (ReferenceEquals(_selectedAdminTokenAgent, value))
+            {
+                return;
+            }
+
+            _selectedAdminTokenAgent = value;
+            _adminTokenAgentId = value?.Id;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSubmitAdminDialog));
+        }
+    }
 
     public string AdminTokenNameLabel => T(L10nKeys.AdminTokenNameLabel);
 
@@ -3133,7 +3147,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             if (_isAdminTokenDialogOpen)
             {
                 return !string.IsNullOrWhiteSpace(_adminTokenNameDraft) &&
-                    _selectedAdminTokenLifetime is not null;
+                    _selectedAdminTokenLifetime is not null &&
+                    _selectedAdminTokenAgent is not null;
             }
 
             return true;
@@ -3174,60 +3189,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _isAdminDeleteDialogOpen || _isAdminRevokeDialogOpen;
 
     public string AdminDialogCancelLabel => T(L10nKeys.CommonCancel);
-
-    public bool IsAdminLocalProfileVisible => IsAdminReady && _adminData is { Me: null };
-
-    public string AdminProfileTitle => T(L10nKeys.AdminPageProfile);
-
-    public string AdminProfileLead => T(L10nKeys.AdminProfileLead);
-
-    public string AdminProfileNameLabel => T(L10nKeys.AdminProfileName);
-
-    public string AdminProfileName
-    {
-        get => _adminProfileName;
-        set
-        {
-            if (_adminProfileName == value)
-            {
-                return;
-            }
-
-            _adminProfileName = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(CanSaveAdminProfile));
-        }
-    }
-
-    public string AdminProfileHint =>
-        string.Format(T(L10nKeys.AdminProfileHint), _localProfile.SystemName);
-
-    public string AdminProfileResetLabel => T(L10nKeys.AdminProfileReset);
-
-    public string AdminProfileSaveLabel => T(L10nKeys.CommonSave);
-
-    public string AdminProfileServerOnlyNote => T(L10nKeys.AdminProfileServerOnly);
-
-    public bool CanSaveAdminProfile =>
-        IsAdminLocalProfileVisible &&
-        !_isAdminBusy &&
-        !IsAdminDialogOpen &&
-        !string.Equals(
-            _adminProfileName.Trim(),
-            _localProfile.EffectiveName,
-            StringComparison.Ordinal);
-
-    public bool CanResetAdminProfile =>
-        IsAdminLocalProfileVisible &&
-        !_isAdminBusy &&
-        !IsAdminDialogOpen &&
-        _localProfile.ConfiguredName is not null;
-
-    public string AdminProfileMessage => _adminProfileMessage;
-
-    public bool HasAdminProfileMessage => _adminProfileMessage.Length > 0;
-
-    public bool IsAdminProfileError => _isAdminProfileError;
 
     public string ProjectName => _snapshot?.SelectedProject?.Name ?? T(L10nKeys.ProjectNone);
 
@@ -3273,22 +3234,32 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string TabCloseHelp => T(L10nKeys.WorkspaceCloseTab);
 
-    public string DaemonTitle => T(L10nKeys.DaemonTitle);
+    public string DaemonTitle => IsServerSource
+        ? T(L10nKeys.SourcesDaemonTitle)
+        : T(L10nKeys.DaemonTitle);
 
     public TaskerDaemonState DaemonState => _snapshot?.State ?? TaskerDaemonState.Starting;
 
-    public string DaemonStatusText => DaemonState switch
-    {
-        TaskerDaemonState.Running => T(L10nKeys.DaemonRunning),
-        TaskerDaemonState.Starting => T(L10nKeys.DaemonStarting),
-        _ => T(L10nKeys.DaemonStopped),
-    };
+    public string DaemonStatusText => IsServerSource
+        ? ServerSourceStatusText
+        : DaemonState switch
+        {
+            TaskerDaemonState.Running => T(L10nKeys.DaemonRunning),
+            TaskerDaemonState.Starting => T(L10nKeys.DaemonStarting),
+            _ => T(L10nKeys.DaemonStopped),
+        };
 
-    public bool IsDaemonRunning => DaemonState == TaskerDaemonState.Running;
+    public bool IsDaemonRunning => IsServerSource
+        ? ActiveServerSessionState == ServerSessionState.Ready
+        : DaemonState == TaskerDaemonState.Running;
 
-    public bool IsDaemonStarting => DaemonState == TaskerDaemonState.Starting;
+    public bool IsDaemonStarting => IsServerSource
+        ? ActiveServerSessionState is ServerSessionState.SignedOut or ServerSessionState.Expired
+        : DaemonState == TaskerDaemonState.Starting;
 
-    public bool IsDaemonStopped => DaemonState is TaskerDaemonState.Stopped or TaskerDaemonState.Error;
+    public bool IsDaemonStopped => IsServerSource
+        ? ActiveServerSessionState is null or ServerSessionState.Offline
+        : DaemonState is TaskerDaemonState.Stopped or TaskerDaemonState.Error;
 
     public string ContentMessage
     {
@@ -3299,10 +3270,21 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 return T(L10nKeys.OverviewNoWorkspace);
             }
 
+            if (_serverHub is not null && _snapshot is null && _sourceTabs.Count == 0)
+            {
+                return T(L10nKeys.OverviewNoWorkspace);
+            }
+
             var snapshot = _snapshot;
             if (snapshot is null)
             {
                 return T(L10nKeys.LiveConnecting);
+            }
+
+            if (snapshot.ServerGate != TaskerServerGate.None)
+            {
+                // The gate screen is rendered by its own overlay.
+                return string.Empty;
             }
 
             return snapshot.State switch
@@ -3359,6 +3341,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         AppSection.Boards => SectionBoards,
         AppSection.Settings => SectionSettings,
         AppSection.Admin => SectionAdmin,
+        AppSection.Profile => ProfileTitle,
         _ => AppName,
     };
 
@@ -3396,6 +3379,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             return;
         }
 
+        if (_serverHub is not null && ActiveSourceTab is null)
+        {
+            return;
+        }
+
+        var sourceTabId = _activeSourceTabId;
         try
         {
             var previousSnapshot = _snapshot;
@@ -3403,6 +3392,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 _fixedRequestedWorkspacePath ?? _selectedWorkspacePath,
                 _preferredProjectId,
                 cancellationToken);
+            if (!string.Equals(sourceTabId, _activeSourceTabId, StringComparison.Ordinal))
+            {
+                // The user switched source tabs while this refresh was in flight; the snapshot
+                // belongs to the previous source and must not be applied to the new tab.
+                return;
+            }
+
             if (_taskListQuerySource is null || !HasActiveServerTaskListCriteria)
             {
                 snapshot = await PreserveLoadedTaskListPagesAsync(previousSnapshot, snapshot, cancellationToken);
@@ -4628,6 +4624,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             await disposable.DisposeAsync();
         }
+
+        if (_serverHub is not null)
+        {
+            await _serverHub.DisposeAsync();
+        }
     }
 
     [RelayCommand]
@@ -4657,11 +4658,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     [RelayCommand]
     private void CloseWorkspaceTab()
     {
+        if (_serverHub is not null && _activeSourceTabId is not null)
+        {
+            _ = CloseSourceTabAsync(_activeSourceTabId);
+            return;
+        }
+
         _dismissedWorkspacePath = _selectedWorkspacePath;
         _workspaceName = null;
         OnPropertyChanged(nameof(HasWorkspace));
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(WorkspaceTabTitle));
+        OnPropertyChanged(nameof(ShowLegacyWorkspaceTab));
     }
 
     [RelayCommand]
@@ -4754,19 +4762,19 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     }
 
     [RelayCommand]
-    private void BeginIssueAdminToken(Guid agentId)
+    private void BeginIssueAdminToken()
     {
         if (_isAdminBusy || IsAdminDialogOpen || !IsAdminReady ||
-            _adminData is not { TokensAvailable: true } || FindAdminAgent(agentId) is not { } agent)
+            _adminData is not { TokensAvailable: true } || _adminData.Agents.Count == 0)
         {
             return;
         }
 
-        _adminTokenAgentId = agentId;
-        _adminTokenAgentName = agent.Username;
+        _adminTokenAgentId = null;
         _adminTokenNameDraft = string.Empty;
         _selectedAdminTokenLifetime = null;
         RebuildAdminTokenLifetimeOptions();
+        RebuildAdminTokenAgentOptions();
         _adminDialogError = string.Empty;
         _isAdminTokenDialogOpen = true;
         NotifyAdministrationChanged();
@@ -4873,63 +4881,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _adminRightsConfigureProjectDraft = false;
         _adminRightsManageSeriesDraft = false;
         NotifyAdminRightsDraftsChanged();
-    }
-
-    [RelayCommand]
-    private void SaveAdminProfile()
-    {
-        if (!IsAdminLocalProfileVisible || _isAdminBusy)
-        {
-            return;
-        }
-
-        var value = _adminProfileName.Trim();
-        if (value.Length > LocalProfileStore.MaxNameLength)
-        {
-            _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileTooLong), LocalProfileStore.MaxNameLength);
-            _isAdminProfileError = true;
-        }
-        else
-        {
-            try
-            {
-                _localProfile.SetName(value.Length == 0 ? null : value);
-                _adminProfileName = _localProfile.EffectiveName;
-                _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaved), _adminProfileName);
-                _isAdminProfileError = false;
-            }
-            catch (Exception exception)
-            {
-                _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaveFailed), exception.Message);
-                _isAdminProfileError = true;
-            }
-        }
-
-        NotifyAdministrationChanged();
-    }
-
-    [RelayCommand]
-    private void ResetAdminProfile()
-    {
-        if (!CanResetAdminProfile)
-        {
-            return;
-        }
-
-        try
-        {
-            _localProfile.SetName(null);
-            _adminProfileName = _localProfile.EffectiveName;
-            _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaved), _adminProfileName);
-            _isAdminProfileError = false;
-        }
-        catch (Exception exception)
-        {
-            _adminProfileMessage = string.Format(T(L10nKeys.AdminProfileSaveFailed), exception.Message);
-            _isAdminProfileError = true;
-        }
-
-        NotifyAdministrationChanged();
     }
 
     [RelayCommand]
@@ -5062,21 +5013,23 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         var expiresAt = lifetime.Days is int days
             ? DateTimeOffset.UtcNow.AddDays(days)
             : (DateTimeOffset?)null;
-        await RunAdminMutationAsync(async (source, workspaceKey) =>
-        {
-            var issued = await source.CreateAgentTokenAsync(
-                workspaceKey,
-                agentId,
-                name,
-                expiresAt,
-                CancellationToken.None);
-            _adminIssuedTokenName = issued.Info.Name;
-            _adminIssuedTokenValue = issued.Token;
-            _hasAdminIssuedToken = true;
-            _adminActionMessage = string.Empty;
-            _isAdminActionError = false;
-            CloseAdminDialogCore();
-        });
+        await RunAdminMutationAsync(
+            async (source, workspaceKey) =>
+            {
+                var issued = await source.CreateAgentTokenAsync(
+                    workspaceKey,
+                    agentId,
+                    name,
+                    expiresAt,
+                    CancellationToken.None);
+                _adminIssuedTokenName = issued.Info.Name;
+                _adminIssuedTokenValue = issued.Token;
+                _hasAdminIssuedToken = true;
+                _adminActionMessage = string.Empty;
+                _isAdminActionError = false;
+                CloseAdminDialogCore();
+            },
+            exception => DescribeAdminTokenError(exception, issuing: true));
     }
 
     private async Task ConfirmAdminRevokeTokenAsync()
@@ -5086,19 +5039,22 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             return;
         }
 
-        await RunAdminMutationAsync(async (source, workspaceKey) =>
-        {
-            await source.RevokeAgentTokenAsync(workspaceKey, agentId, tokenId, CancellationToken.None);
-            _adminActionMessage = string.Format(
-                T(L10nKeys.AdminTokenRevokedMessage),
-                _adminRevokeTokenName);
-            _isAdminActionError = false;
-            CloseAdminDialogCore();
-        });
+        await RunAdminMutationAsync(
+            async (source, workspaceKey) =>
+            {
+                await source.RevokeAgentTokenAsync(workspaceKey, agentId, tokenId, CancellationToken.None);
+                _adminActionMessage = string.Format(
+                    T(L10nKeys.AdminTokenRevokedMessage),
+                    _adminRevokeTokenName);
+                _isAdminActionError = false;
+                CloseAdminDialogCore();
+            },
+            exception => DescribeAdminTokenError(exception, issuing: false));
     }
 
     private async Task RunAdminMutationAsync(
-        Func<ITaskerAdministrationSource, string, Task> action)
+        Func<ITaskerAdministrationSource, string, Task> action,
+        Func<TaskerApiException, string>? describeError = null)
     {
         if (_isAdminBusy ||
             !IsAdminReady ||
@@ -5122,12 +5078,21 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
         catch (TaskerApiException exception) when (IsTaskConflict(exception))
         {
-            _adminDialogError = exception.Message;
+            _adminDialogError = describeError?.Invoke(exception) ?? exception.Message;
+            await RefreshAdminDataQuietAsync();
+        }
+        catch (TaskerApiException exception) when (
+            describeError is not null &&
+            (exception.StatusCode == 404 || exception.Code == "entity.notFound"))
+        {
+            _adminDialogError = describeError(exception);
             await RefreshAdminDataQuietAsync();
         }
         catch (Exception exception)
         {
-            _adminDialogError = exception.Message;
+            _adminDialogError = exception is TaskerApiException api && describeError is not null
+                ? describeError(api)
+                : exception.Message;
         }
         finally
         {
@@ -5135,6 +5100,37 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             RebuildAdminSections();
             NotifyAdministrationChanged();
         }
+    }
+
+    private string DescribeAdminTokenError(TaskerApiException exception, bool issuing)
+    {
+        if (exception.StatusCode == 409 ||
+            exception.Code == "entity.modified" ||
+            exception.StatusCode == 404 ||
+            exception.Code == "entity.notFound")
+        {
+            return T(L10nKeys.AdminTokenConflict);
+        }
+
+        if (exception.StatusCode == 403 ||
+            exception.Code is "user.adminOnly" or "user.ownAccountOnly" or "user.agentOfAnotherUser")
+        {
+            return T(issuing ? L10nKeys.AdminTokenForbidden : L10nKeys.AdminTokenRevokeForbidden);
+        }
+
+        if (exception.StatusCode == 401)
+        {
+            return T(L10nKeys.ErrorAuthSessionExpired);
+        }
+
+        if (exception.StatusCode == 429)
+        {
+            return T(L10nKeys.ErrorAuthTooManyAttempts);
+        }
+
+        return string.Format(
+            T(issuing ? L10nKeys.AdminTokenIssueFailed : L10nKeys.AdminTokenRevokeFailed),
+            exception.Message);
     }
 
     private async Task RefreshAdminDataQuietAsync()
@@ -5152,7 +5148,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 return;
             }
 
-            ApplyAdminData(data, resetLocalProfileDraft: false);
+            ApplyAdminData(data);
             _adminPhase = AdministrationPhase.Ready;
             _adminError = string.Empty;
         }
@@ -5162,18 +5158,24 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
     }
 
-    private void ApplyAdminData(TaskerAdminData data, bool resetLocalProfileDraft)
+    private void ApplyAdminData(TaskerAdminData data)
     {
         _adminData = data;
-        if (resetLocalProfileDraft)
-        {
-            _adminProfileName = _localProfile.EffectiveName;
-            _adminProfileMessage = string.Empty;
-            _isAdminProfileError = false;
-        }
-
         RebuildAdminTokenLifetimeOptions();
+        RebuildAdminTokenAgentOptions();
         _adminSections = BuildAdminSections(data);
+    }
+
+    private void RebuildAdminTokenAgentOptions()
+    {
+        var previousId = _adminTokenAgentId;
+        _adminTokenAgents = _adminData?.Agents
+            .Select(agent => new AdminTokenAgentOption(agent.Id, agent.Username))
+            .ToArray() ?? [];
+        _selectedAdminTokenAgent = previousId is null
+            ? _adminTokenAgents.FirstOrDefault()
+            : _adminTokenAgents.FirstOrDefault(option => option.Id == previousId);
+        _adminTokenAgentId = _selectedAdminTokenAgent?.Id;
     }
 
     private void RebuildAdminTokenLifetimeOptions()
@@ -5243,7 +5245,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         _adminDeleteAgentName = string.Empty;
         _isAdminTokenDialogOpen = false;
         _adminTokenAgentId = null;
-        _adminTokenAgentName = string.Empty;
+        _selectedAdminTokenAgent = null;
         _adminTokenNameDraft = string.Empty;
         _isAdminRevokeDialogOpen = false;
         _adminRevokeAgentId = null;
@@ -8602,11 +8604,29 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
         }
 
+        if (value == AppSection.Profile)
+        {
+            PrepareProfileForCurrentSource();
+            if (IsServerSource)
+            {
+                _ = LoadProfileAsync();
+            }
+        }
+        else
+        {
+            CancelProfileRequest();
+            if (_profilePhase == AdministrationPhase.Loading)
+            {
+                _profilePhase = AdministrationPhase.Idle;
+            }
+        }
+
         SaveSettings();
         OnPropertyChanged(nameof(IsTasksSelected));
         OnPropertyChanged(nameof(IsBoardsSelected));
         OnPropertyChanged(nameof(IsSettingsSelected));
         OnPropertyChanged(nameof(IsAdminSelected));
+        NotifyProfileChanged();
         OnPropertyChanged(nameof(CurrentBreadcrumbTitle));
         NotifyTaskListChanged();
         OnPropertyChanged(nameof(IsTaskCardVisible));
@@ -9197,6 +9217,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             CancelSettingsRequest();
             CancelAdminRequest();
+            ResetServerProfileForGate();
             _settingsWorkspaceKey = null;
             _settingsProjectId = null;
             _settingsPhase = AdministrationPhase.Idle;
@@ -9241,7 +9262,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         RebuildTaskListControlOptions();
         var taskRowsChanged = RebuildTaskListRows(force: listContextChanged);
         var settingsChanged = false;
-        if (snapshot.WorkspacePath is not null && !PathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
+        if (snapshot.WorkspacePath is not null && !WorkspacePathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
         {
             _selectedWorkspacePath = snapshot.WorkspacePath;
             settingsChanged = true;
@@ -9254,14 +9275,26 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         if (snapshot.WorkspacePath is not null &&
-            !PathEquals(snapshot.WorkspacePath, _dismissedWorkspacePath))
+            !WorkspacePathEquals(snapshot.WorkspacePath, _dismissedWorkspacePath))
         {
             _dismissedWorkspacePath = null;
-            _workspaceName = WorkspaceNameFromPath(snapshot.WorkspacePath);
+            if (ServerKeys.IsServerKey(snapshot.WorkspacePath))
+            {
+                // A server tab keeps the server's name; the synthetic key is not a folder path.
+                if (ActiveSourceTab is { Kind: SourceTabKind.Server } activeServerTab)
+                {
+                    _workspaceName = FindServer(activeServerTab.ServerId!)?.Name ?? activeServerTab.Title;
+                }
+            }
+            else
+            {
+                _workspaceName = WorkspaceNameFromPath(snapshot.WorkspacePath);
+                SyncActiveLocalTabFromSnapshot(snapshot.WorkspacePath, _workspaceName);
+            }
         }
 
         if (settingsChanged ||
-            !PathEquals(previousWorkspacePath, _selectedWorkspacePath) ||
+            !WorkspacePathEquals(previousWorkspacePath, _selectedWorkspacePath) ||
             previousProjectId != _preferredProjectId)
         {
             SaveSettings();
@@ -9290,16 +9323,24 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         NotifyLiveStatusChanged();
         OnPropertyChanged(nameof(ContentMessage));
         OnPropertyChanged(nameof(HasContentMessage));
-        if (previousWorkspaceName != _workspaceName || !PathEquals(previousWorkspacePath, _selectedWorkspacePath))
+        if (previousWorkspaceName != _workspaceName || !WorkspacePathEquals(previousWorkspacePath, _selectedWorkspacePath))
         {
             OnPropertyChanged(nameof(HasWorkspace));
             OnPropertyChanged(nameof(WindowTitle));
             OnPropertyChanged(nameof(WorkspaceTabTitle));
+            OnPropertyChanged(nameof(ShowLegacyWorkspaceTab));
+        }
+
+        NotifyServerGateChanged();
+        if (_isServersOverlayOpen)
+        {
+            RebuildServerItems();
         }
 
         NotifyBoardChanged();
         NotifyCreateTaskChanged();
         NotifyAdministrationChanged();
+        NotifyProfileChanged();
     }
 
     private bool CanRefreshBoard =>
@@ -10320,6 +10361,20 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             OnPropertyChanged(propertyName);
         }
+    }
+
+    /// <summary>
+    /// Server sources use a synthetic srv:// key instead of a filesystem path, so they are
+    /// compared verbatim and never passed through Path.GetFullPath.
+    /// </summary>
+    private static bool WorkspacePathEquals(string? first, string? second)
+    {
+        if (ServerKeys.IsServerKey(first) || ServerKeys.IsServerKey(second))
+        {
+            return string.Equals(first, second, StringComparison.Ordinal);
+        }
+
+        return PathEquals(first, second);
     }
 
     private static bool PathEquals(string? first, string? second)
@@ -14238,6 +14293,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             await LoadAdminAsync(cancellationToken);
         }
+
+        if (SelectedSection == AppSection.Profile &&
+            IsServerSource &&
+            _profilePhase is AdministrationPhase.Idle or AdministrationPhase.Error)
+        {
+            await LoadProfileAsync(cancellationToken);
+        }
+        else if (SelectedSection == AppSection.Profile && !IsServerSource && _profileLocalName.Length == 0)
+        {
+            ResetLocalProfileDraft();
+            NotifyProfileChanged();
+        }
     }
 
     private async Task LoadProjectSettingsAsync(CancellationToken cancellationToken = default)
@@ -14388,7 +14455,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }
             else
             {
-                ApplyAdminData(data, resetLocalProfileDraft: true);
+                ApplyAdminData(data);
                 _adminError = string.Empty;
                 _adminPhase = AdministrationPhase.Ready;
             }
@@ -15289,27 +15356,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     private IReadOnlyList<InfoSectionItem> BuildAdminSections(TaskerAdminData data)
     {
-        var me = data.Me;
-        var profileRows = Array.Empty<InfoRowItem>();
-        if (me is not null)
-        {
-            var profileSubtitle = AdminRoleText(me);
-            if (!string.IsNullOrWhiteSpace(me.Email))
-            {
-                profileSubtitle += " · " + me.Email;
-            }
-
-            profileRows =
-            [
-                new InfoRowItem
-                {
-                    Title = me.Username,
-                    Subtitle = profileSubtitle,
-                    Meta = FormatDateTime(me.CreatedAt, CurrentLanguage),
-                },
-            ];
-        }
-
         var userRows = data.Users
             .Where(user => !user.IsAgent && !string.Equals(user.Kind, "agent", StringComparison.OrdinalIgnoreCase))
             .Select(user =>
@@ -15370,18 +15416,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                     IsEnabled = !_isAdminBusy,
                     IsDestructive = true,
                 });
-                if (data.TokensAvailable)
-                {
-                    actions.Add(new InfoRowActionItem
-                    {
-                        Label = T(L10nKeys.WebAgentsIssueToken),
-                        AutomationName = T(L10nKeys.WebAgentsIssueToken) + ": " + agent.Username,
-                        Command = BeginIssueAdminTokenCommand,
-                        CommandParameter = agent.Id,
-                        IsEnabled = !_isAdminBusy,
-                    });
-                }
-
                 return new InfoRowItem
                 {
                     Title = agent.Username,
@@ -15395,8 +15429,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             .SelectMany(agent => agent.Tokens.Select(token => new InfoRowItem
             {
                 Title = $"{agent.Username} · {token.Name}",
-                Subtitle = $"{token.Prefix} · {TokenStatusText(token)}",
-                Meta = FormatDateTime(token.CreatedAt, CurrentLanguage),
+                Subtitle = TokenSubtitle(token),
+                Meta = FormatDateDayMonthYear(token.CreatedAt),
                 Actions = data.TokensAvailable && !_isAdminBusy && IsAdminTokenActive(token)
                     ? [
                         new InfoRowActionItem
@@ -15412,51 +15446,72 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             }))
             .ToArray();
 
-        var sections = new List<InfoSectionItem>();
-        if (profileRows.Length > 0)
+        var sections = new List<InfoSectionItem>
         {
-            sections.Add(new InfoSectionItem
-            {
-                Title = T(L10nKeys.AdminPageProfile),
-                CountText = profileRows.Length.ToString(CultureInfo.InvariantCulture),
-                Rows = profileRows,
-            });
-        }
-
-        sections.Add(new InfoSectionItem
+            new()
             {
                 Title = T(L10nKeys.AdminUsersTitle),
                 CountText = userRows.Length.ToString(CultureInfo.InvariantCulture),
                 Rows = userRows,
-            });
-        sections.Add(new InfoSectionItem
-        {
-            Title = T(L10nKeys.AdminPageAgents),
-            CountText = agentRows.Length.ToString(CultureInfo.InvariantCulture),
-            EmptyText = T(L10nKeys.AdminAgentsEmpty),
-            Rows = agentRows,
-            Actions =
-            [
-                new InfoRowActionItem
-                {
-                    Label = T(L10nKeys.AdminAgentCreate),
-                    AutomationName = T(L10nKeys.AdminAgentCreate),
-                    Command = BeginCreateAdminAgentCommand,
-                    IsEnabled = !_isAdminBusy,
-                    IsPrimary = true,
-                },
-            ],
-        });
-        sections.Add(new InfoSectionItem
+            },
+            new()
             {
-                Title = T(L10nKeys.AdminTokensTitle),
+                Title = T(L10nKeys.AdminPageAgents),
+                CountText = agentRows.Length.ToString(CultureInfo.InvariantCulture),
+                EmptyText = T(L10nKeys.AdminAgentsEmpty),
+                Rows = agentRows,
+                Actions =
+                [
+                    new InfoRowActionItem
+                    {
+                        Label = T(L10nKeys.AdminAgentCreate),
+                        AutomationName = T(L10nKeys.AdminAgentCreate),
+                        Command = BeginCreateAdminAgentCommand,
+                        IsEnabled = !_isAdminBusy,
+                        IsPrimary = true,
+                    },
+                ],
+            },
+            new()
+            {
+                Title = T(L10nKeys.AdminTokensAgentsTitle),
                 CountText = tokenRows.Length.ToString(CultureInfo.InvariantCulture),
                 EmptyText = data.TokensAvailable
                     ? T(L10nKeys.AdminTokensEmpty)
                     : T(L10nKeys.AdminTokensServerOnly),
+                Hint = data.TokensAvailable ? T(L10nKeys.AdminTokensIntro) : string.Empty,
                 Rows = tokenRows,
-            });
+                Actions = data.TokensAvailable && data.Agents.Count > 0
+                    ? [
+                        new InfoRowActionItem
+                        {
+                            Label = T(L10nKeys.WebAgentsIssueToken),
+                            AutomationName = T(L10nKeys.WebAgentsIssueToken),
+                            Command = BeginIssueAdminTokenCommand,
+                            IsEnabled = !_isAdminBusy,
+                            IsPrimary = true,
+                        },
+                    ]
+                    : [],
+            },
+        };
         return sections;
+    }
+
+    private string TokenSubtitle(TaskerAgentToken token)
+    {
+        var prefix = token.Prefix.EndsWith("…", StringComparison.Ordinal) ? token.Prefix : token.Prefix + "…";
+        var subtitle = $"{prefix} · {TokenStatusText(token)}";
+        if (IsAdminTokenActive(token))
+        {
+            subtitle += token.ExpiresAt is DateTimeOffset expiresAt
+                ? " · " + string.Format(
+                    T(L10nKeys.WebAgentsTokenValidUntil),
+                    FormatDateDayMonthYear(expiresAt))
+                : " · " + T(L10nKeys.AdminTokenIndefinite);
+        }
+
+        return subtitle;
     }
 
     private string AdminRoleText(TaskerAdminUser user)
@@ -15525,6 +15580,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 ? null
                 : new Dictionary<string, TaskListState>(_taskListStates, StringComparer.Ordinal),
             NotificationsEnabled = _notificationsEnabled,
+            Servers = _servers.Count == 0 ? null : _servers.ToArray(),
+            SourceTabs = _sourceTabs.Count == 0 ? null : _sourceTabs.ToArray(),
+            ActiveSourceTabId = _activeSourceTabId,
         });
     }
 
@@ -15598,9 +15656,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         NotifyBoardChanged();
         NotifyCreateTaskChanged();
         NotifyAdministrationChanged();
+        NotifyProfileChanged();
         NotifyTaskListChanged();
         NotifyTaskCardChanged();
         NotifyPlatformLocalization();
         NotifyAppUpdateLocalization();
+        NotifyServerLocalizationChanged();
     }
 }

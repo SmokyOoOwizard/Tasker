@@ -200,6 +200,7 @@ public partial class MainWindowViewModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task OpenFolderAsync()
     {
+        IsAddSourceMenuOpen = false;
         if (_isOpeningFolder)
         {
             return;
@@ -253,6 +254,11 @@ public partial class MainWindowViewModel
             SetWorkspaceOpenMessage(string.Empty);
             _fixedRequestedWorkspacePath = fullPath;
             _dismissedWorkspacePath = null;
+            if (_serverHub is not null)
+            {
+                ActivateLocalSourceTab(fullPath);
+            }
+
             if (_workspaceSource is not null)
             {
                 await RefreshNowAsync();

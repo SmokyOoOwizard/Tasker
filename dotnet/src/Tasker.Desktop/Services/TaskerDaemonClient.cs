@@ -1239,12 +1239,7 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var tokensAvailable = false;
         try
         {
-            var meData = await PostGraphQlAsync<MeEnvelope>(
-                workspaceKey,
-                MeQuery,
-                new { },
-                cancellationToken).ConfigureAwait(false);
-            me = meData.Me is null ? null : MapAdminUser(meData.Me);
+            me = await GetMeAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
             tokensAvailable = me is not null;
         }
         catch (TaskerApiException exception) when (IsServerOnly(exception))
@@ -1295,6 +1290,18 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         }
 
         return new TaskerAdminData(me, users, adminAgents, tokensAvailable);
+    }
+
+    public async Task<TaskerAdminUser?> GetMeAsync(
+        string workspaceKey,
+        CancellationToken cancellationToken = default)
+    {
+        var meData = await PostGraphQlAsync<MeEnvelope>(
+            workspaceKey,
+            MeQuery,
+            new { },
+            cancellationToken).ConfigureAwait(false);
+        return meData.Me is null ? null : MapAdminUser(meData.Me);
     }
 
     private const string MeQuery = """
@@ -3041,7 +3048,9 @@ public sealed class TaskerDaemonClient : ITaskerDaemonClient
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            throw new TaskerApiException($"GraphQL HTTP {(int)response.StatusCode}: {text}");
+            throw new TaskerApiException(
+                $"GraphQL HTTP {(int)response.StatusCode}: {text}",
+                statusCode: (int)response.StatusCode);
         }
 
         GraphQlResponse<T>? envelope;
