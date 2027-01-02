@@ -29,6 +29,11 @@
           "command": "go.admin"
         },
         {
+          "title": "sidebar.profile",
+          "keys": "⌘ 5",
+          "command": "go.profile"
+        },
+        {
           "title": "sidebar.hide",
           "keys": "⌘ 0",
           "command": "toggleSidebar"

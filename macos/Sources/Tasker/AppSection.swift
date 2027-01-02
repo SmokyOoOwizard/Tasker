@@ -5,6 +5,7 @@ enum AppSection: String, CaseIterable, Identifiable, Sendable {
     case boards
     case settings
     case admin
+    case profile
 
     static let storageKey = "selectedSection"
     static let `default`: AppSection = .tasks
@@ -17,6 +18,7 @@ enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .boards: .sectionBoards
         case .settings: .sectionSettings
         case .admin: .sectionAdmin
+        case .profile: .sidebarProfile
         }
     }
 
@@ -26,6 +28,7 @@ enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .boards: .board
         case .settings: .gear
         case .admin: .shield
+        case .profile: .account
         }
     }
 
@@ -35,6 +38,7 @@ enum AppSection: String, CaseIterable, Identifiable, Sendable {
         case .boards: "2"
         case .settings: "3"
         case .admin: "4"
+        case .profile: "5"
         }
     }
 

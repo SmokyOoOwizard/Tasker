@@ -12,6 +12,77 @@ struct AdminAgent: Identifiable, Hashable, Sendable {
     var isLocalDefault: Bool { name == Self.localName }
 }
 
+enum AdminAgentTokenStatus: Equatable, Sendable {
+    case active
+    case expired
+    case revoked
+}
+
+struct AdminAgentToken: Identifiable, Hashable, Sendable {
+    var id: UUID
+    var agentId: UUID
+    var name: String
+    var prefix: String
+    var createdAt: Date
+    var expiresAt: Date?
+    var lastUsedAt: Date?
+    var revokedAt: Date?
+
+    func status(at now: Date = Date()) -> AdminAgentTokenStatus {
+        if revokedAt != nil { return .revoked }
+        if let expiresAt, expiresAt <= now { return .expired }
+        return .active
+    }
+
+    func canRevoke(at now: Date = Date()) -> Bool { status(at: now) == .active }
+}
+
+struct AdminIssuedAgentToken: Equatable, Sendable {
+    var secret: String
+    var info: AdminAgentToken
+
+    var name: String { info.name }
+}
+
+/// Expiry choices of the issue dialog: indefinite or 30 / 90 / 365 days.
+enum AgentTokenLifetime: CaseIterable, Identifiable, Hashable, Sendable {
+    case none
+    case days30
+    case days90
+    case year
+
+    var id: String {
+        switch self {
+        case .none: "none"
+        case .days30: "30"
+        case .days90: "90"
+        case .year: "365"
+        }
+    }
+
+    var days: Int? {
+        switch self {
+        case .none: nil
+        case .days30: 30
+        case .days90: 90
+        case .year: 365
+        }
+    }
+
+    var titleKey: L10nKey {
+        switch self {
+        case .none: .webAgentsLifetimeNone
+        case .days30: .webAgentsLifetime30
+        case .days90: .webAgentsLifetime90
+        case .year: .webAgentsLifetimeYear
+        }
+    }
+
+    func expiresAt(from now: Date) -> Date? {
+        days.map { now.addingTimeInterval(TimeInterval($0) * 86_400) }
+    }
+}
+
 struct AdminMcp: Equatable, Sendable {
     var daemon: DaemonState
     var port: Int?

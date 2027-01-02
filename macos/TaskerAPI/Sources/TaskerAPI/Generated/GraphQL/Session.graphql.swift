@@ -13,6 +13,7 @@ public struct MeQuery: GraphQLQuery {
         kind
         email
         isAdmin
+        createdAt
         version
       }
     }
@@ -25,6 +26,7 @@ public struct MeQuery: GraphQLQuery {
             GraphQLField("kind"),
             GraphQLField("email"),
             GraphQLField("isAdmin"),
+            GraphQLField("createdAt"),
             GraphQLField("version")
         ])
     ]
@@ -46,14 +48,16 @@ public struct MeQuery: GraphQLQuery {
             public var kind: UserKind
             public var email: String?
             public var isAdmin: Bool
+            public var createdAt: Date
             public var version: String
 
-            public init(id: UUID, username: String, kind: UserKind, email: String?, isAdmin: Bool, version: String) {
+            public init(id: UUID, username: String, kind: UserKind, email: String?, isAdmin: Bool, createdAt: Date, version: String) {
                 self.id = id
                 self.username = username
                 self.kind = kind
                 self.email = email
                 self.isAdmin = isAdmin
+                self.createdAt = createdAt
                 self.version = version
             }
         }

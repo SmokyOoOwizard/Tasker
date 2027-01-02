@@ -17,14 +17,32 @@ final class StubAdminSource: AdminSource, @unchecked Sendable {
     var problemsValue = AdminProblems()
     var failure: TaskerAPIError?
     var cleanupValue = AdminCleanupResult(changes: 2, skipped: false)
+    var modeValue: ProjectMode = .local
+    var tokensByAgent: [UUID: [AdminAgentToken]] = [:]
+    var tokenListFailure: TaskerAPIError?
+    var createTokenFailure: TaskerAPIError?
+    var revokeTokenFailure: TaskerAPIError?
+    var issuedSecret = "tsk_secret"
+    private var mcpCallCount = 0
+    private var problemsCallCount = 0
+    private var tokenListCallCount = 0
 
     var calls: [String] { lock.withLock { _calls } }
+    var mcpCalls: Int { lock.withLock { mcpCallCount } }
+    var problemsCalls: Int { lock.withLock { problemsCallCount } }
+    var tokenListCalls: Int { lock.withLock { tokenListCallCount } }
     private func record(_ text: String) { lock.withLock { _calls.append(text) } }
 
     func agents() async throws -> [AdminAgent] { agentsValue }
-    func mcp() async throws -> AdminMcp { mcpValue }
-    func problems() async throws -> AdminProblems { problemsValue }
-    func mode() async -> ProjectMode { .local }
+    func mcp() async throws -> AdminMcp {
+        lock.withLock { mcpCallCount += 1 }
+        return mcpValue
+    }
+    func problems() async throws -> AdminProblems {
+        lock.withLock { problemsCallCount += 1 }
+        return problemsValue
+    }
+    func mode() async -> ProjectMode { modeValue }
 
     func createAgent(name: String) async throws {
         if let failure { throw failure }
@@ -53,6 +71,34 @@ final class StubAdminSource: AdminSource, @unchecked Sendable {
         return "tskl_test"
     }
 
+    func agentTokens(agent: UUID) async throws -> [AdminAgentToken] {
+        record("tokens \(agent.uuidString.lowercased())")
+        lock.withLock { tokenListCallCount += 1 }
+        if let tokenListFailure { throw tokenListFailure }
+        return tokensByAgent[agent] ?? []
+    }
+
+    func createAgentToken(agent: UUID, name: String, expiresAt: Date?) async throws -> AdminIssuedAgentToken {
+        record("createToken \(agent.uuidString.lowercased()) \(name)")
+        if let createTokenFailure { throw createTokenFailure }
+        let token = AdminAgentToken(
+            id: UUID(), agentId: agent, name: name, prefix: "tsk_test", createdAt: Date(),
+            expiresAt: expiresAt, lastUsedAt: nil, revokedAt: nil)
+        tokensByAgent[agent, default: []].append(token)
+        return AdminIssuedAgentToken(secret: issuedSecret, info: token)
+    }
+
+    func revokeAgentToken(agent: UUID, token: UUID) async throws {
+        record("revokeToken \(agent.uuidString.lowercased()) \(token.uuidString.lowercased())")
+        if let revokeTokenFailure { throw revokeTokenFailure }
+        tokensByAgent[agent] = tokensByAgent[agent]?.map { item in
+            guard item.id == token else { return item }
+            var revoked = item
+            revoked.revokedAt = Date()
+            return revoked
+        }
+    }
+
     func cleanup(project: UUID) async throws -> AdminCleanupResult {
         record("cleanup")
         return cleanupValue
@@ -60,9 +106,8 @@ final class StubAdminSource: AdminSource, @unchecked Sendable {
 }
 
 @MainActor
-private func loadedModel(_ source: StubAdminSource, directory: URL, system: String = "ivan") async -> AdminModel {
-    let names = UserNameStore(file: WorkspaceSettingsFile(directory: directory), systemName: system)
-    let model = AdminModel(source: source, names: names)
+private func loadedModel(_ source: StubAdminSource) async -> AdminModel {
+    let model = AdminModel(source: source)
     await model.reload()
     return model
 }
@@ -118,26 +163,9 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
 }
 
 @Suite @MainActor struct AdminModelTests {
-    @Test func profileNameRoundTrip() async throws {
-        let directory = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let model = await loadedModel(StubAdminSource(), directory: directory)
-
-        #expect(model.userName == "ivan")
-        #expect(model.saveName("Мария") == nil)
-        #expect(model.userName == "Мария")
-        #expect(model.configuredName == "Мария")
-        #expect(model.resetName() == nil)
-        #expect(model.userName == "ivan")
-        #expect(model.saveName(String(repeating: "x", count: 101)) != nil)
-        #expect(model.userName == "ivan")
-    }
-
     @Test func agentLifecycleReloadsList() async throws {
-        let directory = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let source = StubAdminSource()
-        let model = await loadedModel(source, directory: directory)
+        let model = await loadedModel(source)
 
         #expect(await model.createAgent("reviewer") == nil)
         let created = try #require(model.agents.first)
@@ -150,11 +178,9 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
     }
 
     @Test func agentRightsAreSavedAndShownAfterReload() async throws {
-        let directory = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let source = StubAdminSource()
         source.agentsValue = [AdminAgent(id: UUID(), name: "bot", version: "1")]
-        let model = await loadedModel(source, directory: directory)
+        let model = await loadedModel(source)
         let ru = Localizer(choice: .ru)
         let agent = try #require(model.agents.first)
         #expect(agent.rights == .full)
@@ -170,19 +196,15 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
     }
 
     @Test func failureIsReturnedAndListKept() async throws {
-        let directory = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let source = StubAdminSource()
         source.failure = .notFound(Refusal(code: "entity.notFound", message: "x"))
-        let model = await loadedModel(source, directory: directory)
+        let model = await loadedModel(source)
 
         #expect(await model.createAgent("x") != nil)
         #expect(model.agents.isEmpty)
     }
 
     @Test func problemCountAndActions() async throws {
-        let directory = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let project = UUID()
         let series = UUID()
         let source = StubAdminSource()
@@ -194,7 +216,7 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
             AdminProblem(.invalidLinks(project: project, name: "P", count: 3)),
             AdminProblem(.linkCycle(AdminLinkCycle(projectName: "P", typeName: "blocks", path: "TSK-1 → TSK-2 → TSK-1")))
         ])
-        let model = await loadedModel(source, directory: directory)
+        let model = await loadedModel(source)
 
         #expect(model.problemCount == 6)
         #expect(model.problems.projectsWithConflicts.count == 1)
@@ -202,10 +224,8 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
     }
 
     @Test func cleanupReportsAndReloads() async throws {
-        let directory = try scratchDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
         let source = StubAdminSource()
-        let model = await loadedModel(source, directory: directory)
+        let model = await loadedModel(source)
         var notices: [String] = []
         model.onNotice = { notices.append($0) }
 
@@ -232,7 +252,7 @@ private func loadedModel(_ source: StubAdminSource, directory: URL, system: Stri
         #expect(stopped.command(agent: nil) == nil)
     }
 
-    @Test func pagesAreProfileAgentsProblemsDaemon() {
-        #expect(AdminPage.allCases.map(\.rawValue) == ["profile", "agents", "problems", "daemon"])
+    @Test func pagesAreAgentsTokensProblemsDaemon() {
+        #expect(AdminPage.allCases.map(\.rawValue) == ["agents", "tokens", "problems", "daemon"])
     }
 }

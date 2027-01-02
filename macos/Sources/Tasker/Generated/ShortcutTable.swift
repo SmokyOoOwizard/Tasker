@@ -17,6 +17,7 @@ enum ShortcutTable {
             Row(title: .sectionBoards, keys: ["⌘", "2"], command: "go.boards"),
             Row(title: .sectionSettings, keys: ["⌘", "3"], command: "go.settings"),
             Row(title: .sectionAdmin, keys: ["⌘", "4"], command: "go.admin"),
+            Row(title: .sidebarProfile, keys: ["⌘", "5"], command: "go.profile"),
             Row(title: .sidebarHide, keys: ["⌘", "0"], command: "toggleSidebar"),
         ]),
         Group(title: .shortcutsGroupTask, rows: [

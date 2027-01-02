@@ -2968,6 +2968,278 @@
         }
       }
     },
+    "agentTokens.agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент"
+          }
+        }
+      }
+    },
+    "agentTokens.copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token secret copied"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секрет токена скопирован"
+          }
+        }
+      }
+    },
+    "agentTokens.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        }
+      }
+    },
+    "agentTokens.errorConflict" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agent was changed or deleted. The list has been refreshed — choose the agent again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент изменён или удалён. Список обновлён — выберите агента ещё раз."
+          }
+        }
+      }
+    },
+    "agentTokens.errorForbidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not issue the token: permission denied. Only a server administrator can issue agent tokens."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось выпустить токен: недостаточно прав. Токены агентов может выпускать только администратор сервера."
+          }
+        }
+      }
+    },
+    "agentTokens.intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A token lets an agent access the server over MCP. The agent sees only the projects it is a member of."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен даёт агенту доступ к серверу через MCP. Агент видит только проекты, где он участник."
+          }
+        }
+      }
+    },
+    "agentTokens.issue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Issue token"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выпустить токен"
+          }
+        }
+      }
+    },
+    "agentTokens.issueFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not issue the token: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось выпустить токен: %@"
+          }
+        }
+      }
+    },
+    "agentTokens.localLead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A local folder has no accounts or tokens: MCP is available only from this computer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В локальной папке нет аккаунтов и токенов: MCP доступен только с этого компьютера."
+          }
+        }
+      }
+    },
+    "agentTokens.nameRequired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a token name."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите название токена."
+          }
+        }
+      }
+    },
+    "agentTokens.noAgents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create an agent on the Agents tab first."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала создайте агента на вкладке «Агенты»."
+          }
+        }
+      }
+    },
+    "agentTokens.noExpiry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no expiry"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "бессрочно"
+          }
+        }
+      }
+    },
+    "agentTokens.pageLead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent tokens of the server “%@”. For an agent to see a project, add it to the project’s members."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены агентов сервера «%@». Чтобы агент видел проект, добавьте его в участники проекта."
+          }
+        }
+      }
+    },
+    "agentTokens.revokeFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not revoke the token: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось отозвать токен: %@"
+          }
+        }
+      }
+    },
+    "agentTokens.revokeTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revoke the token?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отозвать токен?"
+          }
+        }
+      }
+    },
+    "agentTokens.section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent tokens"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены агентов"
+          }
+        }
+      }
+    },
     "app.credits" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11044,6 +11316,23 @@
         }
       }
     },
+    "profile.localLead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local Tasker folder. There is no account — the name is set locally and shown in edit locks."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальная папка Tasker. Учётной записи нет — имя задаётся локально и видно в блокировках."
+          }
+        }
+      }
+    },
     "profile.passwordFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11057,6 +11346,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось сменить пароль: %@"
+          }
+        }
+      }
+    },
+    "profile.passwordRequired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the current and new password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите текущий и новый пароль."
+          }
+        }
+      }
+    },
+    "profile.reauthFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The password was changed, but signing in again failed. Sign in manually."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль изменён, но войти снова не удалось. Войдите вручную."
+          }
+        }
+      }
+    },
+    "profile.required" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a username and email."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Укажите имя пользователя и почту."
           }
         }
       }
@@ -11091,6 +11431,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Профиль сохранён."
+          }
+        }
+      }
+    },
+    "profile.serverLead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account on the server “%1$@” · %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аккаунт на сервере «%1$@» · %2$@"
           }
         }
       }
@@ -12056,6 +12413,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Серия %@"
+          }
+        }
+      }
+    },
+    "server.error.forbidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You do not have permission to do this."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недостаточно прав для этого действия."
+          }
+        }
+      }
+    },
+    "server.error.tooMany" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many attempts. Wait a moment and try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком много попыток. Подождите немного и повторите."
+          }
+        }
+      }
+    },
+    "server.error.unauthorized" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The session has expired or is invalid. Sign in again — your draft is kept."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сессия истекла или недействительна. Войдите снова — черновик сохранён."
           }
         }
       }

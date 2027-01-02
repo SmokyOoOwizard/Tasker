@@ -19,6 +19,7 @@ enum MockupIcon: Sendable {
     case warn
     case lock
     case pen
+    case account
 }
 
 struct MockupIconShape: Shape {
@@ -118,6 +119,11 @@ struct MockupIconShape: Shape {
             path.addLine(to: p(13.3, 5))
             path.addLine(to: p(6, 12.3))
             path.closeSubpath()
+        case .account:
+            path.addEllipse(in: CGRect(x: rect.minX + 5.4 * k, y: rect.minY + 2.6 * k, width: 5.2 * k, height: 5.2 * k))
+            path.move(to: p(3, 13.2))
+            path.addCurve(to: p(8, 9.5), control1: p(3.6, 10.8), control2: p(5.6, 9.5))
+            path.addCurve(to: p(13, 13.2), control1: p(10.4, 9.5), control2: p(12.4, 10.8))
         case .lock:
             path.addPath(box(3.5, 7, 9, 6.5))
             path.move(to: p(5.5, 7))

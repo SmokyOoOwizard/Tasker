@@ -20,6 +20,10 @@ private struct AdminHost: View {
         let model = client.map { session.attachAdmin(client: $0, localizer: l) }
         AdminLayout(model: model, client: client)
             .id(model.map(ObjectIdentifier.init))
+            .task(id: session.id) {
+                guard let model else { return }
+                await model.reload()
+            }
     }
 }
 
@@ -27,6 +31,7 @@ private struct AdminLayout: View {
     let model: AdminModel?
     let client: TaskerAPIClient?
     @Environment(WorkspaceTabSession.self) private var session
+    @Environment(ServersModel.self) private var servers
     @Environment(\.localizer) private var l
 
     var body: some View {
@@ -61,15 +66,21 @@ private struct AdminLayout: View {
         AdminPage.allCases.filter { $0 != .daemon || model?.mode != .server }
     }
 
+    private var serverName: String {
+        guard let path = session.path else { return "" }
+        if let server = servers.server(forPath: path) { return server.name }
+        return ServerProviderPath.displayName(path) ?? ""
+    }
+
     @ViewBuilder
     private var page: some View {
         switch session.adminPage {
         case .daemon:
             AdminDaemonPage()
-        case .profile:
-            if let model { AdminProfilePage(model: model) } else { unavailable }
         case .agents:
             if let model { AdminAgentsPage(model: model) } else { unavailable }
+        case .tokens:
+            if let model { AdminTokensPage(model: model, serverName: serverName) } else { unavailable }
         case .problems:
             if let model, let client { AdminProblemsPage(model: model, client: client) } else { unavailable }
         }
@@ -147,7 +158,9 @@ struct AdminSidebarBadge: View {
         }
         .task(id: live.client.map(ObjectIdentifier.init)) {
             guard let client = live.client else { return }
-            model = session.attachAdmin(client: client, localizer: l)
+            let attached = session.attachAdmin(client: client, localizer: l)
+            model = attached
+            attached.load()
         }
         .onChange(of: live.revision) { model?.load() }
     }
