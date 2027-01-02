@@ -963,7 +963,8 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         IWorkspaceRegistrar? workspaceRegistrar = null,
         ITaskerTaskSearchSource? taskSearchSource = null,
         TimeSpan? taskQueryDebounce = null,
-        IAppUpdateService? appUpdates = null)
+        IAppUpdateService? appUpdates = null,
+        ServerHub? serverHub = null)
     {
         _store = store;
         _workspaceName = workspaceName;
@@ -1008,6 +1009,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             taskDetailSource as ITaskerTaskSearchSource ??
             workspaceSource as ITaskerTaskSearchSource;
         _notificationsEnabled = settings.NotificationsEnabled;
+        _serverHub = serverHub;
         _localization = new LocalizationService(settings.Language, systemCulture);
         _selectedSection = settings.Section;
         _selectedTheme = settings.Theme;
@@ -1019,6 +1021,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             {
                 _taskListStates[pair.Key] = pair.Value;
             }
+        }
+
+        if (_serverHub is not null)
+        {
+            InitializeSources(settings, workspaceName, requestedWorkspacePath);
         }
     }
 
@@ -3273,22 +3280,32 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
 
     public string TabCloseHelp => T(L10nKeys.WorkspaceCloseTab);
 
-    public string DaemonTitle => T(L10nKeys.DaemonTitle);
+    public string DaemonTitle => IsServerSource
+        ? T(L10nKeys.SourcesDaemonTitle)
+        : T(L10nKeys.DaemonTitle);
 
     public TaskerDaemonState DaemonState => _snapshot?.State ?? TaskerDaemonState.Starting;
 
-    public string DaemonStatusText => DaemonState switch
-    {
-        TaskerDaemonState.Running => T(L10nKeys.DaemonRunning),
-        TaskerDaemonState.Starting => T(L10nKeys.DaemonStarting),
-        _ => T(L10nKeys.DaemonStopped),
-    };
+    public string DaemonStatusText => IsServerSource
+        ? ServerSourceStatusText
+        : DaemonState switch
+        {
+            TaskerDaemonState.Running => T(L10nKeys.DaemonRunning),
+            TaskerDaemonState.Starting => T(L10nKeys.DaemonStarting),
+            _ => T(L10nKeys.DaemonStopped),
+        };
 
-    public bool IsDaemonRunning => DaemonState == TaskerDaemonState.Running;
+    public bool IsDaemonRunning => IsServerSource
+        ? ActiveServerSessionState == ServerSessionState.Ready
+        : DaemonState == TaskerDaemonState.Running;
 
-    public bool IsDaemonStarting => DaemonState == TaskerDaemonState.Starting;
+    public bool IsDaemonStarting => IsServerSource
+        ? ActiveServerSessionState is ServerSessionState.SignedOut or ServerSessionState.Expired
+        : DaemonState == TaskerDaemonState.Starting;
 
-    public bool IsDaemonStopped => DaemonState is TaskerDaemonState.Stopped or TaskerDaemonState.Error;
+    public bool IsDaemonStopped => IsServerSource
+        ? ActiveServerSessionState is null or ServerSessionState.Offline
+        : DaemonState is TaskerDaemonState.Stopped or TaskerDaemonState.Error;
 
     public string ContentMessage
     {
@@ -3299,10 +3316,21 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 return T(L10nKeys.OverviewNoWorkspace);
             }
 
+            if (_serverHub is not null && _snapshot is null && _sourceTabs.Count == 0)
+            {
+                return T(L10nKeys.OverviewNoWorkspace);
+            }
+
             var snapshot = _snapshot;
             if (snapshot is null)
             {
                 return T(L10nKeys.LiveConnecting);
+            }
+
+            if (snapshot.ServerGate != TaskerServerGate.None)
+            {
+                // The gate screen is rendered by its own overlay.
+                return string.Empty;
             }
 
             return snapshot.State switch
@@ -3396,6 +3424,12 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
             return;
         }
 
+        if (_serverHub is not null && ActiveSourceTab is null)
+        {
+            return;
+        }
+
+        var sourceTabId = _activeSourceTabId;
         try
         {
             var previousSnapshot = _snapshot;
@@ -3403,6 +3437,13 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 _fixedRequestedWorkspacePath ?? _selectedWorkspacePath,
                 _preferredProjectId,
                 cancellationToken);
+            if (!string.Equals(sourceTabId, _activeSourceTabId, StringComparison.Ordinal))
+            {
+                // The user switched source tabs while this refresh was in flight; the snapshot
+                // belongs to the previous source and must not be applied to the new tab.
+                return;
+            }
+
             if (_taskListQuerySource is null || !HasActiveServerTaskListCriteria)
             {
                 snapshot = await PreserveLoadedTaskListPagesAsync(previousSnapshot, snapshot, cancellationToken);
@@ -4628,6 +4669,11 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             await disposable.DisposeAsync();
         }
+
+        if (_serverHub is not null)
+        {
+            await _serverHub.DisposeAsync();
+        }
     }
 
     [RelayCommand]
@@ -4657,11 +4703,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
     [RelayCommand]
     private void CloseWorkspaceTab()
     {
+        if (_serverHub is not null && _activeSourceTabId is not null)
+        {
+            _ = CloseSourceTabAsync(_activeSourceTabId);
+            return;
+        }
+
         _dismissedWorkspacePath = _selectedWorkspacePath;
         _workspaceName = null;
         OnPropertyChanged(nameof(HasWorkspace));
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(WorkspaceTabTitle));
+        OnPropertyChanged(nameof(ShowLegacyWorkspaceTab));
     }
 
     [RelayCommand]
@@ -9241,7 +9294,7 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         RebuildTaskListControlOptions();
         var taskRowsChanged = RebuildTaskListRows(force: listContextChanged);
         var settingsChanged = false;
-        if (snapshot.WorkspacePath is not null && !PathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
+        if (snapshot.WorkspacePath is not null && !WorkspacePathEquals(snapshot.WorkspacePath, _selectedWorkspacePath))
         {
             _selectedWorkspacePath = snapshot.WorkspacePath;
             settingsChanged = true;
@@ -9254,14 +9307,26 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         }
 
         if (snapshot.WorkspacePath is not null &&
-            !PathEquals(snapshot.WorkspacePath, _dismissedWorkspacePath))
+            !WorkspacePathEquals(snapshot.WorkspacePath, _dismissedWorkspacePath))
         {
             _dismissedWorkspacePath = null;
-            _workspaceName = WorkspaceNameFromPath(snapshot.WorkspacePath);
+            if (ServerKeys.IsServerKey(snapshot.WorkspacePath))
+            {
+                // A server tab keeps the server's name; the synthetic key is not a folder path.
+                if (ActiveSourceTab is { Kind: SourceTabKind.Server } activeServerTab)
+                {
+                    _workspaceName = FindServer(activeServerTab.ServerId!)?.Name ?? activeServerTab.Title;
+                }
+            }
+            else
+            {
+                _workspaceName = WorkspaceNameFromPath(snapshot.WorkspacePath);
+                SyncActiveLocalTabFromSnapshot(snapshot.WorkspacePath, _workspaceName);
+            }
         }
 
         if (settingsChanged ||
-            !PathEquals(previousWorkspacePath, _selectedWorkspacePath) ||
+            !WorkspacePathEquals(previousWorkspacePath, _selectedWorkspacePath) ||
             previousProjectId != _preferredProjectId)
         {
             SaveSettings();
@@ -9290,11 +9355,18 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         NotifyLiveStatusChanged();
         OnPropertyChanged(nameof(ContentMessage));
         OnPropertyChanged(nameof(HasContentMessage));
-        if (previousWorkspaceName != _workspaceName || !PathEquals(previousWorkspacePath, _selectedWorkspacePath))
+        if (previousWorkspaceName != _workspaceName || !WorkspacePathEquals(previousWorkspacePath, _selectedWorkspacePath))
         {
             OnPropertyChanged(nameof(HasWorkspace));
             OnPropertyChanged(nameof(WindowTitle));
             OnPropertyChanged(nameof(WorkspaceTabTitle));
+            OnPropertyChanged(nameof(ShowLegacyWorkspaceTab));
+        }
+
+        NotifyServerGateChanged();
+        if (_isServersOverlayOpen)
+        {
+            RebuildServerItems();
         }
 
         NotifyBoardChanged();
@@ -10320,6 +10392,20 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         {
             OnPropertyChanged(propertyName);
         }
+    }
+
+    /// <summary>
+    /// Server sources use a synthetic srv:// key instead of a filesystem path, so they are
+    /// compared verbatim and never passed through Path.GetFullPath.
+    /// </summary>
+    private static bool WorkspacePathEquals(string? first, string? second)
+    {
+        if (ServerKeys.IsServerKey(first) || ServerKeys.IsServerKey(second))
+        {
+            return string.Equals(first, second, StringComparison.Ordinal);
+        }
+
+        return PathEquals(first, second);
     }
 
     private static bool PathEquals(string? first, string? second)
@@ -15525,6 +15611,9 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
                 ? null
                 : new Dictionary<string, TaskListState>(_taskListStates, StringComparer.Ordinal),
             NotificationsEnabled = _notificationsEnabled,
+            Servers = _servers.Count == 0 ? null : _servers.ToArray(),
+            SourceTabs = _sourceTabs.Count == 0 ? null : _sourceTabs.ToArray(),
+            ActiveSourceTabId = _activeSourceTabId,
         });
     }
 
@@ -15602,5 +15691,6 @@ public partial class MainWindowViewModel : ObservableObject, ITaskCardCommentEdi
         NotifyTaskCardChanged();
         NotifyPlatformLocalization();
         NotifyAppUpdateLocalization();
+        NotifyServerLocalizationChanged();
     }
 }

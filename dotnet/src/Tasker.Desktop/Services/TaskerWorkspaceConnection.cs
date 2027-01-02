@@ -12,6 +12,18 @@ public enum TaskerDaemonState
     Stopped,
 }
 
+/// <summary>Why a server-backed source cannot show its projects right now.</summary>
+public enum TaskerServerGate
+{
+    None,
+
+    LoginRequired,
+
+    SessionExpired,
+
+    Unavailable,
+}
+
 public sealed record TaskerWorkspaceSnapshot(
     TaskerDaemonState State,
     string? DaemonVersion,
@@ -23,7 +35,8 @@ public sealed record TaskerWorkspaceSnapshot(
     IReadOnlyList<TaskerProjectSummary> Projects,
     TaskerProjectDetails? SelectedProject,
     string? ErrorMessage,
-    TaskerTaskListData? TaskList = null)
+    TaskerTaskListData? TaskList = null,
+    TaskerServerGate ServerGate = TaskerServerGate.None)
 {
     public static TaskerWorkspaceSnapshot Starting { get; } = new(
         TaskerDaemonState.Starting,
@@ -513,6 +526,7 @@ public sealed class TaskerWorkspaceConnection :
     private readonly Func<TaskerDaemonInfo?> _infoProvider;
     private readonly Func<TaskerDaemonInfo, ITaskerDaemonClient> _clientFactory;
     private readonly TaskerLiveReconnectPolicy _liveReconnectPolicy;
+    private readonly TaskerServerSession? _serverSession;
     private ITaskerDaemonClient? _client;
     private TaskerDaemonInfo? _clientInfo;
     private string? _taskListCacheKey;
@@ -534,11 +548,28 @@ public sealed class TaskerWorkspaceConnection :
         _liveReconnectPolicy = liveReconnectPolicy ?? TaskerLiveReconnectPolicy.Default;
     }
 
+    /// <summary>
+    /// Server-backed source: the shared daemon client talks to the remote server through
+    /// <see cref="TaskerServerSession"/> (bearer token, no /w/{key} prefix, own caches).
+    /// </summary>
+    public TaskerWorkspaceConnection(
+        TaskerServerSession session,
+        TaskerLiveReconnectPolicy? liveReconnectPolicy = null)
+        : this(() => null, _ => throw new InvalidOperationException("Server sources do not use a local daemon"), liveReconnectPolicy)
+    {
+        _serverSession = session;
+    }
+
     public async Task<TaskerWorkspaceSnapshot> RefreshAsync(
         string? preferredWorkspacePath,
         Guid? preferredProjectId,
         CancellationToken cancellationToken = default)
     {
+        if (_serverSession is { } serverSession)
+        {
+            return await RefreshServerAsync(serverSession, preferredProjectId, cancellationToken).ConfigureAwait(false);
+        }
+
         var info = _infoProvider();
         if (info is null)
         {
@@ -701,6 +732,136 @@ public sealed class TaskerWorkspaceConnection :
         }
     }
 
+    private async Task<TaskerWorkspaceSnapshot> RefreshServerAsync(
+        TaskerServerSession session,
+        Guid? preferredProjectId,
+        CancellationToken cancellationToken)
+    {
+        var workspaceKey = session.WorkspaceKey;
+        if (!await session.EnsureSessionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            _taskListCache = null;
+            _taskListCacheKey = null;
+            return CreateServerGateSnapshot(session, GateForSession(session));
+        }
+
+        var client = EnsureClient();
+        if (client is null)
+        {
+            return CreateServerGateSnapshot(session, TaskerServerGate.Unavailable);
+        }
+
+        try
+        {
+            var projects = await client.GetProjectsAsync(workspaceKey, cancellationToken).ConfigureAwait(false);
+            if (projects.Count == 0)
+            {
+                session.MarkReady();
+                return new TaskerWorkspaceSnapshot(
+                    TaskerDaemonState.Running,
+                    null,
+                    null,
+                    workspaceKey,
+                    workspaceKey,
+                    "open",
+                    null,
+                    projects,
+                    null,
+                    null);
+            }
+
+            var selected = projects.FirstOrDefault(project => project.Id == preferredProjectId) ?? projects[0];
+            var details = await client.GetProjectAsync(workspaceKey, selected.Id, cancellationToken).ConfigureAwait(false);
+            if (details is null)
+            {
+                return new TaskerWorkspaceSnapshot(
+                    TaskerDaemonState.Error,
+                    null,
+                    null,
+                    workspaceKey,
+                    workspaceKey,
+                    "open",
+                    null,
+                    projects,
+                    null,
+                    "The project was not found on the server");
+            }
+
+            var taskListKey = $"{workspaceKey}:{selected.Id:N}";
+            var now = DateTimeOffset.UtcNow;
+            if (_taskListCache is null ||
+                !string.Equals(_taskListCacheKey, taskListKey, StringComparison.Ordinal) ||
+                now - _taskListFetchedAt >= TaskListCacheTtl)
+            {
+                _taskListCache = await client.GetTaskListFirstPageAsync(
+                    workspaceKey, selected.Id, TaskListPageSize, cancellationToken).ConfigureAwait(false);
+                _taskListCacheKey = taskListKey;
+                _taskListFetchedAt = now;
+            }
+
+            session.MarkReady();
+            return new TaskerWorkspaceSnapshot(
+                TaskerDaemonState.Running,
+                null,
+                null,
+                workspaceKey,
+                workspaceKey,
+                "open",
+                null,
+                projects,
+                details,
+                null,
+                _taskListCache);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TaskerApiException exception) when (exception.StatusCode == 401)
+        {
+            session.MarkExpired();
+            _taskListCache = null;
+            _taskListCacheKey = null;
+            return CreateServerGateSnapshot(session, TaskerServerGate.SessionExpired);
+        }
+        catch (Exception exception) when (IsConnectionFailure(exception))
+        {
+            session.MarkOffline();
+            return CreateServerGateSnapshot(session, TaskerServerGate.Unavailable, exception.Message);
+        }
+    }
+
+    private static TaskerServerGate GateForSession(TaskerServerSession session)
+    {
+        return session.State switch
+        {
+            ServerSessionState.SignedOut => TaskerServerGate.LoginRequired,
+            ServerSessionState.Expired => TaskerServerGate.SessionExpired,
+            ServerSessionState.Offline => TaskerServerGate.Unavailable,
+            _ => TaskerServerGate.LoginRequired,
+        };
+    }
+
+    private static TaskerWorkspaceSnapshot CreateServerGateSnapshot(
+        TaskerServerSession session,
+        TaskerServerGate gate,
+        string? error = null)
+    {
+        return new TaskerWorkspaceSnapshot(
+            TaskerDaemonState.Running,
+            null,
+            null,
+            session.WorkspaceKey,
+            session.WorkspaceKey,
+            "gate",
+            null,
+            [],
+            null,
+            error,
+            null,
+            gate);
+    }
+
     public async Task<TaskerProjectMetadata?> GetProjectMetadataAsync(
         string workspaceKey,
         Guid projectId,
@@ -728,18 +889,10 @@ public sealed class TaskerWorkspaceConnection :
         Guid taskId,
         CancellationToken cancellationToken = default)
     {
-        var client = _client;
+        var client = EnsureClient();
         if (client is null)
         {
-            var info = _infoProvider();
-            if (info is null)
-            {
-                return null;
-            }
-
-            _clientInfo = info;
-            _client = _clientFactory(info);
-            client = _client;
+            return null;
         }
 
         return await client.GetTaskAsync(workspaceKey, projectId, taskId, cancellationToken).ConfigureAwait(false);
@@ -1312,14 +1465,7 @@ public sealed class TaskerWorkspaceConnection :
         string reference,
         CancellationToken cancellationToken = default)
     {
-        var client = _client;
-        if (client is null && _infoProvider() is { } info)
-        {
-            _clientInfo = info;
-            _client = _clientFactory(info);
-            client = _client;
-        }
-
+        var client = EnsureClient();
         return client is null
             ? null
             : await client.ResolveTaskReferenceAsync(workspaceKey, projectId, reference, cancellationToken)
@@ -1583,6 +1729,12 @@ public sealed class TaskerWorkspaceConnection :
         if (client is not null)
         {
             return client;
+        }
+
+        if (_serverSession is { } serverSession)
+        {
+            _client = serverSession.CreateClient();
+            return _client;
         }
 
         if (_infoProvider() is not { } info)

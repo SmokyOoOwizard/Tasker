@@ -154,15 +154,65 @@
          Windows/Linux because there are no traffic lights; macOS uses 80 px for them. -->
     <Border Grid.Row="0"
             x:Name="TabBarHost"
+            ZIndex="30"
             Height="{StaticResource DesignLayoutTabBarHeight}"
             Background="{DynamicResource DesignSideBrush}"
             BorderBrush="{DynamicResource DesignLineBrush}"
             BorderThickness="0,0,0,1"
             PointerPressed="OnTitleBarPointerPressed">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="12,0,12,0">
+        <ItemsControl Grid.Column="0"
+                      x:Name="SourceTabsList"
+                      ItemsSource="{Binding SourceTabs}"
+                      IsVisible="{Binding HasSourceTabs}"
+                      VerticalAlignment="Bottom">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="2" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="models:SourceTabItem">
+              <Border Classes="source-tab"
+                      Classes.active="{Binding IsActive}"
+                      Height="27"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,2,0">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <controls:MockupIcon Kind="{Binding IconKind}"
+                                       Width="12"
+                                       Height="12"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}"
+                             FontSize="{StaticResource DesignFontSizeSmall}"
+                             Foreground="{DynamicResource DesignTxBrush}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis"
+                             MaxWidth="170" />
+                  <Ellipse IsVisible="{Binding HasStatus}"
+                           Width="7"
+                           Height="7"
+                           Fill="{Binding StatusBrush}"
+                           VerticalAlignment="Center" />
+                  <Button Classes="chrome tab-close"
+                          Command="{Binding CloseCommand}"
+                          ToolTip.Tip="{Binding CloseAutomationName}"
+                          AutomationProperties.Name="{Binding CloseAutomationName}">
+                    <controls:MockupIcon Kind="X"
+                                         Width="8"
+                                         Height="8"
+                                         Foreground="{Binding $parent[Button].Foreground}" />
+                  </Button>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
         <Border Grid.Column="0"
                 x:Name="WorkspaceTab"
-                IsVisible="{Binding HasWorkspace}"
+                IsVisible="{Binding ShowLegacyWorkspaceTab}"
                 Height="27"
                 VerticalAlignment="Bottom"
                 Background="{DynamicResource DesignBgBrush}"
@@ -196,22 +246,83 @@
         </Border>
 
         <Button Grid.Column="1"
-                x:Name="OpenFolderButton"
+                x:Name="AddSourceButton"
                 Classes="chrome tab-action"
-                Command="{Binding OpenFolderCommand}"
-                ToolTip.Tip="{Binding WorkspaceOpenLabel}"
-                AutomationProperties.Name="{Binding WorkspaceOpenLabel}">
-          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <controls:MockupIcon Kind="Plus"
-                                 Width="10"
-                                 Height="10"
-                                 Foreground="{Binding $parent[Button].Foreground}" />
-            <TextBlock Text="{Binding WorkspaceOpenLabel}"
-                       FontSize="{StaticResource DesignFontSizeSmall}"
-                       Foreground="{Binding $parent[Button].Foreground}"
-                       VerticalAlignment="Center" />
-          </StackPanel>
+                Command="{Binding ToggleAddSourceMenuCommand}"
+                ToolTip.Tip="{Binding AddSourceHelp}"
+                AutomationProperties.Name="{Binding AddSourceHelp}">
+          <controls:MockupIcon Kind="Plus"
+                               Width="10"
+                               Height="10"
+                               Foreground="{Binding $parent[Button].Foreground}" />
         </Button>
+
+        <!-- «+» menu: open a folder, connect a server, manage servers. Inline so it is reachable
+             from the visual tree and from headless tests. -->
+        <Border Grid.Column="0"
+                Grid.ColumnSpan="4"
+                x:Name="AddSourceMenu"
+                ZIndex="40"
+                IsVisible="{Binding IsAddSourceMenuOpen}"
+                Width="250"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,-124"
+                Background="{DynamicResource DesignPanelBrush}"
+                BorderBrush="{DynamicResource DesignLine2Brush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="6">
+          <StackPanel Spacing="2">
+            <Button x:Name="OpenFolderButton"
+                    Classes="chrome add-source-item"
+                    Command="{Binding OpenFolderCommand}"
+                    ToolTip.Tip="{Binding WorkspaceOpenLabel}"
+                    AutomationProperties.Name="{Binding WorkspaceOpenLabel}">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <controls:MockupIcon Kind="Folder"
+                                     Width="13"
+                                     Height="13"
+                                     Foreground="{Binding $parent[Button].Foreground}" />
+                <TextBlock Text="{Binding SourcesOpenFolderLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="ConnectServerMenuItem"
+                    Classes="chrome add-source-item"
+                    Command="{Binding ConnectServerCommand}"
+                    AutomationProperties.Name="{Binding SourcesConnectServerLabel}">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <controls:MockupIcon Kind="Server"
+                                     Width="13"
+                                     Height="13"
+                                     Foreground="{Binding $parent[Button].Foreground}" />
+                <TextBlock Text="{Binding SourcesConnectServerLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Border Height="1" Background="{DynamicResource DesignLineBrush}" Margin="4,4" />
+            <Button x:Name="ServersMenuItem"
+                    Classes="chrome add-source-item"
+                    Command="{Binding OpenServersCommand}"
+                    AutomationProperties.Name="{Binding SourcesServersLabel}">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <controls:MockupIcon Kind="Gear"
+                                     Width="13"
+                                     Height="13"
+                                     Foreground="{Binding $parent[Button].Foreground}" />
+                <TextBlock Text="{Binding SourcesServersLabel}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{Binding $parent[Button].Foreground}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
 
         <TextBlock Grid.Column="2"
                    x:Name="WorkspaceOpenMessageText"
@@ -694,6 +805,63 @@
                        FontSize="{StaticResource DesignFontSizeBase}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center" />
+
+            <!-- Server tab gate: not signed in / expired session / unreachable server. -->
+            <Border x:Name="ServerGate"
+                    IsVisible="{Binding IsServerGateVisible}"
+                    Background="{DynamicResource DesignBgBrush}"
+                    ZIndex="20">
+              <StackPanel HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Spacing="10"
+                          MaxWidth="560"
+                          Margin="30">
+                <Border Width="44"
+                        Height="44"
+                        CornerRadius="13"
+                        Background="{DynamicResource DesignPanelBrush}"
+                        BorderBrush="{DynamicResource DesignLine2Brush}"
+                        BorderThickness="1"
+                        HorizontalAlignment="Center">
+                  <controls:MockupIcon Kind="Server"
+                                       Width="20"
+                                       Height="20"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                </Border>
+                <TextBlock x:Name="ServerGateTitleText"
+                           Text="{Binding ServerGateTitle}"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource DesignTxBrush}"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="ServerGateTextBlock"
+                           Text="{Binding ServerGateText}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           MaxWidth="480" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                  <Button x:Name="ServerGateLoginButton"
+                          Classes="comment-primary"
+                          IsVisible="{Binding ServerGateNeedsLogin}"
+                          Command="{Binding ServerGateLoginCommand}"
+                          Content="{Binding ServerGateLoginLabel}" />
+                  <Button x:Name="ServerGateRetryButton"
+                          Classes="comment-primary"
+                          IsVisible="{Binding !ServerGateNeedsLogin}"
+                          Command="{Binding ServerGateRetryCommand}"
+                          Content="{Binding ServerGateRetryLabel}" />
+                  <Button x:Name="ServerGateServersButton"
+                          Classes="comment-secondary"
+                          Command="{Binding OpenServersCommand}"
+                          Content="{Binding ServerGateServersLabel}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
             <Grid x:Name="TaskListArea"
                   IsVisible="{Binding IsTaskListVisible}"
                   RowDefinitions="Auto,*">
@@ -5766,6 +5934,424 @@
         </StackPanel>
       </Border>
       </Grid>
+    </Border>
+
+    <!-- Servers: server list and the connect wizard (address → login / first administrator). -->
+    <Border x:Name="ServersOverlay"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="2"
+            Background="{DynamicResource DesignOvlBrush}"
+            IsVisible="{Binding IsServersOverlayOpen}"
+            ZIndex="35">
+      <Border Classes="own-field-sheet"
+              Width="660"
+              MaxHeight="560"
+              Margin="24"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              AutomationProperties.Name="{Binding ServersTitle}">
+        <Grid>
+          <!-- Server list -->
+          <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsServersListMode}">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="18,16,18,8">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding ServersTitle}"
+                           FontSize="{StaticResource DesignFontSizeTitle}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource DesignTxBrush}" />
+                <TextBlock Text="{Binding ServersLead}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           TextWrapping="Wrap"
+                           MaxWidth="440"
+                           HorizontalAlignment="Left" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      x:Name="AddServerButton"
+                      Classes="comment-primary"
+                      Command="{Binding BeginAddServerCommand}"
+                      Content="{Binding ServersAddLabel}"
+                      VerticalAlignment="Top" />
+            </Grid>
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="18,0,18,14" Spacing="10">
+                <TextBlock x:Name="ServerListMessageText"
+                           IsVisible="{Binding HasServerListMessage}"
+                           Text="{Binding ServerListMessage}"
+                           Foreground="{Binding ServerListMessageBrush}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="ServersEmptyText"
+                           IsVisible="{Binding HasNoServers}"
+                           Text="{Binding ServersEmptyText}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           TextWrapping="Wrap" />
+                <ItemsControl x:Name="ServersList" ItemsSource="{Binding ServerItems}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="8" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:ServerListItem">
+                      <Border Background="{DynamicResource DesignBgBrush}"
+                              BorderBrush="{DynamicResource DesignLineBrush}"
+                              BorderThickness="1"
+                              CornerRadius="10"
+                              Padding="12"
+                              AutomationProperties.Name="{Binding AutomationName}">
+                        <StackPanel Spacing="8">
+                          <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Border Grid.Column="0"
+                                    Width="32"
+                                    Height="32"
+                                    CornerRadius="9"
+                                    Background="{DynamicResource DesignAccbgBrush}"
+                                    VerticalAlignment="Top">
+                              <controls:MockupIcon Kind="Server"
+                                                   Width="16"
+                                                   Height="16"
+                                                   Foreground="{DynamicResource DesignAccBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="2">
+                              <TextBlock Text="{Binding Name}"
+                                         FontSize="{StaticResource DesignFontSizeBase}"
+                                         FontWeight="SemiBold"
+                                         Foreground="{DynamicResource DesignTxBrush}"
+                                         TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding Url}"
+                                         FontSize="{StaticResource DesignFontSizeCaption}"
+                                         Foreground="{DynamicResource DesignDimBrush}"
+                                         TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="4" HorizontalAlignment="Right">
+                              <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
+                                <Ellipse Width="7"
+                                         Height="7"
+                                         Fill="{Binding StatusBrush}"
+                                         VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StatusText}"
+                                           FontSize="{StaticResource DesignFontSizeCaption}"
+                                           Foreground="{Binding StatusBrush}" />
+                              </StackPanel>
+                              <TextBlock Text="{Binding UserText}"
+                                         IsVisible="{Binding HasUser}"
+                                         FontSize="{StaticResource DesignFontSizeCaption}"
+                                         Foreground="{DynamicResource DesignMutBrush}"
+                                         HorizontalAlignment="Right" />
+                            </StackPanel>
+                          </Grid>
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Classes="comment-secondary"
+                                    Command="{Binding OpenCommand}"
+                                    Content="{Binding OpenLabel}" />
+                            <Button Classes="comment-primary"
+                                    IsVisible="{Binding ShowLogin}"
+                                    Command="{Binding LoginCommand}"
+                                    Content="{Binding LoginLabel}" />
+                            <Button Classes="comment-secondary"
+                                    IsVisible="{Binding ShowLogout}"
+                                    Command="{Binding LogoutCommand}"
+                                    Content="{Binding LogoutLabel}" />
+                            <Button Classes="comment-secondary"
+                                    IsVisible="{Binding ShowRetry}"
+                                    Command="{Binding RetryCommand}"
+                                    Content="{Binding RetryLabel}" />
+                            <Button Classes="comment-secondary"
+                                    Command="{Binding EditCommand}"
+                                    Content="{Binding EditLabel}" />
+                            <Button Classes="comment-danger"
+                                    Command="{Binding DeleteCommand}"
+                                    Content="{Binding DeleteLabel}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding ServersHint}"
+                           FontSize="{StaticResource DesignFontSizeCaption}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="2"
+                    BorderBrush="{DynamicResource DesignLineBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="12,10">
+              <Button x:Name="ServersDoneButton"
+                      Classes="comment-secondary"
+                      Command="{Binding CloseServersOverlayCommand}"
+                      Content="{Binding ServersCloseLabel}"
+                      HorizontalAlignment="Right" />
+            </Border>
+          </Grid>
+
+          <!-- Wizard: address -->
+          <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsServerAddressMode}">
+            <StackPanel Grid.Row="0" Margin="18,16,18,8" Spacing="4">
+              <TextBlock Text="{Binding ServerAddressTitle}"
+                         FontSize="{StaticResource DesignFontSizeTitle}"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource DesignTxBrush}" />
+              <TextBlock Text="{Binding ServerAddressLead}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         Foreground="{DynamicResource DesignMutBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="18,0,18,14" Spacing="10">
+                <Button x:Name="WizardAddressBackButton"
+                        Classes="server-link"
+                        Command="{Binding ServerWizardBackCommand}"
+                        Content="{Binding ServerWizardBackLinkLabel}" />
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ServerNameLabel}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="ServerNameTextBox"
+                           Classes="field-input"
+                           Text="{Binding ServerWizardName, Mode=TwoWay}"
+                           Watermark="{Binding ServerNamePlaceholder}"
+                           IsEnabled="{Binding IsServerWizardEnabled}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ServerUrlLabel}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="ServerUrlTextBox"
+                           Classes="field-input"
+                           Text="{Binding ServerWizardUrl, Mode=TwoWay}"
+                           Watermark="{Binding ServerUrlPlaceholder}"
+                           IsEnabled="{Binding IsServerWizardEnabled}" />
+                </StackPanel>
+                <TextBlock x:Name="ServerWizardErrorText"
+                           IsVisible="{Binding HasServerWizardError}"
+                           Text="{Binding ServerWizardError}"
+                           Foreground="{DynamicResource DesignRedBrush}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ServerAddressHint}"
+                           FontSize="{StaticResource DesignFontSizeCaption}"
+                           Foreground="{DynamicResource DesignMutBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="2"
+                    BorderBrush="{DynamicResource DesignLineBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="12,10">
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button x:Name="WizardAddressCancelButton"
+                        Classes="comment-secondary"
+                        Command="{Binding CloseServersOverlayCommand}"
+                        Content="{Binding ServerCancelLabel}" />
+                <Button x:Name="WizardAddressSubmitButton"
+                        Classes="comment-primary"
+                        Command="{Binding SubmitServerAddressCommand}"
+                        IsEnabled="{Binding IsServerWizardEnabled}"
+                        Content="{Binding ServerCheckLabel}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- Wizard: sign in -->
+          <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsServerLoginMode}">
+            <StackPanel Grid.Row="0" Margin="18,16,18,8" Spacing="4">
+              <TextBlock Text="{Binding ServerLoginTitle}"
+                         FontSize="{StaticResource DesignFontSizeTitle}"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource DesignTxBrush}" />
+              <TextBlock Text="{Binding ServerLoginLead}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         Foreground="{DynamicResource DesignMutBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="18,0,18,14" Spacing="10">
+                <Button Classes="server-link"
+                        Command="{Binding ServerWizardBackCommand}"
+                        Content="{Binding ServerWizardBackLinkLabel}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:MockupIcon Kind="Server"
+                                       Width="12"
+                                       Height="12"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ServerWizardUrl}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ServerLoginFieldLabel}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="ServerLoginTextBox"
+                           Classes="field-input"
+                           Text="{Binding ServerWizardLogin, Mode=TwoWay}"
+                           IsEnabled="{Binding IsServerWizardEnabled}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ServerPasswordLabel}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="ServerPasswordTextBox"
+                           Classes="field-input"
+                           PasswordChar="●"
+                           Text="{Binding ServerWizardPassword, Mode=TwoWay}"
+                           IsEnabled="{Binding IsServerWizardEnabled}" />
+                </StackPanel>
+                <TextBlock x:Name="ServerWizardErrorTextLogin"
+                           IsVisible="{Binding HasServerWizardError}"
+                           Text="{Binding ServerWizardError}"
+                           Foreground="{DynamicResource DesignRedBrush}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="{Binding ServerFirstAdminQuestionLabel}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             VerticalAlignment="Center" />
+                  <Button Classes="server-link"
+                          Command="{Binding ShowServerRegisterCommand}"
+                          Content="{Binding ServerFirstAdminActionLabel}" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="2"
+                    BorderBrush="{DynamicResource DesignLineBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="12,10">
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Classes="comment-secondary"
+                        Command="{Binding ServerWizardBackCommand}"
+                        Content="{Binding ServerBackLabel}" />
+                <Button x:Name="WizardLoginSubmitButton"
+                        Classes="comment-primary"
+                        Command="{Binding SubmitServerLoginCommand}"
+                        IsEnabled="{Binding IsServerWizardEnabled}"
+                        Content="{Binding ServerLoginButtonLabel}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- Wizard: first administrator -->
+          <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsServerRegisterMode}">
+            <StackPanel Grid.Row="0" Margin="18,16,18,8" Spacing="4">
+              <TextBlock Text="{Binding ServerRegisterTitle}"
+                         FontSize="{StaticResource DesignFontSizeTitle}"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource DesignTxBrush}" />
+              <TextBlock Text="{Binding ServerRegisterLead}"
+                         FontSize="{StaticResource DesignFontSizeSmall}"
+                         Foreground="{DynamicResource DesignMutBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="18,0,18,14" Spacing="10">
+                <Button Classes="server-link"
+                        Command="{Binding ServerWizardBackCommand}"
+                        Content="{Binding ServerWizardBackLinkLabel}" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:MockupIcon Kind="Server"
+                                       Width="12"
+                                       Height="12"
+                                       Foreground="{DynamicResource DesignMutBrush}"
+                                       VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ServerWizardUrl}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ServerRegisterUsernameLabel}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="ServerRegisterUsernameTextBox"
+                           Classes="field-input"
+                           Text="{Binding ServerWizardUsername, Mode=TwoWay}"
+                           IsEnabled="{Binding IsServerWizardEnabled}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding ServerRegisterEmailLabel}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}" />
+                  <TextBox x:Name="ServerRegisterEmailTextBox"
+                           Classes="field-input"
+                           Text="{Binding ServerWizardEmail, Mode=TwoWay}"
+                           IsEnabled="{Binding IsServerWizardEnabled}" />
+                </StackPanel>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                  <StackPanel Grid.Column="0" Spacing="4">
+                    <TextBlock Text="{Binding ServerPasswordLabel}"
+                               FontSize="{StaticResource DesignFontSizeCaption}"
+                               Foreground="{DynamicResource DesignMutBrush}" />
+                    <TextBox x:Name="ServerRegisterPasswordTextBox"
+                             Classes="field-input"
+                             PasswordChar="●"
+                             Text="{Binding ServerWizardPassword, Mode=TwoWay}"
+                             IsEnabled="{Binding IsServerWizardEnabled}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock Text="{Binding ServerRegisterPasswordRepeatLabel}"
+                               FontSize="{StaticResource DesignFontSizeCaption}"
+                               Foreground="{DynamicResource DesignMutBrush}" />
+                    <TextBox x:Name="ServerRegisterPasswordRepeatTextBox"
+                             Classes="field-input"
+                             PasswordChar="●"
+                             Text="{Binding ServerWizardPasswordRepeat, Mode=TwoWay}"
+                             IsEnabled="{Binding IsServerWizardEnabled}" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock x:Name="ServerWizardErrorTextRegister"
+                           IsVisible="{Binding HasServerWizardError}"
+                           Text="{Binding ServerWizardError}"
+                           Foreground="{DynamicResource DesignRedBrush}"
+                           FontSize="{StaticResource DesignFontSizeSmall}"
+                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="{Binding ServerHaveAccountQuestion}"
+                             FontSize="{StaticResource DesignFontSizeCaption}"
+                             Foreground="{DynamicResource DesignMutBrush}"
+                             VerticalAlignment="Center" />
+                  <Button Classes="server-link"
+                          Command="{Binding ShowServerLoginCommand}"
+                          Content="{Binding ServerHaveAccountActionLabel}" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="2"
+                    BorderBrush="{DynamicResource DesignLineBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="12,10">
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Classes="comment-secondary"
+                        Command="{Binding ServerWizardBackCommand}"
+                        Content="{Binding ServerBackLabel}" />
+                <Button x:Name="WizardRegisterSubmitButton"
+                        Classes="comment-primary"
+                        Command="{Binding SubmitServerRegisterCommand}"
+                        IsEnabled="{Binding IsServerWizardEnabled}"
+                        Content="{Binding ServerRegisterButtonLabel}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Grid>
+      </Border>
     </Border>
 
   </Grid>
