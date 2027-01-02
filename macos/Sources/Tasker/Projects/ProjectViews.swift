@@ -34,14 +34,22 @@ struct ProjectSwitcher: View {
     @Environment(WorkspaceSessions.self) private var sessions
     @Environment(WorkspaceTabSession.self) private var session
     @Environment(ProjectSelection.self) private var selection
+    @Environment(ServersModel.self) private var servers
+    @Environment(ServerUIModel.self) private var serverUI
     @Environment(\.workspaceWindow) private var window
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.localizer) private var l
     @State private var hovering = false
     @State private var creating = false
 
     private var currentProvider: CatalogProvider? {
         session.path.flatMap { catalog.provider(forPath: $0) }
+    }
+
+    /// A tab is a source, so its project menu lists only the projects of that
+    /// source. Picking one never changes the source.
+    private var sourceLabels: [ProjectLabel] {
+        guard let provider = currentProvider else { return [] }
+        return catalog.labels.filter { $0.providerId == provider.id }
     }
 
     private var currentIdentity: ProjectIdentity? {
@@ -66,49 +74,27 @@ struct ProjectSwitcher: View {
 
     var body: some View {
         Menu {
-            let openTabs = workspaces.layout.window(window)?.tabs ?? []
-            let recents = catalog.recentLabels
-            if !openTabs.isEmpty {
-                Section(l.string(.workspaceOpenTabs)) {
-                    ForEach(openTabs) { tab in
+            if let provider = currentProvider {
+                Section(sourceHeader(provider)) {
+                    ForEach(sourceLabels, id: \.self) { label in
                         Button {
-                            workspaces.layout.select(tab.id)
+                            select(label)
                         } label: {
-                            if tab.id == workspaces.layout.window(window)?.selected {
-                                Label(catalog.tabTitle(path: tab.path, project: tab.project), systemImage: "checkmark")
+                            if isCurrent(label) {
+                                Label(label.label, systemImage: "checkmark")
                             } else {
-                                Text(catalog.tabTitle(path: tab.path, project: tab.project))
+                                Text(label.label)
                             }
                         }
+                        .help(label.fullPath)
                     }
                 }
                 Divider()
             }
-            if !recents.isEmpty {
-                Section(l.string(.workspaceRecent)) {
-                    ForEach(recents, id: \.self) { label in
-                        Button(label.label) { select(label) }
-                            .help(label.fullPath)
-                    }
-                }
-                Divider()
-            }
-            ForEach(catalog.labels, id: \.self) { label in
-                Button {
-                    select(label)
-                } label: {
-                    if isCurrent(label) {
-                        Label(label.label, systemImage: "checkmark")
-                    } else {
-                        Text(label.label)
-                    }
-                }
-                .help(label.fullPath)
-            }
-            if !catalog.labels.isEmpty { Divider() }
             Button(l.string(.projectNew)) { creating = true }
                 .disabled(catalog.readyProviders.isEmpty)
-            Button(l.string(.appSettingsServer)) { openSettings() }
+            Divider()
+            Button(l.string(.serversMenu)) { serverUI.showServers(in: window) }
         } label: {
             HStack(spacing: DesignSpacing.gap8) {
                 Text(String((currentLabel?.name ?? selection.current?.name ?? l.string(.appLogoLetter)).prefix(1)).uppercased())
@@ -143,6 +129,15 @@ struct ProjectSwitcher: View {
 
     private func isCurrent(_ label: ProjectLabel) -> Bool {
         currentIdentity == ProjectIdentity(providerId: label.providerId, projectId: label.projectId)
+    }
+
+    private func sourceHeader(_ provider: CatalogProvider) -> String {
+        if provider.kind == .server {
+            let name = session.path.flatMap { servers.server(forPath: $0)?.name } ?? provider.name
+            return l.string(.serversSourceServer, name)
+        }
+        let name = session.path.map { WorkspacePath.name($0) } ?? provider.name
+        return l.string(.serversSourceLocal, name)
     }
 
     private func select(_ label: ProjectLabel) {

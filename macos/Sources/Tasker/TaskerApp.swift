@@ -7,7 +7,8 @@ struct TaskerApp: App {
     @State private var workspaces: WorkspaceController
     @State private var sessions: WorkspaceSessions
     @State private var catalog: ProjectCatalogModel
-    @State private var server: ServerConnectionModel
+    @State private var servers: ServersModel
+    @State private var serverUI: ServerUIModel
     @State private var palette: CommandPalette
     @State private var runner: CommandRunner
     @State private var opener: LinkOpener
@@ -21,11 +22,13 @@ struct TaskerApp: App {
         _workspaces = State(initialValue: workspaces)
         let catalog = ProjectCatalogModel()
         _catalog = State(initialValue: catalog)
-        let server = ServerConnectionModel()
-        _server = State(initialValue: server)
-        catalog.attach(server: server)
+        let servers = ServersModel()
+        _servers = State(initialValue: servers)
+        let serverUI = ServerUIModel()
+        _serverUI = State(initialValue: serverUI)
+        catalog.attach(servers: servers)
         let sessions = WorkspaceSessions(layout: workspaces.layout)
-        sessions.server = server
+        sessions.servers = servers
         _sessions = State(initialValue: sessions)
         workspaces.layout.onProjectChanged = { [weak catalog] tab in
             guard let catalog, let project = tab.project?.uuidString,
@@ -55,7 +58,7 @@ struct TaskerApp: App {
         _notifier = State(initialValue: notifier)
         _updates = State(initialValue: AppUpdateModel.live())
         AppTheme.current().apply()
-        Task { await server.resume() }
+        Task { await servers.resume() }
     }
 
     var body: some Scene {
@@ -66,7 +69,8 @@ struct TaskerApp: App {
                 .environment(workspaces)
                 .environment(sessions)
                 .environment(catalog)
-                .environment(server)
+                .environment(servers)
+                .environment(serverUI)
                 .environment(\.commandPalette, palette)
                 .environment(\.commandRunner, runner)
                 .environment(\.taskNotifier, notifier)
@@ -89,7 +93,7 @@ struct TaskerApp: App {
             AppSettingsView()
                 .localized()
                 .environment(\.taskNotifier, notifier)
-                .environment(server)
+                .environment(servers)
                 .environment(updates)
                 .environment(sessions)
         }

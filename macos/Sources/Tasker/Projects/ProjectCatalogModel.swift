@@ -185,9 +185,9 @@ final class ProjectCatalogModel {
     @ObservationIgnored private(set) var port: Int?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fetch: @Sendable (Int) async throws -> CatalogResponse
-    @ObservationIgnored private weak var server: ServerConnectionModel?
+    @ObservationIgnored private weak var servers: ServersModel?
     @ObservationIgnored private var localResponse: CatalogResponse?
-    @ObservationIgnored private var serverResponse: CatalogResponse?
+    @ObservationIgnored private var serverResponses: [CatalogResponse] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var lastAttempt: Date?
@@ -258,7 +258,15 @@ final class ProjectCatalogModel {
     }
 
     func project(_ identity: ProjectIdentity) -> CatalogProject? {
-        projects.first { ProjectIdentity(providerId: $0.providerId, projectId: $0.id) == identity }
+        if let exact = projects.first(where: { ProjectIdentity(providerId: $0.providerId, projectId: $0.id) == identity }) {
+            return exact
+        }
+        // Before servers became a list the only server provider was "server".
+        // A remembered project from that build still resolves by its id.
+        guard identity.providerId == "server" else { return nil }
+        return projects.first { project in
+            project.id.lowercased() == identity.projectId && provider(id: project.providerId)?.kind == .server
+        }
     }
 
     func project(providerId: String, projectId: String) -> CatalogProject? {
@@ -267,7 +275,13 @@ final class ProjectCatalogModel {
     }
 
     func label(for identity: ProjectIdentity) -> ProjectLabel? {
-        labels.first { ProjectIdentity(providerId: $0.providerId, projectId: $0.projectId) == identity }
+        if let exact = labels.first(where: { ProjectIdentity(providerId: $0.providerId, projectId: $0.projectId) == identity }) {
+            return exact
+        }
+        guard identity.providerId == "server" else { return nil }
+        return labels.first { label in
+            label.projectId == identity.projectId && provider(id: label.providerId)?.kind == .server
+        }
     }
 
     func label(for project: CatalogProject) -> ProjectLabel? {
@@ -286,12 +300,21 @@ final class ProjectCatalogModel {
         return label(for: ProjectIdentity(providerId: provider.id, projectId: projectID))
     }
 
-    /// The visible tab title: the project label with its catalog-made unique
-    /// suffix; the folder name when the project cannot be found in the catalog.
-    func tabTitle(path: String?, project: UUID?, fallback: String = "") -> String {
-        if let label = label(forTabPath: path, project: project) { return label.label }
+    /// The visible tab title: a tab is a source, so it is named after the
+    /// local folder or the configured server name. The project lives inside.
+    func sourceTitle(path: String?, fallback: String = "") -> String {
         guard let path, !path.isEmpty else { return fallback }
+        if ServerProviderPath.isServer(path) {
+            if let server = servers?.server(forPath: path) { return server.name }
+            if let host = ServerProviderPath.displayName(path) { return host }
+        }
         return WorkspacePath.name(path)
+    }
+
+    /// The tab title is the source title; `project` is kept for call sites that
+    /// still pass it, the source no longer changes with the selected project.
+    func tabTitle(path: String?, project: UUID?, fallback: String = "") -> String {
+        sourceTitle(path: path, fallback: fallback)
     }
 
     func windowTitle(_ window: WorkspaceWindow, fallback: String) -> String {
@@ -305,36 +328,36 @@ final class ProjectCatalogModel {
     }
 
     func client(for provider: CatalogProvider) -> TaskerAPIClient? {
-        if provider.kind == .server { return server?.client }
+        if provider.kind == .server { return servers?.client(forProviderPath: provider.path) }
         guard let port, let url = URL(string: "http://127.0.0.1:\(port)\(provider.basePath)") else { return nil }
         return TaskerAPIClient(endpoint: TaskerEndpoint(baseURL: url))
     }
 
-    /// Merges the optional server catalog with the local daemon catalog. The
-    /// server provider keeps working alongside every local-folder provider;
-    /// when no signed-in server exists it simply contributes nothing.
-    func attach(server: ServerConnectionModel) {
-        self.server = server
-        server.onCatalogChange = { [weak self] in self?.serverDidChange() }
+    /// Merges the catalogs of every signed-in server with the local daemon
+    /// catalog. Each server contributes its own provider; a signed-out server
+    /// simply contributes nothing and local folders keep working.
+    func attach(servers: ServersModel) {
+        self.servers = servers
+        servers.onCatalogChange = { [weak self] in self?.serverDidChange() }
         serverDidChange()
     }
 
     func serverDidChange() {
-        serverResponse = server?.catalog
+        serverResponses = servers?.catalogs ?? []
         rebuild()
     }
 
-    func setServerCatalog(_ response: CatalogResponse?) {
-        serverResponse = response
+    func setServerCatalogs(_ responses: [CatalogResponse]) {
+        serverResponses = responses
         rebuild()
     }
 
     private func rebuild() {
         var providers = localResponse?.providers ?? []
         var projects = localResponse?.projects ?? []
-        if let serverResponse {
-            providers.append(contentsOf: serverResponse.providers)
-            projects.append(contentsOf: serverResponse.projects)
+        for response in serverResponses {
+            providers.append(contentsOf: response.providers)
+            projects.append(contentsOf: response.projects)
         }
         self.providers = providers
         self.projects = projects
@@ -421,7 +444,9 @@ final class ProjectCatalogModel {
     @discardableResult
     func refreshNow() async -> Bool {
         let local = await refreshLocalNow()
-        if let server { _ = await server.refreshCatalog() }
+        for connection in servers?.connections ?? [] {
+            _ = await connection.refreshCatalog()
+        }
         return local
     }
 

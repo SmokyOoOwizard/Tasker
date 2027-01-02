@@ -46,7 +46,8 @@ struct MainView: View {
     @Environment(WorkspaceController.self) private var workspaces
     @Environment(WorkspaceSessions.self) private var sessions
     @Environment(ProjectCatalogModel.self) private var catalog
-    @Environment(ServerConnectionModel.self) private var server
+    @Environment(ServersModel.self) private var servers
+    @Environment(ServerUIModel.self) private var serverUI
     @Environment(\.localizer) private var l
     @Environment(\.commandRunner) private var runner
 
@@ -86,6 +87,7 @@ struct MainView: View {
 
     var body: some View {
         let session = session
+        let showingServers = serverUI.sheet != nil && serverUI.window == window.id
         VStack(spacing: 0) {
             WorkspaceTabBar(window: window)
             WorkspaceFailureBanner()
@@ -127,6 +129,17 @@ struct MainView: View {
                 WorkspaceFormatWarningDialog(warning: warning) { session.live.dismissFormatWarning() }
             }
         }
+        .sheet(isPresented: Binding(
+            get: { showingServers },
+            set: { presented in if !presented { serverUI.close() } }
+        )) {
+            ServerSheetView()
+                .environment(servers)
+                .environment(serverUI)
+                .environment(workspaces)
+                .environment(\.workspaceWindow, window.id)
+                .localized()
+        }
         .environment(\.workspaceWindow, window.id)
         .environment(session)
         .environment(session.live)
@@ -159,7 +172,7 @@ struct MainView: View {
         .onChange(of: layout.openPaths) {
             sessions.sync(with: connection)
         }
-        .onChange(of: server.phase) {
+        .onChange(of: servers.revision) {
             sessions.sync(with: connection)
         }
     }

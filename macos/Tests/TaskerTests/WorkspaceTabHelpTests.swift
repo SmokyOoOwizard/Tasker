@@ -48,18 +48,17 @@ import Testing
             pid: 1, port: 5719, version: "1", build: "1",
             workspaces: [DaemonWorkspace(path: "/tmp/one", state: "open", key: "Work", error: nil)])))
         #expect(await catalog.refreshNow())
-        #expect(catalog.tabTitle(path: tab.path, project: tab.project) == "DentaCRM")
+        #expect(catalog.tabTitle(path: tab.path, project: tab.project) == "one")
         let fullPath = try #require(catalog.label(forTabPath: tab.path, project: tab.project)?.fullPath)
 
         let directory = FileManager.default.temporaryDirectory.appending(path: "tasker-tab-help-\(UUID().uuidString)")
         let workspaces = WorkspaceController(layout: layout, settings: WorkspaceSettingsFile(directory: directory))
         let sessions = WorkspaceSessions(layout: layout, defaults: defaults)
         let view = WorkspaceTabItem(
-            tab: tab, window: window, title: "DentaCRM", selected: true, status: .open(key: "Work"))
+            tab: tab, window: window, title: "one", selected: true, status: .open(key: "Work"))
             .environment(workspaces)
             .environment(sessions)
             .environment(catalog)
-            .environment(ServerConnectionModel(defaults: defaults))
             .environment(\.localizer, Localizer(language: .en))
 
         let windowTitle = "tasker-tab-help-test-\(UUID().uuidString)"

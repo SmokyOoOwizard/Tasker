@@ -37,11 +37,46 @@ struct ServerCredential: Codable, Equatable, Sendable {
     }
 }
 
+/// One known Tasker server: its local identity, display name, address and the
+/// last signed-in account (no tokens). The list of these records is what lives
+/// in UserDefaults; tokens live in the Keychain under the server id.
+struct ServerRecord: Codable, Equatable, Identifiable, Sendable {
+    var id: UUID
+    var name: String
+    var url: URL
+    var account: ServerAccount?
+}
+
 enum ServerConnectionPhase: Equatable, Sendable {
-    case notConfigured
     case signedOut
     case connecting
     case signedIn
+}
+
+/// What the servers list, the server tab and its gate show for one server.
+enum ServerStatus: Equatable, Sendable {
+    case needsSignIn
+    case connecting
+    case signedIn
+    case expired
+    case unavailable
+}
+
+/// Server-tab appearance, independent of the local daemon tab states.
+enum ServerTabState: Equatable, Sendable {
+    case connected
+    case connecting
+    case needsSignIn
+    case expired
+    case unavailable(String)
+    case absent
+}
+
+/// The outcome of checking a typed address before it is stored.
+enum ServerAddressCheck: Equatable, Sendable {
+    case ok(URL)
+    case invalid(String)
+    case failed(String)
 }
 
 /// Normalises what the user types into a server address and describes the

@@ -1,12 +1,19 @@
 import SwiftUI
 
+fileprivate enum TabIndicator {
+    case none
+    case green
+    case amber
+    case red
+}
+
 struct WorkspaceTabBar: View {
     let window: WorkspaceWindow
     @Environment(WorkspaceController.self) private var workspaces
     @Environment(WorkspaceSessions.self) private var sessions
     @Environment(DaemonConnection.self) private var connection
     @Environment(ProjectCatalogModel.self) private var catalog
-    @Environment(ServerConnectionModel.self) private var server
+    @Environment(ServersModel.self) private var servers
     static let gap: CGFloat = 96
     static let space = "workspaceTabBar"
 
@@ -27,8 +34,11 @@ struct WorkspaceTabBar: View {
                             title: title(tab),
                             selected: window.selected == tab.id,
                             status: ServerProviderPath.isServer(tab.path)
-                                ? server.tabStatus(for: tab.path)
-                                : WorkspaceTabStatus(path: tab.path, in: connection.state.status)
+                                ? nil
+                                : WorkspaceTabStatus(path: tab.path, in: connection.state.status),
+                            serverState: ServerProviderPath.isServer(tab.path)
+                                ? servers.tabState(for: tab.path)
+                                : nil
                         )
                         .padding(.leading, insertion == index ? Self.gap : 0)
                         .background(GeometryReader { proxy in
@@ -43,7 +53,7 @@ struct WorkspaceTabBar: View {
                 .animation(.easeInOut(duration: 0.15), value: window.tabs.map(\.id))
             }
             .fixedSize(horizontal: true, vertical: false)
-            OpenFolderButton()
+            AddSourceButton()
             Spacer(minLength: 0)
         }
         .padding(.leading, 80)
@@ -59,7 +69,7 @@ struct WorkspaceTabBar: View {
     }
 
     private func title(_ tab: WorkspaceTab) -> String {
-        catalog.tabTitle(path: tab.path, project: tab.project)
+        catalog.sourceTitle(path: tab.path, fallback: tab.path)
     }
 }
 
@@ -67,17 +77,18 @@ private struct WorkspaceTabLabel: View {
     let title: String
     let selected: Bool
     let hovering: Bool
-    let status: WorkspaceTabStatus
+    let icon: String
+    let indicator: TabIndicator
     let close: () -> Void
     let closeHelp: String
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "folder")
+            Image(systemName: icon)
                 .font(.system(size: 11))
             Text(verbatim: title)
                 .lineLimit(1)
-            indicator
+            indicatorView
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.system(size: 8, weight: .semibold))
@@ -103,14 +114,16 @@ private struct WorkspaceTabLabel: View {
     }
 
     @ViewBuilder
-    private var indicator: some View {
-        switch status {
-        case .open:
+    private var indicatorView: some View {
+        switch indicator {
+        case .none:
             EmptyView()
-        case .opening:
-            Circle().fill(DesignColor.amber.color).frame(width: 6, height: 6)
-        case .failed, .absent:
-            Circle().fill(DesignColor.red.color).frame(width: 6, height: 6)
+        case .green:
+            Circle().fill(DesignColor.green.color).frame(width: 7, height: 7)
+        case .amber:
+            Circle().fill(DesignColor.amber.color).frame(width: 7, height: 7)
+        case .red:
+            Circle().fill(DesignColor.red.color).frame(width: 7, height: 7)
         }
     }
 }
@@ -120,11 +133,11 @@ struct WorkspaceTabItem: View {
     let window: WorkspaceWindow
     let title: String
     let selected: Bool
-    let status: WorkspaceTabStatus
+    let status: WorkspaceTabStatus?
+    var serverState: ServerTabState? = nil
     @Environment(WorkspaceController.self) private var workspaces
     @Environment(WorkspaceSessions.self) private var sessions
     @Environment(ProjectCatalogModel.self) private var catalog
-    @Environment(ServerConnectionModel.self) private var server
     @Environment(\.localizer) private var l
     @Environment(\.colorScheme) private var scheme
     @Environment(\.displayScale) private var displayScale
@@ -132,16 +145,33 @@ struct WorkspaceTabItem: View {
     @State private var hovering = false
 
     private var layout: WorkspaceLayout { workspaces.layout }
+    private var isServer: Bool { ServerProviderPath.isServer(tab.path) }
 
     private func label(hovering: Bool, selected: Bool) -> WorkspaceTabLabel {
         WorkspaceTabLabel(
             title: title,
             selected: selected,
             hovering: hovering,
-            status: status,
+            icon: isServer ? "server.rack" : "folder",
+            indicator: indicator,
             close: { sessions.close(tab.id, l) },
             closeHelp: l.string(.workspaceCloseTab)
         )
+    }
+
+    private var indicator: TabIndicator {
+        if let serverState {
+            switch serverState {
+            case .connected: return .green
+            case .connecting, .needsSignIn, .expired: return .amber
+            case .unavailable, .absent: return .red
+            }
+        }
+        switch status ?? .absent {
+        case .open: return .none
+        case .opening: return .amber
+        case .failed, .absent: return .red
+        }
     }
 
     var body: some View {
@@ -203,16 +233,27 @@ struct WorkspaceTabItem: View {
     }
 
     private var helpText: String {
-        switch status {
-        case .failed(let message): l.string(.workspaceFailed, message)
-        case .absent:
-            if ServerProviderPath.isServer(tab.path) {
-                l.string(server.baseURL == nil ? .appSettingsServerUnavailable : .appSettingsServerSignInRequired)
-            } else {
-                l.string(.workspaceAbsent)
+        if let serverState {
+            switch serverState {
+            case .connected:
+                return catalog.label(forTabPath: tab.path, project: tab.project)?.fullPath ?? tab.path
+            case .connecting:
+                return l.string(.liveConnecting)
+            case .needsSignIn:
+                return l.string(.serversGateLoginTitle)
+            case .expired:
+                return l.string(.serversGateExpiredTitle)
+            case .unavailable(let message):
+                return message.isEmpty ? l.string(.serversGateUnavailableTitle) : l.string(.workspaceFailed, message)
+            case .absent:
+                return l.string(.serversGateUnavailableTitle)
             }
-        case .opening: l.string(.workspaceOpening)
-        case .open: catalog.label(forTabPath: tab.path, project: tab.project)?.fullPath ?? tab.path
+        }
+        switch status ?? .absent {
+        case .failed(let message): return l.string(.workspaceFailed, message)
+        case .absent: return l.string(.workspaceAbsent)
+        case .opening: return l.string(.workspaceOpening)
+        case .open: return catalog.label(forTabPath: tab.path, project: tab.project)?.fullPath ?? tab.path
         }
     }
 }
@@ -247,45 +288,21 @@ private struct WorkspaceTabMenu: View {
     }
 }
 
-private struct OpenFolderButton: View {
+/// The "+" button next to the tab strip. A source is a local folder or a
+/// server; every server is also managed in the separate Servers sheet.
+private struct AddSourceButton: View {
     @Environment(WorkspaceController.self) private var workspaces
-    @Environment(WorkspaceSessions.self) private var sessions
-    @Environment(ProjectCatalogModel.self) private var catalog
+    @Environment(ServerUIModel.self) private var serverUI
     @Environment(\.workspaceWindow) private var window
-    @Environment(\.commandRunner) private var runner
     @Environment(\.localizer) private var l
     @State private var hovering = false
 
-    private var layout: WorkspaceLayout { workspaces.layout }
-
     var body: some View {
-        let open = layout.window(window)?.tabs ?? []
-        let recents = catalog.recentLabels
         Menu {
-            Button(l.string(.tabNew)) { runner?.perform(.newTab, window: window) }
-            if !open.isEmpty {
-                Divider()
-                Section(l.string(.workspaceOpenTabs)) {
-                    ForEach(open) { tab in
-                        Button(catalog.tabTitle(path: tab.path, project: tab.project)) {
-                            layout.select(tab.id)
-                        }
-                        .disabled(layout.window(window)?.selected == tab.id)
-                        .help(catalog.label(forTabPath: tab.path, project: tab.project)?.fullPath ?? tab.path)
-                    }
-                }
-            }
-            if !recents.isEmpty {
-                Divider()
-                Section(l.string(.workspaceRecent)) {
-                    ForEach(recents, id: \.self) { label in
-                        Button(label.label) { openRecent(label) }
-                            .help(label.fullPath)
-                    }
-                }
-            }
+            Button(l.string(.workspaceOpen)) { openFolder() }
+            Button(l.string(.serversConnect)) { serverUI.addServer(in: window) }
             Divider()
-            Button(l.string(.workspaceOpen), action: openFolder)
+            Button(l.string(.serversMenu)) { serverUI.showServers(in: window) }
         } label: {
             label
         }
@@ -294,33 +311,22 @@ private struct OpenFolderButton: View {
         .buttonStyle(.plain)
         .fixedSize()
         .onHover { hovering = $0 }
+        .help(l.string(.serversAddSource))
     }
 
     private var label: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "plus")
-                .font(.system(size: 10, weight: .semibold))
-            Text(l.string(.workspaceOpen))
-        }
-        .font(.design(DesignTypography.smallSize))
-        .foregroundStyle(DesignColor.mut.color)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(UnevenRoundedRectangle(topLeadingRadius: DesignRadius.control, topTrailingRadius: DesignRadius.control).fill(hovering ? DesignColor.hov.color : .clear))
-        .contentShape(Rectangle())
+        Image(systemName: "plus")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(DesignColor.mut.color)
+            .frame(width: 26, height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: DesignRadius.chip)
+                    .fill(hovering ? DesignColor.hov.color : .clear)
+            )
+            .contentShape(Rectangle())
     }
 
     private func openFolder() {
         Task { await workspaces.openFolder(l, window: window) }
-    }
-
-    private func openRecent(_ label: ProjectLabel) {
-        guard let project = catalog.project(providerId: label.providerId, projectId: label.projectId),
-              let current = layout.window(window)?.selectedTab else { return }
-        let session = sessions.session(for: current)
-        let section = ProjectOpener.targetSection(
-            current: session.section, hasProject: session.selection.current != nil)
-        ProjectOpener(layout: layout, catalog: catalog, sessions: sessions)
-            .open(project, in: window, section: section)
     }
 }

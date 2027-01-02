@@ -1,12 +1,17 @@
 import Foundation
 import TaskerAPI
 
-/// Everything the server connection needs from a Tasker server. A protocol so
-/// the connection model can be exercised without the network.
+/// Everything the server connection and the setup wizard need from a Tasker
+/// server. A protocol so the models can be exercised without the network.
 protocol ServerConnectionTransport: Sendable {
     func health(baseURL: URL) async throws -> String
+    func registrationOpen(baseURL: URL) async throws -> Bool
     func signIn(
         baseURL: URL, login: String, password: String,
+        onChange: @escaping @Sendable (ServerSession.Tokens?) -> Void
+    ) async throws -> ServerSession
+    func register(
+        baseURL: URL, username: String, email: String, password: String,
         onChange: @escaping @Sendable (ServerSession.Tokens?) -> Void
     ) async throws -> ServerSession
     func me(baseURL: URL, session: ServerSession) async throws -> ServerAccount
@@ -24,11 +29,24 @@ struct LiveServerConnectionTransport: ServerConnectionTransport {
         return health.mode
     }
 
+    func registrationOpen(baseURL: URL) async throws -> Bool {
+        let client = TaskerAPIClient(endpoint: TaskerEndpoint(baseURL: baseURL))
+        return try await client.graphQL.fetch(RegistrationQuery()).registration.open
+    }
+
     func signIn(
         baseURL: URL, login: String, password: String,
         onChange: @escaping @Sendable (ServerSession.Tokens?) -> Void
     ) async throws -> ServerSession {
         try await RESTClient.signIn(baseURL: baseURL, login: login, password: password, onChange: onChange)
+    }
+
+    func register(
+        baseURL: URL, username: String, email: String, password: String,
+        onChange: @escaping @Sendable (ServerSession.Tokens?) -> Void
+    ) async throws -> ServerSession {
+        try await RESTClient.register(
+            baseURL: baseURL, username: username, email: email, password: password, onChange: onChange)
     }
 
     func me(baseURL: URL, session: ServerSession) async throws -> ServerAccount {
